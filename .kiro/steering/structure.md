@@ -1,0 +1,64 @@
+---
+inclusion: always
+---
+
+# Night Desk - structure
+
+## Layout
+
+```
+.kiro/                   Kiro specs, steering, hooks, settings. Always committed.
+docs/handoff/            Master plan and seed briefs. 00-plan.md is the source of truth.
+docs/kiro-log.md         One line per Kiro session. Evidence for the write-up.
+src/                     The SPA.
+  app/                   App shell, router, providers, route components.
+  features/
+    search/              Destination, dates, guests, VACANCY sign, results.
+    property/            Property page, gallery, key rack, closet, curse clause.
+    ledger/              Guest ledger: travelers and contact forms.
+    payment/             Payment page and price summary.
+  components/            Themed wrappers over UI SDK parts, shared by features.
+  theme/
+    tokens.css           Design tokens as CSS variables. The only place raw values live.
+    tokens.ts            The same token names for use in TypeScript.
+  sound/                 Web Audio engine and cue definitions.
+  lib/api/               Typed client for /api/*. The only code that calls fetch.
+worker/                  The Cloudflare Worker.
+  index.ts               Hono app, bindings, Durable Object export.
+  routes/                One file per route group (session, places, search, properties, stays).
+  partner/               PartnerClient and schemas for partner API responses.
+  stay/                  StaySession Durable Object and the pure state machine.
+  lib/                   Session cookie, rate limit, cache, error mapping.
+shared/                  Schemas and types used by both src/ and worker/.
+fixtures/partner/        Synthetic partner API responses. Invented data only.
+e2e/                     Playwright tests.
+scripts/                 Node scripts (*.mjs) used by npm scripts and hooks.
+```
+
+## Boundaries
+
+- `src/` never imports from `worker/`. `worker/` never imports from `src/`. Both may import from `shared/`.
+- Only `src/lib/api/` calls `fetch` in the SPA. Features use its typed functions.
+- Only `worker/partner/` knows partner API paths, headers and response shapes. Routes call `PartnerClient` methods.
+- The state machine in `worker/stay/` is a pure module with no I/O. The Durable Object class wraps it.
+- Features do not import from each other. Shared UI goes in `src/components/`, shared types in `shared/`.
+
+## Naming
+
+- Files: `kebab-case.ts` and `kebab-case.tsx`. One React component per file, named in PascalCase.
+- Tests are colocated: `price-breakdown.ts` and `price-breakdown.test.ts`. Property tests use the same file with a `describe("properties")` block.
+- Fixtures: `fixtures/partner/<endpoint>.<case>.json`, for example `search.complete.json`, `rooms.refundable.json`.
+- Routes: backend paths follow the table in `docs/handoff/00-plan.md`. Do not add routes outside that table without updating the plan.
+- Code uses plain names (`RoomOfferList`, `PriceBreakdown`, `CancellationTimeline`). Themed names (key rack, closet, curse clause) appear only in user-facing copy and in feature folder docs.
+- Token names start with `--nd-`. See `night-desk-design.md`.
+
+## Where new things go
+
+| You are adding | Put it in |
+|---|---|
+| A new themed component used by two features | `src/components/` |
+| A pure calculation | The feature folder, or `shared/` if the Worker needs it too |
+| A new backend route | `worker/routes/`, after adding it to the plan's route table |
+| A new partner API call | A method on `PartnerClient` in `worker/partner/` plus a schema and a fixture |
+| A new sound cue | `src/sound/` |
+| A hook script | `scripts/` |

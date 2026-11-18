@@ -1,0 +1,87 @@
+---
+inclusion: always
+---
+
+# Night Desk - tech
+
+## Stack
+
+| Layer | Choice | Why |
+|---|---|---|
+| Frontend | Vite, React 19, TypeScript, client-rendered SPA | Simple to host on a Worker. No server rendering to debug. |
+| Components | UI SDK (`@ui-sdk/react`, Vercel Labs) | Headless, so the heavy theme never fights the library. Keeps keyboard and screen reader behaviour. Ships an agent bridge used later by the night porter. |
+| Styling | Tailwind v4 plus one tokens file (`src/theme/tokens.css`) | Tokens are the only source of colour, spacing and motion values. |
+| Backend | One Cloudflare Worker with Hono | Serves the SPA and `/api/*` on the same origin, so there is no CORS. |
+| State | One SQLite-backed Durable Object per stay (`StaySession`) | Strong consistency for the booking state machine. |
+| Cache | Cache API with ETag revalidation | Hotel content comes live from the partner API. No KV store. |
+| Abuse control | Turnstile session cookie, Rate Limiting binding | One partner key is shared by every visitor. |
+| Tests | Vitest with the Cloudflare Workers integration, fast-check, Playwright with axe | See `testing.md`. |
+| CI and deploy | GitHub Actions, Wrangler | Deploy only from CI after checks pass. |
+
+Plan: Workers Paid. Do not design around Free plan limits, but keep subrequests per request low.
+
+## UI SDK rules
+
+The library was released in November 2026 and is absent from model training data. Do not write UI SDK code from memory.
+
+1. Before writing or changing any UI SDK code, read `node_modules/@ui-sdk/react/docs/llms.txt` and the skill in `node_modules/@ui-sdk/core/skills/`. These docs match the installed version.
+2. Import each component from its own path, for example `@ui-sdk/react/date-picker`. There is no root import.
+3. React 19 or newer is required.
+4. Parts are unstyled. Style them through `data-slot` and state attributes such as `data-open`, `data-selected`, `data-invalid`.
+5. Version policy: track the latest beta. A daily automated bump must pass the full test suite before merging. No upgrades after the Dec 2 freeze.
+6. If a component misbehaves, check the installed docs and the upstream issue tracker before working around it. Record any workaround in a code comment with the issue link.
+
+## Cloudflare rules
+
+Verify any Cloudflare API, config key or package name through the Cloudflare docs MCP server before using it. Do not rely on memory.
+
+- Workers Static Assets serves the built SPA. Use the single-page-application fallback for unknown paths, and run the Worker first only for `/api/*`.
+- Hono handles routing. Generate binding types with `wrangler types`.
+- `StaySession` is a SQLite-backed Durable Object. One instance per stay, addressed by stay id.
+- Cache API only. Do not add KV, D1, R2 or Queues without asking the owner.
+- Turnstile is verified server-side in `POST /api/session`. Use Cloudflare's published test keys in local dev and tests.
+- Rate Limiting binding is keyed on the session id, not on IP.
+- Secrets are set with `wrangler secret put` or a CI secrets file. Never in `vars`.
+
+## Configuration names
+
+| Name | Kind | Meaning |
+|---|---|---|
+| `PARTNER_API_KEY` | secret | Partner API key |
+| `SESSION_SECRET` | secret | Signs the session cookie |
+| `TURNSTILE_SECRET_KEY` | secret | Turnstile server key |
+| `PARTNER_API_BASE_URL` | var | Partner API staging base URL, from the developer portal |
+| `FIXTURE_MODE` | var | `"true"` serves `fixtures/partner/` instead of calling the partner API |
+| `TURNSTILE_SITE_KEY` | var | Public Turnstile site key |
+
+Local values go in `.dev.vars`, which is gitignored.
+
+## Commands
+
+These script names are the contract. The foundation spec creates them.
+
+| Command | Does |
+|---|---|
+| `npm run dev` | Vite dev server plus `wrangler dev` |
+| `npm run build` | Typecheck and build the SPA into `dist/` |
+| `npm run typecheck` | `tsc --noEmit` for app and Worker |
+| `npm test` | All unit and property tests |
+| `npm run test:worker` | Worker tests in the Workers runtime |
+| `npm run test:e2e` | Playwright with axe, against fixture mode |
+| `npm run lint:tokens` | Fails on raw colour, spacing or duration values in components |
+| `npm run deploy` | `wrangler deploy`, used by CI only |
+
+## Shell portability
+
+The owner works on Windows with PowerShell, and CI runs on Linux.
+
+- Every script must run in both. Put logic in npm scripts and Node scripts (`scripts/*.mjs`), never in bash files.
+- Do not use `&&` chains with POSIX-only commands, `rm -rf`, `export`, or `/tmp` in scripts. Use Node APIs or cross-platform packages.
+- Commands shown to the owner are single-line PowerShell.
+
+## Code conventions
+
+- TypeScript strict mode. No `any` in committed code.
+- Validate every external input with a schema in `shared/` or `worker/partner/`: browser requests, partner API responses, environment variables.
+- Pure logic (price maths, cancellation timeline, state transitions, moon phase) lives in pure functions with property tests.
+- No comments that restate the code. Comment only the reason for something non-obvious.

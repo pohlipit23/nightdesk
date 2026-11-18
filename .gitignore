@@ -1,0 +1,24 @@
+# IMPORTANT: never add .kiro or any sub-folder of it to this file.
+# The hackathon rules require /.kiro to be committed at the repo root.
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+.wrangler/
+
+# Local secrets - never commit
+.dev.vars*
+.env*
+
+# Test output
+coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Editor and OS
+.DS_Store
+Thumbs.db
+*.log
