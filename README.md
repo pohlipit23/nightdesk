@@ -31,10 +31,10 @@ Fill in `.dev.vars` first. For local work use Cloudflare's published Turnstile t
 
 | Name | Kind | Meaning |
 |---|---|---|
-| `PARTNER_API_KEY` | secret | Partner API key (unused until brief 03) |
+| `PARTNER_API_KEY` | secret | Partner API key |
 | `TURNSTILE_SECRET_KEY` | secret | Turnstile server key |
 | `SESSION_SECRET` | secret | Signs the `nd_session` cookie |
-| `PARTNER_API_BASE_URL` | var | Partner API base URL |
+| `PARTNER_API_BASE_URL` | secret | Partner API base URL (https). A secret so `wrangler deploy` never overwrites it with an empty value. `/api/health` reports `degraded` while it or the key is missing outside fixture mode. |
 | `FIXTURE_MODE` | var | `"true"` serves fixtures instead of the partner API |
 | `TURNSTILE_SITE_KEY` | var | Public Turnstile site key |
 | `DEFAULT_CURRENCY` | var | Defaults to `USD` |
@@ -48,7 +48,7 @@ See [`docs/handoff/00-plan.md`](docs/handoff/00-plan.md). Short version: `/api/*
 ## One-time owner steps
 
 1. Create a Turnstile widget for `nightdesk.09-09-09.com` and note the site key and secret.
-2. Set the Worker secrets: `npx wrangler secret put PARTNER_API_KEY`, `TURNSTILE_SECRET_KEY`, `SESSION_SECRET` (a random string of at least 32 characters). `wrangler deploy` fails if one is missing.
+2. Set the Worker secrets: `npx wrangler secret put PARTNER_API_KEY`, `PARTNER_API_BASE_URL`, `TURNSTILE_SECRET_KEY`, `SESSION_SECRET` (a random string of at least 32 characters). `wrangler deploy` fails if one is missing.
 3. Set `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc` and the `TURNSTILE_SITE_KEY` GitHub variable (used for the browser build).
 4. GitHub repository secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BUMP_TOKEN` (fine-grained token with contents and pull requests write). Repository variables: `HEALTH_URL` (the `workers.dev` address until DNS is confirmed), `SDK_FREEZE` (set to `true` on Dec 2, 2026), `TURNSTILE_SITE_KEY`.
 5. Branch protection on `main`: require the jobs `typecheck`, `lint`, `test`, `e2e`, `theme-guard`, and enable auto-merge.

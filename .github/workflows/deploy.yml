@@ -43,4 +43,4 @@ jobs:
             sleep 5
           done
           echo "$body"
-          echo "$body" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const h=JSON.parse(s);if(h.status!=='ok'||h.version!==process.env.EXPECTED_VERSION){console.error('Health check failed');process.exit(1)}})"
+          echo "$body" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const h=JSON.parse(s);if(h.status!=='ok'||h.version!==process.env.EXPECTED_VERSION||h.fixtureMode!==false){console.error('Health check failed: need status ok, the deployed version and fixture mode off');process.exit(1)}})"

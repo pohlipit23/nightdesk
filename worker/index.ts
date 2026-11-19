@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
 import type { CacheStore, Clock } from "./lib/cache";
 import { catchAll, correlationId, errorResponse, onError } from "./lib/errors";
 import { isApiPath } from "./lib/paths";
@@ -32,6 +33,8 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   app.use("*", correlationId());
   app.use("*", catchAll());
+  // Static assets get their headers from public/_headers; this covers every /api/* response.
+  app.use("*", secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }));
   // Registered before the session guard, so the document needs no session.
   app.get("/api/openapi.json", () => getOpenApi());
   app.use("/api/*", sessionGuard(now));

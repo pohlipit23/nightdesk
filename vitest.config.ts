@@ -23,6 +23,7 @@ export default defineConfig({
                 TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
                 SESSION_SECRET: "test-session-secret-0123456789abcdef",
                 PARTNER_API_KEY: "test-partner-key",
+                PARTNER_API_BASE_URL: "https://partner.invalid/v1",
                 FIXTURE_MODE: fixtureMode,
               },
             },

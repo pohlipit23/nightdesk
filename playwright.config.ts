@@ -11,6 +11,7 @@ const e2eVars = {
   TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
   SESSION_SECRET: "e2e-session-secret-0123456789abcdef",
   PARTNER_API_KEY: "e2e-partner-key",
+  PARTNER_API_BASE_URL: "https://partner.invalid/v1",
 };
 writeFileSync(".dev.vars.e2e", Object.entries(e2eVars).map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
 

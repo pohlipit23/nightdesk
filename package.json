@@ -15,6 +15,7 @@
     "e2e": "playwright test",
     "test:e2e": "npm run e2e",
     "contract:live": "node scripts/contract-live.mjs",
+    "predeploy": "node scripts/predeploy-guard.mjs",
     "deploy": "wrangler deploy",
     "types": "wrangler types"
   },

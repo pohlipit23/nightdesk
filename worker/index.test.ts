@@ -156,6 +156,22 @@ describe("routing", () => {
     expect(f).not.toHaveBeenCalled();
   });
 
+  it("health is degraded and names the missing setting when live mode has no partner base URL", async () => {
+    const res = await worker.fetch(
+      new Request("https://example.com/api/health"),
+      stubEnv({ FIXTURE_MODE: "false", PARTNER_API_BASE_URL: "" }),
+      {} as ExecutionContext,
+    );
+    expect(await res.json()).toMatchObject({ status: "degraded", fixtureMode: false, problems: ["partner_base_url"] });
+  });
+
+  it("API responses carry security headers", async () => {
+    const res = await createApp().request("https://example.com/api/health", {}, stubEnv());
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("Strict-Transport-Security")).toContain("max-age=");
+    expect(res.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+  });
+
   it("unknown /api route with a valid cookie is 404 not_found", async () => {
     const res = await createApp({ now: () => NOW }).request("https://example.com/api/nope", { headers: { Cookie: await cookie() } }, stubEnv());
     expect(res.status).toBe(404);
