@@ -19,8 +19,10 @@ Fill in `.dev.vars` first. For local work use Cloudflare's published Turnstile t
 | `npm run dev` | Vite dev server. The Cloudflare Vite plugin runs the Worker in the same process. |
 | `npm run build` | Typecheck, build, and check the shell bundle is under 200 KB gzipped. |
 | `npm run typecheck` | Strict type check of `src/`, `worker/`, `shared/`. |
-| `npm run lint` | ESLint. |
-| `npm test` | Vitest, two projects: `worker` (Workers runtime) and `spa` (jsdom). |
+| `npm run lint` | ESLint, then `lint:tokens`. |
+| `npm run lint:tokens` | Fails on raw colour, spacing or duration values outside `src/theme/`. |
+| `npm run contract:live` | Checks the live partner API against our schemas. Manual only, never run in CI. |
+| `npm test` | Vitest, three projects: `worker` (Workers runtime), `node` (shared and scripts) and `spa` (jsdom). |
 | `npm run test:worker` | Only the Worker project. |
 | `npm run e2e` | Playwright with axe against the built app in fixture mode. |
 | `npm run deploy` | `wrangler deploy`. CI only. |
@@ -60,3 +62,13 @@ Placeholder. Filled in during phase 2.
 ## License
 
 MIT
+
+## Status
+
+| Area | State |
+|---|---|
+| Foundation (Worker, SPA shell, session) | Done |
+| Design system (theme, fright dial, sound, wrapped UI SDK parts) | Done. Browse it at `/gallery` (noindex). |
+| Partner proxy (places, search, stream, property, rooms, cache, fixtures) | Done |
+| Search door and hall, property page, ledger, payment page | Not built. The routes are stubs. |
+| Phase 2 (card payment, booking, cancel, MCP server) | Not started |
