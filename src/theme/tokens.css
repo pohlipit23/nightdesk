@@ -1,0 +1,227 @@
+/*
+ * Night Desk - design tokens. "The Residential Floor, raked".
+ * Supplied externally (built in Claude Code by the owner). Read-only for Kiro.
+ * Need a token that is missing? Append it to docs/handoff/token-requests.md.
+ *
+ * Every raw colour, gradient, shadow and pattern in the app lives in this file.
+ * src/theme/tokens.ts mirrors every name and value here; keep the two in step.
+ *
+ * Per-level values: the fright level is data-fright on <html>
+ * (lights-on | dusk | witching-hour; no attribute means dusk). Reduced motion is
+ * data-motion="reduced" on <html> or prefers-reduced-motion: reduce. Components
+ * never branch on the level for motion or photo grading: they use the tokens and
+ * the blocks at the end of this file change the values.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* ---- Colour: grounds and lines ---- */
+  --nd-ground: #050303;          /* page and stage, the dark at the end of the hall */
+  --nd-ground-raised: #120a07;   /* bars, panels, popovers */
+  --nd-ground-sunken: #0b0605;   /* wells, inputs, the gap under a door */
+  --nd-line: #3a2114;            /* borders and dividers on dark */
+
+  /* ---- Colour: text ---- */
+  --nd-bone: #e9dcc0;            /* primary text on dark */
+  --nd-bone-dim: #cdbf9f;        /* secondary text on dark */
+  --nd-ink: #1d130b;             /* text on parchment and on brass */
+
+  /* ---- Colour: brass (surfaces use --nd-brass-plate, never a flat fill) ---- */
+  --nd-brass: #b08a3e;
+  --nd-brass-bright: #d4b160;    /* labels on dark, hover and active on brass */
+  --nd-brass-dim: #6a5020;       /* disabled brass, thin rules */
+  --nd-nail: #1a100a;            /* nail heads and screw heads on plates */
+
+  /* ---- Colour: paper ---- */
+  --nd-parchment: #e6d9bc;
+
+  /* ---- Colour: wood ---- */
+  --nd-wood: #2e1a10;            /* top of the grain gradient */
+  --nd-wood-deep: #180c06;       /* bottom of the grain gradient */
+  --nd-raw: #e6c98f;             /* raw wood; every raked mark at rest */
+  --nd-gouge: #050201;           /* the dark copy under each raked sliver */
+
+  /* ---- Colour: wallpaper ---- */
+  --nd-damask: #4b4a22;          /* wallpaper ground */
+  --nd-damask-figure: #58572c;   /* wallpaper figure */
+  --nd-damask-shade: #34351a;    /* wallpaper leaf, the darker figure */
+
+  /* ---- Colour: blood ---- */
+  --nd-blood: #7d0b10;           /* the primary action button; old stains */
+  --nd-blood-wet: #d91822;       /* chosen raked mark, filter on. Marks only, never running text. */
+  --nd-blood-dry: #4a0508;       /* trails, handprints, pooled blood in the scenery */
+
+  /* ---- Colour: signals ---- */
+  --nd-ecto: #9df2c4;            /* focus rings. Nothing else. */
+  --nd-ember: #e8834f;           /* errors and warnings */
+
+  /* ---- Colour: light and shade in the hall (scenery; mix alpha with color-mix) ---- */
+  --nd-lamp: #ffb464;            /* warm lamplight, used at low alpha */
+  --nd-lamp-core: #ffe0a8;       /* the bulb */
+  --nd-lamp-dying: #dc5032;      /* a lamp that is failing */
+  --nd-shade: #000000;           /* vignettes and cast shadow, used at low alpha */
+  --nd-carpet: #2a0a0d;          /* the hall runner */
+  --nd-carpet-trim: #3a2b12;     /* the runner's border stripes */
+  --nd-ceiling: #1c150f;
+
+  /* ---- Colour: overlays ---- */
+  --nd-scrim: rgb(3 1 1 / 0.92); /* dialog backdrop */
+  --nd-veil: rgb(8 4 3 / 0.74);  /* a dark well laid over wood (inputs and chips on a door) */
+
+  /* ---- Surfaces: gradients and patterns ---- */
+  --nd-brass-plate: linear-gradient(160deg, #b89a4e, #9e7c32 60%, #a48538);
+  --nd-brass-stud: radial-gradient(circle at 35% 30%, #c9ad68, var(--nd-brass-dim) 60%, #2a1c0a);
+  --nd-wood-grain:
+    radial-gradient(ellipse 100% 90% at 50% 50%, transparent 38%, rgb(0 0 0 / 0.78)),
+    repeating-linear-gradient(90deg, rgb(0 0 0 / 0.24) 0 2px, transparent 2px 9px, rgb(255 220 170 / 0.035) 9px 11px, transparent 11px 23px),
+    linear-gradient(var(--nd-wood), var(--nd-wood-deep));
+  --nd-raw-edge:
+    repeating-linear-gradient(90deg, rgb(60 36 14 / 0.35) 0 2px, transparent 2px 7px),
+    linear-gradient(100deg, var(--nd-raw), #b88c4f 55%, #7d5a2e);
+  --nd-damask-pattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='96'%3E%3Cg fill='%2334351a'%3E%3Cpath d='M30 2C46 18 50 32 30 46 10 32 14 18 30 2Z'/%3E%3Cpath d='M0 50C16 66 20 80 0 94ZM60 50C44 66 40 80 60 94Z'/%3E%3C/g%3E%3Cg fill='%2358572c'%3E%3Ccircle cx='30' cy='24' r='5'/%3E%3Ccircle cx='0' cy='72' r='5'/%3E%3Ccircle cx='60' cy='72' r='5'/%3E%3Cpath d='M30 52l5 20-5 20-5-20Z'/%3E%3Cpath d='M0 4l5 20-5 20ZM60 4l-5 20 5 20Z'/%3E%3C/g%3E%3C/svg%3E");
+  --nd-damask-tile: 60px 96px;
+
+  /* ---- Type ---- */
+  --nd-font-display: "Bodoni Moda", "Didot", "Bodoni MT", Georgia, serif;
+  --nd-font-ui: "Newsreader", Georgia, "Times New Roman", serif;
+  --nd-font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+
+  /* Shipped weights: display 500 and 700, ui 400 and 600, mono 400 and 600. */
+  --nd-weight-regular: 400;
+  --nd-weight-medium: 500;
+  --nd-weight-semibold: 600;
+  --nd-weight-bold: 700;
+
+  /* Sizes in rem so the guest's font setting is respected. Nothing under --nd-text-1; body is --nd-text-2. */
+  --nd-text-1: 0.875rem;  /* 14px: small print, captions */
+  --nd-text-2: 1rem;      /* 16px: body, controls */
+  --nd-text-3: 1.125rem;  /* 18px: plate labels, lead text */
+  --nd-text-4: 1.25rem;   /* 20px: typed field values on the door */
+  --nd-text-5: 1.5rem;    /* 24px: section headings */
+  --nd-text-6: 1.875rem;  /* 30px: totals, scene headings on a phone */
+  --nd-text-7: 2.25rem;   /* 36px: the reserve bar total */
+  --nd-text-8: 3rem;      /* 48px: scene headings */
+
+  --nd-leading-tight: 1.05; /* display headings */
+  --nd-leading-snug: 1.2;   /* labels, plates, short lines */
+  --nd-leading-body: 1.5;   /* running text */
+
+  --nd-tracking-caps: 0.14em;  /* small capitals on plates and labels */
+  --nd-tracking-label: 0.08em; /* lighter tracking for small uppercase notes */
+
+  --nd-measure: 68ch;          /* longest line of running text (under 75 characters) */
+
+  /* Raked mark heights. A mark is never under --nd-mark-1. */
+  --nd-mark-1: 40px;
+  --nd-mark-2: 56px;
+  --nd-mark-3: 80px;
+  --nd-mark-4: 112px;
+
+  /* ---- Space ---- */
+  --nd-space-1: 4px;
+  --nd-space-2: 8px;
+  --nd-space-3: 12px;
+  --nd-space-4: 16px;
+  --nd-space-5: 24px;
+  --nd-space-6: 32px;
+  --nd-space-7: 48px;
+  --nd-space-8: 64px;
+
+  --nd-target-min: 44px;       /* smallest touch target, both axes */
+  --nd-focus-width: 2px;
+  --nd-focus-offset: 2px;
+
+  /* ---- Radius ---- */
+  --nd-radius-1: 2px;          /* buttons and plates */
+  --nd-radius-2: 4px;
+  --nd-radius-3: 8px;
+  --nd-radius-pill: 999px;     /* studs and key fobs only */
+
+  /* ---- Shadow ---- */
+  --nd-shadow-1: 0 2px 4px rgb(0 0 0 / 0.7);    /* small fittings: knobs, door numbers */
+  --nd-shadow-2: 0 5px 9px rgb(0 0 0 / 0.65);   /* plates and tabs nailed to wood */
+  --nd-shadow-3: 0 8px 14px rgb(0 0 0 / 0.6);   /* signs, notices, boards */
+  --nd-shadow-4: 0 10px 24px rgb(0 0 0 / 0.6);  /* popovers, menus, floating chips */
+  --nd-shadow-up: 0 -10px 14px rgb(0 0 0 / 0.6); /* bars pinned to the bottom edge */
+  --nd-shadow-bevel: inset 0 0 0 2px #4a3612;   /* the edge of a brass plate; combine with an elevation */
+  --nd-shadow-keyline: inset 0 0 0 1px var(--nd-line);
+  --nd-shadow-panel: inset 0 0 0 3px #0d0604, inset 0 0 0 7px var(--nd-line), inset 0 0 30px rgb(0 0 0 / 0.6); /* door panel moulding */
+  --nd-shadow-ring: 0 0 0 3px #caa46a, 0 0 0 5px #120a06; /* brass ring round a bored hole */
+  /*
+   * Dark halo behind the focus ring, so the ring holds 3:1 on parchment and brass too.
+   * Focus style: outline: var(--nd-focus-width) solid var(--nd-ecto);
+   * outline-offset: var(--nd-focus-offset); box-shadow: var(--nd-shadow-focus) (plus any shadow the part already has).
+   */
+  --nd-shadow-focus: 0 0 0 calc(var(--nd-focus-offset) + var(--nd-focus-width) + 2px) var(--nd-ground);
+
+  /* ---- Layers ---- */
+  --nd-z-below: -1;    /* set dressing behind its own stacking context */
+  --nd-z-scenery: 1;   /* scenery: always under content */
+  --nd-z-content: 2;
+  --nd-z-raised: 3;    /* tabs and sticky parts inside a scene */
+  --nd-z-scene: 10;    /* a scene laid over the hall (the room door, the search door) */
+  --nd-z-bar: 20;      /* header with the dial and mute, the reserve bar */
+  --nd-z-popover: 30;  /* menus, selects, date picker */
+  --nd-z-dialog: 40;   /* dialogs and their scrim */
+  --nd-z-toast: 50;    /* live notices */
+
+  /* ---- Opacity ---- */
+  --nd-opacity-struck: 0.55;   /* a raked mark that cannot be chosen (keeps 4:1 on wood) */
+
+  /* ---- Motion: Dusk values (the default level) ---- */
+  --nd-dur-1: 120ms;
+  --nd-dur-2: 240ms;
+  --nd-dur-3: 480ms;
+  --nd-dur-walk: 1s;           /* scene moves only; walking in is two of these, at most 1.6s in total */
+  --nd-dur-ambient: 6s;        /* one cycle of ambient light; animations may use multiples */
+
+  --nd-ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);     /* things arriving */
+  --nd-ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);  /* ambient light */
+  --nd-ease-walk: cubic-bezier(0.45, 0.05, 0.3, 1);  /* a step down the hall */
+  --nd-ease-swing: cubic-bezier(0.3, 0.1, 0.2, 1);   /* a door swinging in */
+
+  --nd-ambient-state: running; /* use as animation-play-state on every ambient animation */
+  --nd-motion-travel: 1;       /* multiply any movement distance by this; 0 means opacity only */
+
+  /* ---- Photo grading ---- */
+  --nd-photo-grade: sepia(0.42) saturate(0.75) brightness(0.8) contrast(1.08); /* lamplight grade on hotel photos */
+}
+
+/* ---- Per level ---- */
+
+:root[data-fright="lights-on"] {
+  --nd-dur-2: var(--nd-dur-1);
+  --nd-dur-3: var(--nd-dur-1);
+  --nd-dur-walk: 0s;
+  --nd-ambient-state: paused;
+  --nd-motion-travel: 0;
+  --nd-photo-grade: none;
+}
+
+/* Witching Hour keeps the Dusk motion values; it differs in presentation only. */
+
+/*
+ * Reduced motion forces the Lights On motion profile at every level.
+ * Presentation (photo grading) is not a motion value and does not change here.
+ * A 0s duration is a cut: do not wait for transitionend or animationend when it is 0s.
+ */
+:root[data-motion="reduced"],
+:root[data-motion="reduced"][data-fright] {
+  --nd-dur-2: var(--nd-dur-1);
+  --nd-dur-3: var(--nd-dur-1);
+  --nd-dur-walk: 0s;
+  --nd-ambient-state: paused;
+  --nd-motion-travel: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root,
+  :root[data-fright] {
+    --nd-dur-2: var(--nd-dur-1);
+    --nd-dur-3: var(--nd-dur-1);
+    --nd-dur-walk: 0s;
+    --nd-ambient-state: paused;
+    --nd-motion-travel: 0;
+  }
+}

@@ -70,13 +70,34 @@ Moving from the hall to a room is one continuous move: the view turns to the doo
 | `--nd-damask` | `#4b4a22` | Wallpaper ground |
 | `--nd-damask-figure` | `#58572c` | Wallpaper figure |
 | `--nd-blood` | `#7d0b10` | The primary action button. Old stains. |
-| `--nd-blood-wet` | `#cf1420` | A raked mark the guest has chosen, or a filter that is on. Marks only, never running text. |
+| `--nd-blood-wet` | `#d91822` | A raked mark the guest has chosen, or a filter that is on. Marks only, never running text. (Was `#cf1420`, which gave 2.97:1 on `--nd-wood`; now 3.23:1.) |
 | `--nd-blood-dry` | `#4a0508` | Trails, handprints, pooled blood in the scenery |
 | `--nd-ecto` | `#9df2c4` | Focus rings. Nothing else. |
 | `--nd-ember` | `#e8834f` | Errors and warnings |
+| `--nd-nail` | `#1a100a` | Nail and screw heads on plates |
+| `--nd-gouge` | `#050201` | The dark copy under each raked sliver |
+| `--nd-damask-shade` | `#34351a` | Wallpaper leaf, the darker figure |
+| `--nd-lamp`, `--nd-lamp-core`, `--nd-lamp-dying` | `#ffb464`, `#ffe0a8`, `#dc5032` | Lamplight in the hall (scenery). Apply alpha with `color-mix()`. |
+| `--nd-shade` | `#000000` | Vignettes and cast shadow in the hall, at low alpha through `color-mix()` |
+| `--nd-carpet`, `--nd-carpet-trim`, `--nd-ceiling` | `#2a0a0d`, `#3a2b12`, `#1c150f` | Hall runner, its border stripes, the ceiling |
+| `--nd-scrim` | `rgb(3 1 1 / 0.92)` | Dialog backdrop |
+| `--nd-veil` | `rgb(8 4 3 / 0.74)` | A dark well over wood: inputs and chips on a door |
 
-- `--nd-neon` is retired with the VACANCY sign. Do not use it.
-- Brass surfaces use a three-stop gradient of `--nd-brass` tones, never a flat fill.
+- `--nd-neon` is retired with the VACANCY sign. It is not defined. Do not use it.
+- Brass surfaces use `--nd-brass-plate`, never a flat fill. Its darkest stop keeps `--nd-ink` at 4.5:1.
+
+### Surfaces
+
+Recipes that need raw colour live in the tokens as whole background values. Use them as background layers; add your own lamplight layer on top with `color-mix(in srgb, var(--nd-lamp) 16%, transparent)`.
+
+| Token | What it is |
+|---|---|
+| `--nd-brass-plate` | The three-stop brass gradient for plates, signs, studs and keys |
+| `--nd-brass-stud` | Radial brass for knobs and round fittings |
+| `--nd-wood-grain` | Varnished door wood: vignette, grain and the `--nd-wood` to `--nd-wood-deep` gradient |
+| `--nd-raw-edge` | Raw wood at a broken edge (round the gashes) |
+| `--nd-damask-pattern` with `--nd-damask-tile` | The wallpaper tile. Use as `var(--nd-damask-pattern) 0 0 / var(--nd-damask-tile), var(--nd-damask)` |
+| `--nd-photo-grade` | The `filter` that grades a hotel photo like lamplight. It is `none` at Lights On, so components never branch on the level for it. |
 - Do not introduce new accent hues. Blue, green and purple belong to nothing in this house except the focus ring.
 
 ## Typography
@@ -92,13 +113,54 @@ All fonts are open-licensed and self-hosted (no third-party font requests).
 - Raked marks are not a font. They are drawn. See "Raked marks".
 - Do not use a novelty horror typeface (dripping, scribbled or distressed display faces) anywhere. The round 7 mockup tried one and it was rejected.
 - Body text is at least 16px. Nothing is smaller than 14px. Line length stays under 75 characters.
+- Weights shipped: Bodoni Moda 500 and 700, Newsreader 400 and 600, IBM Plex Mono 400 and 600, through `--nd-weight-regular` 400, `--nd-weight-medium` 500, `--nd-weight-semibold` 600, `--nd-weight-bold` 700. No italics are shipped.
+- Type size: `--nd-text-1` to `--nd-text-8` = 14, 16, 18, 20, 24, 30, 36, 48 px (set in rem). Body is `--nd-text-2`; nothing goes under `--nd-text-1`.
+- Leading: `--nd-leading-tight` 1.05 (display), `--nd-leading-snug` 1.2 (labels, plates), `--nd-leading-body` 1.5. Tracking: `--nd-tracking-caps` 0.14em for small capitals, `--nd-tracking-label` 0.08em. Line length: `--nd-measure` 68ch.
+- Raked mark height: `--nd-mark-1` to `--nd-mark-4` = 40, 56, 80, 112 px.
 
 ## Scales
 
 - Spacing: `--nd-space-1` to `--nd-space-8` = 4, 8, 12, 16, 24, 32, 48, 64 px.
+- Sizes: `--nd-target-min` 44px, `--nd-focus-width` 2px, `--nd-focus-offset` 2px.
 - Radius: `--nd-radius-1` 2px, `--nd-radius-2` 4px, `--nd-radius-3` 8px, `--nd-radius-pill`.
 - Duration: `--nd-dur-1` 120ms, `--nd-dur-2` 240ms, `--nd-dur-3` 480ms, `--nd-dur-walk` 1s, `--nd-dur-ambient` 6s or longer.
 - `--nd-dur-walk` is for scene moves only: one step down the hall, and each of the two phases of walking in (the turn, then the push through). Walking in takes at most 1.6s in total.
+- Easing: `--nd-ease-out` (arriving), `--nd-ease-in-out` (ambient light), `--nd-ease-walk` (a step down the hall), `--nd-ease-swing` (a door swinging in).
+- Opacity: `--nd-opacity-struck` 0.55 for a raked mark that cannot be chosen (4:1 on wood).
+
+### Shadow
+
+| Token | Use |
+|---|---|
+| `--nd-shadow-1` | Small fittings: knobs, door numbers |
+| `--nd-shadow-2` | Plates and tabs nailed to wood |
+| `--nd-shadow-3` | Signs, notices, boards |
+| `--nd-shadow-4` | Popovers, menus, floating chips |
+| `--nd-shadow-up` | Bars pinned to the bottom edge |
+| `--nd-shadow-bevel` | The edge of a brass plate. Combine with an elevation: `box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2)` |
+| `--nd-shadow-keyline` | A 1px `--nd-line` keyline inside a control |
+| `--nd-shadow-panel` | Door panel moulding |
+| `--nd-shadow-ring` | Brass ring round a bored hole (room thumbnails) |
+| `--nd-shadow-focus` | Dark halo behind the focus ring. See "Accessibility". |
+
+### Layers
+
+`--nd-z-below` -1, `--nd-z-scenery` 1, `--nd-z-content` 2, `--nd-z-raised` 3, `--nd-z-scene` 10, `--nd-z-bar` 20, `--nd-z-popover` 30, `--nd-z-dialog` 40, `--nd-z-toast` 50. Scenery always sits under content.
+
+### Motion per level
+
+`tokens.css` changes these values by `data-fright` and by reduced motion. Components use the tokens and never check the level.
+
+| Token | Dusk and Witching Hour | Lights On, and reduced motion at any level |
+|---|---|---|
+| `--nd-dur-1` | 120ms | 120ms |
+| `--nd-dur-2` | 240ms | 120ms |
+| `--nd-dur-3` | 480ms | 120ms |
+| `--nd-dur-walk` | 1s | 0s (a cut; do not wait for `transitionend`) |
+| `--nd-ambient-state` | `running` | `paused`. Use as `animation-play-state` on every ambient animation. |
+| `--nd-motion-travel` | 1 | 0. Multiply every movement distance by it, so Lights On is opacity only. |
+
+`tokens.ts` exports the same values as numbers for timers in `motionByLevel` and `reducedMotion`.
 
 Corners in this house are square or nearly so: `--nd-radius-1` for buttons and plates, `--nd-radius-pill` only for studs and key fobs.
 
@@ -180,7 +242,7 @@ Set as `data-fright` on `<html>`. The token values for motion change per level; 
 
 ## Accessibility
 
-- Focus is always visible: a 2px `--nd-ecto` ring with a 2px offset.
+- Focus is always visible: a 2px `--nd-ecto` ring with a 2px offset, over the dark `--nd-shadow-focus` halo (`outline: var(--nd-focus-width) solid var(--nd-ecto); outline-offset: var(--nd-focus-offset); box-shadow: var(--nd-shadow-focus)`). Without the halo the ring is 1.06:1 on parchment.
 - Text contrast meets WCAG AA at every fright level. `--nd-blood-wet` is approved for marks only. `--nd-brass-bright` is approved for text on `--nd-ground`, `--nd-ground-raised` and wood. Text on brass or parchment is `--nd-ink`.
 - Every themed label has a plain accessible name. See `copy-voice.md`.
 - State is never shown by colour alone. A chosen mark also says so in type; a mark that cannot be chosen also says why.
