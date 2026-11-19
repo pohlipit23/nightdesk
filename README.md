@@ -1,6 +1,6 @@
 # Night Desk
 
-A hotel booking flow on one Cloudflare Worker: a Vite + React 19 SPA served through Workers Static Assets, and a Hono API under `/api/*` on the same origin. Live at https://nightdesk.06-06-06.com.
+A hotel booking flow on one Cloudflare Worker: a Vite + React 19 SPA served through Workers Static Assets, and a Hono API under `/api/*` on the same origin. Live at https://nightdesk.09-09-09.com.
 
 ## Setup
 
@@ -45,12 +45,12 @@ See [`docs/handoff/00-plan.md`](docs/handoff/00-plan.md). Short version: `/api/*
 
 ## One-time owner steps
 
-1. Create a Turnstile widget for `nightdesk.06-06-06.com` and note the site key and secret.
+1. Create a Turnstile widget for `nightdesk.09-09-09.com` and note the site key and secret.
 2. Set the Worker secrets: `npx wrangler secret put PARTNER_API_KEY`, `TURNSTILE_SECRET_KEY`, `SESSION_SECRET` (a random string of at least 32 characters). `wrangler deploy` fails if one is missing.
 3. Set `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc` and the `TURNSTILE_SITE_KEY` GitHub variable (used for the browser build).
 4. GitHub repository secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BUMP_TOKEN` (fine-grained token with contents and pull requests write). Repository variables: `HEALTH_URL` (the `workers.dev` address until DNS is confirmed), `SDK_FREEZE` (set to `true` on Dec 2, 2026), `TURNSTILE_SITE_KEY`.
 5. Branch protection on `main`: require the jobs `typecheck`, `lint`, `test`, `e2e`, `theme-guard`, and enable auto-merge.
-6. DNS: the custom domain in `wrangler.jsonc` needs `06-06-06.com` on the same Cloudflare account. Keep `workers_dev: true` until it resolves.
+6. DNS: the custom domain in `wrangler.jsonc` needs `09-09-09.com` on the same Cloudflare account. Keep `workers_dev: true` until it resolves.
 7. The `namespace_id` values `1001`, `1002`, `1003` in `ratelimits` must not collide with other Workers on the account. Change them if they do.
 
 ## Judge instructions

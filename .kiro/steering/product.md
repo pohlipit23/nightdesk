@@ -11,7 +11,7 @@ The full plan is in `docs/handoff/00-plan.md`. That file wins over this one if t
 Night Desk is a real, working hotel booking web app dressed as the front desk of a grand old hotel at night. A guest searches live hotel inventory, picks a room, fills in guest details, pays by card and receives a real booking.
 
 - Hackathon: Kiroween 2026, Costume Contest category ("spooky design elements that enhance your app's function").
-- Public URL: `https://nightdesk.06-06-06.com`.
+- Public URL: `https://nightdesk.09-09-09.com`.
 - Submission deadline: Dec 4, 2026, 2:00 pm Pacific Time. The app must stay live and free to use until Jan 29, 2027.
 
 ## Audience

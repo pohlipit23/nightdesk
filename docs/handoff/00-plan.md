@@ -10,7 +10,7 @@ Night Desk is a real, working hotel booking web app dressed as the front desk of
 - Entrant: solo, individual entry. Bonus entries: Best Startup Project, blog post, social post.
 - Submission deadline: Dec 4, 2026, 2:00 pm Pacific Time (Dec 5, 6:00 am Malaysia time). No extensions.
 - Judging runs until Jan 29, 2027. The live app must work, free of charge, until then.
-- Public URL: `https://nightdesk.06-06-06.com` (Cloudflare). Use a `workers.dev` address until DNS is set.
+- Public URL: `https://nightdesk.09-09-09.com` (Cloudflare). Use a `workers.dev` address until DNS is set.
 
 ### Positioning against the nearest prior entry
 
@@ -179,7 +179,7 @@ Each brief in this folder becomes one Design-First spec in Kiro.
 - Staging destinations that reliably return refundable hotels.
 - Whether staging supplier bookings can reach a real hotel's reservation system.
 - Kiro hackathon credits: request before Dec 1, 12:00 pm Pacific Time.
-- GitHub repo, DNS record for `nightdesk.06-06-06.com`, Turnstile site key.
+- GitHub repo, DNS record for `nightdesk.09-09-09.com`, Turnstile site key.
 - Design tokens delivered into `src/theme/` before brief 02 starts (section 10).
 
 ## 10. Work done outside Kiro

@@ -50,7 +50,7 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 - **Kiro_Log**: `docs/kiro-log.md`.
 - **Fixture_Mode**: A Worker mode in which Partner_Client responses come from local fixtures instead of the Partner_API.
 - **CI**: The GitHub Actions workflows for tests and deploy.
-- **Public_URL**: `https://nightdesk.06-06-06.com`, or a `workers.dev` address until DNS is set.
+- **Public_URL**: `https://nightdesk.09-09-09.com`, or a `workers.dev` address until DNS is set.
 
 ## Requirements
 

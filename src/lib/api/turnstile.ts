@@ -7,6 +7,7 @@ interface TurnstileApi {
       "error-callback": () => void;
       "expired-callback": () => void;
       appearance?: "always" | "execute" | "interaction-only";
+      retry?: "auto" | "never";
     },
   ): string;
   remove(widgetId: string): void;
@@ -50,6 +51,8 @@ export async function getTurnstileToken(siteKey: string): Promise<string> {
     const widgetId = api.render(container, {
       sitekey: siteKey,
       appearance: "interaction-only",
+      // The error callback removes the widget, so Turnstile's own auto-retry would throw "Nothing to reset".
+      retry: "never",
       callback: (token) => {
         cleanup(widgetId);
         resolve(token);

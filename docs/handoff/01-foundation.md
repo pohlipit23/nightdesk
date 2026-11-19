@@ -2,7 +2,7 @@
 
 ## Goal
 
-Stand up the empty Night Desk project so every later brief has a place to land: one Cloudflare Worker that serves a Vite + React 19 + TypeScript SPA and a Hono API on the same origin, a Turnstile-verified session with rate limiting, an app shell with the five flow routes, a working test stack, and CI that deploys to `https://nightdesk.06-06-06.com`. No booking features yet.
+Stand up the empty Night Desk project so every later brief has a place to land: one Cloudflare Worker that serves a Vite + React 19 + TypeScript SPA and a Hono API on the same origin, a Turnstile-verified session with rate limiting, an app shell with the five flow routes, a working test stack, and CI that deploys to `https://nightdesk.09-09-09.com`. No booking features yet.
 
 ## Out of scope
 
@@ -82,7 +82,7 @@ As the entrant, I want main to always be deployable and deployed.
 
 - R01.9.1 WHEN a pull request is opened or updated THE SYSTEM SHALL run typecheck, lint, unit tests and e2e tests in GitHub Actions and block merge on failure.
 - R01.9.2 WHEN a commit lands on `main` and all checks pass THE SYSTEM SHALL deploy with Wrangler using the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
-- R01.9.3 THE SYSTEM SHALL attach the custom domain `nightdesk.06-06-06.com` to the Worker and keep a `workers.dev` address enabled until DNS is confirmed.
+- R01.9.3 THE SYSTEM SHALL attach the custom domain `nightdesk.09-09-09.com` to the Worker and keep a `workers.dev` address enabled until DNS is confirmed.
 - R01.9.4 WHEN a deploy finishes THE SYSTEM SHALL call `GET /api/health` on the deployed URL and fail the job if the status is not 200.
 - R01.9.5 THE SYSTEM SHALL expose the deployed git commit as `version` in the health response.
 
@@ -192,7 +192,7 @@ None. Briefs 02 to 06 depend on this one.
 - Vitest with the Cloudflare Workers integration, fast-check, Playwright with axe, GitHub Actions.
 - UI SDK tracks the latest beta through a daily bump that must pass the suite; freeze on Dec 2.
 - Public repo, MIT license, `/.kiro` committed, no secrets in the repo.
-- Public URL `https://nightdesk.06-06-06.com`.
+- Public URL `https://nightdesk.09-09-09.com`.
 
 ## Open questions
 

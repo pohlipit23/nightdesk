@@ -2,7 +2,7 @@
 
 ## Overview
 
-Foundation stands up the empty Night Desk project: one Cloudflare Worker that serves a Vite + React 19 + TypeScript SPA through Workers Static Assets and a Hono API under `/api/*` on the same origin. It adds a Turnstile-verified, HMAC-signed session cookie, per-session rate limiting, one JSON error envelope, an app shell with the five flow routes, a Vitest/fast-check/Playwright test stack, and GitHub Actions for CI, deploy to `https://nightdesk.06-06-06.com`, and a daily UI SDK bump. No booking features exist yet.
+Foundation stands up the empty Night Desk project: one Cloudflare Worker that serves a Vite + React 19 + TypeScript SPA through Workers Static Assets and a Hono API under `/api/*` on the same origin. It adds a Turnstile-verified, HMAC-signed session cookie, per-session rate limiting, one JSON error envelope, an app shell with the five flow routes, a Vitest/fast-check/Playwright test stack, and GitHub Actions for CI, deploy to `https://nightdesk.09-09-09.com`, and a daily UI SDK bump. No booking features exist yet.
 
 Source of truth: `docs/handoff/01-foundation.md` (brief) and `docs/handoff/00-plan.md` (master plan, wins on conflict). Requirement IDs `R01.x.x` and property IDs `P01.x` are kept verbatim. Notation: TypeScript (React, Hono and Workers are TypeScript stacks; no pseudocode is used).
 
@@ -82,7 +82,7 @@ sequenceDiagram
 - Vitest with the Cloudflare Workers integration, fast-check, Playwright with axe, GitHub Actions.
 - UI SDK tracks the latest beta through a daily bump that must pass the suite; freeze on Dec 2.
 - Public repo, MIT license, `/.kiro` committed, no secrets in the repo.
-- Public URL `https://nightdesk.06-06-06.com`.
+- Public URL `https://nightdesk.09-09-09.com`.
 
 ## Files
 
@@ -279,7 +279,7 @@ export interface Env {
   "compatibility_date": "<set at scaffold time to the current date>",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,                                  // keep until DNS is confirmed (R01.9.3)
-  "routes": [{ "pattern": "nightdesk.06-06-06.com", "custom_domain": true }],
+  "routes": [{ "pattern": "nightdesk.09-09-09.com", "custom_domain": true }],
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",

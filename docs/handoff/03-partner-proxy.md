@@ -17,7 +17,7 @@ Source of truth for every partner path, field and limit: the public developer po
 ### Story 1 - PartnerClient core
 As the operator, I want one module to hold the key and speak the partner protocol.
 
-- R03.1.1 THE SYSTEM SHALL send every partner request with `Authorization: Bearer <PARTNER_API_KEY>`, a `User-Agent` of `NightDesk/<version> (+https://nightdesk.06-06-06.com)`, `Accept: application/json` and an `X-Currency` header.
+- R03.1.1 THE SYSTEM SHALL send every partner request with `Authorization: Bearer <PARTNER_API_KEY>`, a `User-Agent` of `NightDesk/<version> (+https://nightdesk.09-09-09.com)`, `Accept: application/json` and an `X-Currency` header.
 - R03.1.2 THE SYSTEM SHALL take the currency from the route's `currency` input when it is in the `SUPPORTED_CURRENCIES` allowlist, else use `DEFAULT_CURRENCY` (USD).
 - R03.1.3 WHEN a partner response is successful THE SYSTEM SHALL unwrap the `{"data": ...}` envelope and return only `data` to the route.
 - R03.1.4 THE SYSTEM SHALL apply timeouts of 10 seconds for places, property content and images, 20 seconds for search and rooms, and a 30 second idle timeout between frames on the search stream.

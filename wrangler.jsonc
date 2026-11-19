@@ -5,7 +5,7 @@
   "compatibility_date": "2026-11-16",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  "routes": [{ "pattern": "nightdesk.06-06-06.com", "custom_domain": true }],
+  "routes": [{ "pattern": "nightdesk.09-09-09.com", "custom_domain": true }],
   "assets": {
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
@@ -14,7 +14,7 @@
   "vars": {
     "PARTNER_API_BASE_URL": "",
     "FIXTURE_MODE": "false",
-    "TURNSTILE_SITE_KEY": "",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGIKCXeZFT0M-ae5",
     "DEFAULT_CURRENCY": "USD"
   },
   "secrets": { "required": ["PARTNER_API_KEY", "TURNSTILE_SECRET_KEY", "SESSION_SECRET"] },
