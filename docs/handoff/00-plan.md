@@ -131,6 +131,7 @@ Cloudflare Worker (Hono)
 | `POST /api/stays/:id/prebook` | Re-confirm price and availability | `POST /shopping/prebook` |
 | `POST /api/stays/:id/acknowledge-price` | Guest accepts a changed price | none (Durable Object) |
 | `GET /api/health` | Liveness | none |
+| `GET /api/openapi.json` | OpenAPI document for the routes above (no session) | none |
 
 ### Partner API facts the client must respect
 

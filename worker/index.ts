@@ -1,15 +1,30 @@
 import { Hono } from "hono";
+import type { CacheStore, Clock } from "./lib/cache";
 import { catchAll, correlationId, errorResponse, onError } from "./lib/errors";
 import { isApiPath } from "./lib/paths";
+import { defaultClientFactory, partnerContext, type ClientFactory } from "./lib/partner-context";
 import { ipRateLimit, rateLimit } from "./lib/rateLimit";
 import { nowSec, sessionGuard, type Env } from "./lib/session";
+import type { PartnerClient } from "./partner/partner-client";
 import { health } from "./routes/health";
+import { getOpenApi } from "./routes/openapi";
+import { getPlaces } from "./routes/places";
+import { getProperty, getPropertyImages } from "./routes/properties";
+import { getRooms } from "./routes/rooms";
+import { postSearch } from "./routes/search";
+import { postSearchStream } from "./routes/search-stream";
 import { postSession } from "./routes/session";
 
-export type AppEnv = { Bindings: Env; Variables: { correlationId: string; sid: string } };
+export type AppEnv = {
+  Bindings: Env;
+  Variables: { correlationId: string; sid: string; client: PartnerClient; cache: CacheStore; clock: Clock };
+};
 
 export interface AppOptions {
   now?: () => number;
+  clientFactory?: ClientFactory;
+  cacheStore?: CacheStore;
+  clock?: Clock;
 }
 
 export function createApp(options: AppOptions = {}): Hono<AppEnv> {
@@ -17,11 +32,25 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   app.use("*", correlationId());
   app.use("*", catchAll());
+  // Registered before the session guard, so the document needs no session.
+  app.get("/api/openapi.json", () => getOpenApi());
   app.use("/api/*", sessionGuard(now));
   app.use("/api/*", rateLimit());
   app.use("/api/session", ipRateLimit());
+  const partner = partnerContext({
+    clientFactory: options.clientFactory ?? defaultClientFactory,
+    ...(options.cacheStore ? { cacheStore: options.cacheStore } : {}),
+    clock: options.clock ?? { now: () => Date.now() },
+  });
+  for (const path of ["/api/places", "/api/search", "/api/search/*", "/api/properties/*"]) app.use(path, partner);
   app.post("/api/session", postSession(now));
   app.get("/api/health", health);
+  app.get("/api/places", getPlaces);
+  app.post("/api/search", postSearch);
+  app.post("/api/search/stream", postSearchStream);
+  app.get("/api/search/:searchId/rooms", getRooms);
+  app.get("/api/properties/:id", getProperty);
+  app.get("/api/properties/:id/images", getPropertyImages);
   app.notFound((c) => errorResponse(c, 404, "not_found", "This corridor leads nowhere."));
   app.onError(onError);
   return app;
@@ -37,4 +66,3 @@ export default {
 };
 
 export { StaySession } from "./stay/StaySession";
-

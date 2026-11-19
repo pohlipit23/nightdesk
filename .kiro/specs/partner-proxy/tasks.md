@@ -169,68 +169,68 @@ Conventions that apply to every task:
     - In `worker/partner/stream.test.ts` with fake timers: heartbeat at 15 s and every 15 s after, 30 s idle timeout, abort within 1 s on cancel, exactly one `error` frame after a post-first-frame failure, and forwarding within 50 ms of arrival.
     - _Requirements: 6.6, 6.7, 6.8, 6.10, 11.7, 14.3_
 
-- [ ] 7. Routes and wiring
-  - [ ] 7.1 Add route helpers and the client factory
+- [x] 7. Routes and wiring
+  - [x] 7.1 Add route helpers and the client factory
     - Create the client factory that chooses the live or fixture client once per request from `FIXTURE_MODE`, the `respondFailure(c, failure)` helper that calls `mapPartnerFailure` and sets `Retry-After` on 429, the `X-Night-Desk-Fixture: 1` middleware, and an `app.onError` handler that logs only route and correlation id and returns 500 `internal`.
     - Add a validation helper that returns 400 `invalid_request` through `formatFirstIssue`.
     - _Requirements: 1.14, 2.1, 2.13, 3.3, 11.6, 13.5, 13.6_
 
-  - [ ] 7.2 Implement `GET /api/places`
+  - [x] 7.2 Implement `GET /api/places`
     - Create `worker/routes/places.ts`: validate `q` (3 to 80 characters after trimming), build the key, read the cache, call `client.places`, map types and drop unmappable rows, store for 1 hour, and return `{places, properties}` with empty arrays when nothing matches. Store nothing on failure.
     - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7_
 
-  - [ ] 7.3 Implement `POST /api/search`
+  - [x] 7.3 Implement `POST /api/search`
     - Create `worker/routes/search.ts`: validate the strict `SearchRequest`, apply `RL_SEARCH` keyed on the session id, call `client.search`, normalize, pass `progress` through unchanged, and send `Cache-Control: no-store` on success and error. Return a success response with zero results for an empty list at progress 1.
     - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 5.13, 5.14, 13.3, 13.4_
 
-  - [ ] 7.4 Implement `POST /api/search/stream`
+  - [x] 7.4 Implement `POST /api/search/stream`
     - Create `worker/routes/search-stream.ts`: validate, apply `RL_SEARCH`, await the first upstream chunk and return a JSON `ApiError` if it fails, otherwise return the stream proxy response with `Content-Type: text/event-stream` and `Cache-Control: no-store`. Pass `searchContext` for expired searches.
     - _Requirements: 6.1, 6.9, 6.10, 13.3, 13.4_
 
-  - [ ] 7.5 Implement property content and image routes
+  - [x] 7.5 Implement property content and image routes
     - Create `worker/routes/properties.ts` for `GET /api/properties/:id` (using `resolveProperty`, adding `X-Night-Desk-Stale: 1` only when serving a stale copy) and `GET /api/properties/:id/images` (validate `page` and `perPage`, cache per page for 24 hours, return an empty page beyond the last page). Return 404 `not_found` without caching.
     - _Requirements: 7.1, 7.2, 7.5, 7.6, 7.7, 7.11, 8.1, 8.2, 8.3, 8.6, 8.7, 8.8_
 
-  - [ ] 7.6 Implement `GET /api/search/:searchId/rooms`
+  - [x] 7.6 Implement `GET /api/search/:searchId/rooms`
     - Create `worker/routes/rooms.ts`: validate `propertyId` (1 to 128 characters), call `client.rooms` with `searchContext`, return `{offers, boardLabels}` with `Cache-Control: no-store` and no cache writes, return 410 `search_expired` for an unknown or expired search, and return an empty `offers` array when there are none.
     - _Requirements: 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.8, 9.9_
 
-  - [ ] 7.7 Implement `GET /api/openapi.json`
+  - [x] 7.7 Implement `GET /api/openapi.json`
     - Create `worker/routes/openapi.ts`. Check current docs and choose a Hono-compatible, Zod-based generator. Register routes and schemas in a fixed order, serialize with a stable key order, include no clock-derived values, and require no session.
     - _Requirements: 3.6, 3.10, 13.1_
 
-  - [ ] 7.8 Wire the routes into the Worker
+  - [x] 7.8 Wire the routes into the Worker
     - Register all route groups in `worker/index.ts` behind the session guard and rate limit middleware from brief 01. Exempt only `GET /api/openapi.json`. Set the cache store and client factory in context and add the route paths to the plan's route table if missing.
     - Run `wrangler types` to refresh binding types. Add no KV, D1, R2 or Queues bindings.
     - _Requirements: 10.1, 13.1, 13.2, 13.3, 13.4_
 
-  - [ ]* 7.9 Write property test for cache write restrictions
+  - [x]* 7.9 Write property test for cache write restrictions
     - **Property 7: Only places, property content and images are written to the cache (P03.7)**
     - In `worker/routes/cache-writes.test.ts` in the Workers runtime. Generate request sequences across all routes, including failing requests and throwing stores, against a recording `CacheStore`.
     - **Validates: Requirements 4.7, 5.9, 8.7, 9.4, 9.7, 10.7**
 
-  - [ ]* 7.10 Write route integration tests
+  - [x]* 7.10 Write route integration tests
     - In `worker/routes/*.test.ts` in the Workers runtime in fixture mode: success and error paths of every route (places length bounds and unmappable rows, empty search, search no-store, property 404 and stale serve, images beyond the last page, rooms 410, zero offers and bad `propertyId`), the stream paths, a counting client showing at most 2 partner calls per request, a throwing cache store still returning 200, missing or bad cookie making zero partner calls, a denied rate limit returning whole-second `retryAfter` before any call, and OpenAPI listing every owned route with two byte-identical builds.
     - _Requirements: 3.6, 3.10, 4 to 9, 10.4, 10.9, 13.1, 13.2, 13.3, 13.4, 15.5_
 
-- [ ] 8. Contract script
-  - [ ] 8.1 Create the live contract script
+- [x] 8. Contract script
+  - [x] 8.1 Create the live contract script
     - Create `scripts/contract-live.mjs` as plain Node ESM that reads `PARTNER_API_KEY` and `PARTNER_API_BASE_URL` from the process environment. Call places, search and rooms once each with a 10 s timeout, validate each response with the partner schemas through a TypeScript loader, and print only the route name, field paths and schema error kinds.
     - Continue after a failed call, write nothing to disk, never print the key or response values, and exit 0 only with no mismatch and no failed call. With a missing key, make no call, print a message and exit non-zero.
     - Add `"contract:live": "node scripts/contract-live.mjs"` to `package.json` using a loader for the schema import.
     - _Requirements: 12.4, 12.5, 12.6, 12.7, 12.8, 12.9_
 
-  - [ ]* 8.2 Write tests for the contract script
+  - [x]* 8.2 Write tests for the contract script
     - In `scripts/contract-live.test.ts` (Node, stubbed `fetch`): missing key makes no call and exits non-zero, a failed call continues and exits non-zero, a schema mismatch prints field paths only, a clean run exits 0, and no file is written and the key is never printed.
     - _Requirements: 12.4, 12.5, 12.6, 12.7, 12.8, 12.9_
 
-- [ ] 9. Boundary and security checks
-  - [ ]* 9.1 Write boundary and secret smoke tests
+- [x] 9. Boundary and security checks
+  - [x]* 9.1 Write boundary and secret smoke tests
     - Add a test that scans `worker/` for `caches.default.put` outside `worker/lib/cache.ts` and for `KVNamespace`, `D1Database`, `R2Bucket` and `Queue` bindings.
     - Add a test that scans `worker/`, `shared/`, `fixtures/` and `scripts/` for key-shaped strings and for partner paths outside `worker/partner/`.
     - _Requirements: 10.1, 11.2, 12.1, 13.6_
 
-- [ ] 10. Final checkpoint - Ensure all tests pass
+- [x] 10. Final checkpoint - Ensure all tests pass
   - Ensure `npm test`, `npm run test:worker` and `npm run typecheck` all pass with zero failures and zero type errors, and that the diff has no key-shaped strings or `.dev.vars` content. Ask the user if questions arise.
 
 ## Notes

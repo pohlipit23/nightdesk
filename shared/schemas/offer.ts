@@ -7,6 +7,8 @@ export const RoomsParamsSchema = z.strictObject({
 
 export const RoomsQuerySchema = z.strictObject({
   propertyId: z.string().min(1).max(128),
+  // The currency of the search that produced searchId. Unsupported values fall back to the default.
+  currency: z.string().max(8).optional(),
 });
 export type RoomsQuery = z.infer<typeof RoomsQuerySchema>;
 
