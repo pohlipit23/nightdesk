@@ -1,0 +1,90 @@
+{
+  "data": {
+    "data": [
+      {
+        "id": "nd-offer-1",
+        "price_info": { "total_amount": 486.0, "tax_amount": 58.32 },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-08T18:00:00Z",
+        "cancellations": [
+          { "from_date": "2026-12-08T18:00:00Z", "to_date": "2026-12-09T18:00:00Z", "amount": 162.0 },
+          { "from_date": "2026-12-09T18:00:00Z", "to_date": "2026-12-10T15:00:00Z", "amount": 486.0 },
+          { "from_date": "2026-11-20T00:00:00Z", "to_date": "2026-12-08T18:00:00Z", "amount": 0 }
+        ],
+        "value_adds": [{ "title": "Breakfast", "body": "Served 7:00 to 10:00 am" }],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Standard Double Room",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": { "square_meters": 22 },
+            "occupancy": { "adults": 2, "children": 0 },
+            "beds": [{ "size": "Double", "type": "bed", "quantity": 1 }],
+            "amenities": ["Desk", "Reading lamp"],
+            "images": [{ "lg": "https://img.example.test/r/101-lg.jpg" }],
+            "property_room_id": "nd-room-101"
+          }
+        ]
+      },
+      {
+        "id": "nd-offer-2",
+        "price_info": { "total_amount": 552.0, "tax_amount": 66.24 },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-09T12:00:00Z",
+        "cancellations": [
+          { "from_date": "2026-11-20T00:00:00Z", "to_date": "2026-12-09T12:00:00Z", "amount": 0 },
+          { "from_date": "2026-12-09T12:00:00Z", "to_date": "2026-12-10T15:00:00Z", "amount": 184.0 }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Superior Double Room",
+            "board_basis": "Bed and breakfast",
+            "board_code": "BB",
+            "area": { "square_meters": 28 },
+            "occupancy": { "adults": 2, "children": 0 },
+            "beds": [{ "size": "King", "type": "bed", "quantity": 1 }],
+            "amenities": ["Desk", "Reading lamp", "Window seat"],
+            "images": [{ "lg": "https://img.example.test/r/102-lg.jpg" }],
+            "property_room_id": "nd-room-102"
+          }
+        ]
+      },
+      {
+        "id": "nd-offer-3",
+        "price_info": { "total_amount": 429.0, "tax_amount": 51.48 },
+        "non_refundable": true,
+        "free_cancellation": false,
+        "free_cancellation_deadline": null,
+        "cancellations": [
+          { "from_date": "2026-11-20T00:00:00Z", "to_date": "2026-12-10T15:00:00Z", "amount": 429.0 }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Standard Double Room",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": { "square_meters": 22 },
+            "occupancy": { "adults": 2, "children": 0 },
+            "beds": [{ "size": "Double", "type": "bed", "quantity": 1 }],
+            "amenities": ["Desk"],
+            "images": [],
+            "property_room_id": "nd-room-101"
+          }
+        ]
+      }
+    ],
+    "meta": {
+      "board_basis_codes": [
+        { "code": "RO", "label": "Room only" },
+        { "code": "BB", "label": "Bed and breakfast" }
+      ]
+    }
+  }
+}

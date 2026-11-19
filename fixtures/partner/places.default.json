@@ -1,0 +1,14 @@
+{
+  "data": {
+    "places": [
+      { "id": "nd-place-brindle", "code": "BRB", "type": "city", "name": "Brindle Bay" },
+      { "id": "nd-place-saltmere", "code": "SLM", "type": "city", "name": "Saltmere" },
+      { "id": "nd-place-oakhurst", "code": "OKH", "type": "city", "name": "Oakhurst" },
+      { "id": "nd-fixture-empty", "code": null, "type": "region", "name": "The Quiet Fells" }
+    ],
+    "properties": [
+      { "id": "nd-h-1001", "name": "Alder Quay Hotel" },
+      { "id": "nd-h-1003", "name": "The Brindle House" }
+    ]
+  }
+}

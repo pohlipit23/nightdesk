@@ -1,0 +1,14 @@
+{
+  "data": {
+    "images": [
+      { "id": "nd-img-1", "sm": "https://img.example.test/p/1-sm.jpg", "md": "https://img.example.test/p/1-md.jpg", "lg": "https://img.example.test/p/1-lg.jpg", "caption": "Front of the house" },
+      { "id": "nd-img-2", "sm": "https://img.example.test/p/2-sm.jpg", "md": "https://img.example.test/p/2-md.jpg", "lg": "https://img.example.test/p/2-lg.jpg", "caption": "Lobby" },
+      { "id": "nd-img-3", "sm": "https://img.example.test/p/3-sm.jpg", "md": "https://img.example.test/p/3-md.jpg", "lg": "https://img.example.test/p/3-lg.jpg", "caption": "Standard double room" },
+      { "id": "nd-img-4", "sm": "https://img.example.test/p/4-sm.jpg", "md": "https://img.example.test/p/4-md.jpg", "lg": "https://img.example.test/p/4-lg.jpg", "caption": "Breakfast room" },
+      { "id": "nd-img-5", "sm": "https://img.example.test/p/5-sm.jpg", "md": "https://img.example.test/p/5-md.jpg", "lg": "https://img.example.test/p/5-lg.jpg", "caption": null },
+      { "id": "nd-img-6", "sm": "https://img.example.test/p/6-sm.jpg", "md": "https://img.example.test/p/6-md.jpg", "lg": "https://img.example.test/p/6-lg.jpg", "caption": "Corridor on the second floor" }
+    ],
+    "total_count": 6,
+    "has_more": false
+  }
+}

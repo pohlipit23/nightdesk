@@ -1,0 +1,309 @@
+import type { ZodType } from "zod";
+import { resolveCurrency } from "../../shared/currency";
+import { SLOW_CALL_MS, consoleCallLogger, type CallLogger } from "../lib/call-logger";
+import {
+  PartnerErrorObjectSchema,
+  PartnerEnvelopeSchema,
+  PartnerFailureError,
+  PartnerImagesDataSchema,
+  PartnerPlacesDataSchema,
+  PartnerPropertySchema,
+  PartnerRoomsDataSchema,
+  PartnerSearchDataSchema,
+  type PartnerFailure,
+  type PartnerImages,
+  type PartnerPlaces,
+  type PartnerPropertyResult,
+  type PartnerRooms,
+  type PartnerSearchBody,
+  type PartnerSearchPage,
+  type PartnerStream,
+} from "./schemas";
+
+export interface PartnerCallContext {
+  currency?: string;
+  language: "en-US";
+  shoppingId?: string;
+  vertical?: "hotel";
+  signal?: AbortSignal;
+  correlationHint?: string;
+}
+
+export interface PartnerClient {
+  readonly isFixture: boolean;
+  places(q: string, ctx: PartnerCallContext): Promise<PartnerPlaces>;
+  search(req: PartnerSearchBody, ctx: PartnerCallContext): Promise<PartnerSearchPage>;
+  searchStream(req: PartnerSearchBody, ctx: PartnerCallContext): Promise<PartnerStream>;
+  property(id: string, ctx: PartnerCallContext, etag?: string): Promise<PartnerPropertyResult>;
+  images(id: string, page: number, perPage: number, ctx: PartnerCallContext): Promise<PartnerImages>;
+  rooms(searchId: string, propertyId: string, ctx: PartnerCallContext): Promise<PartnerRooms>;
+}
+
+export type CallOutcome = number | "network" | "timeout";
+
+export const RETRY_DELAY_MS = 250;
+export const TIMEOUT_SHORT_MS = 10_000;
+export const TIMEOUT_LONG_MS = 20_000;
+
+export function shouldRetry(method: string, outcome: CallOutcome, attempt: number): boolean {
+  if (method.toUpperCase() !== "GET" || attempt !== 1) return false;
+  return outcome === 502 || outcome === 503 || outcome === 504 || outcome === "network";
+}
+
+export interface Timers {
+  set(fn: () => void, ms: number): unknown;
+  clear(handle: unknown): void;
+}
+
+export const realTimers: Timers = {
+  set: (fn, ms) => setTimeout(fn, ms),
+  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
+
+export interface LiveClientConfig {
+  baseUrl: string | undefined;
+  apiKey: string | undefined;
+  version: string;
+  fetch: typeof fetch;
+  sleep: (ms: number) => Promise<void>;
+  timers: Timers;
+  now: () => number;
+  genId: () => string;
+  logger?: CallLogger;
+}
+
+type RunResult =
+  | { kind: "json"; data: unknown; headers: Headers; correlationId: string }
+  | { kind: "not_modified"; headers: Headers }
+  | { kind: "stream"; response: Response; abort: () => void };
+
+interface CallSpec {
+  route: string;
+  method: "GET" | "POST";
+  path: string;
+  query?: Record<string, string>;
+  body?: unknown;
+  ctx: PartnerCallContext;
+  timeoutMs: number;
+  headers?: Record<string, string>;
+  allow304?: boolean;
+  stream?: boolean;
+  searchContext?: boolean;
+}
+
+function fail(failure: PartnerFailure): never {
+  throw new PartnerFailureError(failure);
+}
+
+export function parseWith<T>(schema: ZodType<T>, data: unknown, correlationId?: string): T {
+  const result = schema.safeParse(data);
+  if (result.success) return result.data;
+  const path = result.error.issues[0]?.path.map(String).join(".") ?? "";
+  return fail({ kind: "contract", fieldPath: path.length > 0 ? path : "$", ...(correlationId ? { correlationId } : {}) });
+}
+
+export function createLivePartnerClient(config: LiveClientConfig): PartnerClient {
+  const logger = config.logger ?? consoleCallLogger;
+  const userAgent = `NightDesk/${config.version} (+https://nightdesk.09-09-09.com)`;
+
+  async function run(spec: CallSpec): Promise<RunResult> {
+    const base = config.baseUrl;
+    if (!base || !base.startsWith("https://") || !config.apiKey) return fail({ kind: "config" });
+
+    const started = config.now();
+    let status = 0;
+    let correlationId = spec.ctx.correlationHint ?? "";
+    try {
+      const url = new URL(spec.path.replace(/^\//, ""), base.endsWith("/") ? base : `${base}/`);
+      for (const [k, v] of Object.entries(spec.query ?? {})) url.searchParams.set(k, v);
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${config.apiKey}`,
+        "User-Agent": userAgent,
+        Accept: spec.stream ? "text/event-stream" : "application/json",
+        "X-Currency": resolveCurrency(spec.ctx.currency),
+        ...(spec.ctx.shoppingId ? { "X-Shopping-Id": spec.ctx.shoppingId } : {}),
+        ...(spec.ctx.vertical ? { "X-Vertical": spec.ctx.vertical } : {}),
+        ...(spec.body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...spec.headers,
+      };
+
+      for (let attempt = 1; ; attempt += 1) {
+        const controller = new AbortController();
+        let timedOut = false;
+        const timer = config.timers.set(() => {
+          timedOut = true;
+          controller.abort();
+        }, spec.timeoutMs);
+        const onOuterAbort = () => controller.abort();
+        if (spec.ctx.signal?.aborted) controller.abort();
+        spec.ctx.signal?.addEventListener("abort", onOuterAbort, { once: true });
+        const cleanup = () => {
+          config.timers.clear(timer);
+          spec.ctx.signal?.removeEventListener("abort", onOuterAbort);
+        };
+
+        let response: Response;
+        try {
+          response = await config.fetch(url.toString(), {
+            method: spec.method,
+            headers,
+            ...(spec.body === undefined ? {} : { body: JSON.stringify(spec.body) }),
+            signal: controller.signal,
+          });
+        } catch {
+          cleanup();
+          const outcome: CallOutcome = timedOut ? "timeout" : "network";
+          if (shouldRetry(spec.method, outcome, attempt)) {
+            await config.sleep(RETRY_DELAY_MS);
+            continue;
+          }
+          return fail({ kind: outcome });
+        }
+
+        status = response.status;
+        correlationId = response.headers.get("X-Correlation-ID") ?? correlationId;
+
+        if (response.status === 304 && spec.allow304) {
+          cleanup();
+          return { kind: "not_modified", headers: response.headers };
+        }
+
+        if (!response.ok) {
+          let partnerError;
+          try {
+            const parsed = PartnerErrorObjectSchema.safeParse(await response.json());
+            if (parsed.success) partnerError = parsed.data;
+          } catch {
+            partnerError = undefined;
+          }
+          cleanup();
+          if (partnerError?.correlationId) correlationId = partnerError.correlationId;
+          if (shouldRetry(spec.method, response.status, attempt)) {
+            await config.sleep(RETRY_DELAY_MS);
+            continue;
+          }
+          return fail({
+            kind: "http",
+            status: response.status,
+            retryAfterHeader: response.headers.get("Retry-After"),
+            ...(partnerError ? { partnerError } : {}),
+            ...(spec.searchContext ? { searchContext: true } : {}),
+          });
+        }
+
+        if (spec.stream) {
+          config.timers.clear(timer);
+          spec.ctx.signal?.removeEventListener("abort", onOuterAbort);
+          return { kind: "stream", response, abort: () => controller.abort() };
+        }
+
+        let json: unknown;
+        try {
+          json = await response.json();
+        } catch {
+          cleanup();
+          if (timedOut) return fail({ kind: "timeout" });
+          return fail({ kind: "contract", fieldPath: "$", correlationId });
+        }
+        cleanup();
+        const envelope = PartnerEnvelopeSchema.safeParse(json);
+        if (!envelope.success || typeof json !== "object" || json === null || !("data" in json)) {
+          return fail({ kind: "contract", fieldPath: "data", correlationId });
+        }
+        return { kind: "json", data: envelope.data.data, headers: response.headers, correlationId };
+      }
+    } finally {
+      const durationMs = Math.max(0, config.now() - started);
+      logger.record({
+        route: spec.route,
+        status,
+        durationMs,
+        correlationId: correlationId.length > 0 ? correlationId : config.genId(),
+        ...(durationMs > SLOW_CALL_MS ? { slow: true as const } : {}),
+      });
+    }
+  }
+
+  function jsonOf(result: RunResult): { data: unknown; correlationId: string; headers: Headers } {
+    if (result.kind !== "json") return fail({ kind: "contract", fieldPath: "$" });
+    return result;
+  }
+
+  return {
+    isFixture: false,
+
+    async places(q, ctx) {
+      const r = jsonOf(
+        await run({ route: "places", method: "GET", path: "hotels/places", query: { q, language_code: ctx.language }, ctx, timeoutMs: TIMEOUT_SHORT_MS }),
+      );
+      return parseWith(PartnerPlacesDataSchema, r.data, r.correlationId);
+    },
+
+    async search(req, ctx) {
+      const r = jsonOf(
+        await run({ route: "search", method: "POST", path: "hotels/search", body: req, ctx, timeoutMs: TIMEOUT_LONG_MS }),
+      );
+      return parseWith(PartnerSearchDataSchema, r.data, r.correlationId);
+    },
+
+    async searchStream(req, ctx) {
+      const r = await run({ route: "search_stream", method: "POST", path: "hotels/search/stream", body: req, ctx, timeoutMs: TIMEOUT_LONG_MS, stream: true });
+      if (r.kind !== "stream" || !r.response.body) return fail({ kind: "contract", fieldPath: "$" });
+      return { body: r.response.body, abort: r.abort };
+    },
+
+    async property(id, ctx, etag) {
+      const r = await run({
+        route: "property",
+        method: "GET",
+        path: `hotels/properties/${encodeURIComponent(id)}`,
+        query: { language_code: ctx.language },
+        ctx,
+        timeoutMs: TIMEOUT_SHORT_MS,
+        allow304: true,
+        ...(etag ? { headers: { "If-None-Match": etag } } : {}),
+      });
+      if (r.kind === "not_modified") {
+        const tag = r.headers.get("ETag");
+        return { notModified: true, ...(tag ? { etag: tag } : {}) };
+      }
+      const j = jsonOf(r);
+      const tag = j.headers.get("ETag");
+      return {
+        notModified: false,
+        property: parseWith(PartnerPropertySchema, j.data, j.correlationId),
+        ...(tag ? { etag: tag } : {}),
+      };
+    },
+
+    async images(id, page, perPage, ctx) {
+      const r = jsonOf(
+        await run({
+          route: "images",
+          method: "GET",
+          path: `hotels/properties/${encodeURIComponent(id)}/images`,
+          query: { page: String(page), per_page: String(perPage), language_code: ctx.language },
+          ctx,
+          timeoutMs: TIMEOUT_SHORT_MS,
+        }),
+      );
+      return parseWith(PartnerImagesDataSchema, r.data, r.correlationId);
+    },
+
+    async rooms(searchId, propertyId, ctx) {
+      const r = jsonOf(
+        await run({
+          route: "rooms",
+          method: "GET",
+          path: `hotels/search/${encodeURIComponent(searchId)}/rooms`,
+          query: { hotel_id: propertyId },
+          ctx,
+          timeoutMs: TIMEOUT_LONG_MS,
+          searchContext: true,
+        }),
+      );
+      // The partner nests the offer list inside its envelope: data.data holds the offers.
+      return parseWith(PartnerRoomsDataSchema, r.data, r.correlationId);
+    },
+  };
+}

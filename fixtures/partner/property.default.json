@@ -1,0 +1,32 @@
+{
+  "data": {
+    "id": "nd-h-1001",
+    "name": "Alder Quay Hotel",
+    "star": 4,
+    "type": "hotel",
+    "address": "12 Quay Lane, Brindle Bay",
+    "location": { "point": { "type": "Point", "coordinates": [-3.1801, 51.4802] } },
+    "checkin": { "begin_time": "15:00" },
+    "checkout": { "time": "11:00" },
+    "descriptions": {
+      "location": "<p>A short walk from the old harbour wall and the Thursday market.</p>",
+      "rooms": "<p>Quiet rooms with deep windows, a writing desk and a reading lamp.</p>",
+      "dining": "Breakfast is served in the long room off the lobby."
+    },
+    "amenities": [
+      { "name": "Free Wi-Fi" },
+      { "name": "Breakfast room" },
+      { "name": "Lift" },
+      { "name": "Late check-in desk" }
+    ],
+    "fees": {
+      "mandatory": "<p>A cleaning fee of 12.00 per stay is payable at the property.</p>",
+      "optional": "Parking is available for 15.00 per night."
+    },
+    "policies": {
+      "know_before_you_go": "<ul><li>Photo identification is required at check-in.</li><li>Quiet hours begin at 10:00 pm.</li></ul>"
+    },
+    "onsite_payments": { "currency": "USD", "types": [{ "name": "Credit card" }, { "name": "Cash" }] },
+    "ratings": { "guest": { "overall": 8.6, "count": 412 } }
+  }
+}

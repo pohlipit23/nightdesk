@@ -1,0 +1,6 @@
+{
+  "errorId": "nd-fixture-rate-limited",
+  "httpStatus": 429,
+  "message": "Fixture error: too many requests.",
+  "context": {}
+}

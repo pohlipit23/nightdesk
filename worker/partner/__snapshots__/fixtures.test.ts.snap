@@ -1,0 +1,525 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`fixture contract > matches the stored snapshots of normalized output > images.page-1 1`] = `
+{
+  "hasMore": false,
+  "images": [
+    {
+      "caption": "Front of the house",
+      "id": "nd-img-1",
+      "urls": {
+        "lg": "https://img.example.test/p/1-lg.jpg",
+        "md": "https://img.example.test/p/1-md.jpg",
+        "sm": "https://img.example.test/p/1-sm.jpg",
+      },
+    },
+    {
+      "caption": "Lobby",
+      "id": "nd-img-2",
+      "urls": {
+        "lg": "https://img.example.test/p/2-lg.jpg",
+        "md": "https://img.example.test/p/2-md.jpg",
+        "sm": "https://img.example.test/p/2-sm.jpg",
+      },
+    },
+    {
+      "caption": "Standard double room",
+      "id": "nd-img-3",
+      "urls": {
+        "lg": "https://img.example.test/p/3-lg.jpg",
+        "md": "https://img.example.test/p/3-md.jpg",
+        "sm": "https://img.example.test/p/3-sm.jpg",
+      },
+    },
+    {
+      "caption": "Breakfast room",
+      "id": "nd-img-4",
+      "urls": {
+        "lg": "https://img.example.test/p/4-lg.jpg",
+        "md": "https://img.example.test/p/4-md.jpg",
+        "sm": "https://img.example.test/p/4-sm.jpg",
+      },
+    },
+    {
+      "caption": null,
+      "id": "nd-img-5",
+      "urls": {
+        "lg": "https://img.example.test/p/5-lg.jpg",
+        "md": "https://img.example.test/p/5-md.jpg",
+        "sm": "https://img.example.test/p/5-sm.jpg",
+      },
+    },
+    {
+      "caption": "Corridor on the second floor",
+      "id": "nd-img-6",
+      "urls": {
+        "lg": "https://img.example.test/p/6-lg.jpg",
+        "md": "https://img.example.test/p/6-md.jpg",
+        "sm": "https://img.example.test/p/6-sm.jpg",
+      },
+    },
+  ],
+  "totalCount": 6,
+}
+`;
+
+exports[`fixture contract > matches the stored snapshots of normalized output > property.default 1`] = `
+{
+  "address": "12 Quay Lane, Brindle Bay",
+  "amenities": [
+    "Free Wi-Fi",
+    "Breakfast room",
+    "Lift",
+    "Late check-in desk",
+  ],
+  "checkIn": "15:00",
+  "checkOut": "11:00",
+  "coordinates": {
+    "lat": 51.4802,
+    "lon": -3.1801,
+  },
+  "descriptions": {
+    "dining": "Breakfast is served in the long room off the lobby.",
+    "location": "A short walk from the old harbour wall and the Thursday market.",
+    "rooms": "Quiet rooms with deep windows, a writing desk and a reading lamp.",
+  },
+  "fees": [
+    "A cleaning fee of 12.00 per stay is payable at the property.",
+    "Parking is available for 15.00 per night.",
+  ],
+  "guestRating": {
+    "count": 412,
+    "overall": 8.6,
+  },
+  "id": "nd-h-1001",
+  "name": "Alder Quay Hotel",
+  "onsitePayments": [
+    "Credit card",
+    "Cash",
+  ],
+  "policies": [
+    "Photo identification is required at check-in. Quiet hours begin at 10:00 pm.",
+  ],
+  "stars": 4,
+  "type": "hotel",
+}
+`;
+
+exports[`fixture contract > matches the stored snapshots of normalized output > rooms.refundable 1`] = `
+{
+  "boardLabels": {
+    "BB": "Bed and breakfast",
+    "RO": "Room only",
+  },
+  "offers": [
+    {
+      "cancellations": [
+        {
+          "fee": {
+            "amount": 0,
+            "currency": "USD",
+          },
+          "from": "2026-11-20T00:00:00Z",
+          "to": "2026-12-08T18:00:00Z",
+        },
+        {
+          "fee": {
+            "amount": 16200,
+            "currency": "USD",
+          },
+          "from": "2026-12-08T18:00:00Z",
+          "to": "2026-12-09T18:00:00Z",
+        },
+        {
+          "fee": {
+            "amount": 48600,
+            "currency": "USD",
+          },
+          "from": "2026-12-09T18:00:00Z",
+          "to": "2026-12-10T15:00:00Z",
+        },
+      ],
+      "freeCancellation": true,
+      "freeCancellationDeadline": "2026-12-08T18:00:00Z",
+      "id": "nd-offer-1",
+      "refundable": true,
+      "rooms": [
+        {
+          "amenities": [
+            "Desk",
+            "Reading lamp",
+          ],
+          "areaSqm": 22,
+          "beds": [
+            "Double",
+          ],
+          "boardBasis": "Room only",
+          "boardCode": "RO",
+          "idx": 0,
+          "images": [
+            "https://img.example.test/r/101-lg.jpg",
+          ],
+          "name": "Standard Double Room",
+          "occupancy": 2,
+          "propertyRoomId": "nd-room-101",
+        },
+      ],
+      "tax": {
+        "amount": 5832,
+        "currency": "USD",
+      },
+      "total": {
+        "amount": 48600,
+        "currency": "USD",
+      },
+      "valueAdds": [
+        "Breakfast: Served 7:00 to 10:00 am",
+      ],
+    },
+    {
+      "cancellations": [
+        {
+          "fee": {
+            "amount": 0,
+            "currency": "USD",
+          },
+          "from": "2026-11-20T00:00:00Z",
+          "to": "2026-12-09T12:00:00Z",
+        },
+        {
+          "fee": {
+            "amount": 18400,
+            "currency": "USD",
+          },
+          "from": "2026-12-09T12:00:00Z",
+          "to": "2026-12-10T15:00:00Z",
+        },
+      ],
+      "freeCancellation": true,
+      "freeCancellationDeadline": "2026-12-09T12:00:00Z",
+      "id": "nd-offer-2",
+      "refundable": true,
+      "rooms": [
+        {
+          "amenities": [
+            "Desk",
+            "Reading lamp",
+            "Window seat",
+          ],
+          "areaSqm": 28,
+          "beds": [
+            "King",
+          ],
+          "boardBasis": "Bed and breakfast",
+          "boardCode": "BB",
+          "idx": 0,
+          "images": [
+            "https://img.example.test/r/102-lg.jpg",
+          ],
+          "name": "Superior Double Room",
+          "occupancy": 2,
+          "propertyRoomId": "nd-room-102",
+        },
+      ],
+      "tax": {
+        "amount": 6624,
+        "currency": "USD",
+      },
+      "total": {
+        "amount": 55200,
+        "currency": "USD",
+      },
+      "valueAdds": [],
+    },
+    {
+      "cancellations": [
+        {
+          "fee": {
+            "amount": 42900,
+            "currency": "USD",
+          },
+          "from": "2026-11-20T00:00:00Z",
+          "to": "2026-12-10T15:00:00Z",
+        },
+      ],
+      "freeCancellation": false,
+      "freeCancellationDeadline": null,
+      "id": "nd-offer-3",
+      "refundable": false,
+      "rooms": [
+        {
+          "amenities": [
+            "Desk",
+          ],
+          "areaSqm": 22,
+          "beds": [
+            "Double",
+          ],
+          "boardBasis": "Room only",
+          "boardCode": "RO",
+          "idx": 0,
+          "images": [],
+          "name": "Standard Double Room",
+          "occupancy": 2,
+          "propertyRoomId": "nd-room-101",
+        },
+      ],
+      "tax": {
+        "amount": 5148,
+        "currency": "USD",
+      },
+      "total": {
+        "amount": 42900,
+        "currency": "USD",
+      },
+      "valueAdds": [],
+    },
+  ],
+}
+`;
+
+exports[`fixture contract > matches the stored snapshots of normalized output > search.complete 1`] = `
+{
+  "hasMore": false,
+  "ignoredFilters": [],
+  "page": 1,
+  "perPage": 20,
+  "progress": 1,
+  "results": [
+    {
+      "address": "12 Quay Lane, Brindle Bay",
+      "coordinates": {
+        "lat": 51.4802,
+        "lon": -3.1801,
+      },
+      "freeCancellationDeadline": "2026-12-08T18:00:00Z",
+      "guestRating": {
+        "count": 412,
+        "overall": 8.6,
+      },
+      "id": "nd-h-1001",
+      "name": "Alder Quay Hotel",
+      "nights": 3,
+      "stars": 4,
+      "tax": {
+        "amount": 5832,
+        "currency": "USD",
+      },
+      "thumbnail": {
+        "lg": "https://img.example.test/hotels/1001-lg.jpg",
+        "md": "https://img.example.test/hotels/1001-md.jpg",
+        "sm": "https://img.example.test/hotels/1001-sm.jpg",
+      },
+      "total": {
+        "amount": 48600,
+        "currency": "USD",
+      },
+    },
+    {
+      "address": "4 Hollin Court, Brindle Bay",
+      "coordinates": {
+        "lat": 51.483,
+        "lon": -3.176,
+      },
+      "freeCancellationDeadline": null,
+      "guestRating": {
+        "count": 233,
+        "overall": 8.1,
+      },
+      "id": "nd-h-1002",
+      "name": "Hollin Court",
+      "nights": 3,
+      "stars": 3,
+      "tax": {
+        "amount": 3750,
+        "currency": "USD",
+      },
+      "thumbnail": {
+        "lg": "https://img.example.test/hotels/1002-lg.jpg",
+        "md": "https://img.example.test/hotels/1002-md.jpg",
+        "sm": "https://img.example.test/hotels/1002-sm.jpg",
+      },
+      "total": {
+        "amount": 31250,
+        "currency": "USD",
+      },
+    },
+    {
+      "address": "1 Brindle Square, Brindle Bay",
+      "coordinates": {
+        "lat": 51.479,
+        "lon": -3.1822,
+      },
+      "freeCancellationDeadline": "2026-12-07T12:00:00Z",
+      "guestRating": {
+        "count": 880,
+        "overall": 9.1,
+      },
+      "id": "nd-h-1003",
+      "name": "The Brindle House",
+      "nights": 3,
+      "stars": 5,
+      "tax": {
+        "amount": 8280,
+        "currency": "USD",
+      },
+      "thumbnail": {
+        "lg": "https://img.example.test/hotels/1003-lg.jpg",
+        "md": "https://img.example.test/hotels/1003-md.jpg",
+        "sm": "https://img.example.test/hotels/1003-sm.jpg",
+      },
+      "total": {
+        "amount": 69000,
+        "currency": "USD",
+      },
+    },
+    {
+      "address": "9 Reed Walk, Brindle Bay",
+      "coordinates": {
+        "lat": 51.4755,
+        "lon": -3.19,
+      },
+      "freeCancellationDeadline": null,
+      "guestRating": {
+        "count": 150,
+        "overall": 7.8,
+      },
+      "id": "nd-h-1004",
+      "name": "Saltmarsh Inn",
+      "nights": 3,
+      "stars": 3,
+      "tax": {
+        "amount": 3060,
+        "currency": "USD",
+      },
+      "thumbnail": {
+        "lg": "https://img.example.test/hotels/1004-lg.jpg",
+        "md": "https://img.example.test/hotels/1004-md.jpg",
+        "sm": "https://img.example.test/hotels/1004-sm.jpg",
+      },
+      "total": {
+        "amount": 25500,
+        "currency": "USD",
+      },
+    },
+    {
+      "address": "31 Cinder Row, Brindle Bay",
+      "coordinates": {
+        "lat": 51.4871,
+        "lon": -3.1711,
+      },
+      "freeCancellationDeadline": null,
+      "guestRating": {
+        "count": 96,
+        "overall": 7.2,
+      },
+      "id": "nd-h-1005",
+      "name": "Cinder Row Lodge",
+      "nights": 3,
+      "stars": 2,
+      "tax": {
+        "amount": 2279,
+        "currency": "USD",
+      },
+      "thumbnail": {
+        "lg": "https://img.example.test/hotels/1005-lg.jpg",
+        "md": "https://img.example.test/hotels/1005-md.jpg",
+        "sm": "https://img.example.test/hotels/1005-sm.jpg",
+      },
+      "total": {
+        "amount": 18990,
+        "currency": "USD",
+      },
+    },
+    {
+      "address": "6 Thistle Lane, Brindle Bay",
+      "coordinates": {
+        "lat": 51.4818,
+        "lon": -3.1855,
+      },
+      "freeCancellationDeadline": "2026-12-08T09:00:00Z",
+      "guestRating": {
+        "count": 305,
+        "overall": 8.8,
+      },
+      "id": "nd-h-1006",
+      "name": "Wren and Thistle",
+      "nights": 3,
+      "stars": 4,
+      "tax": {
+        "amount": 4824,
+        "currency": "USD",
+      },
+      "thumbnail": {
+        "lg": "https://img.example.test/hotels/1006-lg.jpg",
+        "md": "https://img.example.test/hotels/1006-md.jpg",
+        "sm": "https://img.example.test/hotels/1006-sm.jpg",
+      },
+      "total": {
+        "amount": 40200,
+        "currency": "USD",
+      },
+    },
+    {
+      "address": "22 Tallow Street, Brindle Bay",
+      "coordinates": {
+        "lat": 51.4846,
+        "lon": -3.1788,
+      },
+      "freeCancellationDeadline": null,
+      "guestRating": {
+        "count": 188,
+        "overall": 8,
+      },
+      "id": "nd-h-1007",
+      "name": "Tallow Street Rooms",
+      "nights": 3,
+      "stars": 3,
+      "tax": {
+        "amount": 3317,
+        "currency": "USD",
+      },
+      "thumbnail": {
+        "lg": "https://img.example.test/hotels/1007-lg.jpg",
+        "md": "https://img.example.test/hotels/1007-md.jpg",
+        "sm": "https://img.example.test/hotels/1007-sm.jpg",
+      },
+      "total": {
+        "amount": 27640,
+        "currency": "USD",
+      },
+    },
+    {
+      "address": "3 Pine Walk, Brindle Bay",
+      "coordinates": {
+        "lat": 51.4722,
+        "lon": -3.193,
+      },
+      "freeCancellationDeadline": "2026-12-09T15:00:00Z",
+      "guestRating": {
+        "count": 270,
+        "overall": 8.5,
+      },
+      "id": "nd-h-1008",
+      "name": "The Quiet Pines",
+      "nights": 3,
+      "stars": 4,
+      "tax": {
+        "amount": 4296,
+        "currency": "USD",
+      },
+      "thumbnail": {
+        "lg": "https://img.example.test/hotels/1008-lg.jpg",
+        "md": "https://img.example.test/hotels/1008-md.jpg",
+        "sm": "https://img.example.test/hotels/1008-sm.jpg",
+      },
+      "total": {
+        "amount": 35800,
+        "currency": "USD",
+      },
+    },
+  ],
+  "searchId": "nd-search-0001",
+  "totalCount": 8,
+}
+`;

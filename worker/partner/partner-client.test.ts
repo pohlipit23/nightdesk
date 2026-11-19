@@ -1,0 +1,254 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { DEFAULT_CURRENCY, SUPPORTED_CURRENCIES, resolveCurrency } from "../../shared/currency";
+import { createClock, createIdGenerator, createSleep } from "../../shared/testing/helpers";
+import type { CallRecord } from "../lib/call-logger";
+import {
+  createLivePartnerClient,
+  shouldRetry,
+  type CallOutcome,
+  type PartnerCallContext,
+  type Timers,
+} from "./partner-client";
+import { PartnerFailureError, type PartnerFailure } from "./schemas";
+
+const BASE = "https://partner.example.test/";
+const KEY = "unit-test-key";
+const ctx: PartnerCallContext = { language: "en-US", currency: "EUR" };
+
+function fakeTimers() {
+  const pending = new Map<number, () => void>();
+  const delays: number[] = [];
+  let next = 1;
+  const timers: Timers = {
+    set(fn, ms) {
+      const id = next++;
+      delays.push(ms);
+      pending.set(id, fn);
+      return id;
+    },
+    clear(handle) {
+      pending.delete(handle as number);
+    },
+  };
+  return {
+    timers,
+    delays,
+    pendingCount: () => pending.size,
+    fire() {
+      for (const [id, fn] of [...pending]) {
+        pending.delete(id);
+        fn();
+      }
+    },
+  };
+}
+
+type FetchCall = { url: string; init: RequestInit };
+
+function setup(responses: (Response | Error | "hang")[], overrides: { baseUrl?: string; apiKey?: string } = {}) {
+  const calls: FetchCall[] = [];
+  const logs: CallRecord[] = [];
+  const clock = createClock();
+  const sleep = createSleep(clock);
+  const t = fakeTimers();
+  let i = 0;
+  const fetchStub = ((url: string, init: RequestInit) => {
+    calls.push({ url, init });
+    const r = responses[Math.min(i++, responses.length - 1)];
+    if (r === "hang") {
+      return new Promise<Response>((_, reject) => {
+        init.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    }
+    if (r instanceof Error) return Promise.reject(r);
+    return Promise.resolve(r as Response);
+  }) as unknown as typeof fetch;
+  const client = createLivePartnerClient({
+    baseUrl: "baseUrl" in overrides ? overrides.baseUrl : BASE,
+    apiKey: "apiKey" in overrides ? overrides.apiKey : KEY,
+    version: "1.2.3",
+    fetch: fetchStub,
+    sleep,
+    timers: t.timers,
+    now: clock.now,
+    genId: createIdGenerator("gen"),
+    logger: { record: (e) => logs.push(e) },
+  });
+  return { client, calls, logs, sleep, t };
+}
+
+const json = (data: unknown, init: ResponseInit = {}) => Response.json({ data }, init);
+const errorBody = (status: number, headers: Record<string, string> = {}) =>
+  Response.json({ errorId: "X-1", httpStatus: status, message: "partner words", correlationId: "corr-1" }, { status, headers });
+
+async function failureOf(p: Promise<unknown>): Promise<PartnerFailure> {
+  try {
+    await p;
+  } catch (e) {
+    if (e instanceof PartnerFailureError) return e.failure;
+    throw e;
+  }
+  throw new Error("expected a failure");
+}
+
+const placesOk = () => json({ places: [], properties: [] });
+
+describe("live partner client", () => {
+  it("sends the required headers on every call", async () => {
+    const { client, calls } = setup([placesOk(), json({ search_id: "s1", results: [] }), json({ images: [] }), json({ data: [] })]);
+    await client.places("dub", ctx);
+    await client.search(
+      { location_id: "1", location_type: "place_id", check_in_date: "2026-12-01", check_out_date: "2026-12-02", rooms: [{ adults: 2 }] },
+      ctx,
+    );
+    await client.images("5", 1, 20, ctx);
+    await client.rooms("s1", "5", { ...ctx, shoppingId: "shop-1", vertical: "hotel" });
+    expect(calls).toHaveLength(4);
+    for (const { init } of calls) {
+      const h = init.headers as Record<string, string>;
+      expect(h.Authorization).toBe(`Bearer ${KEY}`);
+      expect(h["User-Agent"]).toBe("NightDesk/1.2.3 (+https://nightdesk.09-09-09.com)");
+      expect(h.Accept).toBe("application/json");
+      expect(h["X-Currency"]).toBe("EUR");
+    }
+    const last = calls[3]?.init.headers as Record<string, string>;
+    expect(last["X-Shopping-Id"]).toBe("shop-1");
+    expect(last["X-Vertical"]).toBe("hotel");
+    expect((calls[0]?.init.headers as Record<string, string>)["X-Shopping-Id"]).toBeUndefined();
+    expect(calls[3]?.url).toBe("https://partner.example.test/hotels/search/s1/rooms?hotel_id=5");
+  });
+
+  it("falls back to the default currency for an unsupported one", async () => {
+    const { client, calls } = setup([placesOk()]);
+    await client.places("dub", { ...ctx, currency: "ZZZ" });
+    expect((calls[0]?.init.headers as Record<string, string>)["X-Currency"]).toBe(DEFAULT_CURRENCY);
+  });
+
+  it("uses 10 s timeouts for places and 20 s for search and rooms", async () => {
+    const { client, t } = setup([placesOk(), json({ search_id: "s", results: [] }), json({ data: [] })]);
+    await client.places("dub", ctx);
+    await client.search({ location_id: "1", location_type: "place_id", check_in_date: "a", check_out_date: "b", rooms: [{ adults: 1 }] }, ctx);
+    await client.rooms("s", "1", ctx);
+    expect(t.delays).toEqual([10_000, 20_000, 20_000]);
+    expect(t.pendingCount()).toBe(0);
+  });
+
+  it("aborts and reports a timeout when the timer fires", async () => {
+    const { client, t, calls } = setup(["hang"]);
+    const p = failureOf(client.places("dub", ctx));
+    await Promise.resolve();
+    t.fire();
+    expect(await p).toEqual({ kind: "timeout" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("maps a non-JSON body and an envelope-less body to a contract failure", async () => {
+    const a = setup([new Response("<html>nope</html>", { status: 200 })]);
+    expect(await failureOf(a.client.places("dub", ctx))).toMatchObject({ kind: "contract", fieldPath: "$" });
+    const b = setup([Response.json({ places: [] })]);
+    expect(await failureOf(b.client.places("dub", ctx))).toMatchObject({ kind: "contract", fieldPath: "data" });
+    const c = setup([json({ places: [{ id: 5 }] })]);
+    expect(await failureOf(c.client.places("dub", ctx))).toMatchObject({ kind: "contract", fieldPath: "places.0.id" });
+  });
+
+  it("makes zero calls when the base URL is not https or the key is missing", async () => {
+    const a = setup([placesOk()], { baseUrl: "http://partner.example.test" });
+    expect(await failureOf(a.client.places("dub", ctx))).toEqual({ kind: "config" });
+    expect(a.calls).toHaveLength(0);
+    const b = setup([placesOk()], { apiKey: undefined });
+    expect(await failureOf(b.client.places("dub", ctx))).toEqual({ kind: "config" });
+    expect(b.calls).toHaveLength(0);
+  });
+
+  it("retries a GET once after 250 ms on 503 and then succeeds", async () => {
+    const { client, calls, sleep } = setup([errorBody(503), placesOk()]);
+    await client.places("dub", ctx);
+    expect(calls).toHaveLength(2);
+    expect(sleep.calls).toEqual([250]);
+  });
+
+  it("retries a GET only once", async () => {
+    const { client, calls } = setup([errorBody(502), errorBody(502), placesOk()]);
+    expect(await failureOf(client.places("dub", ctx))).toMatchObject({ kind: "http", status: 502 });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("retries a GET once after a network error", async () => {
+    const { client, calls } = setup([new Error("boom"), placesOk()]);
+    await client.places("dub", ctx);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("never retries a POST or a 429", async () => {
+    const post = setup([errorBody(503), placesOk()]);
+    const body = { location_id: "1", location_type: "place_id", check_in_date: "a", check_out_date: "b", rooms: [{ adults: 1 }] };
+    expect(await failureOf(post.client.search(body, ctx))).toMatchObject({ kind: "http", status: 503 });
+    expect(post.calls).toHaveLength(1);
+    const limited = setup([errorBody(429, { "Retry-After": "7" }), placesOk()]);
+    expect(await failureOf(limited.client.places("dub", ctx))).toMatchObject({ kind: "http", status: 429, retryAfterHeader: "7" });
+    expect(limited.calls).toHaveLength(1);
+  });
+
+  it("marks searchContext on rooms failures only", async () => {
+    const r = setup([errorBody(404)]);
+    expect(await failureOf(r.client.rooms("s", "1", ctx))).toMatchObject({ kind: "http", status: 404, searchContext: true });
+    const p = setup([errorBody(404)]);
+    const f = await failureOf(p.client.property("1", ctx));
+    expect(f).toMatchObject({ kind: "http", status: 404 });
+    expect("searchContext" in f).toBe(false);
+  });
+
+  it("sends If-None-Match and reads a 304", async () => {
+    const { client, calls } = setup([new Response(null, { status: 304, headers: { ETag: '"v2"' } })]);
+    const out = await client.property("1", ctx, '"v1"');
+    expect(out).toEqual({ notModified: true, etag: '"v2"' });
+    expect((calls[0]?.init.headers as Record<string, string>)["If-None-Match"]).toBe('"v1"');
+  });
+
+  it("logs exactly one line with the four fields on success and on failure", async () => {
+    const ok = setup([placesOk()]);
+    await ok.client.places("dub", ctx);
+    expect(ok.logs).toHaveLength(1);
+    expect(Object.keys(ok.logs[0] ?? {}).sort()).toEqual(["correlationId", "durationMs", "route", "status"]);
+    expect(ok.logs[0]).toMatchObject({ route: "places", status: 200 });
+
+    const bad = setup([errorBody(503), errorBody(503)]);
+    await failureOf(bad.client.places("dub", ctx));
+    expect(bad.logs).toHaveLength(1);
+    expect(bad.logs[0]).toMatchObject({ route: "places", status: 503, correlationId: "corr-1" });
+    expect(JSON.stringify(bad.logs)).not.toContain(KEY);
+  });
+
+  it("logs a generated correlation id when the partner sent none", async () => {
+    const { client, logs } = setup([placesOk()]);
+    await client.places("dub", ctx);
+    expect(logs[0]?.correlationId).toBe("gen-1");
+  });
+});
+
+describe("properties", () => {
+  const outcome: fc.Arbitrary<CallOutcome> = fc.oneof(fc.integer({ min: 100, max: 599 }), fc.constant("network" as const), fc.constant("timeout" as const));
+
+  // Feature: partner-proxy, Property 11: Retry and currency policy
+  it("P03.11 retries only a first GET attempt on 502, 503, 504 or a network error", () => {
+    fc.assert(
+      fc.property(fc.constantFrom("GET", "POST", "PUT", "DELETE", "get"), outcome, fc.integer({ min: 1, max: 4 }), (method, o, attempt) => {
+        const expected = method.toUpperCase() === "GET" && attempt === 1 && (o === 502 || o === 503 || o === 504 || o === "network");
+        expect(shouldRetry(method, o, attempt)).toBe(expected);
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  it("P03.11 resolveCurrency returns a supported input or the default and never throws", () => {
+    fc.assert(
+      fc.property(fc.oneof(fc.string(), fc.constantFrom(...SUPPORTED_CURRENCIES), fc.constant(undefined)), (input) => {
+        const out = resolveCurrency(input);
+        const supported = (SUPPORTED_CURRENCIES as readonly string[]).includes(input ?? "");
+        expect(out).toBe(supported ? input : DEFAULT_CURRENCY);
+      }),
+      { numRuns: 200 },
+    );
+  });
+});

@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Update documentation after spec task",
+      "trigger": "PostTaskExec",
+      "description": "After a spec task completes, summarize what was developed and update docs/documentation.md.",
+      "action": {
+        "type": "agent",
+        "prompt": "A spec task has just finished. Update `docs/documentation.md`; create it with a short title and intro if it does not exist.\n\n1. Skip the update if the task changed no code, config or docs.\n2. Append a new dated entry at the end under a heading with the task name. Cover what was built, the files and modules touched, and any decisions, assumptions or follow-ups. Keep it brief and factual.\n3. Review the existing sections of the file. Where this task changed or replaced documented behavior, edit those sections in place so they stay accurate. Do not duplicate content that is already correct.\n4. Use plain code names (RoomOfferList, PriceBreakdown). Themed names appear only in user-facing copy.\n5. This repo is public. Never include secrets, key-shaped strings, .dev.vars content, private hostnames, real hotel names, guest data or real booking codes.\n6. Do not edit docs/handoff/00-plan.md, and do not touch docs/kiro-log.md.\n7. Do not start any other work after updating the file."
+      }
+    }
+  ]
+}

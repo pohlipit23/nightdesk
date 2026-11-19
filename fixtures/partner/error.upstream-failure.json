@@ -1,0 +1,6 @@
+{
+  "errorId": "nd-fixture-upstream-failure",
+  "httpStatus": 500,
+  "message": "Fixture error: upstream failure.",
+  "context": {}
+}

@@ -1,0 +1,105 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { API_ERROR_CODES } from "../../shared/errors";
+import { GUEST_MESSAGES, mapPartnerFailure, parseRetryAfter } from "./errors";
+import type { PartnerFailure } from "./schemas";
+
+const genId = () => "generated-id";
+
+const messageText = fc.stringMatching(/^[A-Za-z0-9 ]{8,60}$/).map((s) => `#${s}`);
+
+const partnerError = fc.record(
+  {
+    errorId: fc.string(),
+    httpStatus: fc.integer({ min: 100, max: 599 }),
+    message: messageText,
+    correlationId: fc.stringMatching(/^[a-f0-9]{8,40}$/),
+  },
+  { requiredKeys: [] },
+);
+
+const failure: fc.Arbitrary<PartnerFailure> = fc.oneof(
+  fc.record({
+    kind: fc.constant("http" as const),
+    status: fc.integer({ min: 100, max: 599 }),
+    retryAfterHeader: fc.option(fc.oneof(fc.string(), fc.integer({ min: -5, max: 5000 }).map(String)), { nil: undefined }),
+    partnerError: fc.option(partnerError, { nil: undefined }),
+    searchContext: fc.boolean(),
+  }),
+  fc.constant({ kind: "timeout" as const }),
+  fc.constant({ kind: "network" as const }),
+  fc.record({ kind: fc.constant("contract" as const), fieldPath: fc.string() }),
+  fc.constant({ kind: "config" as const }),
+  fc.record({ kind: fc.constant("fixture_missing" as const), name: fc.string() }),
+);
+
+describe("parseRetryAfter", () => {
+  it("accepts whole seconds from 1 to 3600 and defaults otherwise", () => {
+    expect(parseRetryAfter("8")).toBe(8);
+    expect(parseRetryAfter("3600")).toBe(3600);
+    expect(parseRetryAfter("0")).toBe(10);
+    expect(parseRetryAfter("3601")).toBe(10);
+    expect(parseRetryAfter("1.5")).toBe(10);
+    expect(parseRetryAfter(null)).toBe(10);
+  });
+});
+
+describe("mapPartnerFailure", () => {
+  it("maps the documented statuses", () => {
+    const http = (status: number, extra: Partial<Extract<PartnerFailure, { kind: "http" }>> = {}) =>
+      mapPartnerFailure({ kind: "http", status, ...extra }, genId);
+    expect(http(400).body.error.code).toBe("invalid_request");
+    expect(http(404).body.error.code).toBe("not_found");
+    expect(http(404, { searchContext: true })).toMatchObject({ status: 410 });
+    expect(http(429, { retryAfterHeader: "8" })).toMatchObject({ status: 429, headers: { "Retry-After": "8" } });
+    expect(http(503).body.error.code).toBe("partner_unavailable");
+    expect(mapPartnerFailure({ kind: "timeout" }, genId)).toMatchObject({ status: 504 });
+    expect(mapPartnerFailure({ kind: "config" }, genId)).toMatchObject({ status: 500 });
+  });
+
+  it("logs a rejected key once with route, status and correlation id only", () => {
+    const logs: unknown[] = [];
+    const out = mapPartnerFailure(
+      { kind: "http", status: 401, partnerError: { message: "secret detail here", correlationId: "abc123" } },
+      genId,
+      { route: "places", log: (e) => logs.push(e) },
+    );
+    expect(out.status).toBe(502);
+    expect(logs).toEqual([{ event: "partner_auth_rejected", route: "places", partnerStatus: 401, correlationId: "abc123" }]);
+  });
+});
+
+describe("properties", () => {
+  // Feature: partner-proxy, Property 2: Error mapping is total, safe and table-consistent
+  it("P03.2 error mapping is total, safe and table-consistent", () => {
+    fc.assert(
+      fc.property(failure, (f) => {
+        const logs: unknown[] = [];
+        const out = mapPartnerFailure(f, genId, { route: "r", log: (e) => logs.push(e) });
+        const error = out.body.error;
+        expect(API_ERROR_CODES).toContain(error.code);
+        expect(error.message).toBe(GUEST_MESSAGES[error.code]);
+        expect(error.message.length).toBeGreaterThanOrEqual(1);
+        expect(error.message.length).toBeLessThanOrEqual(200);
+        expect(error.correlationId.length).toBeGreaterThanOrEqual(1);
+        expect(error.correlationId.length).toBeLessThanOrEqual(64);
+        if (f.kind === "http" && f.partnerError?.correlationId) {
+          expect(error.correlationId).toBe(f.partnerError.correlationId);
+        }
+        if (error.code === "rate_limited") {
+          const expected = f.kind === "http" ? parseRetryAfter(f.retryAfterHeader) : 10;
+          expect(error.retryAfter).toBe(expected);
+          expect(out.headers?.["Retry-After"]).toBe(String(expected));
+        } else {
+          expect(error.retryAfter).toBeUndefined();
+        }
+        const serialized = JSON.stringify(out) + JSON.stringify(logs);
+        if (f.kind === "http" && f.partnerError?.message) {
+          expect(serialized).not.toContain(f.partnerError.message.slice(0, 8));
+        }
+        expect(serialized).not.toMatch(/\bat .*:\d+:\d+/);
+      }),
+      { numRuns: 200 },
+    );
+  });
+});
