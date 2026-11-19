@@ -25,3 +25,21 @@ if (total > BUDGET_BYTES) {
   console.error("Initial JS is over budget.");
   process.exit(1);
 }
+const CSS_BUDGET_BYTES = 20 * 1024;
+const assets = join(root, "assets");
+const cssFiles = existsSync(assets) ? readdirSync(assets).filter((f) => f.endsWith(".css")) : [];
+let cssTotal = 0;
+for (const file of cssFiles) {
+  const size = gzipSync(readFileSync(join(assets, file))).length;
+  cssTotal += size;
+  console.log(`/assets/${file}  ${(size / 1024).toFixed(1)} KB gzip`);
+}
+console.log(`CSS total: ${(cssTotal / 1024).toFixed(1)} KB gzip (budget ${CSS_BUDGET_BYTES / 1024} KB)`);
+if (cssFiles.length === 0) {
+  console.error("No CSS found in the build.");
+  process.exit(1);
+}
+if (cssTotal > CSS_BUDGET_BYTES) {
+  console.error("CSS is over budget.");
+  process.exit(1);
+}

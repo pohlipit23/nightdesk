@@ -11,6 +11,7 @@ const define = {
 
 export default defineConfig({
   test: {
+    teardownTimeout: 30000,
     projects: [
       {
         define,

@@ -1,5 +1,8 @@
 import { Suspense } from "react";
 import { Outlet } from "react-router";
+import FrightDial from "../components/fright-dial";
+import SoundToggle from "../components/sound-toggle";
+import { ToastOutlet } from "../components/toast";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 export default function Shell() {
@@ -10,8 +13,12 @@ export default function Shell() {
           Skip to content
         </a>
         <span>Night Desk</span>
-        <div data-slot="fright-dial" />
-        <div data-slot="sound-control" />
+        <div data-slot="fright-dial">
+          <FrightDial />
+        </div>
+        <div data-slot="sound-control">
+          <SoundToggle />
+        </div>
       </header>
       <main id="main" tabIndex={-1}>
         <ErrorBoundary>
@@ -20,6 +27,8 @@ export default function Shell() {
           </Suspense>
         </ErrorBoundary>
       </main>
+      <ToastOutlet />
     </>
   );
 }
+

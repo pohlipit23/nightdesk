@@ -1,0 +1,32 @@
+import { Toggle } from "@ui-sdk/react/toggle";
+import { useId } from "react";
+import { useSound } from "../sound/use-sound";
+import "./header-controls.css";
+
+export const SILENT_AT_LIGHTS_ON = "Silent at Lights On. Choose Dusk or Witching Hour for sound.";
+export const SOUND_UNAVAILABLE = "Sound unavailable";
+
+export default function SoundToggle() {
+  const { pressed, silentHere, status, toggle } = useSound();
+  const noteId = useId();
+  const note = status === "unavailable" ? SOUND_UNAVAILABLE : silentHere ? SILENT_AT_LIGHTS_ON : null;
+  return (
+    <>
+      <Toggle
+        aria-label="Sound"
+        pressed={pressed}
+        onPressedChange={() => toggle()}
+        disabled={note !== null}
+        focusableWhenDisabled
+        aria-describedby={note ? noteId : undefined}
+      >
+        Sound
+      </Toggle>
+      {note ? (
+        <span id={noteId} data-slot="sound-note">
+          {note}
+        </span>
+      ) : null}
+    </>
+  );
+}

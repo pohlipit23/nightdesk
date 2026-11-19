@@ -1,4 +1,5 @@
 import { cloudflare } from "@cloudflare/vite-plugin";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
@@ -8,6 +9,7 @@ export default defineConfig({
   // ND_E2E flips FIXTURE_MODE for the Playwright build only. Production vars stay in wrangler.jsonc.
   plugins: [
     react(),
+    tailwindcss(),
     cloudflare(process.env.ND_E2E === "true" ? { config: { vars: { FIXTURE_MODE: "true" } } } : {}),
   ],
   define: {
@@ -15,4 +17,5 @@ export default defineConfig({
     __TURNSTILE_SITE_KEY__: JSON.stringify(process.env.TURNSTILE_SITE_KEY || TURNSTILE_TEST_SITE_KEY),
   },
 });
+
 

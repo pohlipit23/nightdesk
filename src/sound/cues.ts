@@ -1,0 +1,111 @@
+import type { AudioBufferLike, AudioContextLike, AudioNodeLike, SourceNodeLike } from "./audio-types";
+import type { SoundCue } from "./sound-state";
+
+export interface CueDefinition {
+  durationSec: number;
+  start(ctx: AudioContextLike, destination: AudioNodeLike, when: number): void;
+}
+
+export function noiseBuffer(ctx: AudioContextLike, seconds: number): AudioBufferLike {
+  const length = Math.max(1, Math.floor(ctx.sampleRate * seconds));
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let seed = 0x9e3779b9;
+  for (let i = 0; i < length; i++) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    data[i] = seed / 0x80000000 - 1;
+  }
+  return buffer;
+}
+
+function releaseWith(source: SourceNodeLike, ...nodes: AudioNodeLike[]): void {
+  source.onended = () => {
+    for (const node of [source, ...nodes]) node.disconnect();
+  };
+}
+
+function thud(ctx: AudioContextLike, destination: AudioNodeLike, when: number): void {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(130, when);
+  osc.frequency.exponentialRampToValueAtTime(45, when + 0.18);
+  gain.gain.setValueAtTime(0.9, when);
+  gain.gain.exponentialRampToValueAtTime(0.001, when + 0.24);
+  osc.connect(gain);
+  gain.connect(destination);
+  releaseWith(osc, gain);
+  osc.start(when);
+  osc.stop(when + 0.26);
+
+  const click = ctx.createBufferSource();
+  const lowpass = ctx.createBiquadFilter();
+  const clickGain = ctx.createGain();
+  click.buffer = noiseBuffer(ctx, 0.05);
+  lowpass.type = "lowpass";
+  lowpass.frequency.setValueAtTime(420, when);
+  clickGain.gain.setValueAtTime(0.4, when);
+  clickGain.gain.exponentialRampToValueAtTime(0.001, when + 0.04);
+  click.connect(lowpass);
+  lowpass.connect(clickGain);
+  clickGain.connect(destination);
+  releaseWith(click, lowpass, clickGain);
+  click.start(when);
+  click.stop(when + 0.05);
+}
+
+const doorKnock: CueDefinition = {
+  durationSec: 0.9,
+  start(ctx, destination, when) {
+    for (const offset of [0, 0.28, 0.56]) thud(ctx, destination, when + offset);
+  },
+};
+
+const keyJingle: CueDefinition = {
+  durationSec: 1.2,
+  start(ctx, destination, when) {
+    const partials = [2093, 2637, 3136, 4186];
+    partials.forEach((hz, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const at = when + i * 0.06;
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(hz, at);
+      osc.detune.setValueAtTime((i - 1.5) * 7, at);
+      gain.gain.setValueAtTime(0.25, at);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.7);
+      osc.connect(gain);
+      gain.connect(destination);
+      releaseWith(osc, gain);
+      osc.start(at);
+      osc.stop(at + 0.72);
+    });
+  },
+};
+
+const penScratch: CueDefinition = {
+  durationSec: 0.4,
+  start(ctx, destination, when) {
+    const source = ctx.createBufferSource();
+    const band = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    source.buffer = noiseBuffer(ctx, 0.4);
+    band.type = "bandpass";
+    band.frequency.setValueAtTime(3200, when);
+    band.Q.setValueAtTime(2, when);
+    const steps = [0.5, 0.12, 0.6, 0.2, 0.45, 0.1, 0.35, 0.001];
+    steps.forEach((level, i) => gain.gain.setValueAtTime(level * 0.5, when + i * 0.045));
+    source.connect(band);
+    band.connect(gain);
+    gain.connect(destination);
+    releaseWith(source, band, gain);
+    source.start(when);
+    source.stop(when + 0.4);
+  },
+};
+
+export const CUES: Readonly<Record<SoundCue, CueDefinition>> = {
+  "door-knock": doorKnock,
+  "key-jingle": keyJingle,
+  "pen-scratch": penScratch,
+};

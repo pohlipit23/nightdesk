@@ -1,0 +1,60 @@
+/*
+ * Shared motion building blocks.
+ *
+ * Per-level motion is not set here. tokens.css already changes --nd-dur-2,
+ * --nd-dur-3, --nd-dur-walk, --nd-ambient-state, --nd-motion-travel and
+ * --nd-photo-grade for the Lights On level and for reduced motion, and the
+ * Witching Hour level keeps the Dusk values. tokens.ts motionByLevel and
+ * reducedMotion carry the same numbers. This file only uses the tokens.
+ * A 0s duration is a cut: nothing waits for transitionend or animationend.
+ */
+
+.nd-transition {
+  transition-property: opacity;
+  transition-duration: var(--nd-dur-2);
+  transition-timing-function: var(--nd-ease-out);
+}
+
+.nd-ambient {
+  animation-name: nd-ambient;
+  animation-duration: var(--nd-dur-ambient);
+  animation-timing-function: var(--nd-ease-in-out);
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-play-state: var(--nd-ambient-state);
+}
+
+html[data-doc="hidden"] .nd-ambient {
+  animation-play-state: paused;
+}
+
+@keyframes nd-ambient {
+  from {
+    opacity: 0.82;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nd-rake-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--nd-space-1) * var(--nd-motion-travel)));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes nd-rake-run {
+  from {
+    opacity: 0;
+    transform: scaleY(calc(1 - var(--nd-motion-travel)));
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}

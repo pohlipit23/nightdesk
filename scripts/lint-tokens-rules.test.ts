@@ -1,0 +1,194 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { checkLine, scopeOf } from "./lint-tokens-rules.mjs";
+
+const hexDigit = fc.constantFrom(..."0123456789abcdefABCDEF".split(""));
+const hexColour = fc
+  .constantFrom(3, 4, 6, 8)
+  .chain((n) => fc.array(hexDigit, { minLength: n, maxLength: n }))
+  .map((d) => `#${d.join("")}`);
+const channel = fc.integer({ min: 0, max: 255 });
+const functionColour = fc.oneof(
+  fc.tuple(channel, channel, channel).map(([r, g, b]) => `rgb(${r} ${g} ${b})`),
+  fc.tuple(channel, channel, channel).map(([r, g, b]) => `rgba(${r}, ${g}, ${b}, 0.5)`),
+  fc.integer({ min: 0, max: 360 }).map((h) => `hsl(${h} 50% 40%)`),
+  fc.integer({ min: 0, max: 360 }).map((h) => `oklch(0.5 0.1 ${h})`),
+);
+const namedColour = fc.constantFrom("red", "blue", "gold", "white", "black", "tan", "teal", "silver", "crimson");
+const literal = fc.oneof(hexColour, functionColour);
+
+const outsideTheme = fc.constantFrom(
+  "src/components/button.css",
+  "src/components/raked-text.tsx",
+  "src/features/gallery/gallery.tsx",
+  "src/app/Shell.tsx",
+  "src/components/popups.css",
+);
+
+const literalLine = (value: string, name: string) =>
+  fc.constantFrom(
+    `  color: ${value};`,
+    `  background: ${value} url(x.png);`,
+    `<path fill="${value}" />`,
+    `<div style={{ color: "${value}" }} />`,
+    `<div className="bg-[${value}] p-3" />`,
+    `  border: 2px solid ${value};`,
+    `  box-shadow: 0 0 0 2px ${value}; /* ${name} */`,
+  );
+
+const namedLine = (value: string) =>
+  fc.constantFrom(
+    `  color: ${value};`,
+    `  background-color: ${value};`,
+    `  border: 1px solid ${value};`,
+    `<circle fill="${value}" />`,
+    `<div style={{ backgroundColor: "${value}" }} />`,
+    `<div className="text-[${value}]" />`,
+    `  outline: 2px solid ${value};`,
+  );
+
+const tokenLines = [
+  "  color: var(--nd-bone);",
+  "  background: var(--nd-brass-plate);",
+  "  border: none;",
+  "  color: transparent;",
+  "  fill: currentColor;",
+  "  background: color-mix(in srgb, var(--nd-lamp) 16%, transparent);",
+  '<div className="bg-ground text-bone p-3 rounded-1" />',
+  "  box-shadow: var(--nd-shadow-focus), var(--nd-shadow-bevel);",
+  '<a href="#main">Skip</a>',
+  '<a href="#add">Anchor</a>',
+  '<Link to="#fade">Anchor</Link>',
+  "#root { margin: 0; }",
+  '<main id="main" tabIndex={-1}>',
+  "  background: url(\"data:image/svg+xml,%3Csvg%3E\");",
+  "  font-family: var(--nd-font-ui);",
+  '<div className="text-[length:var(--nd-text-2)]" />',
+];
+
+describe("properties", () => {
+  // Feature: design-system, Property 4: Colour literals are reported and token-only lines are not
+  it("P02.4 reports every colour literal form outside src/theme", () => {
+    fc.assert(
+      fc.property(
+        fc.oneof(
+          literal.chain((v) => literalLine(v, "x")),
+          namedColour.chain((v) => namedLine(v)),
+        ),
+        outsideTheme,
+        fc.integer({ min: 1, max: 500 }),
+        (line, path, lineNo) => {
+          const violations = checkLine(line, { path, lineNo });
+          expect(violations.length).toBeGreaterThan(0);
+          expect(violations.every((v) => v.line === lineNo)).toBe(true);
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+
+  it("P02.4 does not report lines that use tokens only", () => {
+    fc.assert(
+      fc.property(fc.constantFrom(...tokenLines), outsideTheme, (line, path) => {
+        expect(checkLine(line, { path, lineNo: 1 })).toEqual([]);
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("P02.4 does not apply the colour rules inside src/theme or outside src", () => {
+    fc.assert(
+      fc.property(literal.chain((v) => literalLine(v, "x")), (line) => {
+        expect(checkLine(line, { path: "src/theme/tokens.css", lineNo: 1 })).toEqual([]);
+        expect(checkLine(line, { path: "worker/index.ts", lineNo: 1 })).toEqual([]);
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  // Feature: design-system, Property 13: Retired and restricted tokens are reported
+  const tokenContexts = (token: string, utility: string) =>
+    fc.constantFrom(
+      `  color: var(${token});`,
+      `  --x: var(${token});`,
+      `const name = "${token}";`,
+      `<div className="${utility}" />`,
+      `<div className="hover:${utility} p-3" />`,
+    );
+
+  const anyUnderSrc = fc.constantFrom(
+    "src/theme/global.css",
+    "src/theme/motion.css",
+    "src/theme/fright.ts",
+    "src/components/button.tsx",
+    "src/features/gallery/gallery.tsx",
+    "src/app/Shell.tsx",
+  );
+
+  it("P02.13 reports --nd-neon everywhere under src except the two token files", () => {
+    fc.assert(
+      fc.property(tokenContexts("--nd-neon", "bg-neon"), anyUnderSrc, (line, path) => {
+        expect(checkLine(line, { path, lineNo: 3 }).length).toBeGreaterThan(0);
+      }),
+      { numRuns: 100 },
+    );
+    for (const path of ["src/theme/tokens.css", "src/theme/tokens.ts"]) {
+      expect(checkLine("  --nd-neon: red;", { path, lineNo: 1 }).filter((v) => /neon/.test(v.message))).toEqual([]);
+    }
+  });
+
+  it("P02.13 reports --nd-blood-wet outside the allowed files", () => {
+    fc.assert(
+      fc.property(tokenContexts("--nd-blood-wet", "text-blood-wet"), anyUnderSrc, (line, path) => {
+        expect(checkLine(line, { path, lineNo: 3 }).length).toBeGreaterThan(0);
+      }),
+      { numRuns: 100 },
+    );
+    const allowed = [
+      "src/theme/tokens.css",
+      "src/theme/tokens.ts",
+      "src/components/raked-text.tsx",
+      "src/components/tally.tsx",
+      "src/components/raked-text.css",
+    ];
+    fc.assert(
+      fc.property(tokenContexts("--nd-blood-wet", "text-blood-wet"), fc.constantFrom(...allowed), (line, path) => {
+        expect(checkLine(line, { path, lineNo: 3 }).filter((v) => /blood-wet/.test(v.message))).toEqual([]);
+      }),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe("scopeOf", () => {
+  it("scopes each rule by path", () => {
+    expect(scopeOf("src/components/button.css")).toEqual({ colours: true, sdkImport: false, retired: true, bloodWet: true });
+    expect(scopeOf("src/theme/global.css")).toEqual({ colours: false, sdkImport: true, retired: true, bloodWet: true });
+    expect(scopeOf("src/theme/tokens.ts")).toEqual({ colours: false, sdkImport: true, retired: false, bloodWet: false });
+    expect(scopeOf("src/components/tally.tsx").bloodWet).toBe(false);
+    expect(scopeOf("src\\components\\raked-text.css").bloodWet).toBe(false);
+    expect(scopeOf("worker/index.ts")).toEqual({ colours: false, sdkImport: false, retired: false, bloodWet: false });
+    expect(scopeOf("src/logo.png")).toEqual({ colours: false, sdkImport: false, retired: false, bloodWet: false });
+  });
+});
+
+describe("examples", () => {
+  const at = (path: string, line: string) => checkLine(line, { path, lineNo: 1 });
+
+  it("keeps the false positives out", () => {
+    expect(at("src/app/Shell.tsx", '<a className="skip-link" href="#main">')).toEqual([]);
+    expect(at("src/app/App.css", "#root { margin: 0 }")).toEqual([]);
+    expect(at("src/app/Shell.tsx", '<main id="main">')).toEqual([]);
+    expect(at("src/components/x.css", "  border: 1px solid var(--nd-line);")).toEqual([]);
+  });
+
+  it("reports an SDK import outside src/components", () => {
+    expect(at("src/features/gallery/gallery.tsx", 'import { Button } from "@ui-sdk/react/button";').length).toBe(1);
+    expect(at("src/theme/fright.ts", 'import "@ui-sdk/react/preferences";').length).toBe(1);
+    expect(at("src/components/button.tsx", 'import { Button } from "@ui-sdk/react/button";')).toEqual([]);
+  });
+
+  it("names the rule in the message", () => {
+    expect(at("src/components/x.css", "color: #fff;")[0]?.message).toMatch(/raw colour #fff/);
+  });
+});

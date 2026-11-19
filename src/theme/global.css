@@ -1,0 +1,163 @@
+@layer ui-sdk;
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./fonts.css";
+@import "./motion.css";
+
+@theme {
+  --color-*: initial;
+  --spacing-*: initial;
+  --radius-*: initial;
+  --font-*: initial;
+  --font-weight-*: initial;
+  --text-*: initial;
+  --leading-*: initial;
+  --tracking-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
+  --color-ground: var(--nd-ground);
+  --color-ground-raised: var(--nd-ground-raised);
+  --color-ground-sunken: var(--nd-ground-sunken);
+  --color-line: var(--nd-line);
+  --color-bone: var(--nd-bone);
+  --color-bone-dim: var(--nd-bone-dim);
+  --color-ink: var(--nd-ink);
+  --color-brass: var(--nd-brass);
+  --color-brass-bright: var(--nd-brass-bright);
+  --color-brass-dim: var(--nd-brass-dim);
+  --color-nail: var(--nd-nail);
+  --color-parchment: var(--nd-parchment);
+  --color-wood: var(--nd-wood);
+  --color-wood-deep: var(--nd-wood-deep);
+  --color-raw: var(--nd-raw);
+  --color-gouge: var(--nd-gouge);
+  --color-damask: var(--nd-damask);
+  --color-damask-figure: var(--nd-damask-figure);
+  --color-damask-shade: var(--nd-damask-shade);
+  --color-blood: var(--nd-blood);
+  --color-blood-dry: var(--nd-blood-dry);
+  --color-ecto: var(--nd-ecto);
+  --color-ember: var(--nd-ember);
+  --color-lamp: var(--nd-lamp);
+  --color-lamp-core: var(--nd-lamp-core);
+  --color-lamp-dying: var(--nd-lamp-dying);
+  --color-shade: var(--nd-shade);
+  --color-carpet: var(--nd-carpet);
+  --color-carpet-trim: var(--nd-carpet-trim);
+  --color-ceiling: var(--nd-ceiling);
+  --color-scrim: var(--nd-scrim);
+  --color-veil: var(--nd-veil);
+  --spacing-1: var(--nd-space-1);
+  --spacing-2: var(--nd-space-2);
+  --spacing-3: var(--nd-space-3);
+  --spacing-4: var(--nd-space-4);
+  --spacing-5: var(--nd-space-5);
+  --spacing-6: var(--nd-space-6);
+  --spacing-7: var(--nd-space-7);
+  --spacing-8: var(--nd-space-8);
+  --radius-radius-1: var(--nd-radius-1);
+  --radius-radius-2: var(--nd-radius-2);
+  --radius-radius-3: var(--nd-radius-3);
+  --radius-radius-pill: var(--nd-radius-pill);
+  --font-font-display: var(--nd-font-display);
+  --font-font-ui: var(--nd-font-ui);
+  --font-font-mono: var(--nd-font-mono);
+  --font-weight-weight-regular: var(--nd-weight-regular);
+  --font-weight-weight-medium: var(--nd-weight-medium);
+  --font-weight-weight-semibold: var(--nd-weight-semibold);
+  --font-weight-weight-bold: var(--nd-weight-bold);
+  --text-1: var(--nd-text-1);
+  --text-2: var(--nd-text-2);
+  --text-3: var(--nd-text-3);
+  --text-4: var(--nd-text-4);
+  --text-5: var(--nd-text-5);
+  --text-6: var(--nd-text-6);
+  --text-7: var(--nd-text-7);
+  --text-8: var(--nd-text-8);
+  --leading-leading-tight: var(--nd-leading-tight);
+  --leading-leading-snug: var(--nd-leading-snug);
+  --leading-leading-body: var(--nd-leading-body);
+  --tracking-tracking-caps: var(--nd-tracking-caps);
+  --tracking-tracking-label: var(--nd-tracking-label);
+  --shadow-shadow-1: var(--nd-shadow-1);
+  --shadow-shadow-2: var(--nd-shadow-2);
+  --shadow-shadow-3: var(--nd-shadow-3);
+  --shadow-shadow-4: var(--nd-shadow-4);
+  --shadow-shadow-up: var(--nd-shadow-up);
+  --shadow-shadow-bevel: var(--nd-shadow-bevel);
+  --shadow-shadow-keyline: var(--nd-shadow-keyline);
+  --shadow-shadow-panel: var(--nd-shadow-panel);
+  --shadow-shadow-ring: var(--nd-shadow-ring);
+  --shadow-shadow-focus: var(--nd-shadow-focus);
+  --ease-ease-out: var(--nd-ease-out);
+  --ease-ease-in-out: var(--nd-ease-in-out);
+  --ease-ease-walk: var(--nd-ease-walk);
+  --ease-ease-swing: var(--nd-ease-swing);
+}
+
+@custom-variant nd-hover (&:hover, &[data-preview~="hover"]);
+@custom-variant nd-focus (&:focus-visible, &[data-preview~="focus"]);
+
+@utility nd-target {
+  min-width: var(--nd-target-min);
+  min-height: var(--nd-target-min);
+}
+
+@layer base {
+  html {
+    background: var(--nd-ground);
+  }
+
+  body {
+    margin: 0;
+    background: var(--nd-ground);
+    color: var(--nd-bone);
+    font-family: var(--nd-font-ui);
+    font-size: var(--nd-text-2);
+    line-height: var(--nd-leading-body);
+  }
+
+  :focus-visible,
+  [data-preview~="focus"] {
+    outline: var(--nd-focus-width) solid var(--nd-ecto);
+    outline-offset: var(--nd-focus-offset);
+    box-shadow: var(--nd-shadow-focus);
+  }
+
+  header {
+    position: relative;
+    z-index: var(--nd-z-bar);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--nd-space-3) var(--nd-space-5);
+    padding: var(--nd-space-3) var(--nd-space-4);
+    background: var(--nd-ground-raised);
+    box-shadow: var(--nd-shadow-keyline);
+  }
+
+  header > span {
+    font-family: var(--nd-font-display);
+    font-size: var(--nd-text-4);
+    font-weight: var(--nd-weight-bold);
+    letter-spacing: var(--nd-tracking-caps);
+  }
+
+  .skip-link {
+    position: absolute;
+    inset-inline-start: var(--nd-space-2);
+    inset-block-start: calc(-1 * var(--nd-space-8));
+    padding: var(--nd-space-2) var(--nd-space-4);
+    background: var(--nd-brass-plate);
+    color: var(--nd-ink);
+  }
+
+  .skip-link:focus {
+    inset-block-start: var(--nd-space-2);
+  }
+
+  main {
+    padding: var(--nd-space-5) var(--nd-space-4);
+  }
+}
+

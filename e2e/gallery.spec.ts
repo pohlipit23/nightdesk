@@ -1,0 +1,250 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { FRIGHT_LEVELS, motionByLevel, reducedMotion } from "../src/theme/tokens";
+import type { FrightLevel } from "../src/theme/tokens";
+
+const FLAGS: Record<FrightLevel, { presentation: string; scenery: string; motion: string }> = {
+  "lights-on": { presentation: "plain", scenery: "none", motion: "reduced" },
+  dusk: { presentation: "full", scenery: "still", motion: "full" },
+  "witching-hour": { presentation: "full", scenery: "changing", motion: "full" },
+};
+
+const RAKED_TEXT: Record<string, string> = {
+  "A word": "Lisbon",
+  "A date": "12 DEC",
+  "A total": "412",
+  "A chosen mark": "412",
+  "A struck mark": "412",
+  "An accent": "São",
+  "An unsupported character": "A~B",
+  "Nothing drawable": "日本",
+  "Partly drawable": "€412",
+  "Over 12 characters": "Villa Santa Maria",
+  "Tally of 1": "1",
+  "Tally of 2": "2",
+  "Tally of 5": "5",
+  "Tally of 20": "20",
+  "Tally of 21": "21",
+};
+
+async function openGallery(page: Page, level: FrightLevel) {
+  await page.addInitScript((value) => window.localStorage.setItem("nd-fright", value), level);
+  await page.goto("/gallery");
+  await expect(page.getByRole("heading", { level: 1, name: "Gallery" })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-fright", level);
+}
+
+const header = (page: Page) => page.getByRole("banner");
+
+const toMs = (value: string): number => {
+  const v = value.trim();
+  return v.endsWith("ms") ? Number.parseFloat(v) : Number.parseFloat(v) * 1000;
+};
+
+for (const level of FRIGHT_LEVELS) {
+  test.describe(`gallery at ${level}`, () => {
+    test("has no serious or critical axe violations", async ({ page }) => {
+      await openGallery(page, level);
+      const results = await new AxeBuilder({ page }).analyze();
+      const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      expect(bad.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join("; ")})`)).toEqual([]);
+    });
+
+    test("shows the three flags for this level", async ({ page }) => {
+      await openGallery(page, level);
+      const flags = page.getByTestId("flags");
+      for (const [name, value] of Object.entries(FLAGS[level])) {
+        await expect(flags.locator(`[data-flag="${name}"]`)).toHaveText(value);
+      }
+    });
+
+    test("gives every raked value an equal text twin", async ({ page }) => {
+      await openGallery(page, level);
+      const items = page.locator('[data-slot="gallery-wood"] > li');
+      expect(await items.count()).toBe(Object.keys(RAKED_TEXT).length);
+      for (const item of await items.all()) {
+        const caption = (await item.locator('[data-slot="gallery-caption"]').textContent()) ?? "";
+        const expected = RAKED_TEXT[caption];
+        expect(expected, caption).toBeDefined();
+        const raked = item.locator('[data-slot="raked"]');
+        expect((await raked.textContent()) ?? "").toBe(expected);
+        const mode = await raked.getAttribute("data-mode");
+        if (mode === "drawn") {
+          expect(await raked.locator("svg").getAttribute("aria-hidden")).toBe("true");
+          expect(await raked.locator('[data-slot="raked-value"]').textContent()).toBe(expected);
+        }
+        if (FLAGS[level].presentation === "plain") expect(mode).toBe("type");
+      }
+    });
+
+    test("styles the select popup instead of the browser default", async ({ page }) => {
+      await openGallery(page, level);
+      const content = page.locator('[data-slot="select-content"]').first();
+      await expect(content).toBeVisible();
+      const style = await content.evaluate((el) => {
+        const s = getComputedStyle(el);
+        return { background: s.backgroundColor, color: s.color, padding: s.paddingTop, shadow: s.boxShadow };
+      });
+      const raised = await page.evaluate(() => {
+        const probe = document.createElement("div");
+        probe.style.color = "var(--nd-ground-raised)";
+        document.body.append(probe);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return value;
+      });
+      expect(style.background).toBe(raised);
+      expect(style.padding).not.toBe("0px");
+      expect(style.shadow).not.toBe("none");
+    });
+
+    for (const reduced of [false, true]) {
+      test(`resolves the motion tokens${reduced ? " under reduced motion" : ""}`, async ({ page }) => {
+        if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+        await openGallery(page, level);
+        const read = await page.evaluate(() => {
+          const s = getComputedStyle(document.documentElement);
+          const get = (name: string) => s.getPropertyValue(name).trim();
+          return {
+            dur2: get("--nd-dur-2"),
+            dur3: get("--nd-dur-3"),
+            walk: get("--nd-dur-walk"),
+            ambient: get("--nd-ambient-state"),
+            travel: get("--nd-motion-travel"),
+            grade: get("--nd-photo-grade"),
+          };
+        });
+        const profile = reduced ? { ...motionByLevel[level], ...reducedMotion } : motionByLevel[level];
+        expect(toMs(read.dur2)).toBe(profile.durMs.dur2);
+        expect(toMs(read.dur3)).toBe(profile.durMs.dur3);
+        expect(toMs(read.walk)).toBe(profile.durMs.walk);
+        expect(read.ambient).toBe(profile.ambientState);
+        expect(Number(read.travel)).toBe(profile.travel);
+        const plainNumbers = (value: string) => value.replace(/(?<![\d.])0\./g, ".");
+        expect(plainNumbers(read.grade)).toBe(plainNumbers(motionByLevel[level].photoGrade));
+      });
+    }
+  });
+}
+
+test("runs no ambient or stroke animation under reduced motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openGallery(page, "witching-hour");
+  await expect(page.locator('[data-slot="raked"][data-mode="drawn"]').first()).toBeVisible();
+  expect(await page.locator("[data-arrive], [data-run]").count()).toBe(0);
+  const running = await page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => a.playState === "running" && a instanceof CSSAnimation)
+      .map((a) => (a as CSSAnimation).animationName),
+  );
+  expect(running).toEqual([]);
+});
+
+test("animates the strokes at Dusk when motion is allowed", async ({ page }) => {
+  await openGallery(page, "dusk");
+  await expect(page.locator('[data-slot="raked"][data-arrive]').first()).toBeVisible();
+});
+
+test("shows no trails until the scenery changes", async ({ page }) => {
+  await openGallery(page, "dusk");
+  expect(await page.locator('[data-part="runnel"]').count()).toBe(0);
+  await openGallery(page, "witching-hour");
+  expect(await page.locator('[data-part="runnel"]').count()).toBeGreaterThan(0);
+});
+
+test("reaches and operates every control by keyboard, with the focus ring and halo visible", async ({ page }) => {
+  await openGallery(page, "dusk");
+  await page.locator("body").click({ position: { x: 0, y: 0 } });
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  const seen = new Set<string>();
+  const problems: string[] = [];
+  for (let i = 0; i < 160; i++) {
+    await page.keyboard.press("Tab");
+    const info = await page.evaluate(() => {
+      const el = document.activeElement as HTMLElement | null;
+      if (!el || el === document.body) return null;
+      const s = getComputedStyle(el);
+      const probe = document.createElement("div");
+      probe.style.color = "var(--nd-ecto)";
+      document.body.append(probe);
+      const ecto = getComputedStyle(probe).color;
+      probe.style.color = "var(--nd-ground)";
+      const ground = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        name: el.getAttribute("aria-label") ?? el.textContent?.trim().slice(0, 40) ?? el.tagName,
+        slot: el.getAttribute("data-slot") ?? el.tagName.toLowerCase(),
+        outlineStyle: s.outlineStyle,
+        outlineColor: s.outlineColor,
+        outlineWidth: s.outlineWidth,
+        shadow: s.boxShadow,
+        ecto,
+        ground,
+      };
+    });
+    if (!info) continue;
+    const key = `${info.slot}:${info.name}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    if (info.outlineStyle !== "solid" || info.outlineColor !== info.ecto || info.outlineWidth !== "2px") {
+      problems.push(`${key} outline ${info.outlineStyle} ${info.outlineColor} ${info.outlineWidth}`);
+    }
+    if (!info.shadow.includes(info.ground)) problems.push(`${key} has no focus halo: ${info.shadow}`);
+    // The open inline dialog keeps Tab inside, so a keyboard guest leaves it through its close control.
+    if (info.slot === "dialog-close") await page.keyboard.press("Enter");
+  }
+  expect(problems).toEqual([]);
+
+  const slots = new Set([...seen].map((k) => k.split(":")[0]));
+  for (const slot of [
+    "segmented-control-item",
+    "toggle",
+    "button",
+    "input",
+    "number-input-control",
+    "select-trigger",
+    "listbox-item",
+    "combobox-input",
+    "date-picker-input",
+    "tabs-tab",
+    "carousel-next",
+  ]) {
+    expect(slots.has(slot), `${slot} was not reached by Tab`).toBe(true);
+  }
+});
+
+test("operates the dial and a button from the keyboard", async ({ page }) => {
+  await openGallery(page, "dusk");
+  await header(page).getByRole("radio", { name: "Dusk" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("html")).toHaveAttribute("data-fright", "witching-hour");
+  await expect(page.getByTestId("flags").locator('[data-flag="scenery"]')).toHaveText("changing");
+
+  const advance = page.getByRole("button", { name: "Advance progress" });
+  await advance.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("progressbar", { name: "Search progress" })).toHaveAttribute("aria-valuenow", "60");
+});
+
+test("keeps the stored sound choice through Lights On", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("nd-sound", "on"));
+  await openGallery(page, "dusk");
+  const sound = header(page).getByRole("button", { name: "Sound" });
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+  await header(page).getByRole("radio", { name: "Lights On" }).click();
+  await expect(sound).toHaveAttribute("aria-pressed", "false");
+  await expect(sound).toHaveAttribute("aria-disabled", "true");
+  expect(await page.evaluate(() => window.localStorage.getItem("nd-sound"))).toBe("on");
+  await header(page).getByRole("radio", { name: "Dusk" }).click();
+  await expect(sound).toHaveAttribute("aria-pressed", "true");
+});
+
+test("is marked noindex", async ({ page }) => {
+  await openGallery(page, "dusk");
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
+});
+
+

@@ -1,0 +1,65 @@
+[data-slot="raked"] {
+  display: inline-block;
+  position: relative;
+  vertical-align: middle;
+}
+
+[data-slot="raked"][data-mode="type"] {
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-5);
+  font-weight: var(--nd-weight-medium);
+  line-height: var(--nd-leading-snug);
+  color: var(--nd-bone);
+}
+
+[data-slot="raked"][data-mode="type"][data-state="chosen"] {
+  font-weight: var(--nd-weight-bold);
+  text-decoration: underline;
+}
+
+[data-slot="raked"][data-mode="type"][data-state="struck"] {
+  color: var(--nd-bone-dim);
+  text-decoration: line-through;
+}
+
+[data-slot="raked"][data-mode="drawn"] svg {
+  display: block;
+  overflow: visible;
+}
+
+[data-slot="raked"] [data-part="shadow"] {
+  fill: var(--nd-gouge);
+}
+
+[data-slot="raked"] [data-part="sliver"] {
+  fill: var(--nd-raw);
+}
+
+[data-slot="raked"][data-state="chosen"] [data-part="sliver"] {
+  fill: var(--nd-blood-wet);
+}
+
+[data-slot="raked"][data-state="struck"] svg {
+  opacity: var(--nd-opacity-struck);
+}
+
+[data-slot="raked"][data-arrive] [data-part="stroke"] {
+  animation-name: nd-rake-in;
+  animation-duration: var(--nd-dur-2);
+  animation-timing-function: var(--nd-ease-out);
+  animation-delay: calc(var(--i) * var(--nd-dur-1) / 4);
+  animation-fill-mode: both;
+}
+
+[data-slot="raked"][data-run] [data-part="runnel"] {
+  stroke: var(--nd-blood-wet);
+  stroke-width: 0.5;
+  stroke-linecap: round;
+  transform-box: fill-box;
+  transform-origin: top;
+  animation-name: nd-rake-run;
+  animation-duration: var(--nd-dur-3);
+  animation-timing-function: var(--nd-ease-out);
+  animation-fill-mode: both;
+  animation-play-state: var(--nd-ambient-state);
+}

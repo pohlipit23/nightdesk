@@ -1,0 +1,4 @@
+import { setFrightLevel } from "../fright";
+export const attribute = "data-fright";
+export const query = "prefers-reduced-motion";
+setFrightLevel("dusk");
