@@ -92,7 +92,7 @@ export async function runContract({
     });
   }
 
-  const placesData = await call("places", "GET", "hotels/places", { q: "london", language_code: "en" });
+  const placesData = await call("places", "GET", "hotels/places", { q: "london", language_code: "en-US" });
   const places = placesData === undefined ? undefined : check("places", s.PartnerPlacesDataSchema, placesData);
 
   const mapped = places?.places

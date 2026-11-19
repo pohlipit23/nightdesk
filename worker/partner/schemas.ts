@@ -206,8 +206,11 @@ export type PartnerFailure =
   | { kind: "fixture_missing"; name: string };
 
 export class PartnerFailureError extends Error {
-  constructor(readonly failure: PartnerFailure) {
+  // A plain field, not a parameter property: Node's type stripping (npm run contract:live) rejects those.
+  readonly failure: PartnerFailure;
+  constructor(failure: PartnerFailure) {
     super(`partner_failure:${failure.kind}`);
+    this.failure = failure;
     this.name = "PartnerFailureError";
   }
 }
