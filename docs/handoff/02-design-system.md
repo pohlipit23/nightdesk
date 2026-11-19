@@ -2,24 +2,25 @@
 
 ## Goal
 
-Give Night Desk its costume as a system, not as one-off styling: one tokens file, themed wrappers over UI SDK components, the fright dial that scales motion and sound, a synthesized sound engine, and a lint script that keeps every screen on-token. Every later screen is built only from these parts, and every costume element keeps a plain accessible name.
+Give Night Desk its costume as a system, not as one-off styling: themed wrappers over UI SDK components built on externally supplied design tokens, the fright dial that scales motion and sound, a synthesized sound engine, and a lint script that keeps every screen on-token. Every later screen is built only from these parts, and every costume element keeps a plain accessible name.
 
 ## Out of scope
 
+- The design tokens themselves. `src/theme/tokens.css`, `src/theme/tokens.ts`, `src/theme/fonts.css` and `src/theme/fonts/` are built outside Kiro (in Claude Code, by the owner) and are read-only here. See section 10 of `00-plan.md`.
 - Feature screens (briefs 04 to 06). This brief ships parts and a gallery route, not flows.
 - The coin drop cue and ferry animation (phase 2 payment).
 - Stretch visuals: guest ghosts, moon almanac, fog map (brief 04 stretch list).
 
 ## Requirements
 
-### Story 1 - Design tokens
-As Kiro, I want one source of truth for every visual value so the look stays coherent across specs.
+### Story 1 - Consume the supplied design tokens
+As Kiro, I want to build on one externally supplied source of truth for every visual value so the look stays coherent across specs.
 
-- R02.1.1 THE SYSTEM SHALL define all colors, type sizes, font families, spacing, radii, shadows, z-index levels and motion durations as CSS custom properties in `src/theme/tokens.css`, and mirror the values needed in script (durations, sound levels, dial levels) in `src/theme/tokens.ts`.
-- R02.1.2 THE SYSTEM SHALL expose the tokens to Tailwind v4 through its theme layer so utilities resolve to tokens, not to Tailwind defaults.
-- R02.1.3 THE SYSTEM SHALL name color tokens by role: `surface`, `surface-raised`, `ink`, `ink-muted`, `brass`, `neon`, `ectoplasm` (focus), `info`, `warn`, `danger`, `border`.
-- R02.1.4 THE SYSTEM SHALL take palette and typeface values from the design-language steering file in `.kiro/steering/`; where that file is silent, use the starting values in the Design section.
-- R02.1.5 THE SYSTEM SHALL load at most 3 font families, with `font-display: swap`, and a system fallback stack for each.
+- R02.1.1 THE SYSTEM SHALL treat `src/theme/tokens.css`, `src/theme/tokens.ts`, `src/theme/fonts.css` and `src/theme/fonts/` as externally supplied and read-only, and SHALL NOT create, edit, reformat or regenerate them.
+- R02.1.2 THE SYSTEM SHALL expose the supplied tokens to Tailwind v4 through its theme layer in `src/theme/global.css` so utilities resolve to tokens, not to Tailwind defaults.
+- R02.1.3 THE SYSTEM SHALL use the token names exactly as they appear in the supplied files (prefix `--nd-`) and SHALL NOT rename, alias or duplicate them.
+- R02.1.4 IF the token files are missing when this spec starts THEN THE SYSTEM SHALL stop and ask the owner; IF a component needs a token that does not exist THEN THE SYSTEM SHALL append the request to `docs/handoff/token-requests.md`, use the nearest existing token, and mark the spot with a `TODO(token)` comment instead of using a raw value.
+- R02.1.5 THE SYSTEM SHALL use only the font families declared in the supplied `fonts.css` and SHALL NOT add a font family or a third-party font request.
 
 ### Story 2 - Themed wrappers over UI SDK
 As a feature author, I want ready-made Night Desk components so I never style a raw primitive in a feature folder.
@@ -83,31 +84,19 @@ As a reviewer, I want one page that shows every part in every state.
 ### Files
 
 ```
-src/theme/tokens.css, tokens.ts, global.css, motion.css
+src/theme/tokens.css, tokens.ts, fonts.css, fonts/   (supplied externally, read-only)
+src/theme/global.css, motion.css                     (Tailwind theme mapping, base styles, keyframes)
 src/theme/fright.ts            (level store, root attributes, media query listener)
 src/components/*.tsx           (one wrapper per UI SDK component)
 src/components/FrightDial.tsx, SoundToggle.tsx, CostumeHeading.tsx
 src/sound/engine.ts, cues.ts, useSound.ts
 src/features/gallery/Gallery.tsx
-scripts/check-theme-tokens.mjs
+scripts/lint-tokens.mjs
 ```
 
-### Starting palette and type (the steering file wins where it differs)
+### Palette and type
 
-Lamp-lit lobby at night. Deliberately not pine and gold, and not a wine-red scale.
-
-| Token | Starting value | Use |
-|---|---|---|
-| `surface` | deep aubergine black | page background |
-| `surface-raised` | dusty plum black | desk, cards, popups |
-| `ink` | bone parchment | body text |
-| `ink-muted` | faded parchment | secondary text |
-| `brass` | aged brass | keys, rules, primary buttons |
-| `neon` | signal pink-red | the VACANCY sign only |
-| `ectoplasm` | pale green | focus rings, valid states |
-| `danger` | ember orange-red | errors |
-
-Type: one display serif with signage character for headings, one clean sans for interface text, one monospace for ledger and ticket text.
+Not defined here. The supplied token files are the authority for names and values, and the design-language steering file describes the intended direction (lamp-lit lobby at night; deliberately not pine and gold, and not a wine-red scale). Wherever this brief says `neon`, `ectoplasm`, `brass` or `danger`, read it as the role and use the matching `--nd-` token from the supplied files.
 
 ### Per-level behavior
 
@@ -175,11 +164,13 @@ stateDiagram-v2
 ## Dependencies
 
 - Brief 01 (shell header slots, test stack, CI).
+- The externally supplied token files in `src/theme/` (section 10 of `00-plan.md`). This spec cannot start without them.
 - Used by briefs 04, 05 and 06.
 
 ## Decisions already made (do not change)
 
 - UI SDK (`@ui-sdk/react`) for all interactive components; Tailwind v4; one design-tokens file.
+- Design tokens and fonts are built outside Kiro and are read-only in this repo for Kiro.
 - Tone: eerie and witty. Zero jump scares, zero strobes. The haunting never slows the booking.
 - Fright dial with three levels: Lights On, Dusk, Witching Hour, driven by `prefers-reduced-motion` and user choice.
 - Sound is synthesized with Web Audio or CC0 samples only, silent until the first user gesture, mute always visible.
@@ -187,5 +178,5 @@ stateDiagram-v2
 
 ## Open questions
 
-- Final palette values and typefaces come from the design-language steering file; if it is silent, confirm the starting values above with the owner.
+- None on palette or typefaces: they arrive with the supplied token files. Missing tokens go to `docs/handoff/token-requests.md`.
 - Sound defaults to unmuted after the first gesture (R02.4.4). Confirm with the owner, or switch the default to muted.

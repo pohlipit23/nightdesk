@@ -1,0 +1,44 @@
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
+
+const define = {
+  __APP_VERSION__: JSON.stringify("test"),
+  __TURNSTILE_SITE_KEY__: JSON.stringify("1x00000000000000000000AA"),
+};
+
+export default defineConfig({
+  test: {
+    projects: [
+      {
+        define,
+        plugins: [
+          cloudflareTest({
+            wrangler: { configPath: "./wrangler.jsonc" },
+            miniflare: {
+              bindings: {
+                TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
+                SESSION_SECRET: "test-session-secret-0123456789abcdef",
+                PARTNER_API_KEY: "test-partner-key",
+                FIXTURE_MODE: "true",
+              },
+            },
+          }),
+        ],
+        test: {
+          name: "worker",
+          include: ["worker/**/*.test.ts", "shared/**/*.test.ts"],
+        },
+      },
+      {
+        define,
+        test: {
+          name: "spa",
+          environment: "jsdom",
+          include: ["src/**/*.test.{ts,tsx}"],
+          setupFiles: ["./src/test-setup.ts"],
+        },
+      },
+    ],
+  },
+});
+

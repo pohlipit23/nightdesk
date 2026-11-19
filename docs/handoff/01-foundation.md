@@ -184,6 +184,8 @@ None. Briefs 02 to 06 depend on this one.
 
 ## Decisions already made (do not change)
 
+- The design token and font files under `src/theme/` (`tokens.css`, `tokens.ts`, `fonts.css`, `fonts/`) are built outside Kiro. The scaffold must not create, overwrite or delete them, whether or not they exist yet.
+
 - One Cloudflare Worker (Hono) serves the SPA through Workers Static Assets and `/api/*` on the same origin. Workers Paid plan.
 - Vite, React 19, TypeScript, client-rendered SPA. No server-side rendering.
 - Turnstile-verified session cookie; Rate Limiting binding keyed on the session.

@@ -19,8 +19,9 @@ src/                     The SPA.
     payment/             Payment page and price summary.
   components/            Themed wrappers over UI SDK parts, shared by features.
   theme/
-    tokens.css           Design tokens as CSS variables. The only place raw values live.
-    tokens.ts            The same token names for use in TypeScript.
+    tokens.css           Design tokens as CSS variables. The only place raw values live. Supplied externally, read-only.
+    tokens.ts            The same token names for use in TypeScript. Supplied externally, read-only.
+    fonts.css, fonts/    Font loading and font files. Supplied externally, read-only.
   sound/                 Web Audio engine and cue definitions.
   lib/api/               Typed client for /api/*. The only code that calls fetch.
 worker/                  The Cloudflare Worker.

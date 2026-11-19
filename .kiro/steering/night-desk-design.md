@@ -5,7 +5,18 @@ fileMatchPattern: ["src/**/*.tsx", "src/**/*.css"]
 
 # Night Desk - design language
 
-Tokens live in #[[file:src/theme/tokens.css]]. If that file and this one disagree, fix the file to match this one or ask the owner.
+Tokens live in #[[file:src/theme/tokens.css]].
+
+## Tokens are supplied externally
+
+The design tokens are built outside Kiro, by the owner in Claude Code. These paths are read-only for you: `src/theme/tokens.css`, `src/theme/tokens.ts`, `src/theme/fonts.css`, `src/theme/fonts/`.
+
+- Never create, edit, reformat or regenerate them.
+- They are the authority for token names and values. If a table below differs from the files, the files win and this document is out of date.
+- If the files are missing, stop and ask the owner. Do not invent a substitute.
+- If you need a token that does not exist, append the request to `docs/handoff/token-requests.md`, use the nearest existing token, and leave a `TODO(token)` comment. Never fall back to a raw value.
+
+The tables below describe the intended direction, for understanding and review.
 
 ## Setting
 

@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "nightdesk",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-16",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "routes": [{ "pattern": "nightdesk.06-06-06.com", "custom_domain": true }],
+  "assets": {
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "vars": {
+    "PARTNER_API_BASE_URL": "",
+    "FIXTURE_MODE": "false",
+    "TURNSTILE_SITE_KEY": "",
+    "DEFAULT_CURRENCY": "USD"
+  },
+  "secrets": { "required": ["PARTNER_API_KEY", "TURNSTILE_SECRET_KEY", "SESSION_SECRET"] },
+  "ratelimits": [
+    { "name": "RL_SEARCH", "namespace_id": "1001", "simple": { "limit": 6, "period": 10 } },
+    { "name": "RL_GENERAL", "namespace_id": "1002", "simple": { "limit": 30, "period": 10 } },
+    { "name": "RL_SESSION", "namespace_id": "1003", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "durable_objects": { "bindings": [{ "name": "STAY_SESSION", "class_name": "StaySession" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["StaySession"] }],
+  "observability": { "enabled": true }
+}

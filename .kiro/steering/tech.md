@@ -10,7 +10,7 @@ inclusion: always
 |---|---|---|
 | Frontend | Vite, React 19, TypeScript, client-rendered SPA | Simple to host on a Worker. No server rendering to debug. |
 | Components | UI SDK (`@ui-sdk/react`, Vercel Labs) | Headless, so the heavy theme never fights the library. Keeps keyboard and screen reader behaviour. Ships an agent bridge used later by the night porter. |
-| Styling | Tailwind v4 plus one tokens file (`src/theme/tokens.css`) | Tokens are the only source of colour, spacing and motion values. |
+| Styling | Tailwind v4 plus one tokens file (`src/theme/tokens.css`) | Tokens are the only source of colour, spacing and motion values. The token and font files are built outside Kiro and are read-only; see `night-desk-design.md`. |
 | Backend | One Cloudflare Worker with Hono | Serves the SPA and `/api/*` on the same origin, so there is no CORS. |
 | State | One SQLite-backed Durable Object per stay (`StaySession`) | Strong consistency for the booking state machine. |
 | Cache | Cache API with ETag revalidation | Hotel content comes live from the partner API. No KV store. |

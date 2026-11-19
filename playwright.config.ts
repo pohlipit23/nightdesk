@@ -1,0 +1,35 @@
+import { writeFileSync } from "node:fs";
+import { defineConfig, devices } from "@playwright/test";
+
+const PORT = 4173;
+
+// Secrets for the preview Worker come from .dev.vars.e2e (gitignored) through CLOUDFLARE_ENV=e2e.
+// FIXTURE_MODE is a var, set through ND_E2E in vite.config.ts. Test keys only.
+const e2eVars = {
+  FIXTURE_MODE: "true",
+  TURNSTILE_SITE_KEY: "1x00000000000000000000AA",
+  TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
+  SESSION_SECRET: "e2e-session-secret-0123456789abcdef",
+  PARTNER_API_KEY: "e2e-partner-key",
+};
+writeFileSync(".dev.vars.e2e", Object.entries(e2eVars).map(([k, v]) => `${k}=${v}`).join("\n") + "\n");
+
+export default defineConfig({
+  testDir: "./e2e",
+  fullyParallel: true,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure" },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  webServer: {
+    command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+    url: `http://localhost:${PORT}/api/health`,
+    reuseExistingServer: !process.env.CI,
+    timeout: 180_000,
+    env: { CLOUDFLARE_ENV: "e2e", ND_E2E: "true" },
+  },
+});
+
+
+

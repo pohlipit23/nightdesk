@@ -1,0 +1,12 @@
+# Names only. Copy to .dev.vars and fill in. Never commit .dev.vars.
+# Local dev and tests use Cloudflare's published Turnstile test keys:
+#   site key (always passes):    1x00000000000000000000AA
+#   secret key (always passes):  1x0000000000000000000000000000000AA
+#   secret key (always fails):   2x0000000000000000000000000000000AA
+PARTNER_API_KEY=
+TURNSTILE_SECRET_KEY=
+SESSION_SECRET=
+PARTNER_API_BASE_URL=
+FIXTURE_MODE=
+TURNSTILE_SITE_KEY=
+DEFAULT_CURRENCY=

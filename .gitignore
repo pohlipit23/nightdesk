@@ -22,3 +22,10 @@ blob-report/
 .DS_Store
 Thumbs.db
 *.log
+
+# Keep the committed names-only template
+!.dev.vars.example
+
+# AI Agent work
+.claude
+

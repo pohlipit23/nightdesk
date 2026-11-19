@@ -1,0 +1,27 @@
+import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
+
+const BUDGET_BYTES = 200 * 1024;
+const root = existsSync("dist/client") ? "dist/client" : "dist";
+const html = readFileSync(join(root, "index.html"), "utf8");
+
+const refs = new Set();
+for (const m of html.matchAll(/<(?:script|link)[^>]+(?:src|href)="([^"]+\.js)"/g)) refs.add(m[1]);
+
+let total = 0;
+for (const ref of refs) {
+  const file = join(root, ref.replace(/^\//, ""));
+  const size = gzipSync(readFileSync(file)).length;
+  total += size;
+  console.log(`${ref}  ${(size / 1024).toFixed(1)} KB gzip`);
+}
+console.log(`initial JS total: ${(total / 1024).toFixed(1)} KB gzip (budget ${BUDGET_BYTES / 1024} KB)`);
+if (refs.size === 0 || readdirSync(root).length === 0) {
+  console.error("No initial JS found in index.html.");
+  process.exit(1);
+}
+if (total > BUDGET_BYTES) {
+  console.error("Initial JS is over budget.");
+  process.exit(1);
+}

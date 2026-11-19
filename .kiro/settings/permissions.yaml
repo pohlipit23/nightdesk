@@ -1,0 +1,115 @@
+rules:
+- capability: all
+    effect: allow
+    
+  - capability: fs_read
+    effect: allow
+    match:
+      - C:/Users/pohli/.kiro/sessions/ce7643bc5374e154/sess_24a8e05b-492c-404b-b58e-676d626de684/tool-outputs/web_fetch-toolu_bdrk_01YHPFzunqT5PftskvFRBrpC.txt
+
+  # Reads, search, web, and agent features
+  - capability: fs_read
+    effect: allow
+  - capability: web_fetch
+    effect: allow
+  - capability: web_search
+    effect: allow
+  - capability: subagent
+    effect: allow
+  - capability: skill
+    effect: allow
+  - capability: context
+    effect: allow
+  - capability: diagnostics
+    effect: allow
+
+  # Workspace writes (protected paths such as .git and .kiro/settings still ask or deny)
+  - capability: fs_write
+    effect: allow
+    match: ["src/**", "app/**", "lib/**", "tests/**", "test/**", "docs/**", "public/**", "scripts/**", "*.md", "*.json", "*.yaml", "*.yml", "*.toml", "*.ts", "*.tsx", "*.js", "*.jsx", "*.css", "*.html", "*.py"]
+
+  # Shell: read-only and navigation (includes commands run in this session)
+  - capability: shell
+    effect: allow
+    match:
+      - "Get-Content *"
+      - "Test-Path *"
+      - "Get-ChildItem *"
+      - "Get-Location"
+      - "Set-Location *"
+      - "Select-String *"
+      - "Get-Item *"
+      - "Resolve-Path *"
+      - "Write-Output *"
+      - "Write-Host *"
+      - "ls *"
+      - "dir *"
+      - "cat *"
+      - "type *"
+      - "pwd"
+      - "echo *"
+      - "where *"
+      - "findstr *"
+      - "grep *"
+      - "head *"
+      - "tail *"
+      - "wc *"
+
+  # Shell: git (push and reset are left out, so they still ask)
+  - capability: shell
+    effect: allow
+    match:
+      - "git status*"
+      - "git diff*"
+      - "git log*"
+      - "git show*"
+      - "git branch*"
+      - "git add *"
+      - "git commit *"
+      - "git checkout *"
+      - "git switch *"
+      - "git stash*"
+      - "git fetch*"
+      - "git pull*"
+      - "git remote -v"
+      - "git rev-parse *"
+
+  # Shell: package managers, runtimes, build and test tools
+  - capability: shell
+    effect: allow
+    match:
+      - "npm *"
+      - "npx *"
+      - "pnpm *"
+      - "yarn *"
+      - "bun *"
+      - "node *"
+      - "tsc *"
+      - "vite *"
+      - "next *"
+      - "eslint *"
+      - "prettier *"
+      - "jest *"
+      - "vitest *"
+      - "python *"
+      - "python3 *"
+      - "pip *"
+      - "pip3 *"
+      - "pytest *"
+      - "uv *"
+      - "dotnet *"
+      - "cargo *"
+      - "rustc *"
+      - "go *"
+      - "make *"
+      - "docker ps*"
+      - "docker images*"
+      - "docker logs *"
+      - "docker compose *"
+
+  # Shell: version and help checks
+  - capability: shell
+    effect: allow
+    match:
+      - "* --version"
+      - "* --help"

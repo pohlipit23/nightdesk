@@ -36,6 +36,8 @@ Notes that apply to all hooks:
 | Action | Command: `node scripts/secret-guard.mjs` (reads the pending write from the hook input) |
 | Why | The repo and `.kiro` are public. The script blocks the write if the content contains key-shaped strings, a bearer token, `.dev.vars` content, or a hostname from a deny list. Blocking before the write is safer than scanning after. |
 
+The same script also blocks any agent write to the externally supplied token paths (`src/theme/tokens.css`, `src/theme/tokens.ts`, `src/theme/fonts.css`, `src/theme/fonts/**`) and tells the agent to file a request in `docs/handoff/token-requests.md` instead.
+
 ## 4. Deploy gate
 
 | | |

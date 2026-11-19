@@ -26,6 +26,7 @@ Never use any of the following, because they would read as a copy: BnB-style par
 - No secrets in the repo, including inside `.kiro/settings/mcp.json`. Use Worker secrets and `${VAR}` interpolation.
 - Judges need a working URL plus a demo video under 3 minutes. The video must not show third-party trademarks or copyrighted music.
 - Judging criteria, 20% each: Potential Impact, Technological Implementation (how thoroughly Kiro is used), Design, Innovation, Presentation.
+- Work produced outside Kiro (section 10) is disclosed in the write-up and logged in `docs/kiro-log.md`.
 - The write-up must cover: specs versus vibe coding, steering, hooks, MCP, property-based testing, custom agents, powers. Keep `docs/kiro-log.md` up to date as evidence.
 
 ## 3. Decisions already made (do not change without asking the owner)
@@ -42,6 +43,7 @@ Never use any of the following, because they would read as a copy: BnB-style par
 | Payment | WowPay hosted checkout in sandbox mode with a test card. Arrives in phase 2. Fallback if WowPay is not proven on staging by Nov 27: Stripe test mode. |
 | Bookings | Real bookings on staging, using the email address the guest enters. Refundable offers only. Automatic cancel by the Night Audit job (phase 2). |
 | Frontend | Vite, React 19, TypeScript, client-rendered SPA. UI SDK (`@ui-sdk/react`, Vercel Labs) for all interactive components. Tailwind v4. One design-tokens file. |
+| Design tokens | Built outside Kiro, by the owner in Claude Code. Delivered into `src/theme/` as `tokens.css`, `tokens.ts`, `fonts.css` and the font files. Kiro consumes them and never creates, edits or regenerates them. See section 10. |
 | UI SDK version | Track the latest beta. A daily automated bump must pass the test suite before merging. Freeze on Dec 2. |
 | Backend | One Cloudflare Worker (Hono) serving the SPA (Workers Static Assets) and `/api/*` on the same origin. Workers Paid plan. |
 | State | One Durable Object per stay (`StaySession`, SQLite-backed) holding the booking state machine. |
@@ -152,7 +154,7 @@ Invariants worth property-based tests: a stay never moves backward except throug
 Each brief in this folder becomes one Design-First spec in Kiro.
 
 1. `01-foundation.md` - repo, Worker + SPA scaffold, CI and deploy, session and abuse control.
-2. `02-design-system.md` - Night Desk design language, tokens, fright dial, sound engine.
+2. `02-design-system.md` - themed wrappers over UI SDK, fright dial, sound engine, token lint. The tokens themselves are supplied externally (section 10).
 3. `03-partner-proxy.md` - partner API client, backend routes, caching, error mapping, fixture mode.
 4. `04-front-desk-search.md` - destination, dates, guests, VACANCY sign, results.
 5. `05-property-and-key-rack.md` - property page, gallery, key rack, skeletons in the closet, curse clause.
@@ -178,3 +180,22 @@ Each brief in this folder becomes one Design-First spec in Kiro.
 - Whether staging supplier bookings can reach a real hotel's reservation system.
 - Kiro hackathon credits: request before Dec 1, 12:00 pm Pacific Time.
 - GitHub repo, DNS record for `nightdesk.06-06-06.com`, Turnstile site key.
+- Design tokens delivered into `src/theme/` before brief 02 starts (section 10).
+
+## 10. Work done outside Kiro
+
+Some parts of this project are produced outside Kiro, in Claude Code. Kiro must know about them, and the Devpost write-up must disclose them.
+
+| Work | Where it lands | Kiro's role |
+|---|---|---|
+| Planning handoff: this plan, the seed briefs, first drafts of the steering files | `docs/handoff/`, `.kiro/steering/` | Turns each brief into a spec. May refine steering files and should log that it did. |
+| Design tokens: colour, type, spacing, radius, shadow, z-index and motion values, plus font loading | `src/theme/tokens.css`, `src/theme/tokens.ts`, `src/theme/fonts.css`, `src/theme/fonts/` | Read-only consumer. |
+
+Rules for the design tokens:
+
+- Kiro never creates, edits, reformats or regenerates the four token paths above. The scaffold in brief 01 must not overwrite them.
+- The token files are the authority for token names and values. Where a steering file or brief names a token or value that differs, the token files win.
+- If the token files are missing when brief 02 starts, stop and ask the owner. Do not invent a substitute.
+- If a component needs a token that does not exist, do not use a raw value. Append the request (name, purpose, where it is needed) to `docs/handoff/token-requests.md`, use the nearest existing token for now, and mark the spot with a `TODO(token)` comment.
+- Everything else in the design system is Kiro's: the Tailwind theme mapping, `global.css`, `motion.css`, the themed wrappers, the fright dial logic, the sound engine and the token lint script.
+- Record every externally produced change in `docs/kiro-log.md` with the session type `external`, so the write-up can state exactly what Kiro did and did not build.
