@@ -16,7 +16,7 @@ Notes that apply to all hooks:
 | Trigger | File save |
 | Matcher | `src/**/*.tsx`, `src/**/*.css` (excluding `src/theme/tokens.css`) |
 | Action | Command: `npm run lint:tokens` |
-| Why | Enforces the design language. The script (`scripts/lint-tokens.mjs`) fails on raw hex or rgb colours, raw px spacing, raw ms durations, and any use of `--nd-neon` outside the VACANCY sign. The error lists file, line and the token to use instead, so the agent self-corrects. |
+| Why | Enforces the design language. The script (`scripts/lint-tokens.mjs`) fails on raw hex or rgb colours, raw px spacing, raw ms durations, any use of `--nd-neon` (the token is retired with the VACANCY sign), and any use of `--nd-blood-wet` outside the `RakedText` and `Tally` components. The error lists file, line and the token to use instead, so the agent self-corrects. |
 
 ## 2. Worker tests on save
 

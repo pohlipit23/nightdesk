@@ -62,7 +62,7 @@ As a guest, I want to search hotels for my dates and party.
 - R03.5.6 THE SYSTEM SHALL NOT store search responses in the Cache API.
 
 ### Story 6 - Search stream
-As a guest, I want results to arrive as they are found so the VACANCY sign shows real progress.
+As a guest, I want results to arrive as they are found so the lamps in the hall show real progress.
 
 - R03.6.1 WHEN `POST /api/search/stream` receives a valid `SearchRequest` THE SYSTEM SHALL call `POST /hotels/search/stream` and respond with `Content-Type: text/event-stream` and `Cache-Control: no-store`, without buffering.
 - R03.6.2 THE SYSTEM SHALL forward the frame types `meta`, `results`, `done` and `error`, normalizing hotel payloads to `HotelSummary` and including `progress` where the partner provides it (frame payload shapes: verify on the developer portal).

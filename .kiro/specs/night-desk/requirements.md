@@ -1,10 +1,12 @@
 # Requirements Document
 
+Revised 2026-11-19 by the owner for the design direction "The Residential Floor, raked" (see `.kiro/steering/night-desk-design.md`). Requirement numbers and acceptance criterion numbers are unchanged. Criteria whose text changed end with "(changed 2026-11-19)". Criteria added in this revision are at the end of their requirement and end with "(new 2026-11-19)". Backend, API, security, payment and test mechanics are as they were.
+
 ## Introduction
 
 Night Desk is a working hotel booking web app styled as the front desk of a grand old hotel at night. This document covers Phase 1 of `docs/handoff/00-plan.md`: foundation, design system, partner proxy, front desk search, property page and key rack, guest ledger, prebook, and a payment page whose Pay control is present but inactive. Phase 2 (payment, booking saga, confirmation deed, Night Audit, cancel, MCP server, night porter) is out of scope, except that the StaySession state machine is designed to accept the Phase 2 states without redesign.
 
-Every spooky element carries real booking data and never slows or blocks the booking. If this document disagrees with `docs/handoff/00-plan.md`, the plan wins. If the plan disagrees with the public Altovo developer portal about the partner API, the portal wins.
+Every costume mechanic carries real booking data. Scenery carries no data and is decoration only (revised 2026-11-19). Nothing spooky ever slows or blocks the booking. If this document disagrees with `docs/handoff/00-plan.md`, the plan wins. If the plan disagrees with the public Altovo developer portal about the partner API, the portal wins.
 
 Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 
@@ -32,8 +34,15 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 - **Error_Items**: The `error_items` list in a Prebook response.
 - **Acknowledged_Price**: The price the guest explicitly accepted after a price change.
 - **Front_Desk**: The SPA search screen with destination, dates and guests inputs.
-- **Vacancy_Sign**: The neon VACANCY sign that lights letter by letter during search loading and shows NO VACANCY on empty results.
-- **Key_Rack**: The SPA view in which each Offer is a brass key and each unavailable slot is an empty hook.
+- **Vacancy_Sign**: Retired on 2026-11-19. It was the neon VACANCY sign that showed search progress. Search progress is now shown by the Lamps in the Hall. The term remains only so that older documents can be read.
+- **Search_Door**: The first scene of the Front_Desk: a door, close up, at the mouth of the Hall, into which the guest's place, dates, guests and filters are raked.
+- **Hall**: The first-person corridor view of the search results on the Front_Desk, with one Door per property, shown at Dusk and Witching Hour. It is a view of the Results_List and never replaces it.
+- **Door**: One property in the Hall, under a brass blade sign that shows the property's name, lowest price and guest rating.
+- **Lamp**: The light over one Door. A lit Lamp means that the result for that Door has arrived.
+- **Results_List**: The flat list of search results, present in the DOM at every Fright_Dial level, with the same data and the same controls as the Hall.
+- **Raked_Mark**: A value drawn as claw marks in the wood by the shared `RakedText` or `Tally` component, always with the same value present as real text.
+- **Scenery**: Everything in the house that carries no data, such as the figure at the far end of the Hall, stains, handprints and torn wallpaper.
+- **Key_Rack**: The keys on the room door of the property page. Each Offer is one brass key beside its raked total, and the keys are grouped by room. There are no empty hooks.
 - **Skeletons_Closet**: The SPA view that lists every tax and fee for an Offer.
 - **Curse_Clause**: The SPA cancellation timeline for an Offer.
 - **Guest_Ledger**: The SPA form for travelers and booking contact, whose required fields come from the Partner_API.
@@ -41,7 +50,7 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 - **Payment_Page**: The SPA page showing the full price breakdown and the inactive Pay control.
 - **Pay_Control**: The Pay button on the Payment_Page, carrying the `data-agent-confirm` attribute.
 - **Restless_Spirits_Notice**: The SPA error display with a live countdown.
-- **Fright_Dial**: The three-level user setting: Lights On, Dusk and Witching Hour.
+- **Fright_Dial**: The three-level user setting: Lights On, Dusk and Witching Hour. It sets presentation, motion and sound. Its values are `lights-on`, `dusk` and `witching-hour`.
 - **Sound_Engine**: The SPA module that synthesizes audio with Web Audio or plays CC0 samples.
 - **Mute_Control**: The always-visible control that mutes the Sound_Engine.
 - **Design_Tokens**: The externally produced files `src/theme/tokens.css`, `src/theme/tokens.ts`, `src/theme/fonts.css` and `src/theme/fonts/`.
@@ -184,6 +193,10 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 4. IF a component needs a token that does not exist, THEN THE implementer SHALL append the token name, purpose and location to the Token_Requests_File, use the nearest existing token, and mark the spot with a `TODO(token)` comment.
 5. WHEN externally produced work enters the repository, THE implementer SHALL record it in the Kiro_Log with the session type `external`.
 6. THE Night_Desk build SHALL own the Tailwind theme mapping, `global.css`, `motion.css`, the themed wrappers, the Fright_Dial logic, the Sound_Engine and the Token_Lint script.
+7. THE Night_Desk build SHALL own the shared `RakedText` and `Tally` components that draw every Raked_Mark. (new 2026-11-19)
+8. THE Night_Desk build SHALL NOT use the retired token `--nd-neon`. (new 2026-11-19)
+9. THE Night_Desk build SHALL use `--nd-blood-wet` only for a Raked_Mark that the guest has chosen or a filter that is on, and never for text. (new 2026-11-19)
+10. THE Night_Desk build SHALL use `--nd-ecto` for the focus indicator and for nothing else. (new 2026-11-19)
 
 ### Requirement 10: Themed component wrappers
 
@@ -196,6 +209,21 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 3. WHEN Token_Lint finds a raw colour, spacing, radius, shadow, z-index or motion value in SPA source outside the Design_Tokens files, THE Token_Lint SHALL exit with a non-zero status and report the file and line.
 4. WHEN Token_Lint finds no raw values, THE Token_Lint SHALL exit with status zero.
 5. THE themed wrappers SHALL support keyboard operation and expose accessible names.
+6. WHEN Token_Lint finds a reference to `--nd-neon` in SPA source outside the Design_Tokens files, THE Token_Lint SHALL exit with a non-zero status and report the file and line. (new 2026-11-19)
+7. WHEN Token_Lint finds a reference to `--nd-blood-wet` outside the `RakedText` and `Tally` components, THE Token_Lint SHALL exit with a non-zero status and report the file and line. (new 2026-11-19)
+8. THE SPA SHALL draw every Raked_Mark with the shared `RakedText` component, or with the shared `Tally` component for a count, and no feature SHALL draw a Raked_Mark of its own. (new 2026-11-19)
+9. THE `RakedText` and `Tally` components SHALL render the same value as real text and SHALL mark the drawing `aria-hidden="true"`. (new 2026-11-19)
+10. THE `RakedText` component SHALL draw the letters A to Z, the digits 0 to 9 and the plus sign, SHALL drop accents and skip any other character in the drawing only, and SHALL keep every character in the real text. (new 2026-11-19)
+11. IF a value is longer than 12 characters, THEN THE `RakedText` component SHALL draw nothing and show the value in type only. (new 2026-11-19)
+12. THE `RakedText` and `Tally` components SHALL take colour only from `--nd-raw`, `--nd-blood-wet` and the wood tokens, and SHALL NOT use a typeface to draw a Raked_Mark. (new 2026-11-19)
+13. WHEN a raked value first appears or changes, THE `RakedText` component SHALL bring its strokes in one after another. WHILE the Fright_Dial is at Lights On OR the browser reports `prefers-reduced-motion: reduce`, the strokes SHALL appear at once without animation. (new 2026-11-19)
+14. WHILE the Fright_Dial is at Lights On, THE `RakedText` and `Tally` components SHALL render the value in type with no drawing. (new 2026-11-19)
+15. THE `RakedText` and `Tally` components SHALL reserve their box before drawing so that drawing causes no layout shift, and SHALL make no network request. (new 2026-11-19)
+16. FOR ALL texts, drawing the same text twice SHALL produce the same drawing (invariant property). (new 2026-11-19)
+17. FOR ALL texts, the real text rendered by the `RakedText` component SHALL equal the input text (invariant property). (new 2026-11-19)
+18. FOR ALL texts longer than 12 characters, the `RakedText` component SHALL draw no stroke (invariant property). (new 2026-11-19)
+19. FOR ALL texts of 12 characters or fewer, the `RakedText` component SHALL draw strokes only for the supported characters and SHALL keep every unsupported character in the real text (invariant property). (new 2026-11-19)
+20. FOR ALL counts, the `Tally` component SHALL draw exactly one mark per unit of the count (invariant property). (new 2026-11-19)
 
 ### Requirement 11: Fright dial and reduced motion
 
@@ -211,6 +239,12 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 6. WHILE the browser reports `prefers-reduced-motion: reduce`, THE SPA SHALL render no decorative animation at any Fright_Dial level.
 7. THE SPA SHALL keep every booking control usable and unobstructed at every Fright_Dial level.
 8. THE SPA SHALL render no flashing content at a rate above three flashes per second at any Fright_Dial level.
+9. WHILE the Fright_Dial is at Lights On, THE SPA SHALL use the plain presentation: the Results_List instead of the Hall, typeset prices and search values instead of Raked_Marks, whole ungraded photographs, no Scenery and no blood. (new 2026-11-19)
+10. WHILE the Fright_Dial is at Dusk, THE SPA SHALL show the Search_Door, the Hall, the Raked_Marks and the photographs through the gashes in the room door, and SHALL keep the Scenery still. (new 2026-11-19)
+11. WHILE the Fright_Dial is at Witching Hour, THE SPA SHALL present as at Dusk and MAY change the Scenery while the light is down or the guest is looking elsewhere. (new 2026-11-19)
+12. WHILE the browser reports `prefers-reduced-motion: reduce`, THE SPA SHALL apply the Lights On motion profile at every Fright_Dial level, and walking in the Hall and walking into a room SHALL be cuts. Reduced motion SHALL NOT change the presentation. (new 2026-11-19)
+13. THE SPA SHALL expose the Fright_Dial level to components as a presentation flag with the values plain and full in exactly one module, and no feature SHALL read the `data-fright` attribute itself. (new 2026-11-19)
+14. THE SPA SHALL store and set the Fright_Dial level as one of the values `lights-on`, `dusk` and `witching-hour`. (new 2026-11-19)
 
 ### Requirement 12: Sound
 
@@ -222,11 +256,12 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 2. THE Sound_Engine SHALL stay silent until the first user gesture.
 3. THE SPA SHALL display the Mute_Control on every screen.
 4. WHEN the guest activates the Mute_Control, THE Sound_Engine SHALL silence all output and persist the muted state in browser storage.
-5. WHEN a search completes, THE Sound_Engine SHALL play a desk bell cue.
+5. WHEN a search completes, THE Sound_Engine SHALL play the `door-knock` cue once. (changed 2026-11-19)
 6. WHEN the guest selects a room Offer, THE Sound_Engine SHALL play a key jingle cue.
 7. WHEN a Guest_Ledger field becomes valid, THE Sound_Engine SHALL play a pen scratch cue.
-8. WHILE the Fright_Dial is at Dusk or Witching Hour AND the Sound_Engine is unmuted AND a user gesture has occurred, THE Sound_Engine SHALL play an ambient lobby bed.
+8. WHILE the Fright_Dial is at Dusk or Witching Hour AND the Sound_Engine is unmuted AND a user gesture has occurred, THE Sound_Engine SHALL play the `ambient-hall` bed. (changed 2026-11-19)
 9. WHILE the Sound_Engine is muted, THE Sound_Engine SHALL play no cue and no ambient bed.
+10. THE Sound_Engine SHALL identify its Phase 1 cues as `door-knock`, `key-jingle`, `pen-scratch` and `ambient-hall`. The identifiers `desk-bell` and `ambient-lobby` are retired. (new 2026-11-19)
 
 ### Requirement 13: Front desk search inputs
 
@@ -241,21 +276,31 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 5. IF the check-in date is before today, THEN THE Front_Desk SHALL display a validation message and send no search request.
 6. WHEN the guest submits a valid search, THE Front_Desk SHALL send the search with the `rooms` array in the form `[{adults, children}]`.
 7. THE Front_Desk SHALL render the destination input, date inputs and guest inputs with UI_SDK components that expose accessible names.
+8. WHILE the Fright_Dial is at Dusk or Witching Hour, THE Front_Desk SHALL show the search inputs on the Search_Door and SHALL echo the place, the dates and each filter value (price ceiling, rating, breakfast yes or no) as Raked_Marks on that door. (new 2026-11-19)
+9. THE Front_Desk SHALL show in every typed field exactly what the guest typed, in plain type. A Raked_Mark SHALL be an echo of a field and never the field itself. (new 2026-11-19)
+10. WHILE the Fright_Dial is at Dusk or Witching Hour, THE Front_Desk SHALL show the number of guests on the Search_Door as tally marks, one mark per guest, with the same number present as text. (new 2026-11-19)
+11. THE Front_Desk SHALL render each filter as a UI_SDK control with an accessible name, and SHALL show in type, not only by the colour of its Raked_Mark, whether the filter is on. (new 2026-11-19)
+12. WHERE a raked value could be misread without its currency, unit or date, THE Front_Desk SHALL show a typeset caption beside it. (new 2026-11-19)
+13. THE Front_Desk SHALL typeset every label, validation message and error, and SHALL NOT rake them. (new 2026-11-19)
+14. WHILE the Fright_Dial is at Lights On, THE Front_Desk SHALL show the search values in type only, with no Search_Door and no Raked_Marks. (new 2026-11-19)
 
-### Requirement 14: Search execution and VACANCY sign
+### Requirement 14: Search execution and the lamps in the hall (formerly the VACANCY sign)
 
 **User Story:** As a guest, I want to see live progress and clear results, so that I know the search is working.
 
 #### Acceptance Criteria
 
-1. WHEN the guest submits a valid search, THE Front_Desk SHALL start `POST /api/search/stream` and display the Vacancy_Sign.
-2. WHILE a search is in progress, THE Vacancy_Sign SHALL light a number of letters proportional to the streamed `progress` value.
-3. WHEN `progress` reaches 1, THE Vacancy_Sign SHALL show all letters lit.
-4. IF the search completes with zero results, THEN THE Vacancy_Sign SHALL show NO VACANCY and THE Front_Desk SHALL show a message with an action to change the search.
-5. WHEN the streamed search completes, THE Sound_Engine SHALL play the desk bell cue.
+1. WHEN the guest submits a valid search, THE Front_Desk SHALL start `POST /api/search/stream` and display a progress indicator, together with the Hall at Dusk and Witching Hour. (changed 2026-11-19)
+2. WHILE a search is in progress, THE Front_Desk SHALL light the Lamp over a Door when the result for that Door arrives, and THE progress indicator SHALL carry the streamed `progress` value. (changed 2026-11-19)
+3. WHEN the search completes, THE Front_Desk SHALL show the Lamp over every Door lit. (changed 2026-11-19)
+4. IF the search completes with zero results, THEN THE Front_Desk SHALL show the themed line "Nobody answers" with the plain line "No hotels found for these dates." and an action to change the search, and SHALL show no Door and no lit Lamp. (changed 2026-11-19)
+5. WHEN the streamed search completes, THE Sound_Engine SHALL play the `door-knock` cue once. (changed 2026-11-19)
 6. IF the stream fails, THEN THE Front_Desk SHALL fall back to `POST /api/search` and repeat the request while `progress` is below 1.
-7. WHILE the Fright_Dial is at Lights On OR the browser reports `prefers-reduced-motion: reduce`, THE Vacancy_Sign SHALL show the progress as lit letters without animated transitions.
-8. THE Vacancy_Sign SHALL expose the search progress to assistive technology as a progress indicator with a text value.
+7. WHILE the browser reports `prefers-reduced-motion: reduce`, THE Front_Desk SHALL light each Lamp without an animated transition. WHILE the Fright_Dial is at Lights On, THE Front_Desk SHALL show no Lamps and SHALL show progress through the progress indicator and the Results_List as it fills. (changed 2026-11-19)
+8. THE Front_Desk SHALL expose the search progress to assistive technology at every Fright_Dial level as a progress indicator with `role="progressbar"`, the accessible name "Search progress", the streamed value and a text value. (changed 2026-11-19)
+9. FOR ALL sequences of streamed search events in one search, the number of lit Lamps SHALL never decrease and SHALL never exceed the number of results received (invariant property). (new 2026-11-19)
+10. FOR ALL completed searches, THE Sound_Engine SHALL have been asked to play the `door-knock` cue exactly once for that search, whether it completed by stream or by fallback (invariant property). (new 2026-11-19)
+11. THE Lamps SHALL be decoration over the progress indicator: each Lamp SHALL be `aria-hidden="true"` and SHALL NOT be focusable. (new 2026-11-19)
 
 ### Requirement 15: Search results
 
@@ -268,6 +313,16 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 3. WHEN the guest selects a result, THE SPA SHALL navigate to the property page for that property with the search identifier retained.
 4. WHEN a search completes, THE Front_Desk SHALL retain the search identifier for the room Offers request.
 5. IF the retained search has expired, THEN THE SPA SHALL display a message with an action that repeats the search.
+6. THE Front_Desk SHALL keep the Results_List in the DOM at every Fright_Dial level, with the same properties, the same data and the same controls as the Hall, so that keyboard and screen reader users can operate it without the Hall. (new 2026-11-19)
+7. WHILE the Fright_Dial is at Dusk or Witching Hour, THE Front_Desk SHALL also show the results as the Hall: a first-person corridor with one Door per property in the results, alternating left and right, each under a brass blade sign that shows the property's name, lowest price and guest rating from the search results. (new 2026-11-19)
+8. THE Hall SHALL provide UI_SDK Buttons with plain accessible names to walk on to the next Door, to step back to the previous Door and to open the current Door. (new 2026-11-19)
+9. WHEN the guest walks on or steps back, THE Hall SHALL move the view to that Door and SHALL make no search request. (new 2026-11-19)
+10. WHEN the guest opens a Door, THE SPA SHALL behave as in criterion 3, SHALL start the property page requests at once, and SHALL play a walk-in transition of at most 1.6 seconds that does not wait for data. WHILE the Fright_Dial is at Lights On OR the browser reports `prefers-reduced-motion: reduce`, the transition SHALL be a cut. (new 2026-11-19)
+11. WHEN the guest returns from a property page, THE Front_Desk SHALL show the results of the same search at the Door the guest came through and SHALL move focus to that Door's control. (new 2026-11-19)
+12. WHERE the guest sets a filter, THE Front_Desk SHALL send it with the search so that the Partner_API applies it, and THE Hall and THE Results_List SHALL show only the properties in the results. (new 2026-11-19)
+13. THE Hall SHALL NOT show any Door as hidden, papered over, sold out or unavailable. A filtered search has fewer Doors. (new 2026-11-19)
+14. THE Front_Desk SHALL NOT show on any Door, sign or Lamp a count that the search data does not contain, such as rooms left or other guests looking. (new 2026-11-19)
+15. WHILE the Fright_Dial is at Lights On, THE Front_Desk SHALL show the Results_List only, with no Hall. (new 2026-11-19)
 
 ### Requirement 16: Property page and gallery
 
@@ -281,6 +336,8 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 4. THE SPA SHALL provide alternative text for every image.
 5. WHERE the SPA shows invented text about a place, THE SPA SHALL label the text as fiction.
 6. THE SPA SHALL NOT state that a real named hotel is haunted.
+7. WHILE the Fright_Dial is at Dusk or Witching Hour, THE SPA SHALL show the current photograph through the four gashes in the room door, graded like lamplight, and SHALL NOT draw anything into or over a photograph. (new 2026-11-19)
+8. THE SPA SHALL keep the whole photograph, with no mask and no colour grade, one action away at every Fright_Dial level, and SHALL show photographs whole and ungraded by default at Lights On. (new 2026-11-19)
 
 ### Requirement 17: Key rack
 
@@ -291,11 +348,18 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 1. WHEN the property page loads, THE SPA SHALL request `GET /api/search/:searchId/rooms` with the `propertyId`.
 2. THE Key_Rack SHALL show one brass key for each Offer returned.
 3. THE Key_Rack SHALL show each Offer's room name, board basis, total price, currency and cancellation summary on or beside the key.
-4. WHERE an Offer is unavailable, THE Key_Rack SHALL show an empty hook labelled as unavailable.
+4. WHERE an Offer cannot be booked, THE Key_Rack SHALL keep that Offer visible with its total shown and raked through, SHALL set `aria-disabled="true"` on it, SHALL say why in type, and SHALL show no empty hook. (changed 2026-11-19)
 5. THE Key_Rack SHALL render each Offer as a UI_SDK control with a distinct accessible label.
 6. WHEN the guest selects an Offer, THE Sound_Engine SHALL play the key jingle cue and THE SPA SHALL show a confirm action for that Offer.
-7. IF the room request returns zero Offers, THEN THE Key_Rack SHALL show all hooks empty with a message and an action to return to results.
+7. IF the room request returns zero Offers, THEN THE Key_Rack SHALL show the themed line "Nothing is raked on this door" with the plain line "No rooms left for these dates", an action to change the dates and an action to return to results, and SHALL show no key, no hook and no room tab. (changed 2026-11-19)
 8. WHEN the guest confirms an Offer, THE SPA SHALL send `POST /api/stays` with the Offer identifier, property identifier and search identifier and SHALL return the promise from the click handler so that the pending state is observable.
+9. THE Key_Rack SHALL group the keys by room in UI_SDK Tabs, with one single-select UI_SDK Listbox per group, and each key SHALL remain exactly one Offer. (new 2026-11-19)
+10. WHILE the Fright_Dial is at Dusk or Witching Hour, THE Key_Rack SHALL draw each key's total beside the key as a Raked_Mark, SHALL include the same formatted total as real text in the option, and SHALL show the currency in type beside it. (new 2026-11-19)
+11. WHEN a key is selected, THE Key_Rack SHALL say so in type as well as by the colour of its Raked_Mark. (new 2026-11-19)
+12. THE Key_Rack SHALL NOT draw any door, key, hook or mark that implies a room, a rate or a count that the Offers do not contain. (new 2026-11-19)
+13. THE SPA SHALL typeset the selected Offer's total in the reserve area, every Skeletons_Closet line and every Curse_Clause term, and SHALL NOT rake them. (new 2026-11-19)
+14. WHILE the Fright_Dial is at Lights On, THE Key_Rack SHALL typeset every total and SHALL use the same Tabs, the same Listbox and the same Offers. (new 2026-11-19)
+15. WHEN the Fright_Dial level changes, THE SPA SHALL keep the selected tab, the selected key and the current photograph. (new 2026-11-19)
 
 ### Requirement 18: Skeletons in the closet
 
@@ -461,6 +525,14 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 3. THE SPA SHALL meet a text contrast ratio of at least 4.5 to 1 for normal text at every Fright_Dial level.
 4. WHEN the Playwright suite runs axe on the Front_Desk, the Key_Rack, the Guest_Ledger and the Payment_Page, THE axe checks SHALL report zero serious or critical violations.
 5. THE SPA SHALL present all content in English.
+6. THE SPA SHALL provide the value of every Raked_Mark as real text to assistive technology and SHALL mark the drawing `aria-hidden="true"`, so that no price, date or term can be read only from a drawing. (new 2026-11-19)
+7. THE SPA SHALL draw every Raked_Mark at least 40 CSS pixels tall with a contrast ratio of at least 3 to 1 against the wood behind it. (new 2026-11-19)
+8. THE SPA SHALL make everything the Hall can do available without it: walking on, stepping back and opening a Door SHALL be buttons, and the Results_List SHALL be operable by keyboard and screen reader at every Fright_Dial level. (new 2026-11-19)
+9. WHEN the scene changes, THE SPA SHALL move focus to the heading of the new scene, and WHEN the guest leaves a property page, THE SPA SHALL return focus to the Door the guest came through. (new 2026-11-19)
+10. THE SPA SHALL never show state by colour alone: a chosen Raked_Mark SHALL also say so in type, and a Raked_Mark that cannot be chosen SHALL also say why in type. (new 2026-11-19)
+11. THE SPA SHALL mark all Scenery `aria-hidden="true"` and SHALL keep it out of the tab order and non-interactive. (new 2026-11-19)
+12. THE SPA SHALL give every touch target at least 44 by 44 CSS pixels, and on a narrow screen the whole side of the Hall view that the current Door is on SHALL open that Door. (new 2026-11-19)
+13. THE axe checks of criterion 4 SHALL report zero serious or critical violations at every Fright_Dial level. (new 2026-11-19)
 
 ### Requirement 29: Tone and content safety
 
@@ -473,6 +545,13 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 3. THE SPA SHALL contain no BnB-style parody names, no skull favicon swap, no red "RUN" flash and no "you can never check out" jokes.
 4. THE SPA SHALL label every invented text about a place as fiction.
 5. WHEN the guest interacts with a decorative element, THE SPA SHALL keep every booking control responsive.
+6. THE SPA MAY show blood, damage and a presence in the house in its imagery, and THE SPA copy SHALL stay deadpan and SHALL contain no gore, no threat, nothing aimed at the guest and no claim that a real hotel is haunted. (new 2026-11-19)
+7. THE SPA SHALL NOT draw anything into or over a hotel's photograph, and SHALL NOT place a figure, blood or damage so that it reads as part of a named hotel. (new 2026-11-19)
+8. THE Scenery SHALL never cover content or a control, never move across content and never jump at the guest, and SHALL show silhouettes, hands, marks and stains only, with no faces, no wounds and no bodies in detail. (new 2026-11-19)
+9. WHILE the Fright_Dial is at Lights On, THE SPA SHALL show no Scenery. (new 2026-11-19)
+10. THE SPA SHALL never show a count that the data does not contain, such as rooms left, sold-out rooms or other guests looking. (new 2026-11-19)
+11. THE SPA SHALL NOT use a dripping, scribbled or distressed display typeface. (new 2026-11-19)
+12. WHEN the SPA shows a themed line, THE SPA SHALL show its plain meaning beside it or in its accessible name. (new 2026-11-19)
 
 ### Requirement 30: Test strategy
 
@@ -487,6 +566,7 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 5. FOR ALL Partner_API response schemas, parsing a serialized valid object and then serializing it again SHALL produce an equivalent object (round-trip property).
 6. FOR ALL valid and invalid search, stays and ledger request bodies, THE Worker SHALL accept every valid body and reject every invalid body with HTTP 400 (error-condition property).
 7. THE test suite SHALL use integration tests with one to three examples, and no property tests, for Turnstile verification, Cloudflare Rate Limiting and Partner_API connectivity.
+8. THE Night_Desk test suite SHALL use fast-check for the property tests named in requirement 10 criteria 16 to 20 and requirement 14 criteria 9 and 10. (new 2026-11-19)
 
 ### Requirement 31: Work disclosure and Kiro log
 

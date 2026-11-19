@@ -5,7 +5,20 @@ fileMatchPattern: ["src/**/*.tsx", "src/**/*.css"]
 
 # Night Desk - design language
 
-Tokens live in #[[file:src/theme/tokens.css]].
+Tokens live in `src/theme/tokens.css`.
+
+Direction: "The Residential Floor, raked". Decided by the owner over design rounds 3 to 9. It replaces the lamp-lit lobby. The working mockup is `docs/design/residential-floor-mockup.html`; open it in a browser to see every scene and state described here. Where this document and the mockup differ on a value, this document wins. Where they differ on a requirement, the handoff briefs win.
+
+## Rules to apply first
+
+1. Never edit `src/theme/tokens.css`, `tokens.ts`, `fonts.css` or `fonts/`. Use tokens only; no raw colour, spacing, radius, font or duration values.
+2. Every raked value is drawn by `RakedText` or `Tally` and has an equal plain-text twin in the DOM. The drawing is `aria-hidden`.
+3. Never raked: labels, errors, counts, cancellation terms, tax lines, the reserve bar total, the ledger and payment pages. Those are typeset.
+4. Anything that carries no data is scenery: `aria-hidden`, non-interactive, never over content, absent at Lights On.
+5. Never draw on, caption or add invented text to a hotel's photograph or text, and never imply a count the data lacks.
+6. Branch on `data-fright` only where this document allows, in one place per difference. Motion comes from tokens, not from level checks.
+7. Style UI SDK parts through `data-slot` and state attributes. Keep their ARIA and keyboard behaviour.
+8. Keep the flat list and keyboard path complete at every level. The haunting never blocks or slows the booking.
 
 ## Tokens are supplied externally
 
@@ -16,32 +29,55 @@ The design tokens are built outside Kiro, by the owner in Claude Code. These pat
 - If the files are missing, stop and ask the owner. Do not invent a substitute.
 - If you need a token that does not exist, append the request to `docs/handoff/token-requests.md`, use the nearest existing token, and leave a `TODO(token)` comment. Never fall back to a raw value.
 
-The tables below describe the intended direction, for understanding and review.
+The tables below describe the intended direction, for understanding and review. Use token names, not the hex values, in code.
 
 ## Setting
 
-The lamp-lit lobby of a grand old hotel, long after midnight. Polished wood, brass fittings, a paper ledger, one neon sign outside the window. The staff are courteous, unhurried and slightly too calm. Deadpan and eerie, never gory, never loud.
+One floor of a grand old hotel, long after something went wrong on it. A single corridor: damask wallpaper gone dark and torn, brass nobody polishes, a carpet with a trail down the middle, a lamp over each door. The guest is alone in it. Every door is a hotel. Behind each door is something that answers by raking its replies into the wood.
+
+The night staff still do the talking (see `copy-voice.md`): dry, exact, unbothered. What they are describing is no longer calm. The pictures carry the horror; the words stay deadpan.
+
+Blood, damage and a presence in the house are part of this direction. They are set dressing for the house only. See "What the house may touch".
+
+## The three scenes
+
+| Scene | Route | What the guest sees |
+|---|---|---|
+| The search door | `/` | A door, close up, at the mouth of the hall. The place, dates, guests and filters are raked into it. |
+| The hall | `/results` | A first-person corridor. One door per property, alternating left and right, each under a brass blade sign. Walking is browsing. |
+| The room door | `/hotel/:id` | The inside of that property's door, close up. Photographs show through four gashes. Offers are keys beside raked totals. |
+
+Moving from the hall to a room is one continuous move: the view turns to the door, the door swings in, the view pushes through. The ledger and payment pages (brief 06) are not redesigned yet. Until a brief says otherwise they use parchment and ink surfaces from the tokens below, with no hall imagery.
 
 ## Colour tokens
 
 | Token | Value | Use |
 |---|---|---|
-| `--nd-ground` | `#14101a` | Page background, near-black aubergine |
-| `--nd-ground-raised` | `#1e1826` | Cards, panels, popovers |
-| `--nd-ground-sunken` | `#0d0a12` | Wells, inputs, the closet interior |
-| `--nd-line` | `#3a3044` | Borders and dividers |
-| `--nd-bone` | `#e9e1cf` | Primary text |
-| `--nd-bone-dim` | `#b5ac9a` | Secondary text |
-| `--nd-brass` | `#b8924a` | Primary actions, keys, fittings |
-| `--nd-brass-bright` | `#d9b66b` | Hover and active on brass |
-| `--nd-brass-dim` | `#7a6234` | Disabled brass, empty key hooks |
-| `--nd-parchment` | `#efe6d0` | Ledger and deed surfaces |
-| `--nd-ink` | `#1a1420` | Text on parchment |
-| `--nd-neon` | `#ff4d6d` | The VACANCY sign only. Nowhere else. |
-| `--nd-ecto` | `#9df2c4` | Focus rings and the selected state |
+| `--nd-ground` | `#050303` | Page and stage background, the dark at the end of the hall |
+| `--nd-ground-raised` | `#120a07` | Bars, panels, popovers, the top strip of a scene |
+| `--nd-ground-sunken` | `#0b0605` | Wells, inputs, the gap under a door |
+| `--nd-line` | `#3a2114` | Borders and dividers on dark surfaces |
+| `--nd-bone` | `#e9dcc0` | Primary text on dark |
+| `--nd-bone-dim` | `#cdbf9f` | Secondary text on dark |
+| `--nd-brass` | `#b08a3e` | Plates, signs, studs, keys, fittings |
+| `--nd-brass-bright` | `#d4b160` | Labels on dark, hover and active on brass |
+| `--nd-brass-dim` | `#6a5020` | Disabled brass, thin rules |
+| `--nd-parchment` | `#e6d9bc` | Paper surfaces: notices, the ledger |
+| `--nd-ink` | `#1d130b` | Text on parchment and on brass |
+| `--nd-wood` | `#2e1a10` | Door and panel wood, top of the grain gradient |
+| `--nd-wood-deep` | `#180c06` | Door and panel wood, bottom of the grain gradient |
+| `--nd-raw` | `#e6c98f` | Raw wood under the varnish. The colour of every raked mark at rest. |
+| `--nd-damask` | `#4b4a22` | Wallpaper ground |
+| `--nd-damask-figure` | `#58572c` | Wallpaper figure |
+| `--nd-blood` | `#7d0b10` | The primary action button. Old stains. |
+| `--nd-blood-wet` | `#cf1420` | A raked mark the guest has chosen, or a filter that is on. Marks only, never running text. |
+| `--nd-blood-dry` | `#4a0508` | Trails, handprints, pooled blood in the scenery |
+| `--nd-ecto` | `#9df2c4` | Focus rings. Nothing else. |
 | `--nd-ember` | `#e8834f` | Errors and warnings |
 
-Do not introduce pine green, gold plus wine red, or blood red as a theme colour.
+- `--nd-neon` is retired with the VACANCY sign. Do not use it.
+- Brass surfaces use a three-stop gradient of `--nd-brass` tones, never a flat fill.
+- Do not introduce new accent hues. Blue, green and purple belong to nothing in this house except the focus ring.
 
 ## Typography
 
@@ -49,73 +85,145 @@ All fonts are open-licensed and self-hosted (no third-party font requests).
 
 | Token | Font | Use |
 |---|---|---|
-| `--nd-font-display` | Fraunces | Headings, the sign, prices |
-| `--nd-font-ui` | Instrument Sans | Body, controls, labels |
-| `--nd-font-mono` | IBM Plex Mono | Ledger entries, booking codes, ticket text |
+| `--nd-font-display` | Bodoni Moda | Headings, brass plates and signs, labels in small capitals, totals in the reserve bar |
+| `--nd-font-ui` | Newsreader | Body, controls, captions, all small print |
+| `--nd-font-mono` | IBM Plex Mono | Ledger entries, booking codes |
 
-Do not use Crimson Text or Space Grotesk. Body text is at least 16px. Line length stays under 75 characters.
+- Raked marks are not a font. They are drawn. See "Raked marks".
+- Do not use a novelty horror typeface (dripping, scribbled or distressed display faces) anywhere. The round 7 mockup tried one and it was rejected.
+- Body text is at least 16px. Nothing is smaller than 14px. Line length stays under 75 characters.
 
 ## Scales
 
 - Spacing: `--nd-space-1` to `--nd-space-8` = 4, 8, 12, 16, 24, 32, 48, 64 px.
 - Radius: `--nd-radius-1` 2px, `--nd-radius-2` 4px, `--nd-radius-3` 8px, `--nd-radius-pill`.
-- Duration: `--nd-dur-1` 120ms, `--nd-dur-2` 240ms, `--nd-dur-3` 480ms, `--nd-dur-ambient` 6s or longer.
+- Duration: `--nd-dur-1` 120ms, `--nd-dur-2` 240ms, `--nd-dur-3` 480ms, `--nd-dur-walk` 1s, `--nd-dur-ambient` 6s or longer.
+- `--nd-dur-walk` is for scene moves only: one step down the hall, and each of the two phases of walking in (the turn, then the push through). Walking in takes at most 1.6s in total.
+
+Corners in this house are square or nearly so: `--nd-radius-1` for buttons and plates, `--nd-radius-pill` only for studs and key fobs.
 
 ## Token rule
 
 Every colour, spacing value, radius, font and duration in a component comes from a token. No raw hex, rgb, px spacing or ms values in `.tsx` or component CSS. `npm run lint:tokens` enforces this.
 
+The hall's 3D geometry (segment depth, wall height, perspective) is the one exception. Those numbers live as named constants in a single module of the search feature, and nowhere else.
+
+## Raked marks
+
+The signature of this direction. A raked mark is a claw gouge through dark varnish into raw wood.
+
+What is raked:
+- On the search door: the place the guest typed, the dates and the price ceiling. Guests are tally marks, one per guest. Other filters are typeset controls. The mockup also rakes a rating and a breakfast filter and papers over the doors of filtered hotels; those are illustrations only. Brief 04 lists the real filters, which the partner API applies, so a filtered search simply has fewer doors.
+- On the room door: the total of each offer.
+
+What is never raked: labels, captions, errors, counts, cancellation terms, tax lines, the total in the reserve bar, anything on the ledger or payment pages. Those are typeset.
+
+How a mark is drawn:
+- A digit is up to seven strokes and a letter up to fourteen, on the skeleton of a segment display. A to Z, 0 to 9 and the plus sign are supported.
+- Each stroke is three parallel slivers, tapered to a point at both ends, the middle one longest. Each has a dark copy offset down and right as its shadow.
+- Strokes overshoot their ends and wobble by a few degrees. The wobble is seeded by the text, so the same text always looks the same.
+- The whole word leans about 11 degrees.
+- Resting colour is `--nd-raw`. A mark the guest has chosen, or a filter that is switched on, is `--nd-blood-wet`. A mark that cannot be chosen is raked through again corner to corner and dimmed.
+- When a value first appears or changes, its strokes arrive one after another. At Lights On and under reduced motion they are simply there.
+
+Rules:
+- One shared component draws every mark (`RakedText`, with `Tally` for counts). No feature draws its own.
+- Every raked value has the same value as real text in the DOM for assistive technology, and the drawing is `aria-hidden`. Where a sighted guest could misread it (currency, units, a date), a typeset caption sits beside it.
+- A typed field always shows exactly what the guest typed in plain type. The raked word is an echo of the field, never the field itself.
+- Draw at most 12 characters. Longer text is shown in type only.
+- Accents are dropped in the drawing only, never in the text.
+- Marks are at least 40px tall. They are graphics, so they need 3:1 contrast against the wood, not 4.5:1.
+
+## What the house may touch
+
+The haunting belongs to the Night Desk's house. It never belongs to a partner's hotel.
+
+- Never add to, alter or caption a hotel's name, description, amenities, policies or prices with anything invented.
+- A hotel's photograph may be framed or masked by the house (the gashes in the door) and graded like lamplight. Nothing may be drawn into it or over it.
+- The whole, ungraded photograph is always one action away (the full-size dialog), and is the default at Lights On.
+- No figure, blood or damage is ever placed so that it reads as part of a named hotel.
+- Never imply a count the data does not contain: rooms left, sold-out rooms, other guests looking.
+
+## Scenery
+
+Scenery is everything in the house that carries no data: the figure at the far end of the hall, the trail on the carpet, footprints, handprints, torn wallpaper, scratches, the slumped shape by a door, fingers at an edge.
+
+- It is `aria-hidden`, never focusable, never interactive.
+- It never covers content or a control, and never moves across content.
+- It may change while the light is down or while the guest is looking elsewhere. It never jumps at the guest.
+- It is absent at Lights On.
+- No faces, no wounds, no bodies in detail. Silhouettes, hands, marks and stains only.
+- It is never aimed at the guest in words. `copy-voice.md` still bans threats, gore in copy and anything about not leaving.
+
 ## The fright dial
 
-Set as `data-fright` on `<html>`. The token values for motion change per level; components never branch on the level themselves.
+Set as `data-fright` on `<html>`. The token values for motion change per level; components never branch on the level for motion. Presentation differences listed here are the only branches allowed, and each lives in one place.
 
-| Level | Value | Motion | Sound default |
-|---|---|---|---|
-| Lights On | `lights-on` | No ambient motion. Opacity transitions only, at most `--nd-dur-1`. Sign is steady. | Off |
-| Dusk (default) | `dusk` | Slow ambient glow, cycle of 4s or longer. Transitions up to `--nd-dur-2`. | Off until enabled |
-| Witching Hour | `witching` | Fog drift, sign buzz, ink bleed on the ledger. Transitions up to `--nd-dur-3`. | On after first gesture |
+| Level | Value | Presentation | Motion | Sound default |
+|---|---|---|---|---|
+| Lights On | `lights-on` | Results are a flat list, not a hall. Prices and search values are typeset, not raked. Photographs are whole and ungraded. No scenery, no blood. | No ambient motion. Opacity transitions only, at most `--nd-dur-1`. | Off |
+| Dusk (default) | `dusk` | The hall, the raked marks, the gashes. Scenery is still. | Slow ambient light, cycle of 4s or longer. Control transitions up to `--nd-dur-2`. Scene moves use `--nd-dur-walk`. | Off until enabled |
+| Witching Hour | `witching-hour` | As Dusk, and the scenery changes: the figure comes nearer, a lamp dies, the chosen mark runs. | As Dusk, plus the changes above. | On after first gesture |
 
-- `prefers-reduced-motion: reduce` forces the Lights On motion profile at every level.
-- At every level: nothing flashes more than once per second, no full-screen brightness change, no sudden loud sound, nothing appears unprompted over the content.
+- `prefers-reduced-motion: reduce` forces the Lights On motion profile at every level. Walking and walking in become cuts.
+- At every level: nothing flashes more than once per second, no full-screen brightness change faster than half a second, no sudden loud sound, nothing appears unprompted over the content.
 - The dial and a mute control are always visible in the header.
+- The hall is one view of the results list. The flat list is the same data and the same controls, and is what keyboard and screen reader users operate at every level.
 
 ## Styling UI SDK parts
 
 - Target `data-slot` and state attributes (`data-open`, `data-selected`, `data-invalid`, `data-disabled`). Do not rely on generated class names.
-- Popups (menu, select, combobox, date picker content) keep browser defaults until styled. Style every one.
+- Popups (menu, select, combobox, date picker content) keep browser defaults until styled. Style every one. Popups are `--nd-ground-raised` with `--nd-bone` text and a `--nd-brass-dim` rule.
 - Use `data-starting-style` and `data-ending-style` for enter and exit transitions.
 - Never remove a part's ARIA attributes or keyboard handling to achieve a look.
+- A raked value is a display laid over an ordinary SDK control. The control keeps its own text, role and keyboard behaviour.
 
 ## Accessibility
 
 - Focus is always visible: a 2px `--nd-ecto` ring with a 2px offset.
-- Text contrast meets WCAG AA at every fright level. `--nd-neon` and `--nd-brass` are approved on `--nd-ground` only.
+- Text contrast meets WCAG AA at every fright level. `--nd-blood-wet` is approved for marks only. `--nd-brass-bright` is approved for text on `--nd-ground`, `--nd-ground-raised` and wood. Text on brass or parchment is `--nd-ink`.
 - Every themed label has a plain accessible name. See `copy-voice.md`.
-- State is never shown by colour alone. Empty key hooks also say "Unavailable".
-- Touch targets are at least 44 by 44 px.
+- State is never shown by colour alone. A chosen mark also says so in type; a mark that cannot be chosen also says why.
+- Touch targets are at least 44 by 44 px. In the hall on a narrow screen, the whole side of the view that the current door is on opens that door.
+- Everything the hall can do is available without it: walk on, step back and open the door are buttons, and the results list exists in the DOM.
+- A scene change moves focus to that scene's heading. Leaving a room returns focus to the door the guest came through.
 
 ## Costume mechanics and their data
 
 | Element | Shows | Data source |
 |---|---|---|
-| VACANCY sign | Search progress; NO VACANCY on empty results | Streaming search `progress` 0 to 1 |
-| Key rack | Room offers; empty hooks are unavailable | Offers for the property |
+| Lamps down the hall | Search progress, one lamp per door found | Streaming search `progress` 0 to 1, exposed as `role="progressbar"` |
+| Door and blade sign | One property: name, lowest bookable total, guest rating | Search results |
+| Raked word and dates | What the guest searched for | The search form's own values |
+| Tally marks | Number of guests | The search form's own values |
+| Gashes in the room door | The photo viewport | Property and room images |
+| Room plates | Groups of offers that share the same room | Offers, grouped by room |
+| Key beside a raked total | One offer | Offers for the property |
+| Total raked through | An offer that cannot be booked | `non_refundable`, passed deadline, missing terms, expiry |
 | Closet | Taxes and on-site fees | `price_info.tax_amount`, property `fees`, `onsite_payments` |
 | Curse clause | Free-cancel deadline and later costs | `cancellations[]`, `free_cancellation_deadline` |
 | Price shift | Changed price needing acknowledgement | `price_changed`, prebook re-check |
 | Guest ledger | Required guest fields | Dynamic fields from the API |
 | Restless spirits | Wait with countdown | 429 `Retry-After`, timeouts |
 
+Anything not in this table is scenery and follows the scenery rules.
+
 ## Good and bad
 
 Good:
-- The sign lights V, A, C as progress passes 1/7, 2/7, 3/7, and exposes `role="progressbar"` with the real value.
-- The closet button reads "Open the closet", has the accessible name "Show taxes and fees", and the total is visible before it is opened.
-- A sold-out room is a dimmed hook with the text "Unavailable".
+- The lamp over each door comes on as that result arrives, and a `role="progressbar"` carries the real value.
+- The guest types "Lisbon". The field shows "Lisbon" in type, and LISBON is raked into the door above it, hidden from screen readers.
+- An offer's total is raked beside its key, with the same total as real text, the currency in type, and "Free cancellation until 12 Dec, 23:59" in type under it.
+- The closet button reads "Skeletons in the closet", with the plain subtitle "Taxes and fees", and the total is visible before it is opened.
+- A non-refundable offer is visible and priced, raked through, not selectable, and says why in type.
+- At Lights On the same page is a plain list with typeset prices and whole photographs.
 
 Bad:
-- A decorative ghost that drifts across the results and carries no data.
-- A price hidden until the guest clicks a themed control.
-- `color: #b8924a` in a component instead of `var(--nd-brass)`.
+- A raked label, a raked error message, or a raked total in the reserve bar.
+- A price or a cancellation term that can only be read from a drawing.
+- Blood, a figure or a handprint drawn into a hotel's photograph, or placed where it reads as that hotel's.
+- Scenery that crosses the content, blocks a button, or lunges at the guest.
+- A dripping or scribbled display font.
+- `color: #cf1420` in a component instead of `var(--nd-blood-wet)`.
+- A door that says "2 left" when the search returned no such number.
 - A modal that resists closing, or copy that pretends the booking failed.
-- Neon pink used for a button because it looks good.

@@ -60,16 +60,22 @@ Backend:
 
 - Cache keys: two requests that differ only in parameter order or letter case of the query produce the same key; requests that differ in dates, guests or currency never do.
 - Error mapping: any partner error object maps to exactly one code from the list in `api-contract.md`, and the output never contains the partner key or raw upstream text.
-- Search progress: the sign's lit-letter count is monotonic for any non-decreasing sequence of progress values.
+- Search progress: for any sequence of results arriving during one search, the number of lit lamps in the hall never decreases and never exceeds the number of results received.
+
+Raked marks:
+
+- Every raked value has an equal text twin: for any value drawn by `RakedText` or `Tally`, the plain text in the DOM equals the value drawn.
 
 ## End-to-end
 
 One Playwright suite walks the main flow in fixture mode: session, destination, dates, guests, search, results, property, pick a room, ledger, prebook, payment page.
 
-- Run it at each fright dial level: `lights-on`, `dusk`, `witching`.
+- Run it at each fright dial level: `lights-on`, `dusk`, `witching-hour`.
 - Run axe on every page of the flow at every level. Zero serious or critical violations.
 - Run it once with `prefers-reduced-motion: reduce` and assert no ambient animation is running.
 - Complete the whole flow by keyboard only in one test.
+- The axe run and the keyboard-only run must both pass with the hall at Dusk and with the flat list at Lights On.
+- Assert that every raked value on the page has an equal text twin.
 - Cover the unhappy paths: empty results, rate limited with countdown, offer expired, price changed and acknowledged, prebook with error items.
 
 ## Hooks that run tests

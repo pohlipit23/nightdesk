@@ -2,9 +2,11 @@
 
 This file is the single source of truth for the Night Desk build. Steering files in `.kiro/steering/` and the seed briefs in this folder are derived from it. If they disagree with this file, this file wins. If this file disagrees with the public Altovo developer portal about the partner API, the portal wins.
 
+Revised 2026-11-19 by the owner for the design direction "The Residential Floor, raked"; see `.kiro/steering/night-desk-design.md`.
+
 ## 1. What we are building
 
-Night Desk is a real, working hotel booking web app dressed as the front desk of a grand old hotel at night. A guest searches live hotel inventory, picks a room, fills in guest details, pays by card and receives a real booking. Every spooky element carries real booking data, so the costume makes the booking clearer, never harder.
+Night Desk is a real, working hotel booking web app dressed as one corridor on the residential floor of a grand old hotel, at night, long after something went wrong on it. There are three scenes: the search door, the hall with one door per hotel, and the room door that is the hotel page. The night staff still do the talking. A guest searches live hotel inventory, picks a room, fills in guest details, pays by card and receives a real booking. Every costume mechanic carries real booking data, so the costume makes the booking clearer, never harder. Anything that carries no data is scenery, and scenery never gets in the way (section 4).
 
 - Hackathon: Kiroween 2026 (Devpost). Category: Costume Contest ("spooky design elements that enhance your app's function").
 - Entrant: solo, individual entry. Bonus entries: Best Startup Project, blog post, social post.
@@ -17,6 +19,12 @@ Night Desk is a real, working hotel booking web app dressed as the front desk of
 The 2025 Overall 3rd place was a haunted vacation-rental landing page whose booking was fake and whose haunting blocked the user. Night Desk is the opposite: the booking is real and the haunting helps.
 
 Never use any of the following, because they would read as a copy: BnB-style parody names, a light-mode/dark-mode reveal as the concept, a flashlight cursor, escape-room puzzles, jump scares, strobes, any gag where the UI blocks or fakes the booking, "you can never check out" jokes, a skull favicon swap, a red "RUN" flash.
+
+The 2026-11-19 direction splits imagery from words, and the list above still holds in full:
+
+- Imagery may show blood, damage and a presence in the house: silhouettes, hands, marks and stains. No faces, no wounds, no detailed bodies. Nothing jumps at the guest, and nothing is ever drawn into or over a hotel's own photograph.
+- Words do not change register. The night staff voice stays dry and deadpan. Copy still bans gore, threats, shouted horror text, anything about guests not leaving, and any claim that a real named hotel is haunted.
+- Never show a count the data does not contain (rooms left, sold-out rooms).
 
 ## 2. Hackathon rules that constrain the build
 
@@ -36,7 +44,7 @@ Never use any of the following, because they would read as a copy: BnB-style par
 | Name | Night Desk |
 | Category | Costume Contest |
 | Scope | Hotels only. One flow: search, results, property, rooms, guest details, payment, confirmation. English only. No user accounts. |
-| Tone | Eerie and witty. Zero jump scares, zero strobes. The haunting never slows the booking. |
+| Tone | Eerie and witty. Zero jump scares, zero strobes. The haunting never slows the booking. (Amended 2026-11-19 by the owner: the pictures now carry the horror and the words stay deadpan. Imagery may show blood, damage and a presence in the house: silhouettes, hands, marks and stains, with no faces, wounds or detailed bodies. The night staff voice stays dry and witty. Copy still bans gore, threats, shouted horror text and anything about guests not leaving. Zero jump scares and zero strobes still hold.) |
 | Fiction | The haunting lives in the frame (the desk, the staff, the UI). Never claim a real named hotel is haunted. Any invented text about a place is clearly labelled as fiction. |
 | Data source | Altovo Partner API, staging host, dedicated key with a raised rate limit. Server to server only. |
 | Hotel content | Comes live from the partner API. No KV content store. Edge cache only (Cache API with ETag revalidation). |
@@ -51,6 +59,15 @@ Never use any of the following, because they would read as a copy: BnB-style par
 | Tests | Vitest with the Cloudflare Workers integration, fast-check property tests, Playwright with axe accessibility checks. GitHub Actions for CI and deploy. |
 | Sound | Synthesized with Web Audio or CC0 samples only. Silent until the first user gesture. Mute always visible. |
 | Night porter (AI) | Secondary feature, phase 2 or later. One LLM call turns a typed wish into search criteria, then a scripted sequence drives the real UI through the UI SDK agent bridge. It can never press Pay or read card fields. Runtime model: Workers AI, chosen later. |
+| Design direction | (Added 2026-11-19 by the owner) "The Residential Floor, raked" replaces the lamp-lit lobby. The setting is one corridor on the residential floor of a grand old hotel where something went wrong. Three scenes: the search door (`/`), the hall (`/results`) and the room door (`/hotel/:id`). The design language is `.kiro/steering/night-desk-design.md`. The working mockup is `docs/design/residential-floor-mockup.html`. |
+| Search progress | (Added 2026-11-19 by the owner) Search progress is the lamps down the hall, one lamp per door found, with a `role="progressbar"` named "Search progress". The VACANCY sign and the `--nd-neon` token are retired. |
+| Keys | (Added 2026-11-19 by the owner) Each brass key is exactly one offer. Keys hang on the room door beside their raked totals, grouped by room, instead of on one rack. There are no empty hooks. A non-bookable offer's total is raked through. |
+| Raked marks | (Added 2026-11-19 by the owner) Claw marks are drawn only by the shared `RakedText` and `Tally` components, owned by brief 02. Every raked value also exists as plain text. |
+| Hall and flat list | (Added 2026-11-19 by the owner) The 3D hall is one view of the results list. The flat list is the same data and is what keyboard and screen reader users operate at every fright level. |
+| Fright dial | (Added 2026-11-19 by the owner) The values are `lights-on`, `dusk` (default) and `witching-hour`. Lights On is a plain presentation: a flat results list instead of the hall, typeset prices instead of raked marks, whole ungraded photographs, no scenery, no blood. |
+| Hotel content | (Added 2026-11-19 by the owner) Nothing is ever drawn into or over a hotel's own photograph, and nothing invented is added to a hotel's text. |
+| Counts | (Added 2026-11-19 by the owner) Never show a count the data does not contain (rooms left, sold-out rooms). |
+| Fonts | (Added 2026-11-19 by the owner) Bodoni Moda (display), Newsreader (body), IBM Plex Mono (codes). They arrive with the externally supplied tokens (section 10). |
 
 ## 4. The costume: every mechanic is driven by real data
 
@@ -58,13 +75,16 @@ Must-ship items are marked M. Stretch items are marked S, in priority order.
 
 | Step | Mechanic | Real data behind it | |
 |---|---|---|---|
-| Search loading | A neon VACANCY sign lights letter by letter. NO VACANCY on empty results. | Streaming search `progress` from 0 to 1 | M |
-| Rooms | A key rack. Each brass key is an offer. Empty hooks mean unavailable. | Live offers per property | M |
+| Search | The search door. The place, dates, guests and filters are raked into it as claw marks. The submit Button reads "Knock" (accessible name "Search hotels"). | The search form's own values | M |
+| Search loading | The lamps down the hall light one per door found, with a `role="progressbar"` named "Search progress". "Nobody answers" on empty results, with the plain line "No hotels found for these dates." | Streaming search `progress` from 0 to 1 | M |
+| Results | The hall. One door per hotel under a brass blade sign, and walking is browsing. Filters are applied by the partner API, so a filtered search has fewer doors. The flat results list is the same data. | Search results | M |
+| Photos | The room door. Photographs show through four gashes in the door. Nothing is drawn into or over a photograph. | Property and room images | M |
+| Rooms | Keys on the room door, grouped by room. Each brass key is exactly one offer, beside its total raked into the wood. A total raked through means the offer cannot be booked. No empty hooks. | Live offers per property | M |
 | Price | "Skeletons in the closet": open the closet and every tax and on-site fee is listed. | `price_info.tax_amount`, property `fees`, `onsite_payments` | M |
 | Cancellation | "The curse clause": a timeline showing until when the stay can be cancelled for free and what it costs after. | `cancellations[]`, `free_cancellation_deadline` | M |
 | Payment and wait | "Pay the ferryman": the ferry crosses while the booking confirms. | Card payment, then booking status from `processing` to `success` | M (phase 2) |
-| Accessibility | A fright dial with three levels: Lights On, Dusk, Witching Hour. | `prefers-reduced-motion`, user choice | M |
-| Sound | Ambient lobby bed plus functional cues: desk bell on search complete, key jingle on room select, pen scratch on a valid ledger field, coin drop on payment. | UI events | M |
+| Accessibility | A fright dial with three levels: Lights On (`lights-on`), Dusk (`dusk`), Witching Hour (`witching-hour`). Lights On is a plain presentation: flat results list, typeset prices, whole ungraded photographs, no scenery, no blood. | `prefers-reduced-motion`, user choice | M |
+| Sound | Ambient hall bed (`ambient-hall`) plus functional cues: door knock on search complete (`door-knock`), key jingle on room select (`key-jingle`), pen scratch on a valid ledger field (`pen-scratch`), coin drop on payment. | UI events | M |
 | Price change | "The price has shifted": an effect that forces the guest to acknowledge a changed price. | `price_changed` at cart, prebook re-check | M |
 | Guest details | A guest ledger whose required columns come from the API. | Dynamic fields from `/shopping/options` | M |
 | Errors | "The spirits are restless" with a live countdown. | 429 `Retry-After`, timeouts | M |
@@ -73,6 +93,8 @@ Must-ship items are marked M. Stretch items are marked S, in priority order.
 | Dates | Moon almanac calendar with the real moon phase per night. | Computed locally | S3 |
 | Map | Fog lifts off a parchment map as hotels arrive. | Result coordinates | S4 |
 | Cancel | "Exorcise this booking". | Real cancel call | S5 (phase 2) |
+
+Anything not in this table is scenery: the figure at the end of the hall, the trail on the carpet, handprints, torn wallpaper. Scenery carries no data. It is `aria-hidden`, never interactive, never covers content or a control, and is absent at Lights On. The rules are in `.kiro/steering/night-desk-design.md`.
 
 ## 5. Architecture
 
@@ -154,10 +176,10 @@ Invariants worth property-based tests: a stay never moves backward except throug
 Each brief in this folder becomes one Design-First spec in Kiro.
 
 1. `01-foundation.md` - repo, Worker + SPA scaffold, CI and deploy, session and abuse control.
-2. `02-design-system.md` - themed wrappers over UI SDK, fright dial, sound engine, token lint. The tokens themselves are supplied externally (section 10).
+2. `02-design-system.md` - themed wrappers over UI SDK, `RakedText` and `Tally`, fright dial, sound engine, token lint. The tokens themselves are supplied externally (section 10).
 3. `03-partner-proxy.md` - partner API client, backend routes, caching, error mapping, fixture mode.
-4. `04-front-desk-search.md` - destination, dates, guests, VACANCY sign, results.
-5. `05-property-and-key-rack.md` - property page, gallery, key rack, skeletons in the closet, curse clause.
+4. `04-front-desk-search.md` - the search door (destination, dates, guests, filters), the lamps as search progress, the hall and the flat results list.
+5. `05-property-and-key-rack.md` - the room door: property page, photos through the gashes, keys beside raked totals, skeletons in the closet, curse clause.
 6. `06-guest-ledger-and-payment-page.md` - StaySession, cart hold, ledger, prebook, price shift, payment page.
 
 ## 8. How to use this in Kiro
@@ -197,5 +219,5 @@ Rules for the design tokens:
 - The token files are the authority for token names and values. Where a steering file or brief names a token or value that differs, the token files win.
 - If the token files are missing when brief 02 starts, stop and ask the owner. Do not invent a substitute.
 - If a component needs a token that does not exist, do not use a raw value. Append the request (name, purpose, where it is needed) to `docs/handoff/token-requests.md`, use the nearest existing token for now, and mark the spot with a `TODO(token)` comment.
-- Everything else in the design system is Kiro's: the Tailwind theme mapping, `global.css`, `motion.css`, the themed wrappers, the fright dial logic, the sound engine and the token lint script.
+- Everything else in the design system is Kiro's: the Tailwind theme mapping, `global.css`, `motion.css`, the themed wrappers, the `RakedText` and `Tally` components, the fright dial logic, the sound engine and the token lint script.
 - Record every externally produced change in `docs/kiro-log.md` with the session type `external`, so the write-up can state exactly what Kiro did and did not build.

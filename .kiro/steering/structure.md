@@ -13,11 +13,11 @@ docs/kiro-log.md         One line per Kiro session. Evidence for the write-up.
 src/                     The SPA.
   app/                   App shell, router, providers, route components.
   features/
-    search/              Destination, dates, guests, VACANCY sign, results.
-    property/            Property page, gallery, key rack, closet, curse clause.
+    search/              The search door (destination, dates, guests, filters), the hall and its lamps, the flat results list.
+    property/            The room door: property page, photos, room rates as keys, closet, curse clause.
     ledger/              Guest ledger: travelers and contact forms.
     payment/             Payment page and price summary.
-  components/            Themed wrappers over UI SDK parts, shared by features.
+  components/            Themed wrappers over UI SDK parts, plus RakedText and Tally, shared by features.
   theme/
     tokens.css           Design tokens as CSS variables. The only place raw values live. Supplied externally, read-only.
     tokens.ts            The same token names for use in TypeScript. Supplied externally, read-only.
@@ -50,7 +50,7 @@ scripts/                 Node scripts (*.mjs) used by npm scripts and hooks.
 - Tests are colocated: `price-breakdown.ts` and `price-breakdown.test.ts`. Property tests use the same file with a `describe("properties")` block.
 - Fixtures: `fixtures/partner/<endpoint>.<case>.json`, for example `search.complete.json`, `rooms.refundable.json`.
 - Routes: backend paths follow the table in `docs/handoff/00-plan.md`. Do not add routes outside that table without updating the plan.
-- Code uses plain names (`RoomOfferList`, `PriceBreakdown`, `CancellationTimeline`). Themed names (key rack, closet, curse clause) appear only in user-facing copy and in feature folder docs.
+- Code uses plain names (`RoomOfferList`, `PriceBreakdown`, `CancellationTimeline`). Themed names (the hall, keys, closet, curse clause) appear only in user-facing copy and in feature folder docs.
 - Token names start with `--nd-`. See `night-desk-design.md`.
 
 ## Where new things go
@@ -58,6 +58,8 @@ scripts/                 Node scripts (*.mjs) used by npm scripts and hooks.
 | You are adding | Put it in |
 |---|---|
 | A new themed component used by two features | `src/components/` |
+| Anything for the hall (doors, lamps, walking, the 3D geometry constants) | `src/features/search/`. The hall is one view of the results list, not a feature of its own. |
+| A raked value or a tally | Use `RakedText` or `Tally` from `src/components/`. No feature draws its own marks. |
 | A pure calculation | The feature folder, or `shared/` if the Worker needs it too |
 | A new backend route | `worker/routes/`, after adding it to the plan's route table |
 | A new partner API call | A method on `PartnerClient` in `worker/partner/` plus a schema and a fixture |

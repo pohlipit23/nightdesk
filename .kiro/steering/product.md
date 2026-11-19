@@ -8,7 +8,7 @@ The full plan is in `docs/handoff/00-plan.md`. That file wins over this one if t
 
 ## What it is
 
-Night Desk is a real, working hotel booking web app dressed as the front desk of a grand old hotel at night. A guest searches live hotel inventory, picks a room, fills in guest details, pays by card and receives a real booking.
+Night Desk is a real, working hotel booking web app dressed as one corridor on the residential floor of a grand old hotel, at night, long after something went wrong on it. There are three scenes: the search door, the hall with one door per hotel, and the room door that is the hotel page. The night staff still do the talking. A guest searches live hotel inventory, picks a room, fills in guest details, pays by card and receives a real booking.
 
 - Hackathon: Kiroween 2026, Costume Contest category ("spooky design elements that enhance your app's function").
 - Public URL: `https://nightdesk.09-09-09.com`.
@@ -21,14 +21,21 @@ Night Desk is a real, working hotel booking web app dressed as the front desk of
 
 ## The one principle: the costume carries real data
 
-Every spooky element is driven by a real field from the booking flow. If removing the theme would not lose information, the element does not belong.
+Every costume mechanic is driven by a real field from the booking flow. If removing a mechanic would not lose information, it is not a mechanic.
 
-- The VACANCY sign is the search progress indicator.
-- The key rack is the list of room offers.
+- The marks raked into the search door are what the guest searched for: place, dates, guests and filters.
+- The lamps down the hall are the search progress indicator, one lamp per door found.
+- Each door in the hall is one hotel. Walking the hall is browsing the results. Filters are applied by the partner API, so a filtered search simply has fewer doors.
+- The keys on the room door are the room offers. Each key is exactly one offer, beside its total raked into the wood. A total raked through is an offer that cannot be booked.
+- The gashes in the room door are the photo viewport.
 - The skeletons in the closet are the taxes and on-site fees.
 - The curse clause is the cancellation timeline.
 - The guest ledger is the guest details form, with columns required by the API.
-- The fright dial is the motion and sound preference.
+- The fright dial is the motion, sound and presentation preference. Lights On is a plain presentation: a flat results list, typeset prices, whole ungraded photographs, no scenery, no blood.
+
+Every raked value also exists as plain text. The hall is one view of the results list; the flat list is the same data and is what keyboard and screen reader users operate.
+
+Anything that carries no data is scenery (the figure at the end of the hall, stains, handprints, torn wallpaper). Scenery is set dressing for the house only. It is never interactive, never covers content, and is absent at Lights On. See `night-desk-design.md`.
 
 The haunting never blocks, delays or fakes the booking. A guest in a hurry can complete the flow at least as fast as on a plain booking site.
 
@@ -44,6 +51,13 @@ These would read as a copy of a prior winning entry, or break the tone:
 - Any gag where the UI blocks, traps or fakes the booking.
 - "You can never check out" jokes, guests called "souls", prices shown as "your soul".
 - Claiming a real named hotel is haunted. Any invented text about a place is labelled as fiction.
+- Anything drawn into or over a hotel's own photograph, or anything invented added to a hotel's text.
+- A count the data does not contain (rooms left, sold-out rooms).
+
+Imagery and words follow different rules:
+
+- Imagery may show blood, damage and a presence in the house: silhouettes, hands, marks and stains. It must avoid faces, wounds and detailed bodies.
+- Words do not change register. The night staff voice stays dry and deadpan. Copy must avoid gore, threats, shouted horror text and anything about guests not leaving. See `copy-voice.md`.
 
 ## Scope
 

@@ -1,0 +1,986 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>body{margin:0}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!-- Night Desk design mockup, round 9: The Residential Floor, raked. Reference only, not app code. Example hotels, prices and generated stand-in photographs. Loads fonts from Google Fonts; the app must self-host them. -->
+<title>The Residential Floor</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;600&family=Bodoni+Moda:wght@500;700&family=Cormorant+Garamond:ital,wght@0,600;1,500&family=Newsreader:wght@400;600&display=swap">
+<style>
+/* Layout: a quiet neutral review frame around one stage you operate (a first-person hall, then the wall of doors behind a hotel's door), followed by how each booking step maps to the UI SDK. Single dark world by design. */
+:root{
+  color-scheme:dark;
+  --bg:#0c0b0e; --fg:#e8e4ec; --dim:#a7a1ad; --line:#2a2730; --focus:#9df2c4; --warn-bg:#17140c; --warn-line:#6b5a2a; --warn-fg:#e9dcb8; --paper:#e9e4dc; --paper-ink:#141216; --well:#08070a; --well-line:#5a5462; --ok:#9df2c4; --risk:#e8834f;
+  --f-ui:"Alegreya Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-display:"Cormorant Garamond",Georgia,serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:400 17px/1.55 var(--f-ui);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:76rem;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3,p{margin:0}
+.fr :focus-visible,.bar :focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.vh{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.eyebrow{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between;padding-block:8px}
+.bar b{font-weight:600}
+.bar nav{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center}
+.bar nav a{min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border-radius:999px;color:var(--dim);text-decoration:none;font-weight:600;font-size:15px}
+.bar nav a:hover{color:var(--fg)}
+.pbtn{min-height:44px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--fg);font:600 15px var(--f-ui);cursor:pointer}
+.pbtn[aria-pressed="true"],.pbtn.solid{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.intro{padding-block:44px 28px;display:grid;gap:14px;max-width:68ch}
+.intro h1{font-family:var(--f-display);font-weight:600;font-size:clamp(34px,5.5vw,54px);line-height:1.05;text-wrap:balance}
+.intro p{color:var(--dim)}
+.warn{border:1px solid var(--warn-line);background:var(--warn-bg);border-radius:8px;padding:14px 16px;color:var(--warn-fg);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+.warn p{max-width:62ch;color:inherit}
+.dir{border-top:1px solid var(--line);padding-block:40px;display:grid;gap:22px;scroll-margin-top:calc(env(safe-area-inset-top,0px) + 64px)}
+.dir-head{display:grid;gap:8px;max-width:70ch}
+.dir-head h2{font-family:var(--f-display);font-weight:600;font-size:clamp(30px,4.2vw,40px);line-height:1.05}
+.dir-head p{color:var(--dim)}
+.try{font-size:15px}
+.try b{color:var(--fg);font-weight:600}
+.stage{position:relative;overflow:hidden;isolation:isolate;border:1px solid var(--line);border-radius:6px;min-width:0}
+:root[data-motion="reduced"] .stage *,:root[data-motion="reduced"] .stage *::before,:root[data-motion="reduced"] .stage *::after{animation:none!important;transition:none!important}
+.under{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr));gap:28px 40px;align-items:start}
+.under h3,.sdk h3{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:600;padding-bottom:8px}
+.map{margin:0;display:grid;border-top:1px solid var(--line)}
+.map div{display:grid;grid-template-columns:minmax(0,7.5rem) minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.map dt{color:var(--dim);font-size:15px}
+.map dd{margin:0;font-size:16px}
+.notes{margin:0;padding-left:18px;display:grid;gap:6px;font-size:16px}
+.notes li::marker{color:var(--dim)}
+.stack{display:grid;gap:24px;min-width:0}
+.tw{overflow-x:auto;border-top:1px solid var(--line)}
+.sdk table{width:100%;min-width:44rem;border-collapse:collapse;font-size:16px}
+.sdk th{text-align:left;font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);font-weight:600}
+.sdk th,.sdk td{padding:10px 14px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.sdk td:first-child{white-space:nowrap;font-weight:600}
+.sdk code{font:400 14px ui-monospace,Consolas,monospace;color:var(--ok)}
+.tag{display:inline-block;padding:0 8px;border-radius:999px;border:1px solid currentColor;font-size:14px;font-weight:600;white-space:nowrap}
+.tag.ok{color:var(--ok)}.tag.own{color:var(--warn-fg)}.tag.risk{color:var(--risk)}
+.summary{border-top:1px solid var(--line);padding-block:40px 64px;display:grid;gap:14px}
+.summary h2{font-family:var(--f-display);font-weight:600;font-size:34px}
+.pick{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border:0;padding:0;margin:0}
+.pick label{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:600}
+.pick input{width:18px;height:18px;accent-color:var(--fg);margin:0}
+.pick label:has(input:checked){border-color:var(--fg);background:var(--fg);color:var(--bg)}
+.summary textarea{width:100%;min-height:110px;background:var(--well);color:var(--fg);border:1px solid var(--well-line);border-radius:6px;padding:12px;font:inherit}
+.summary pre{margin:0;background:var(--paper);color:var(--paper-ink);border-radius:6px;padding:16px;font:400 14px/1.6 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+#copyStatus{color:var(--focus);font-size:15px}
+
+/* ---------- The hall: one first-person CSS 3D corridor. The eye sits at the perspective point and the hall slides past it. ---------- */
+.lh{--hw:clamp(100px,25vw,300px);--sw:clamp(104px,13vw,150px);--oy:42%;
+  --plate:linear-gradient(160deg,#b89a4e,#86692a 60%,#a48538);--ink:#1d130b;--note:#e6d9bc;--brass:#b08a3e;--ox:#5e070b;
+  --dmk:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='96'%3E%3Cg fill='%2334351a'%3E%3Cpath d='M30 2C46 18 50 32 30 46 10 32 14 18 30 2Z'/%3E%3Cpath d='M0 50C16 66 20 80 0 94ZM60 50C44 66 40 80 60 94Z'/%3E%3C/g%3E%3Cg fill='%2358572c'%3E%3Ccircle cx='30' cy='24' r='5'/%3E%3Ccircle cx='0' cy='72' r='5'/%3E%3Ccircle cx='60' cy='72' r='5'/%3E%3Cpath d='M30 52l5 20-5 20-5-20Z'/%3E%3Cpath d='M0 4l5 20-5 20ZM60 4l-5 20 5 20Z'/%3E%3C/g%3E%3C/svg%3E");
+  --dkc:#030101;--fc:#ffd27a;--f-t:"Newsreader",Georgia,"Times New Roman",serif;--f-d:"Bodoni Moda","Didot","Bodoni MT",Georgia,serif;
+  height:800px;background:#030202;color:#e9dcc0;font:400 16px/1.4 var(--f-t)}
+.lh *,.lh *::before,.lh *::after{box-sizing:border-box}
+.lh p,.lh h3,.lh dl,.lh dd{margin:0}
+.lh button{font:inherit;color:inherit;cursor:pointer}
+.lh :focus-visible{outline:3px solid var(--fc);outline-offset:2px}
+.lh small{display:block;font-size:14px;font-weight:400;letter-spacing:0;text-transform:none}
+.lh svg{display:block}
+.lh .h-view{position:absolute;inset:0;perspective:700px;perspective-origin:50% var(--oy)}
+.lh .h-eye,.lh .h-hall,.lh .h-seg{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d}
+.lh .h-eye{left:50%;top:var(--oy);transform:translateZ(700px);transition:transform .5s ease-out}
+.lh .h-hall{transition:transform 1s cubic-bezier(.45,.05,.3,1)}
+.lh .h-seg{transform:translateZ(calc(var(--i)*-600px))}
+.lh .h-seg>*{position:absolute;left:0;top:0;transform-origin:0 0}
+.lh .h-wall::after,.lh .h-floor::after,.lh .h-ceil::after,.lh .h-leaf::after,.lh .h-sign::after{content:"";position:absolute;inset:0;background:var(--dkc);opacity:var(--dk,.5);transition:opacity .6s linear;pointer-events:none}
+.lh .h-wall{width:600px;height:540px;background:
+  radial-gradient(ellipse 50% 56% at var(--lx,50%) 0,rgba(255,160,84,.3),transparent 70%),
+  linear-gradient(transparent 386px,#0b0605 386px 390px,#2a170e 390px 397px,#150b06 397px),
+  linear-gradient(rgba(14,8,3,.6),transparent 34%),
+  radial-gradient(ellipse 34% 26% at 24% 60%,rgba(8,6,2,.66),transparent),
+  radial-gradient(ellipse 20% 34% at 78% 28%,rgba(12,9,3,.58),transparent),
+  radial-gradient(ellipse 16% 22% at 55% 72%,rgba(48,5,6,.55),transparent),
+  linear-gradient(90deg,transparent 31%,rgba(20,10,4,.5) 31.4% 32%,transparent 33%,transparent 64%,rgba(20,10,4,.42) 64.3% 65.2%,transparent 66%) 0 0/100% 62% no-repeat,
+  var(--dmk) 0 0/60px 96px,#4b4a22}
+.lh .h-wall.h-l{--lx:90%;transform:translate3d(calc(var(--hw)*-1),-240px,0) rotateY(90deg)}
+.lh .h-wall.h-r{--lx:10%;transform:translate3d(var(--hw),-240px,-600px) rotateY(-90deg)}
+.lh .h-wall.h-hole{clip-path:polygon(0 0,100% 0,100% 100%,450px 100%,450px 60px,150px 60px,150px 100%,0 100%)}
+.lh .h-frame{position:absolute;left:136px;top:46px;width:328px;height:494px;border:14px solid #120805;border-bottom:0;box-shadow:0 0 0 2px #2a170e}
+/* what is on the walls: dragged handprints, scratched tallies, torn paper */
+.lh .ha-hand{position:absolute;left:var(--x);top:var(--y);width:70px;height:190px;transform:rotate(var(--r,0deg)) scale(var(--s,1));background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='70' height='190'%3E%3Cg fill='%2362070a'%3E%3Cellipse cx='35' cy='40' rx='17' ry='19'/%3E%3Crect x='14' y='6' width='8' height='30' rx='4' transform='rotate(-14 18 30)'/%3E%3Crect x='25' y='0' width='8' height='34' rx='4'/%3E%3Crect x='37' y='0' width='8' height='34' rx='4' transform='rotate(4 41 30)'/%3E%3Crect x='48' y='7' width='8' height='29' rx='4' transform='rotate(16 52 30)'/%3E%3Crect x='2' y='34' width='18' height='8' rx='4' transform='rotate(28 4 38)'/%3E%3C/g%3E%3Cg fill='%234a0508' opacity='.85'%3E%3Crect x='20' y='50' width='7' height='120' rx='3'/%3E%3Crect x='30' y='52' width='9' height='136' rx='4'/%3E%3Crect x='42' y='50' width='6' height='96' rx='3'/%3E%3Crect x='50' y='46' width='4' height='60' rx='2'/%3E%3C/g%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+.lh .ha-tally{position:absolute;left:var(--x);top:var(--y);width:230px;height:136px;transform:rotate(var(--r,-2deg));opacity:.85;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='34'%3E%3Cpath d='M8 4l1 24M15 3l-1 25M22 5l1 23M29 4v24M3 22L35 8' fill='none' stroke='%23110a04' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E")}
+.lh .ha-tear{position:absolute;left:var(--x);top:var(--y);width:150px;height:240px;background:linear-gradient(100deg,#0d0806,#1c130c 70%,#6b693a 71% 78%,transparent 79%);clip-path:polygon(8% 0,74% 4%,100% 22%,86% 48%,96% 76%,60% 100%,22% 88%,0 58%,12% 30%)}
+.lh .h-floor{width:calc(var(--hw)*2);height:600px;overflow:hidden;transform:translate3d(calc(var(--hw)*-1),300px,-600px) rotateX(90deg);background:
+  linear-gradient(90deg,#060302 0 17%,#3a2b12 17% 18.5%,#1c0507 18.5% 22.5%,#3a2b12 22.5% 23.5%,transparent 23.5% 76.5%,#3a2b12 76.5% 77.5%,#1c0507 77.5% 81.5%,#3a2b12 81.5% 83%,#060302 83%),
+  radial-gradient(ellipse 30% 22% at 40% 30%,rgba(6,3,2,.66),transparent),
+  radial-gradient(ellipse 26% 26% at 64% 76%,rgba(6,3,2,.6),transparent),
+  repeating-linear-gradient(45deg,rgba(0,0,0,.3) 0 14px,transparent 14px 28px),
+  repeating-linear-gradient(-45deg,rgba(0,0,0,.3) 0 14px,transparent 14px 28px),#2a0a0d}
+/* what is on the carpet: a drag trail from the boarded door into the dark, bare footprints coming the other way */
+.lh .ha-drag{position:absolute;left:34%;width:30%;top:0;height:100%;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 200' preserveAspectRatio='none'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M50 -20C44 40 58 70 48 110 42 150 56 170 50 220' stroke='%23460407' stroke-width='44' opacity='.8'/%3E%3Cpath d='M36 -20C32 50 44 90 34 130 30 160 40 180 36 220' stroke='%23700709' stroke-width='9'/%3E%3Cpath d='M64 -20C60 40 72 80 62 120 58 160 68 180 64 220' stroke='%23700709' stroke-width='8'/%3E%3Cpath d='M22 30v50M80 96v70M16 150v40' stroke='%235a0509' stroke-width='4' opacity='.8'/%3E%3C/g%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+.lh .ha-turn{position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 200' preserveAspectRatio='none'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M104 104C74 104 49 80 49 -10' stroke='%23460407' stroke-width='13' opacity='.85'/%3E%3Cpath d='M104 96C78 96 45 76 45 -10' stroke='%23700709' stroke-width='3'/%3E%3Cpath d='M104 112C80 112 53 84 53 -10' stroke='%23700709' stroke-width='2.6'/%3E%3C/g%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+.lh .ha-pool{position:absolute;right:0;top:120px;width:70%;height:400px;background:radial-gradient(ellipse 100% 50% at 100% 50%,#6a070b,#3d0306 55%,transparent 72%);transform-origin:100% 50%;animation:ha-creep 18s ease-in-out infinite alternate}
+@keyframes ha-creep{from{transform:scale(.86)}to{transform:scale(1.08)}}
+.lh .ha-feet{position:absolute;left:40%;width:90px;top:0;height:100%;opacity:var(--o,.8);background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='170'%3E%3Cg transform='translate(0 170) scale(1 -1)' fill='%23650709'%3E%3Cg id='f'%3E%3Cpath d='M22 26c8-2 14 6 14 18 0 12-3 22-2 30 1 8-4 14-10 13-7-1-9-8-8-18 1-10-3-18-2-28 1-9 3-14 8-15Z'/%3E%3Ccircle cx='15' cy='18' r='3.2'/%3E%3Ccircle cx='21' cy='13' r='3.4'/%3E%3Ccircle cx='28' cy='11' r='3.8'/%3E%3Ccircle cx='35' cy='14' r='4.6'/%3E%3Ccircle cx='10' cy='25' r='2.6'/%3E%3C/g%3E%3Cg transform='translate(90 85) scale(-1 1)'%3E%3Cpath d='M22 26c8-2 14 6 14 18 0 12-3 22-2 30 1 8-4 14-10 13-7-1-9-8-8-18 1-10-3-18-2-28 1-9 3-14 8-15Z'/%3E%3Ccircle cx='15' cy='18' r='3.2'/%3E%3Ccircle cx='21' cy='13' r='3.4'/%3E%3Ccircle cx='28' cy='11' r='3.8'/%3E%3Ccircle cx='35' cy='14' r='4.6'/%3E%3Ccircle cx='10' cy='25' r='2.6'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E") 0 0/90px 170px repeat-y}
+.lh .h-ceil{width:calc(var(--hw)*2);height:600px;transform:translate3d(calc(var(--hw)*-1),-240px,0) rotateX(-90deg);background:radial-gradient(circle at 50% 93.3%,rgba(255,170,90,.42),transparent 34%),radial-gradient(ellipse 40% 30% at 30% 40%,rgba(8,5,2,.7),transparent),#1c150f}
+.lh .h-lamp{left:-45px;width:90px;height:70px;transform:translate3d(0,-240px,-560px);background:linear-gradient(#070403,#070403) 50% 0/2px 22px no-repeat}
+.lh .h-lamp::before{content:"";position:absolute;left:10px;top:22px;width:70px;height:44px;clip-path:polygon(28% 0,72% 0,100% 100%,0 100%);background:linear-gradient(#2a1c10,#120a05)}
+.lh .h-lamp::after{content:"";position:absolute;left:-105px;top:-70px;width:300px;height:300px;opacity:0;transition:opacity .6s linear;background:radial-gradient(circle at 50% 42%,#ffe0a8 0 5%,rgba(255,170,90,.7) 9%,rgba(255,140,60,.2) 25%,transparent 56%)}
+.lh .h-on>.h-lamp::after{opacity:.9}
+.lh .h-dy>.h-lamp::after{opacity:.38;background:radial-gradient(circle at 50% 42%,#ffb089 0 5%,rgba(220,80,50,.7) 10%,rgba(160,30,20,.3) 28%,transparent 62%);animation:ha-dying 2.8s ease-in-out infinite alternate}
+@keyframes ha-dying{from{opacity:.14}to{opacity:.5}}
+.lh .ha-slump{width:170px;height:150px;transform:translate3d(calc(6px - var(--hw)),152px,-330px);filter:brightness(calc(1.1 - var(--dk,.5)));transition:filter .6s linear,opacity .2s;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 170 150'%3E%3Cellipse cx='92' cy='142' rx='76' ry='8' fill='%233d0306'/%3E%3Cg fill='%23070403'%3E%3Cellipse cx='34' cy='40' rx='13' ry='15' transform='rotate(28 34 40)'/%3E%3Cpath d='M14 58c10-8 30-8 40 0l8 50 78 22c8 2 10 10 2 12H20C8 142 4 120 8 96Z'/%3E%3Cpath d='M50 62c16 8 24 30 22 52l-10 2c0-18-6-34-18-44Z'/%3E%3C/g%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+.lh.is-gone .ha-slump{opacity:0}
+.lh .h-spill{position:absolute;inset:0;opacity:0;transition:opacity .7s;background:linear-gradient(to left,rgba(255,196,120,.7),transparent 85%);clip-path:polygon(100% 150px,100% 450px,0 600px,0 20px)}
+.lh .h-spill.h-l{transform:scaleX(-1)}
+.lh .h-open .h-spill{opacity:1}
+.lh .h-glimpse{width:1200px;height:1100px;opacity:0;transition:opacity .7s;background:radial-gradient(ellipse 34% 36% at 50% 42%,#f6d9a0,#a86a2a 38%,#1c0e08 74%)}
+.lh .h-glimpse.h-r{transform:translate3d(calc(var(--hw) + 340px),-420px,-900px) rotateY(-90deg)}
+.lh .h-glimpse.h-l{transform:translate3d(calc(-340px - var(--hw)),-420px,300px) rotateY(90deg)}
+.lh .h-open>.h-glimpse{opacity:1}
+.lh .h-leaf{width:300px;height:480px;transition:transform .9s cubic-bezier(.3,.1,.2,1);background:linear-gradient(90deg,rgba(0,0,0,.5),transparent 12% 88%,rgba(0,0,0,.5)),linear-gradient(#321c11,#150b06)}
+.lh .h-leaf::before{content:"";position:absolute;inset:70px 40px 56px;box-shadow:inset 0 0 0 3px #0d0604,inset 0 0 0 7px #3a2114,inset 0 0 30px rgba(0,0,0,.6)}
+.lh .h-leaf.h-r{transform:translate3d(calc(var(--hw) - 1px),-180px,-450px) rotateY(-90deg)}
+.lh .h-leaf.h-l{left:-300px;transform-origin:100% 0;transform:translate3d(calc(1px - var(--hw)),-180px,-450px) rotateY(90deg)}
+.lh .h-open>.h-leaf.h-r{transform:translate3d(calc(var(--hw) - 1px),-180px,-450px) rotateY(-8deg)}
+.lh .h-open>.h-leaf.h-l{transform:translate3d(calc(1px - var(--hw)),-180px,-450px) rotateY(8deg)}
+.lh .h-leaf>:not(.h-dr){pointer-events:none}
+.lh .h-na .h-leaf{background:radial-gradient(ellipse 70% 22% at 50% 100%,#700709,transparent),radial-gradient(ellipse 14% 34% at 38% 76%,rgba(112,7,9,.8),transparent),radial-gradient(ellipse 10% 26% at 64% 80%,rgba(90,5,9,.7),transparent),linear-gradient(#27130b,#110805)}
+.lh .ha-bd{position:absolute;left:-28px;width:356px;height:52px;box-shadow:0 8px 12px rgba(0,0,0,.7);background:radial-gradient(circle at 14px 50%,#0d0705 3px,transparent 4px),radial-gradient(circle at calc(100% - 14px) 50%,#0d0705 3px,transparent 4px),radial-gradient(ellipse 12% 60% at 62% 50%,rgba(98,7,10,.75),transparent),repeating-linear-gradient(2deg,rgba(0,0,0,.24) 0 3px,transparent 3px 9px),linear-gradient(#55391f,#33220f)}
+.lh .ha-claw{position:absolute;left:var(--x,150px);top:var(--y,270px);width:96px;height:150px;transform:rotate(var(--r,12deg));background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 150' preserveAspectRatio='none'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M12 6c4 40 2 90 10 138M34 2c2 50 4 96 12 144M56 8c0 40 6 86 10 130M76 16c2 36 4 70 8 104' stroke='%23080403' stroke-width='5'/%3E%3Cpath d='M14 6c4 40 2 90 10 138M36 2c2 50 4 96 12 144M58 8c0 40 6 86 10 130' stroke='%239a8256' stroke-width='1.2' opacity='.7'/%3E%3C/g%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+.lh .h-dr{position:absolute;inset:0;border:0;padding:0;background:none}
+.lh .h-dr:focus-visible{outline:5px solid var(--fc);outline-offset:-10px}
+.lh .h-no{position:absolute;left:123px;top:22px;width:54px;height:32px;display:grid;place-items:center;border-radius:50%;background:var(--plate);color:#140c04;font:700 19px/1 var(--f-d);box-shadow:0 2px 4px rgba(0,0,0,.7)}
+.lh .h-kn{position:absolute;top:250px;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#c9ad68,#6a5020 60%,#2a1c0a);box-shadow:0 3px 5px rgba(0,0,0,.7)}
+.lh .h-leaf.h-r .h-kn{left:258px}
+.lh .h-leaf.h-l .h-kn{left:18px}
+.lh .h-sign{width:var(--sw);padding:8px 6px;text-align:center;color:#140c04;border-top:5px solid #0d0604;background:var(--plate);box-shadow:inset 0 0 0 2px #4a3612,0 8px 14px rgba(0,0,0,.6)}
+.lh .h-sign.h-r{transform:translate3d(calc(var(--hw) - var(--sw)),-236px,-300px)}
+.lh .h-sign.h-l{transform:translate3d(calc(var(--hw)*-1),-236px,-300px)}
+.lh .h-sign b,.lh .h-sign span{display:block}
+.lh .h-sign b{font:700 15px/1.15 var(--f-d);letter-spacing:.02em}
+.lh .h-sign span{font-size:14px;line-height:1.2;font-weight:600}
+.lh .h-fog{position:absolute;left:calc(var(--hw)*-1);top:-240px;width:calc(var(--hw)*2);height:540px;transform:translateZ(-6000px);background:radial-gradient(#100807,#030202)}
+.lh .h-thing{position:absolute;left:-40px;top:-215px;width:80px;height:515px}
+.lh .h-vig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 74% 68% at 50% var(--oy),transparent 36%,rgba(0,0,0,.8))}
+.lh .h-dip{position:absolute;inset:0;pointer-events:none;background:#020101;opacity:0;transition:opacity .5s ease-in-out}
+.lh .h-dip.go{opacity:.9}
+.lh .h-chip,.lh .h-bar{transition:opacity .3s}
+.lh .h-chip{position:absolute;left:16px;top:14px;max-width:264px;padding:9px 12px 10px;line-height:1.25;color:#140c04;border-radius:3px;background:var(--plate);box-shadow:inset 0 0 0 2px #4a3612,0 10px 24px rgba(0,0,0,.6)}
+.lh .h-chip b,.lh .h-chip span{display:block}
+.lh .h-chip b{font-weight:600}
+.lh .h-chip span{font-size:14px}
+.lh .h-bar{position:absolute;left:0;right:0;bottom:0;padding:26px 16px 14px;display:flex;flex-wrap:wrap;gap:8px 10px;justify-content:center;pointer-events:none;color:#f1eadc;background:linear-gradient(transparent,rgba(3,1,1,.94) 40%)}
+.lh .h-rd{flex:1 0 100%;text-align:center;text-shadow:0 1px 3px #000}
+.lh .h-btn{min-height:46px;padding:0 16px;border:1px solid var(--brass);border-radius:2px;background:#120a07;color:#efe3cc;font:600 16px/1.1 var(--f-t);pointer-events:auto}
+.lh .h-btn.pri{background:#7d0b10;border-color:#7d0b10;color:#fff3e4}
+.lh .h-btn:disabled{opacity:.55;cursor:default}
+.lh.is-in .h-chip,.lh.is-in .h-bar{opacity:0;visibility:hidden}
+
+/* ---------- Round 6. The stage is a size container, so the phone frame gets the phone layout on a wide screen too. ---------- */
+.ctl{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:center}
+.ctl div{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ctl span{font-size:14px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:600;margin-right:4px}
+.dev{min-width:0}
+.dev[data-view="phone"]{width:410px;max-width:100%;margin-inline:auto;padding:10px;border-radius:42px;background:#1b1a1f;box-shadow:0 0 0 2px #3a3840}
+.dev[data-view="phone"] .stage{border-radius:32px}
+.stage{container:stage/inline-size}
+.lh{--hw:clamp(100px,25cqi,300px);--sw:clamp(104px,13cqi,150px);position:relative;overflow:hidden;height:800px}
+.lh .h-view{cursor:n-resize}
+.lh .h-dr{cursor:pointer}
+.lh .h-chip{z-index:2;border:0;text-align:left;font:inherit;cursor:pointer}
+.lh .h-chip span{text-decoration:underline;text-underline-offset:3px}
+/* a door the filters rule out is papered over; something still presses on the paper from behind */
+.lh .h-off .h-leaf{background:radial-gradient(ellipse 24% 13% at 50% 27%,rgba(132,130,78,.55),transparent),radial-gradient(ellipse 9% 7% at 34% 52%,rgba(132,130,78,.45),transparent),var(--dmk) 0 0/60px 96px,#4b4a22;box-shadow:inset 0 0 0 2px rgba(8,5,2,.8),inset 0 0 26px rgba(8,5,2,.6)}
+.lh .h-off .h-leaf::before,.lh .h-off .h-no,.lh .h-off .h-kn,.lh .h-off .h-sign,.lh .h-off .ha-claw,.lh .h-off .ha-bd{display:none}
+.lh .h-off .h-frame{border-color:#3b3a1a;box-shadow:none}
+.lh .h-off .h-dr{cursor:n-resize}
+
+.lh .h-room,.lh .s-board{position:absolute;inset:0;z-index:5;display:grid;grid-template-rows:auto minmax(0,1fr);isolation:isolate;overflow:hidden;opacity:0;visibility:hidden;transition:opacity .45s,transform .7s cubic-bezier(.2,.7,.2,1),visibility 0s .7s}
+.lh .h-room{transform:scale(.7);transform-origin:50% var(--oy)}
+.lh.is-room .h-room,.lh.is-desk .s-board{opacity:1;visibility:visible;transform:none;transition:opacity .45s,transform .7s cubic-bezier(.2,.7,.2,1),visibility 0s}
+.lh.is-room .h-view{visibility:hidden;transition:visibility 0s .7s}
+
+/* ---------- Search: the door at the mouth of the hall. You say where and when, and it rakes your answer into the wood. Only the small print is typeset. ---------- */
+.lh .s-board{z-index:6;grid-template-rows:minmax(0,1fr);overflow:hidden auto;place-items:center;padding:16px;color:#e9dcc0;background:radial-gradient(ellipse 60% 50% at 32% 30%,rgba(255,180,100,.16),transparent 70%),radial-gradient(ellipse 100% 90% at 50% 50%,transparent 38%,rgba(0,0,0,.78)),repeating-linear-gradient(90deg,rgba(0,0,0,.24) 0 2px,transparent 2px 9px,rgba(255,220,170,.035) 9px 11px,transparent 11px 23px),linear-gradient(#2e1a10,#180c06)}
+.lh .s-door{position:relative;isolation:isolate;width:min(100%,780px);display:grid;gap:14px}
+.lh .s-door .ha-hand{z-index:-1;opacity:.7}
+/* the only thing left of the desk: its plate, hanging by one nail */
+.lh .s-plate{justify-self:start;padding:6px 20px 4px 24px;background:radial-gradient(circle at 11px 50%,#1a100a 0 3px,transparent 4px),var(--plate);color:#140c04;font:700 18px/1.1 var(--f-d);letter-spacing:.14em;text-transform:uppercase;transform:rotate(-2.4deg);transform-origin:11px 50%;box-shadow:0 5px 9px rgba(0,0,0,.65)}
+.lh .s-plate small{letter-spacing:.04em;text-transform:none}
+.lh .s-form{display:grid;gap:14px}
+.lh .s-where{display:grid;gap:6px}
+.lh .s-word{min-height:112px;display:flex;align-items:center;color:#e6c98f}
+.lh .s-board .r-num{display:block;height:auto;max-width:100%;overflow:visible;transform:skewX(-11deg)}
+.lh .s-board .r-num .sh{fill:#050201}
+.lh .s-board .is-new .r-num g{animation:r-rake .12s ease-out both;animation-delay:calc(var(--i)*.04s)}
+.lh .s-lab{font:700 15px/1.2 var(--f-d);letter-spacing:.16em;text-transform:uppercase;color:#d4b160}
+.lh .s-lab small{font:400 14px/1.25 var(--f-t);letter-spacing:0;text-transform:none;color:#cdbf9f}
+.lh .s-where input{min-width:0;min-height:44px;padding:0 8px;border:0;border-bottom:2px solid #6a5020;border-radius:0;background:rgba(8,4,3,.55);color:#efe3cc;font:400 20px/1 var(--f-t)}
+.lh .s-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 24px}
+.lh .s-row{min-width:0;display:grid;gap:6px;align-content:start}
+.lh .s-st{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:center}
+.lh .s-st output{min-width:0;min-height:66px;display:grid;justify-items:center;align-content:center;gap:2px;color:#e6c98f;transition:color .4s}
+.lh .s-st output.on{color:#cf1420}
+.lh .s-st output small,.lh .s-seg small,.lh .s-tg small{color:#cdbf9f}
+.lh .s-st>button{width:44px;height:44px;border:0;border-radius:50%;padding:0;background:var(--plate);color:#0a0603;font:600 30px/1 var(--f-t);box-shadow:0 3px 6px rgba(0,0,0,.6)}
+.lh .s-seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.lh .s-seg button,.lh .s-tg{min-width:0;min-height:66px;padding:4px 6px;border:0;color:#a8906a;background:rgba(8,4,3,.5);box-shadow:inset 0 0 0 1px #3a2114;display:grid;justify-items:center;align-content:center;gap:2px;transition:color .4s}
+.lh .s-seg button[aria-pressed="true"],.lh .s-tg[aria-pressed="true"]{color:#cf1420;background:rgba(40,4,6,.6);box-shadow:inset 0 0 0 2px #7d0b10}
+.lh .s-sub{padding-top:12px;border-top:1px solid #3a2114;font:700 15px/1.2 var(--f-d);letter-spacing:.16em;text-transform:uppercase;color:#d4b160}
+.lh .s-count{font-size:16px;line-height:1.3}
+.lh .s-go{display:flex;flex-wrap:wrap;gap:8px}
+.lh .s-go .h-btn{flex:1 1 9rem;min-height:54px}
+.lh .s-odd{justify-self:end;color:#6b5a40}
+@container stage (max-width:719px){
+  .lh .s-word{min-height:76px}
+  .lh .s-grid{grid-template-columns:minmax(0,1fr);gap:10px}
+  .lh .s-row{grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr);align-items:center;gap:10px}
+  .lh .s-odd{display:none}
+}
+
+/* ---------- The room: shared skeleton. Tabs for the house and each room, a photograph viewer, the offers as a listbox, the total pinned. ---------- */
+.lh .r-set{position:absolute;inset:0;z-index:-1}
+.lh .r-top{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;padding:10px 16px;background:#0b0605;border-bottom:1px solid #6a5020}
+.lh .r-top>div{min-width:0;flex:1 1 12rem}
+.lh .r-name{font:700 clamp(24px,3.4cqi,32px)/1.05 var(--f-d);text-wrap:balance}
+.lh .r-name:focus{outline:none}
+.lh .r-sub{font-size:15px;opacity:.82}
+.lh .d-wall{min-height:0;overflow:hidden auto;display:grid;grid-template-rows:auto minmax(0,1fr);scrollbar-width:thin;scrollbar-color:#6a5020 transparent}
+.lh .d-tabs{position:relative;z-index:3;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;padding:0 16px}
+.lh .d-tab{position:relative;min-width:0;min-height:84px;border:0;padding:8px 6px 14px;display:grid;justify-items:center;align-content:center;gap:3px;text-align:center}
+.lh .d-no{min-width:52px;padding:5px 10px 3px;border-radius:999px;font:700 17px/1 var(--f-d);font-variant-numeric:lining-nums}
+.lh .d-nm{font:700 17px/1.1 var(--f-d)}
+.lh .d-fr{font-size:14px;line-height:1.2}
+.lh .d-panel{min-height:0;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"view offers" "view foot";gap:12px 28px;padding:18px 20px 16px}
+.lh .d-view{grid-area:view;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.lh .d-tr{display:flex;gap:6px;overflow-x:auto}
+.lh .d-tr button{flex:0 0 64px;height:48px;border:0;padding:0;overflow:hidden}
+.lh .d-tr img{display:block;width:100%;height:100%;object-fit:cover}
+.lh .d-ph{position:relative;min-height:0;overflow:hidden}
+.lh .d-img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;transition:filter .5s}
+.lh .d-img.is-new{animation:d-new .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes d-new{from{opacity:0;transform:translateY(-8%)}}
+.lh .d-tools{position:absolute;z-index:1;left:10px;right:10px;top:10px;display:flex;justify-content:space-between;gap:8px}
+.lh .d-chip{min-height:44px;padding:0 12px;border:1px solid #6a5020;border-radius:2px;background:rgba(8,4,3,.82);color:#efe3cc;font:600 15px/1 var(--f-t)}
+.lh .d-chip[aria-pressed="true"]{background:#efe3cc;color:#140c04}
+.lh .d-th{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;align-items:center}
+.lh .d-ar{width:44px;height:44px;border:1px solid currentColor;border-radius:2px;background:none;display:grid;place-items:center}
+.lh .d-ar svg{width:12px;height:18px}
+.lh .d-cap{text-align:center;line-height:1.2}
+.lh .d-cap b{display:block;font:500 14px/1.2 var(--f-d);letter-spacing:.14em;text-transform:uppercase;font-variant-numeric:lining-nums}
+.lh .d-offers{grid-area:offers;min-height:0;overflow:hidden auto;display:grid;gap:12px;align-content:start;padding:2px 6px 4px 2px;scrollbar-width:thin;scrollbar-color:#6a5020 transparent}
+.lh .d-h{font:700 15px/1.2 var(--f-d);letter-spacing:.16em;text-transform:uppercase}
+.lh .d-rates{display:grid;gap:12px}
+.lh .d-rate{position:relative;display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:2px 10px;align-items:start;min-height:44px;padding:10px 10px 9px;border:0;text-align:left;transition:transform .4s cubic-bezier(.3,1.3,.5,1),box-shadow .4s,opacity .3s}
+.lh .d-key{grid-row:1/3;width:26px;height:56px}
+.lh .d-rate b{font:700 17px/1.15 var(--f-d)}
+.lh .d-rate strong{text-align:right;font:700 22px/1 var(--f-d);font-variant-numeric:tabular-nums lining-nums;white-space:nowrap}
+.lh .d-rate strong small{font:400 14px/1.3 var(--f-t)}
+.lh .d-rt{grid-column:2/4;display:grid;justify-items:start;gap:3px;font-size:15px;line-height:1.25}
+.lh .d-fob{padding:3px 9px 1px;border-radius:999px;font:700 14px/1.2 var(--f-d);letter-spacing:.08em;text-transform:uppercase;font-variant-numeric:lining-nums}
+.lh .d-rate em{font-style:normal;font-size:14px;line-height:1.25}
+.lh .d-rate[aria-disabled="true"]{cursor:default}
+.lh .d-sel,.lh .d-notice{display:grid;gap:8px;padding:10px 12px}
+.lh .d-k{font:700 14px/1.2 var(--f-d);letter-spacing:.14em;text-transform:uppercase}
+/* the cancellation timeline is an ordered list; the rail and dots are decoration over it */
+.lh .d-steps{margin:0 0 0 6px;padding:0 0 0 16px;list-style:none;display:grid;gap:6px;border-left:2px solid currentColor;font-size:15px;line-height:1.25;font-variant-numeric:lining-nums}
+.lh .d-steps li{position:relative}
+.lh .d-steps li::before{content:"";position:absolute;left:-24px;top:3px;width:10px;height:10px;border-radius:50%;border:2px solid currentColor;background:var(--pit)}
+.lh .d-steps .ch{font-weight:600;color:var(--hot)}
+.lh .d-steps .ch::before{background:var(--hot);border-color:var(--hot)}
+.lh .d-clo{justify-self:start;min-height:44px;padding:0;border:0;background:none;text-align:left;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.lh .d-clo small{display:inline;margin-left:8px}
+.lh .d-bill,.lh .d-facts{display:grid;gap:4px;font-size:15px}
+.lh .d-bill div,.lh .d-facts div{display:flex;justify-content:space-between;gap:12px;align-items:baseline;border-bottom:1px dotted currentColor}
+.lh .d-bill dd,.lh .d-facts dd{white-space:nowrap;font-variant-numeric:tabular-nums lining-nums}
+.lh .d-foot{grid-area:foot;display:grid;gap:6px;padding-top:10px;border-top:3px double currentColor}
+.lh .d-foot:empty{display:none}
+.lh .d-tot{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.lh .d-tot b{font:700 30px/1 var(--f-d);font-variant-numeric:tabular-nums lining-nums;white-space:nowrap}
+.lh .d-for{font-size:15px;line-height:1.3}
+.lh .d-book,.lh .d-undo{min-height:48px;padding:0 14px;border:0;border-radius:2px;font:600 17px/1 var(--f-t)}
+.lh .d-undo{justify-self:start;background:none;box-shadow:inset 0 0 0 1px currentColor}
+.lh .d-box{position:absolute;inset:0;z-index:9;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:12px;padding:16px;background:rgba(3,1,1,.96);color:#efe3cc}
+.lh .d-box img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
+.lh .d-bb{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:center}
+.lh .d-bb p{flex:1 1 12rem;min-width:0}
+
+.lh .d-rate strong i{font-style:normal}
+
+/* ---------- Room idea 2. Clawed in: you are nose to the door. It has broken a hole through to show you the room, and it claws the prices into the wood while you watch. ---------- */
+.lh .c-k{color:#e9dcc0;--hot:#ff6a58;--pit:#0b0605}
+.lh .c-k .r-set{background:radial-gradient(ellipse 60% 50% at 28% 46%,rgba(255,180,100,.16),transparent 70%),radial-gradient(ellipse 100% 90% at 50% 50%,transparent 38%,rgba(0,0,0,.78)),repeating-linear-gradient(90deg,rgba(0,0,0,.24) 0 2px,transparent 2px 9px,rgba(255,220,170,.035) 9px 11px,transparent 11px 23px),linear-gradient(#2e1a10,#180c06)}
+.lh .c-k .d-tabs{padding-top:12px}
+.lh .c-k .d-tab{min-height:66px;padding-bottom:8px;color:#140c04;transform:rotate(var(--tr,-1.6deg));filter:brightness(.5);box-shadow:0 5px 9px rgba(0,0,0,.65);background:radial-gradient(circle at 9px 9px,#1a100a 0 3px,transparent 4px),radial-gradient(circle at calc(100% - 9px) 9px,#1a100a 0 3px,transparent 4px),var(--plate)}
+.lh .c-k .d-tab:nth-child(2n){--tr:1.2deg}
+.lh .c-k .d-tab[aria-selected="true"]{filter:none}
+.lh .c-k .d-no{border:1px solid currentColor}
+.lh .c-k .d-tr{justify-content:center;gap:14px;padding:6px 0 14px}
+/* the thumbnails are holes bored through the door */
+.lh .c-k .d-tr button{flex:0 0 52px;height:52px;border-radius:50%;background:#000;opacity:.6;box-shadow:0 0 0 3px #caa46a,0 0 0 5px #120a06}
+.lh .c-k .d-tr button[aria-current="true"]{opacity:1}
+.lh .c-k .d-ph{overflow:visible}
+.lh .c-k .d-ph::before{content:"";position:absolute;inset:-9px -10px;background:repeating-linear-gradient(90deg,rgba(60,36,14,.35) 0 2px,transparent 2px 7px),linear-gradient(100deg,#e6c98f,#b88c4f 55%,#7d5a2e);filter:drop-shadow(0 0 10px #000);clip-path:polygon(6% 14%,13% 5%,22% 4%,30% 12%,39% 1%,48% 2%,60% 10%,69% 0,78% 5%,94% 16%,97% 27%,88% 34%,98% 52%,100% 63%,90% 70%,96% 90%,85% 100%,76% 96%,62% 88%,53% 100%,44% 98%,28% 90%,19% 100%,10% 96%,4% 74%,0 64%,12% 56%,2% 38%,0 26%)}
+.lh .c-k .d-img{clip-path:polygon(6% 14%,22% 4%,30% 12%,48% 2%,60% 10%,78% 5%,94% 16%,88% 34%,98% 52%,90% 70%,96% 90%,76% 96%,62% 88%,44% 98%,28% 90%,10% 96%,4% 74%,12% 56%,2% 38%);filter:sepia(.42) saturate(.75) brightness(.8) contrast(1.08)}
+.lh .c-k.is-lit .d-img{filter:none}
+/* four fingers hooked over the broken edge from inside */
+.lh .c-k .d-ph::after{content:"";position:absolute;left:9%;bottom:1%;width:132px;height:64px;filter:drop-shadow(0 4px 3px rgba(0,0,0,.6));animation:u-grip 8s ease-in-out infinite;background:radial-gradient(ellipse 5px 7px at 16px 46px,#6b5a48 96%,transparent),radial-gradient(ellipse 5px 7px at 48px 50px,#6b5a48 96%,transparent),radial-gradient(ellipse 5px 7px at 80px 48px,#6b5a48 96%,transparent),radial-gradient(ellipse 5px 6px at 110px 42px,#6b5a48 96%,transparent),radial-gradient(ellipse 12px 30px at 16px 28px,#120c09 97%,transparent),radial-gradient(ellipse 13px 34px at 48px 30px,#120c09 97%,transparent),radial-gradient(ellipse 13px 32px at 80px 29px,#120c09 97%,transparent),radial-gradient(ellipse 11px 26px at 110px 26px,#120c09 97%,transparent)}
+.lh .c-k .is-taken .d-ph::after{display:none}
+.lh .c-k .is-taken .d-img{filter:brightness(0)}
+.lh .c-k .d-tools{left:14%;right:14%;top:16%}
+.lh .c-k .d-th{margin-top:12px}
+.lh .c-k .d-h{color:#d4b160}
+.lh .c-k .d-h small{color:#cdbf9f}
+.lh .c-k .d-rates{gap:2px}
+.lh .c-k .d-rate{isolation:isolate;grid-template-columns:auto minmax(0,1fr) 18px;grid-template-areas:"num name key" "num rt rt";gap:2px 14px;align-items:center;padding:4px 4px 10px;background:none;color:#e9dcc0}
+.lh .c-k .d-key{grid-area:key;grid-row:auto;width:18px;height:40px}
+.lh .c-k .d-rate b{grid-area:name;align-self:end}
+.lh .c-k .d-rt{grid-area:rt;align-self:start}
+.lh .c-k .d-fob.ok{background:#8a6a2c;color:#fff7e6}
+.lh .c-k .d-fob.no{background:#5e070b;color:#fbeede}
+.lh .c-k .d-rate strong{grid-area:num;position:relative;text-align:left;font:400 clamp(70px,9.4cqi,96px)/.92 "Rubik Scribble","Rock Salt",cursive;letter-spacing:-.04em;-webkit-text-stroke:2.5px currentColor;color:#dcbc82;text-shadow:2px 3px 0 #0a0503,-1px -1px 0 rgba(255,235,200,.28);transition:color .5s,text-shadow .5s}
+.lh .c-k .d-rate strong i{display:block;font:700 14px/1 var(--f-d);letter-spacing:.24em;-webkit-text-stroke:0;color:#cdbf9f;text-shadow:none}
+.lh .c-k .d-rate strong small{font:400 14px/1.3 var(--f-t);letter-spacing:0;-webkit-text-stroke:0;color:#cdbf9f;text-shadow:none}
+/* the one you choose fills with blood and runs */
+.lh .c-k .d-rate[aria-selected="true"] strong{color:#c0121d;text-shadow:2px 3px 0 #2a0305,0 0 22px rgba(192,18,29,.55)}
+.lh .c-k .d-rate[aria-selected="true"] strong::after{content:"";position:absolute;left:0;right:0;top:74%;height:54px;transform-origin:50% 0;animation:k-run 2.6s ease-in both;background:linear-gradient(#c0121d,#7d0b10 80%,transparent) 14% 0/5px 100% no-repeat,linear-gradient(#c0121d,#7d0b10 80%,transparent) 47% 0/4px 62% no-repeat,linear-gradient(#c0121d,#7d0b10 80%,transparent) 78% 0/6px 84% no-repeat}
+@keyframes k-run{from{transform:scaleY(0)}}
+/* and your handprint is left beside it */
+.lh .c-k .d-rate[aria-selected="true"]::before{content:"";position:absolute;z-index:-1;right:4%;top:50%;width:70px;height:92px;margin-top:-46px;opacity:.6;transform:rotate(16deg);animation:k-slap .22s ease-out;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 70 92'%3E%3Cg fill='%237d0b10'%3E%3Cellipse cx='35' cy='62' rx='20' ry='24'/%3E%3Crect x='12' y='20' width='9' height='34' rx='4.5' transform='rotate(-14 16 50)'/%3E%3Crect x='24' y='8' width='9' height='40' rx='4.5'/%3E%3Crect x='37' y='7' width='9' height='40' rx='4.5' transform='rotate(4 41 40)'/%3E%3Crect x='50' y='16' width='9' height='34' rx='4.5' transform='rotate(16 54 44)'/%3E%3Crect x='0' y='52' width='20' height='9' rx='4.5' transform='rotate(28 4 56)'/%3E%3C/g%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+@keyframes k-slap{from{transform:rotate(16deg) scale(1.7);opacity:0}}
+.lh .c-k .d-rate[aria-disabled="true"]{color:#b8ab8c}
+.lh .c-k .d-rate[aria-disabled="true"] strong{color:#6f5d42}
+/* it clawed the non-refundable one out again */
+.lh .c-k .d-rate[aria-disabled="true"] strong::before{content:"";position:absolute;inset:8px -8px -2px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100' preserveAspectRatio='none'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M4 78 196 10M2 92 198 26M8 62 190 2M30 98 198 44' stroke='%23070302' stroke-width='7'/%3E%3Cpath d='M4 75 196 7M2 89 198 23M8 59 190 -1' stroke='%23e6c98f' stroke-width='1.6' opacity='.7'/%3E%3C/g%3E%3C/svg%3E") 0 0/100% 100% no-repeat}
+.lh .c-k .is-new .d-rate strong{animation:k-carve .8s steps(7) both;animation-delay:calc(var(--j)*.55s)}
+@keyframes k-carve{from{clip-path:inset(-10% 100% -80% -10%)}to{clip-path:inset(-10% -10% -80% -10%)}}
+.lh .c-k .is-taken .d-rate:not([aria-selected="true"]){opacity:.18}
+.lh .c-k .d-sel{background:rgba(8,4,3,.74);border-left:2px solid #7d0b10}
+.lh .c-k .d-notice{color:#1d130b;background:#e6d9bc;box-shadow:0 8px 14px rgba(0,0,0,.6)}
+.lh .c-k .d-tot b{font-size:36px;color:#ff6a58}
+.lh .c-k .d-book{background:#7d0b10;color:#fff3e4}
+
+@keyframes u-grip{0%,68%,100%{transform:none}78%,90%{transform:translateY(5px)}}
+.lh .c-k .d-tab{filter:brightness(.74)}
+.lh .d-cp{display:none}
+/* hall: the whole side of the screen the door is on opens it, so a thumb never has to hit the door itself */
+.lh .h-tap{position:absolute;z-index:1;top:0;bottom:118px;width:30%;border:0;padding:0;background:none;color:#140c04;cursor:pointer;display:grid;align-content:center}
+.lh .h-tap.r{right:0;justify-items:end}
+.lh .h-tap.l{left:0;justify-items:start}
+.lh .h-tap span{padding:12px 14px 10px;background:var(--plate);font:700 15px/1.1 var(--f-d);letter-spacing:.12em;text-transform:uppercase;box-shadow:inset 0 0 0 2px #4a3612,0 8px 18px rgba(0,0,0,.7)}
+.lh.is-in .h-tap{display:none}
+
+/* ---------- Clawed in, version 2. Raked: every stroke of every numeral is three claws dragged through the varnish, and the room shows through four gashes. ---------- */
+.lh .k-r .d-rate strong{font:inherit;line-height:1;letter-spacing:0;-webkit-text-stroke:0;text-shadow:none;color:#e6c98f}
+.lh .k-r .r-num{display:block;width:auto;height:clamp(84px,11cqi,112px);overflow:visible;transform:skewX(-11deg)}
+.lh .k-r .r-num .sh{fill:#050201}
+.lh .k-r .d-rate[aria-selected="true"] strong{color:#cf1420;text-shadow:none}
+.lh .k-r .d-rate[aria-disabled="true"] strong{color:#7d6947}
+.lh .k-r .is-new .d-rate strong{animation:none}
+.lh .k-r .is-new .r-num g{animation:r-rake .12s ease-out both;animation-delay:calc(var(--j)*.6s + var(--i)*.07s)}
+@keyframes r-rake{from{opacity:0;transform:translate(-7px,-5px)}}
+.lh .k-r .d-ph::before{inset:0;filter:none;clip-path:url(#nd-gash2)}
+.lh .k-r .d-img{clip-path:url(#nd-gash)}
+.lh .k-r .d-ph::after{display:none}
+.lh .k-r .d-tools{left:6%;right:6%;top:auto;bottom:6%}
+/* the thumbnails are single claw nicks */
+.lh .k-r .d-tr button{flex-basis:34px;height:60px;border-radius:50%/50%;transform:rotate(14deg);box-shadow:0 0 0 3px #caa46a,0 0 0 5px #120a06}
+
+@container stage (max-width:719px){
+  .lh .h-tap{top:62px;bottom:132px;width:46%}
+  .lh .h-tap span{padding:14px 16px 12px;font-size:16px}
+}
+@container stage (max-width:719px){
+  .lh .c-k .d-panel{grid-template-areas:"offers" "view" "foot"}
+  .lh .c-k .d-view{grid-template-rows:auto 230px auto;margin-inline:14px}
+  .lh .c-x .d-rate{grid-template-columns:36% minmax(0,1fr) auto}
+  .lh .c-x .d-key{left:calc(36% * var(--kx))}
+  .lh .c-x .d-rates{padding-left:24px}
+}
+@container stage (max-width:719px){
+  .lh{height:clamp(560px,calc(100svh - 110px),760px);--oy:38%}
+  .lh .h-chip{left:0;right:0;top:0;max-width:none;height:62px;padding:8px 14px;border-radius:0}
+  .lh .h-chip b,.lh .h-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lh .h-view,.lh .h-vig,.lh .h-dip{top:62px}
+  .lh .h-bar{padding-inline:12px;gap:8px 6px}
+  .lh .h-bar .h-btn{flex:1 1 0;padding:0 4px;font-size:15px}
+  .lh .s-board{padding:8px;place-items:start center}
+  .lh .s-felt{font-size:21px;padding-inline:10px}
+  .lh .r-top{padding:8px 12px}
+  .lh .d-wall{display:block}
+  .lh .d-tabs{gap:6px;padding-inline:10px}
+  .lh .d-tab{min-height:80px}
+  .lh .d-panel{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;grid-template-areas:"view" "offers" "foot";gap:18px;padding:14px 12px 0}
+  .lh .d-view{grid-template-rows:auto 240px auto}
+  .lh .d-offers{overflow:visible;padding-inline:2px}
+  .lh .d-foot{position:sticky;bottom:0;z-index:4;margin-inline:-12px;padding:10px 12px 12px;background:var(--pit);box-shadow:0 -10px 14px rgba(0,0,0,.6)}
+  /* on a phone the slips come first, straight out from under the door, and the prints follow */
+  .lh .c-u .d-panel{grid-template-areas:"offers" "view" "foot"}
+  .lh .c-u .d-view{margin-top:0}
+}
+@media (max-width:719px){.ctl .only-wide{display:none}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik+Scribble&display=swap">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="nd-gash" clipPathUnits="objectBoundingBox"><path d="M.245 .03Q.28 .5 .075 .97Q.04 .5 .245 .03Z"/><path d="M.47 .05Q.505 .495 .3 .94Q.265 .495 .47 .05Z"/><path d="M.695 .07Q.73 .49 .525 .91Q.49 .49 .695 .07Z"/><path d="M.92 .09Q.955 .485 .75 .88Q.715 .485 .92 .09Z"/></clipPath><clipPath id="nd-gash2" clipPathUnits="objectBoundingBox"><path d="M.25 .015Q.3 .5 .07 .985Q.02 .5 .25 .015Z"/><path d="M.475 .035Q.525 .495 .295 .955Q.245 .495 .475 .035Z"/><path d="M.7 .055Q.75 .49 .52 .925Q.47 .49 .7 .055Z"/><path d="M.925 .075Q.975 .485 .745 .895Q.695 .485 .925 .075Z"/></clipPath></defs></svg>
+
+<header class="bar">
+  <div class="wrap">
+    <b>Night Desk, round 9</b>
+    <nav aria-label="Sections">
+      <a href="#mockup">Mockup</a><a href="#on-a-phone">On a phone</a><a href="#room-ideas">Search and room</a><a href="#sdk-fit">UI SDK fit</a><a href="#your-call">Your call</a>
+      <button class="pbtn" type="button" id="motionBtn" aria-pressed="false" hidden>Play motion</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap fr">
+  <section class="intro">
+    <p class="eyebrow">Round 9, The Residential Floor</p>
+    <h1>Raked, and a search that is raked in too</h1>
+    <p>Raked is now the room. The search no longer looks like a lobby letter board: it is the door at the mouth of the hall, and the place, the dates, the guests and the filters are all raked into it in the same claw marks as the prices. The hall and the phone view are as they were in round 8.</p>
+    <p>The photographs are generated stand-ins, since this page cannot load a hotel's own images. Hotels and prices are examples.</p>
+    <div class="warn" id="rmWarn" hidden><p>Animation effects are off on this computer, so the mockup holds still and jumps between states. Press Play motion to see it move on this page only.</p><button class="pbtn" type="button" id="motionBtn2" aria-pressed="false">Play motion</button></div>
+  </section>
+
+  <section class="dir" id="mockup" aria-labelledby="m-h">
+    <div class="dir-head">
+      <h2 id="m-h">Try it</h2>
+      <p class="try"><b>Search:</b> press Search under Go to. Type a different place, step the dates and guests, and switch a filter on. <b>Room:</b> press Room and pick a rate. Press Phone to see both at phone width.</p>
+    </div>
+    <div class="ctl" id="ctl">
+      <div class="only-wide" role="group" aria-label="View as"><span>View as</span><button class="pbtn" type="button" data-view="desk" aria-pressed="true">Desktop</button><button class="pbtn" type="button" data-view="phone" aria-pressed="false">Phone</button></div>
+      <div role="group" aria-label="Go to"><span>Go to</span><button class="pbtn" type="button" data-go="desk">Search</button><button class="pbtn" type="button" data-go="hall">Hall</button><button class="pbtn" type="button" data-go="room">Room</button></div>
+    </div>
+    <div class="dev" id="dev" data-view="desk">
+      <div class="stage" role="group" aria-label="The Residential Floor mockup">
+        <div class="lh">
+          <section class="s-board" aria-label="Search and filters" inert>
+            <div class="s-door">
+              <i class="ha-hand" style="--x:calc(100% - 60px);--y:-10px;--r:9deg" aria-hidden="true"></i>
+              <i class="ha-hand" style="--x:-34px;--y:55%;--r:-14deg;--s:.85" aria-hidden="true"></i>
+              <p class="s-plate">Night Desk<small>Tell it where</small></p>
+              <form class="s-form" id="nd-search">
+                <div class="s-where">
+                  <div class="s-word" id="nd-word" aria-hidden="true"></div>
+                  <label class="s-lab" for="nd-dest">Where<small>Destination. It rakes in what you type.</small></label>
+                  <input id="nd-dest" type="text" value="Lisbon" maxlength="12" autocomplete="off" spellcheck="false">
+                </div>
+                <div class="s-grid">
+                  <div class="s-row" role="group" aria-label="Check-in date"><span class="s-lab">Arriving<small>Check-in</small></span><span class="s-st"><button type="button" data-s="a" data-d="-1" aria-label="Check-in one day earlier">-</button><output id="nd-a"></output><button type="button" data-s="a" data-d="1" aria-label="Check-in one day later">+</button></span></div>
+                  <div class="s-row" role="group" aria-label="Check-out date"><span class="s-lab">Leaving<small>Check-out</small></span><span class="s-st"><button type="button" data-s="b" data-d="-1" aria-label="Check-out one day earlier">-</button><output id="nd-b"></output><button type="button" data-s="b" data-d="1" aria-label="Check-out one day later">+</button></span></div>
+                  <div class="s-row" role="group" aria-label="Guests"><span class="s-lab">Guests<small>One mark each</small></span><span class="s-st"><button type="button" data-s="g" data-d="-1" aria-label="One guest fewer">-</button><output id="nd-g"></output><button type="button" data-s="g" data-d="1" aria-label="One guest more">+</button></span></div>
+                </div>
+                <p class="s-sub">Only show the doors that</p>
+                <div class="s-grid">
+                  <div class="s-row" role="group" aria-label="Highest total"><span class="s-lab">Cost under<small>Highest total for the stay</small></span><span class="s-st"><button type="button" data-m="-1" aria-label="Lower the highest total">-</button><output id="nd-max"></output><button type="button" data-m="1" aria-label="Raise the highest total">+</button></span></div>
+                  <div class="s-row" role="group" aria-label="Lowest guest rating"><span class="s-lab">Are rated<small>Lowest guest rating</small></span><span class="s-seg"><button type="button" data-r="0"></button><button type="button" data-r="8"></button><button type="button" data-r="9"></button></span></div>
+                  <div class="s-row"><span class="s-lab">Serve breakfast<small>A breakfast rate is on offer</small></span><button type="button" class="s-tg" id="nd-bf" aria-pressed="false"></button></div>
+                </div>
+                <p class="s-count" id="nd-count" role="status"></p>
+                <div class="s-go"><button type="submit" class="h-btn">Knock again<small>Search again</small></button><button type="button" class="h-btn pri s-close">Walk the hall<small id="nd-show"></small></button></div>
+              </form>
+              <div class="s-odd" id="nd-odd" aria-hidden="true"></div>
+            </div>
+          </section>
+          <section class="h-room c-k k-r" aria-label="Inside the hotel" inert>
+            <div class="r-set" aria-hidden="true"></div>
+            <div class="r-top"><button type="button" class="h-btn r-back">Back to the hall</button><div><h3 class="r-name" tabindex="-1"></h3><p class="r-sub"></p></div></div>
+            <div class="d-wall"></div>
+            <div class="d-box" role="dialog" aria-modal="true" aria-label="Photograph, full size" hidden>
+              <img class="d-bimg" alt="">
+              <div class="d-bb"><p class="d-bcap"></p><button type="button" class="h-btn d-bprev">Previous</button><button type="button" class="h-btn d-bnext">Next</button><button type="button" class="h-btn pri d-bclose">Close</button></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="dir" id="on-a-phone" aria-labelledby="p-h">
+    <div class="dir-head">
+      <h2 id="p-h">How it works on a phone</h2>
+      <p>Press Phone above the mockup to see it at 390 pixels wide. Nothing is a separate mobile design. The same three scenes reflow.</p>
+    </div>
+    <div class="under">
+      <div><h3>What changes</h3>
+        <dl class="map">
+          <div><dt>Hall</dt><dd>The corridor narrows to about two metres and the doors still alternate left and right. Tap the middle to walk on. The whole side of the screen that the door is on opens it, marked with a brass Open tag, so nobody has to hit the door itself. Step back, Open the door and Walk on sit along the bottom edge, inside thumb reach</dd></div>
+          <div><dt>Door signs</dt><dd>The blade sign for the door you are at stays readable. The line above the buttons repeats it in plain text: name, lowest total, rating</dd></div>
+          <div><dt>Search</dt><dd>Fills the screen. The raked place name shrinks to fit, and each value sits beside its label with brass studs to step it. The brass strip at the top of the hall reopens it</dd></div>
+          <div><dt>Room</dt><dd>One column: room labels, then rates and photographs. Under the door puts the slips first, so they still come from under the door. The total and Take this key are pinned to the bottom of the screen while the rest scrolls</dd></div>
+          <div><dt>Walking in</dt><dd>The same turn, door swing and push through. With reduced motion it cuts straight to the room</dd></div>
+        </dl>
+      </div>
+      <div class="stack">
+        <div><h3>Where it strains</h3>
+          <ul class="notes"><li>At 360 pixels the far door signs are too small to read, so comparing hotels means walking. Sorting and filters matter more on a phone than on a desk</li><li>Three stacked 3D planes per door is fine on a recent phone and heavy on an old one. The Lights On level should drop to a flat list</li><li>The brass plate becomes a strip across the top so it never covers a door sign. One-handed that is a stretch, and it could move into the bottom bar</li></ul></div>
+        <div><h3>Search and filters</h3>
+          <ul class="notes"><li>The search is a door. The place you type, the dates and the filters are raked into it, and guests are tally marks</li><li>Filters sit in a second row of the same marks: highest total, lowest rating, breakfast. One that is switched on runs red</li><li>A door that fails a filter is papered over. You can still see its outline, and Walk on skips it</li><li>The count on the search and on the brass plate is plain type: 4 of 6 doors match</li></ul></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="dir" id="room-ideas" aria-labelledby="r-h">
+    <div class="dir-head">
+      <h2 id="r-h">One language for the search and the room</h2>
+      <p>Raked is the room. The search used to be a tidy lobby letter board, which belonged to a different hotel. It is now the door at the mouth of the hall, and everything you tell it is raked into the wood the same way the prices are.</p>
+    </div>
+    <div class="under">
+      <div><h3>The search, raked</h3>
+        <dl class="map">
+          <div><dt>Where</dt><dd>You type in a plain field. What you typed is clawed into the door above it in letters a hand high, one stroke at a time</dd></div>
+          <div><dt>Dates</dt><dd>Raked day and month, with brass studs either side to step them</dd></div>
+          <div><dt>Guests</dt><dd>Tally marks, one per guest, the way days are counted on a cell wall</dd></div>
+          <div><dt>Filters</dt><dd>The same marks in a second row: a raked price ceiling, a raked rating, YES or NO for breakfast. A filter that is switched on runs red</dd></div>
+          <div><dt>What is left of the desk</dt><dd>Its brass plate, hanging by one nail, and two dragged handprints</dd></div>
+          <div><dt>Actions</dt><dd>Knock again to search, Walk the hall to see the doors</dd></div>
+        </dl>
+      </div>
+      <div><h3>The room, raked</h3>
+        <dl class="map">
+          <div><dt>Prices</dt><dd>No typeface. Each stroke of each numeral is three claws dragged through the varnish</dd></div>
+          <div><dt>Photographs</dt><dd>The room shows through four long gashes in the door. Full size shows the whole photograph</dd></div>
+          <div><dt>Choosing</dt><dd>The gouges of the number you pick run red, and your handprint stays beside it</dd></div>
+          <div><dt>Non-refundable</dt><dd>Raked through again, corner to corner, and not selectable</dd></div>
+          <div><dt>Small print</dt><dd>Room name, board basis, cancellation steps, taxes and the total stay in plain type</dd></div>
+        </dl>
+      </div>
+    </div>
+    <div class="under">
+      <div><h3>How the lettering works</h3>
+        <ul class="notes"><li>Digits are seven strokes and letters are fourteen, the same skeleton as an old segment display. Each stroke is drawn as three tapered claw marks with a seeded wobble, so a given word always looks the same</li><li>It covers A to Z, digits and the plus sign. Accents are dropped in the drawn version only. Anything else falls back to the plain field, which always shows exactly what was typed</li><li>Every raked value has a plain text twin for screen readers and a typeset caption beside it</li></ul></div>
+      <div><h3>What to watch</h3>
+        <ul class="notes"><li>Raked letters are slower to read than type. That is acceptable for a destination you just typed, and it is why labels, counts and totals are not raked</li><li>Long place names shrink to fit. Past about twelve letters the marks get small, so the build should cap the drawn word and let the field carry the rest</li><li>The steppers are stand-ins. The build uses the UI SDK's Date Picker and Number Input underneath, with the raked value as their display</li></ul></div>
+    </div>
+  </section>
+
+  <section class="dir sdk" id="sdk-fit" aria-labelledby="s-h">
+    <div class="dir-head">
+      <h2 id="s-h">How this sits on the UI SDK</h2>
+      <p><code>@ui-sdk/react</code> is still not installed in the repo, so part names, <code>data-slot</code> values and props are unchecked. The component names come from briefs 02 and 05. The claw marks are a drawn display over ordinary SDK controls. Every raked value also exists as plain text. Only the styling differs.</p>
+    </div>
+    <div class="tw"><table>
+      <thead><tr><th>In the mockup</th><th>UI SDK component</th><th>Fit</th><th>What to check or change</th></tr></thead>
+      <tbody>
+        <tr><td>Search: where</td><td>Combobox</td><td><span class="tag ok">Fits</span></td><td>The raked word is a display of the field's value, so the Combobox input stays a plain field under it. Its popup list needs styling too, since brief 02 says every popup has to be styled.</td></tr>
+        <tr><td>Search: dates</td><td>Date Picker</td><td><span class="tag ok">Fits</span></td><td>The plus and minus steppers here are stand-ins. The real control is the SDK's range picker, with the raked day and month as its display and its calendar popup dressed to match.</td></tr>
+        <tr><td>Search: guests, highest total</td><td>Number Input</td><td><span class="tag ok">Fits</span></td><td>Stepper buttons are part of the pattern.</td></tr>
+        <tr><td>Search: rating, breakfast</td><td>Select or Listbox</td><td><span class="tag own">Check</span></td><td>The briefs list no toggle or checkbox. If the installed docs have none, rating is a Select and breakfast is a native checkbox.</td></tr>
+        <tr><td>Filtering</td><td>None</td><td><span class="tag own">Own code</span></td><td>Filters run in the browser over the results already streamed. Brief 04 would need a story for them.</td></tr>
+        <tr><td>The hall</td><td>Progress, plus the results list</td><td><span class="tag risk">Custom</span></td><td>CSS 3D over a flat list of SDK controls, which keyboard, screen reader and Lights On still use. Tap to walk is a click handler on the scene. Walk on and Step back are Buttons.</td></tr>
+        <tr><td>Room labels</td><td>Tabs</td><td><span class="tag ok">Fits</span></td><td>A plain row now, so the grid worry from round 5 is gone. R05.1.3 wants Tabs for the hotel description, which becomes sections on the house label.</td></tr>
+        <tr><td>Photographs</td><td>Carousel md, Dialog lg</td><td><span class="tag ok">Fits</span></td><td>The thumbnail strip needs the Carousel to expose its current slide. If it does not, the strip goes and Previous and Next stay.</td></tr>
+        <tr><td>Clawed prices</td><td>Listbox, single-select</td><td><span class="tag own">Brief change</span></td><td>One Listbox per room in place of R05.3.1's single list. Non-refundable options are <code>aria-disabled</code> with the demo-period note, as R05.3.4 says.</td></tr>
+        <tr><td>Take this key</td><td>Button</td><td><span class="tag ok">Fits</span></td><td>Async. It returns the <code>createStay</code> Promise and routes to the ledger.</td></tr>
+        <tr><td>Closet, curse clause</td><td>None named</td><td><span class="tag own">Own markup</span></td><td>A native disclosure and an ordered list.</td></tr>
+      </tbody></table></div>
+  </section>
+
+  <section class="summary" id="your-call" aria-labelledby="sum-h">
+    <h2 id="sum-h">Your call</h2>
+    <fieldset class="pick"><legend class="vh">Verdict</legend>
+      <label><input type="radio" name="pick" value="Go with search and room" id="pk-a">Go with both</label>
+      <label><input type="radio" name="pick" value="Search needs more work" id="pk-b">Search needs more</label>
+      <label><input type="radio" name="pick" value="Room needs more work" id="pk-d">Room needs more</label>
+      <label><input type="radio" name="pick" value="Hall needs more work" id="pk-c">Hall needs more</label>
+      <label><input type="radio" name="pick" value="None, go further" id="pk-n">None, go further</label>
+    </fieldset>
+    <label for="notes" style="font-weight:600">Notes (what to keep, push or drop)</label>
+    <textarea id="notes" placeholder="For example: under the door, but build the switchboard for comparing rates"></textarea>
+    <pre id="summary" tabindex="0" aria-label="Summary of your call"></pre>
+    <div class="row"><button class="pbtn solid" type="button" id="copyBtn">Copy summary</button><span id="copyStatus" role="status"></span></div>
+  </section>
+</main>
+
+<script>
+(function(){
+  var root=document.documentElement;
+  var mq=window.matchMedia("(prefers-reduced-motion: reduce)"),override=false;
+  var b1=document.getElementById("motionBtn"),b2=document.getElementById("motionBtn2");
+  function motion(){
+    if(mq.matches&&!override)root.setAttribute("data-motion","reduced");else root.removeAttribute("data-motion");
+    document.getElementById("rmWarn").hidden=!mq.matches;b1.hidden=!mq.matches;
+    [b1,b2].forEach(function(x){x.setAttribute("aria-pressed",String(override));x.textContent=override?"Stop motion":"Play motion"});
+  }
+  [b1,b2].forEach(function(b){b.addEventListener("click",function(){override=!override;motion()})});
+  if(mq.addEventListener)mq.addEventListener("change",motion);
+  motion();
+  var notes=document.getElementById("notes");
+  try{notes.value=localStorage.getItem("nd-r9-notes")||"";var pk=localStorage.getItem("nd-r9-pick");if(pk)document.querySelectorAll('input[name="pick"]').forEach(function(i){i.checked=i.value===pk})}catch(e){}
+  function render(){var c=document.querySelector('input[name="pick"]:checked');var lines=["Night Desk round 9, The Residential Floor","Verdict: "+(c?c.value:"not chosen yet")];
+    if(notes.value.trim())lines.push("Notes: "+notes.value.trim());document.getElementById("summary").textContent=lines.join("\n")}
+  document.querySelectorAll('input[name="pick"]').forEach(function(i){i.addEventListener("change",function(){try{localStorage.setItem("nd-r9-pick",i.value)}catch(e){}render()})});
+  notes.addEventListener("input",function(){try{localStorage.setItem("nd-r9-notes",notes.value)}catch(e){}render()});
+  render();
+  document.getElementById("copyBtn").addEventListener("click",function(){var txt=document.getElementById("summary").textContent,st=document.getElementById("copyStatus");
+    function fb(){var r=document.createRange();r.selectNodeContents(document.getElementById("summary"));var s=window.getSelection();s.removeAllRanges();s.addRange(r);st.textContent="Selected. Press Ctrl+C to copy."}
+    try{navigator.clipboard.writeText(txt).then(function(){st.textContent="Copied. Paste it into the session."},fb)}catch(e){fb()}});
+})();
+</script>
+
+<script>
+(function(){
+  /* Stand-in photographs: small painted scenes, blurred and grained, served as data URIs so they behave like real <img> files. */
+  var sd=3,memo={};
+  function R(x,y,w,h,f,o){return '<rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="'+f+'"'+(o?' opacity="'+o+'"':"")+"/>"}
+  function P(p,f,o){return '<polygon points="'+p+'" fill="'+f+'"'+(o?' opacity="'+o+'"':"")+"/>"}
+  function E(x,y,rx,ry,f,o){return '<ellipse cx="'+x+'" cy="'+y+'" rx="'+rx+'" ry="'+ry+'" fill="'+f+'"'+(o?' opacity="'+o+'"':"")+"/>"}
+  function L(x,y,r){return '<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="url(#l)"/>'}
+  var PAL=[["#8a7a52","#3a2616","#6e2a2a"],["#6f7f72","#2f2a22","#2f4a5a"],["#93766e","#33211a","#5a3a55"],["#74808c","#2a2622","#7a5a2a"]];
+  function shell(p){return R(0,0,400,300,p[0])+P("0,0 400,0 320,44 80,44","#000",.5)+P("0,0 80,44 80,204 0,300","#000",.28)+P("400,0 320,44 320,204 400,300","#000",.42)+P("80,204 320,204 400,300 0,300",p[1])+P("14,62 62,76 62,172 14,198","url(#k)")+P("96,232 214,214 252,262 108,292","#ffd9a0",.2)}
+  function bed(x,w,p,two){var m=x+w/2;return R(x+2,118,w-4,62,"#2a1a12")+P((x-2)+",176 "+(x+w+2)+",176 "+(x+w+22)+",246 "+(x-22)+",246","#e8dfcc")+P((x-9)+",200 "+(x+w+9)+",200 "+(x+w+22)+",246 "+(x-22)+",246",p[2])+R(x-22,246,w+44,16,"#1a100b")+(two?E(m-w/4,181,w/5,8,"#fbf6ea")+E(m+w/4,181,w/5,8,"#fbf6ea"):E(m,181,w/3.4,8,"#fbf6ea"))}
+  var SC={
+    double:function(p){return shell(p)+R(112,160,22,44,"#2a1a12")+R(266,160,22,44,"#2a1a12")+bed(140,120,p,1)+L(123,146,46)+L(277,146,46)},
+    twin:function(p){return shell(p)+R(189,162,22,42,"#2a1a12")+bed(108,74,p)+bed(218,74,p)+L(200,148,50)},
+    suite:function(p){return shell(p)+R(170,62,60,92,"url(#k)")+R(158,56,16,104,p[2])+R(226,56,16,104,p[2])+bed(92,84,p,1)+R(252,206,118,34,"#3a2a3a")+P("250,236 372,236 384,286 240,286","#4a364a")+L(200,40,80)+L(330,190,40)},
+    bath:function(){return R(0,0,400,300,"#aab5ae")+P("0,0 400,0 320,44 80,44","#000",.4)+P("0,0 80,44 80,204 0,300","#000",.25)+P("400,0 320,44 320,204 400,300","#000",.35)+P("80,204 320,204 400,300 0,300","#2b3330")+R(80,120,240,3,"#000",.25)+R(80,160,240,3,"#000",.25)+R(160,44,3,160,"#000",.2)+R(240,44,3,160,"#000",.2)+R(170,66,60,74,"#e4eeec",.8)+P("118,190 300,190 332,252 96,252","#f3f1ea")+E(212,216,86,18,"#c5cdc9")+R(332,112,30,64,"#f3f1ea")+L(200,56,60)},
+    view:function(p){return R(0,0,400,300,"#15100c")+R(70,30,260,210,"url(#k)")+P("70,152 130,138 200,148 270,132 330,146 330,240 70,240","#2a3040")+R(70,168,260,22,"#c98a5a",.45)+P("70,190 100,176 126,192 160,170 196,194 236,174 270,192 304,178 330,188 330,240 70,240","#3a1f18")+R(112,200,6,7,"#ffcf7a")+R(170,196,6,7,"#ffcf7a")+R(250,202,6,7,"#ffcf7a")+R(292,198,6,7,"#ffcf7a")+R(198,30,4,210,"#15100c")+R(70,128,260,4,"#15100c")+P("70,30 112,30 94,240 70,240",p[2])+P("330,30 288,30 306,240 330,240",p[2])+R(56,240,288,10,"#3a2a1c")},
+    facade:function(p){var s=R(0,0,400,300,"#0e1220")+R(60,18,280,234,"#3a3028");for(var i=0;i<16;i++)s+=R(86+62*(i%4),38+48*(i>>2),32,30,"1001011000100100".charAt(i)==="1"?"#ffcf7a":"#141018");return s+R(176,198,48,54,"#1a100b")+P("158,192 242,192 252,204 148,204",p[2])+R(0,252,400,48,"#1a1614")+R(172,256,56,40,"#ffcf7a",.14)+L(120,214,56)+L(280,214,56)},
+    lobby:function(p){var s=shell(p)+R(150,72,100,58,"#1c0e08");for(var i=0;i<10;i++)s+=R(162+(i%5)*19,82+(i>4?22:0),4,11,"#d4b160");return s+R(110,154,180,52,"#2a160d")+R(104,146,192,8,"#4a2b1a")+E(232,143,7,4,"#d4b160")+L(200,36,84)+L(140,136,34)},
+    stair:function(p){var s=shell(p);for(var k=0;k<7;k++)s+=R(150+22*k,226-22*k,190,22,k%2?"#3a2616":"#2a1a10");return s+P("150,196 304,62 310,66 156,202","#1a100b")+L(300,50,60)},
+    breakfast:function(p){return shell(p)+R(130,62,44,84,"url(#k)")+R(196,62,44,84,"url(#k)")+R(262,62,44,84,"url(#k)")+R(86,200,14,34,"#1a100b")+R(196,206,14,30,"#1a100b")+R(236,214,14,34,"#1a100b")+E(214,188,44,11,"#f3ede0")+E(140,222,62,18,"#f3ede0")+E(288,238,70,20,"#f3ede0")+L(214,170,40)},
+    behind:function(){return R(0,0,400,300,"#07090c")+R(166,66,68,156,"#f6e2b4")+P("166,222 234,222 300,300 100,300","#f6e2b4",.22)+E(200,112,9,11,"#020101")+P("189,124 211,124 216,222 184,222","#020101")}
+  };
+  function shot(k,hi){
+    var key=k+hi;if(memo[key])return memo[key];
+    return memo[key]="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300"><defs><filter id="b" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="1.7"/></filter><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" seed="'+(sd++)+'"/><feColorMatrix values="0 0 0 0 .6 0 0 0 0 .55 0 0 0 0 .5 0 0 0 .5 -.12"/></filter><radialGradient id="v"><stop offset=".45" stop-opacity="0"/><stop offset="1" stop-opacity=".7"/></radialGradient><radialGradient id="l"><stop offset="0" stop-color="#ffe2a6" stop-opacity=".95"/><stop offset=".25" stop-color="#ffc878" stop-opacity=".45"/><stop offset="1" stop-color="#ffb050" stop-opacity="0"/></radialGradient><linearGradient id="k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2540"/><stop offset="1" stop-color="#c98a5a"/></linearGradient></defs><rect width="400" height="300" fill="#120c08"/><g filter="url(#b)">'+SC[k](PAL[hi%4])+'</g><rect width="400" height="300" fill="url(#v)"/><rect width="400" height="300" filter="url(#n)"/></svg>');
+  }
+  var HP=[["facade","The house from the street"],["lobby","The desk"],["stair","The stairs"],["breakfast","The breakfast room"],["view","Toward the river"]];
+  var KIND={
+    Double:{bed:"1 double bed",m:18,s:2,ph:[["double","The bed"],["bath","The bathroom"],["view","From the window"]]},
+    Twin:{bed:"2 single beds",m:20,s:2,ph:[["twin","The beds"],["bath","The bathroom"]]},
+    Suite:{bed:"1 king bed and a sitting room",m:34,s:3,ph:[["suite","The sitting room"],["double","The bedroom"],["bath","The bathroom"],["view","From the window"]]}};
+  /* rm(type, non-refundable total for two nights, mix). Offers are sorted by total, as brief 05 asks. Totals are what is charged now; the city tax is due at the hotel. */
+  function rm(t,b,m){var r=[{n:"Room only",ref:0,p:b},{n:"Room only",ref:1,p:b+14},{n:"Breakfast included",ref:1,p:b+38}];return{t:t,rates:m===2?[r[1],r[2]]:m===1?[r[0],r[1]]:r}}
+  var H=[
+    {n:"Casa do Corvo",a:"Alfama",st:3,g:"7.9",rv:"612",l:2,fc:"11 Dec, 18:00",fd:"11 Dec",rooms:[rm("Double",164,1),rm("Twin",172,1)]},
+    {n:"The Ashgrove",a:"Baixa",st:4,g:"8.6",rv:"1,204",l:3,fc:"12 Dec, 23:59",fd:"12 Dec",rooms:[rm("Double",188),rm("Twin",202)]},
+    {n:"Pensao Sete Luas",a:"Mouraria",st:2,g:"7.2",rv:"388",l:1,fc:"10 Dec, 12:00",fd:"10 Dec",rooms:[rm("Twin",148,1)]},
+    {n:"Hotel Miradouro Velho",a:"Graca",st:3,g:"8.2",rv:"905",l:0,rooms:[]},
+    {n:"Alfama Lantern House",a:"Alfama",st:4,g:"9.1",rv:"2,318",l:5,fc:"12 Dec, 23:59",fd:"12 Dec",rooms:[rm("Double",262),rm("Twin",274),rm("Suite",348)]},
+    {n:"Palacete das Sombras",a:"Chiado",st:5,g:"9.4",rv:"741",l:1,fc:"13 Dec, 12:00",fd:"13 Dec",rooms:[rm("Suite",366,2)]},
+    {n:"The Tagus Vigil",a:"Cais do Sodre",st:4,g:"8.3",rv:"1,077",l:2,fc:"12 Dec, 23:59",fd:"12 Dec",rooms:[rm("Double",217),rm("Twin",231)]}];
+  H.forEach(function(h,i){h.bf=false;h.rooms.forEach(function(r,j){var k=KIND[r.t];r.no=(i+1)*100+j+1;r.bed=k.bed;r.m=k.m;r.s=k.s;r.ph=k.ph;r.def=r.rates[0].ref?0:1;r.rates.forEach(function(q){if(q.n!=="Room only")h.bf=true})});h.ok=h.rooms.length>0});
+  /* S = the search, F = the filters */
+  var S={a:14,b:16,g:2},F={max:0,min:0,bf:false},MAXES=[0,200,250,300,400];
+  function nights(){return S.b-S.a}
+  function tot(p){return Math.round(p*nights()/2)}
+  function city(){return 4*S.g*nights()}
+  function rfrom(r){return tot(r.rates[r.def].p)}
+  function hfrom(h){return Math.min.apply(null,h.rooms.map(rfrom))}
+  function eur(x){return "EUR "+x.toFixed(2)}
+  function pl(n,w){return n+" "+w+(n===1?"":"s")}
+  var KEY='<svg class="d-key" viewBox="0 0 26 56" aria-hidden="true"><circle cx="13" cy="9" r="6" fill="none" stroke="#8a6a2c" stroke-width="3"/><path d="M13 15v36M13 38h7M13 46h5" fill="none" stroke="#8a6a2c" stroke-width="3"/></svg>';
+  function arrow(d){return '<svg viewBox="0 0 12 18" aria-hidden="true"><path d="'+(d<0?"M10 1 2 9l8 8":"M2 1l8 8-8 8")+'" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>'}
+  var BONE='<svg class="x-bone" viewBox="0 0 200 46" preserveAspectRatio="none" aria-hidden="true"><rect x="-10" y="5" width="208" height="36" rx="18" fill="#7fb4d6" opacity=".16"/><g fill="#d6ecf8" opacity=".9"><path d="M-6 13q8-7 15-1h56q8-5 13 2v18q-5 7-13 2H9q-7 6-15-1Z"/><path d="M84 15q7-6 13-1h38q7-4 11 2v14q-4 6-11 2H97q-6 5-13-1Z"/><path d="M152 17q6-5 11-1h22q9 0 11 7-2 7-11 7h-22q-5 4-11-1Z"/></g><g fill="none" stroke="#020812" stroke-opacity=".3" stroke-width="5" stroke-linecap="round"><path d="M16 23h46M102 23h26M166 23h16"/></g></svg>';
+  var W={
+    u:{h:"Pushed under the door",ok:"Taken back until ",no:"Not taken back",on:"picked up",nr:"Its fingers are still on this one.",done:"The other slips were pulled back under the door, and the light behind it has gone out.",house:"Left on the mat"},
+    k:{h:"Clawed into the door",ok:"Taken back until ",no:"Clawed out",on:"your hand is on it",nr:"It carved this one and clawed it out again.",done:"The hole has gone dark, and the fingers are gone from its edge.",house:"Nailed to the door"},
+    x:{h:"Held up to the plate",ok:"Loose until ",no:"Grown in",on:"slid off",nr:"The bone has grown through the ring.",done:"It has drawn its other fingers back. The one you took the key from is still pointing at you.",house:"Plate label",pre:BONE}};
+
+  function f1(x){return x.toFixed(1)}
+  /* Raked marks. A character is a set of strokes (seven for digits, fourteen for letters); each stroke is three claw slivers, the outer two shorter. Jitter is seeded by the text, so the same text always looks the same. */
+  var SEG={a:[8,6,52,6],b:[54,8,54,48],c:[54,52,54,92],d:[8,94,52,94],e:[6,52,6,92],f:[6,8,6,48],g:[8,50,52,50],p:[8,50,28,50],q:[32,50,52,50],h:[10,10,27,46],i:[30,10,30,46],j:[50,10,33,46],k:[27,54,10,90],l:[30,54,30,90],m:[33,54,50,90]};
+  var GLY={0:"abcdef",1:"bc",2:"abged",3:"abgcd",4:"fgbc",5:"afgcd",6:"afgedc",7:"abc",8:"abcdefg",9:"abcdfg",A:"abcefpq",B:"abcdilq",C:"adef",D:"abcdil",E:"adefpq",F:"aefpq",G:"acdefq",H:"bcefpq",I:"adil",J:"bcde",K:"efpjm",L:"def",M:"bcefhj",N:"bcefhm",O:"abcdef",P:"abefpq",Q:"abcdefm",R:"abefpqm",S:"acdfpq",T:"ail",U:"bcdef",V:"efkj",W:"bcefkm",X:"hjkm",Y:"hjl",Z:"adjk","+":"pqil"};
+  /* one claw mark: a sliver that tapers to a point at both ends */
+  function sliver(ax,ay,bx,by,w,sh){var mx=(ax+bx)/2,my=(ay+by)/2,dx=bx-ax,dy=by-ay,L=Math.sqrt(dx*dx+dy*dy)||1,nx=-dy/L*w,ny=dx/L*w;return "<path"+(sh?' class="sh"':' fill="currentColor"')+' d="M'+f1(ax)+" "+f1(ay)+"Q"+f1(mx+nx)+" "+f1(my+ny)+" "+f1(bx)+" "+f1(by)+"Q"+f1(mx-nx)+" "+f1(my-ny)+" "+f1(ax)+" "+f1(ay)+'Z"/>'}
+  /* h = drawn height in pixels (0 leaves the size to CSS); thin = finer claws, for letters */
+  function rakeText(str,h,thin){
+    var s=String(str).toUpperCase(),o="",n=0,sd=13,sp=thin?4.6:6.5,wm=thin?8:10,wo=thin?6:7.5;
+    for(var z=0;z<s.length;z++)sd+=s.charCodeAt(z)*(z+3);
+    function rnd(){sd=(sd*9301+49297)%233280;return sd/233280-.5}
+    for(var k=0;k<s.length;k++)(GLY[s.charAt(k)]||"").split("").forEach(function(c){
+      var g=SEG[c],x1=g[0]+k*74,y1=g[1],x2=g[2]+k*74,y2=g[3],mx=(x1+x2)/2,my=(y1+y2)/2,a=rnd()*(thin?.2:.34),ca=Math.cos(a),sa=Math.sin(a),hx=(x2-x1)/2,hy=(y2-y1)/2,
+          rx=hx*ca-hy*sa,ry=hx*sa+hy*ca,L=Math.sqrt(rx*rx+ry*ry),ux=rx/L,uy=ry/L,back=(thin?4:7)+Math.abs(rnd())*(thin?6:10),fwd=(thin?8:13)+Math.abs(rnd())*(thin?10:16),ln="";
+      x1=mx-rx-ux*back;y1=my-ry-uy*back;x2=mx+rx+ux*fwd;y2=my+ry+uy*fwd;
+      [-sp,0,sp].forEach(function(off,m){
+        var t=m===1?0:.1+Math.abs(rnd())*.26,dx=x2-x1,dy=y2-y1,ax=x1-uy*off+dx*t*.4,ay=y1+ux*off+dy*t*.4,bx=x2-uy*off-dx*t*.6,by=y2+ux*off-dy*t*.6,w=m===1?wm:wo;
+        ln+=sliver(ax+1.8,ay+2.6,bx+1.8,by+2.6,w,1)+sliver(ax,ay,bx,by,w);
+      });
+      o+='<g style="--i:'+(n++)+'">'+ln+"</g>";
+    });
+    var vw=s.length*74+26;
+    return '<svg class="r-num" viewBox="-16 -22 '+vw+' 146"'+(h?' style="width:'+Math.round(vw/146*h)+'px"':"")+' aria-hidden="true">'+o+"</svg>";
+  }
+  function rake(p){return '<span class="vh">'+p+"</span>"+rakeText(p,0)}
+  /* guests are counted the way a prisoner counts days: one stroke each, every fifth across the other four */
+  function tally(n,h){
+    var o="",sd=n*31+5,w=n*18+20;
+    function rnd(){sd=(sd*9301+49297)%233280;return sd/233280-.5}
+    for(var i=0;i<n;i++){
+      var x=14+i*18+rnd()*4,ax=i%5===4?x-80:x+5+rnd()*4,ay=i%5===4?74:6+rnd()*8,bx=i%5===4?x+4:x-5+rnd()*4,by=i%5===4?24:96+rnd()*8;
+      o+='<g style="--i:'+i+'">'+sliver(ax+1.8,ay+2.6,bx+1.8,by+2.6,10,1)+sliver(ax,ay,bx,by,10)+"</g>";
+    }
+    return '<svg class="r-num" viewBox="0 -4 '+w+' 116" style="width:'+Math.round(w/116*h)+'px" aria-hidden="true">'+o+"</svg>";
+  }
+  W.r={h:"Raked into the door",ok:"Taken back until ",no:"Raked out",on:"your hand is on it",nr:"It raked this one out again.",done:W.k.done,house:W.k.house,num:rake};
+  var Rt=document.querySelector(".lh");if(!Rt)return;
+  function $(s){return Rt.querySelector(s)}
+  function all(s){return [].slice.call(Rt.querySelectorAll(s))}
+  function set(s,t){var e=$(s);if(e)e.textContent=t}
+  function red(){return document.documentElement.dataset.motion==="reduced"}
+  function side(i){return i%2?"r":"l"}
+  var N=H.length,S6=600,FAR=8.4,NEAR=1.6,html="";
+
+  var WALL=['<i class="ha-tally" style="--x:190px;--y:150px"></i>','<i class="ha-hand" style="--x:250px;--y:150px;--r:-8deg"></i>','<i class="ha-tear" style="--x:330px;--y:40px"></i><i class="ha-hand" style="--x:150px;--y:210px;--r:14deg;--s:.9"></i>','<i class="ha-hand" style="--x:180px;--y:120px;--r:-18deg"></i><i class="ha-hand" style="--x:270px;--y:170px;--r:6deg"></i><i class="ha-hand" style="--x:360px;--y:230px;--r:22deg;--s:.85"></i>','<i class="ha-tally" style="--x:240px;--y:120px;--r:3deg"></i>','<i class="ha-tear" style="--x:140px;--y:70px"></i>','<i class="ha-hand" style="--x:300px;--y:190px;--r:-4deg"></i>'];
+  for(var i=-1;i<N+3;i++){
+    var h=H[i],d=h?side(i):"";
+    html+='<div class="h-seg'+(h&&!h.ok?" h-na":"")+'" style="--i:'+i+'">';
+    ["l","r"].forEach(function(w){html+='<div class="h-wall h-'+w+(d===w?" h-hole":"")+'">'+(d===w?'<i class="h-frame"></i>':d?WALL[i]:"")+"</div>"});
+    html+='<div class="h-floor">'+(d?'<i class="h-spill h-'+d+'"></i>':"")+(i===3?'<i class="ha-turn"></i><i class="ha-pool"></i>':i>3?'<i class="ha-drag"></i>':i>=0?'<i class="ha-feet" style="--o:'+(.3+i*.28)+'"></i>':"")+'</div><div class="h-ceil"></div><i class="h-lamp"></i>'+(i===5?'<i class="ha-slump"></i>':"");
+    if(h){
+      html+='<div class="h-glimpse h-'+d+'"></div><div class="h-leaf h-'+d+'"><button type="button" class="h-dr" data-i="'+i+'"></button><b class="h-no" aria-hidden="true">'+(i+1)+'</b><i class="h-kn"></i>'+
+        (h.ok?(i===0?'<i class="ha-claw"></i>':i===5?'<i class="ha-claw" style="--x:60px;--y:250px;--r:-9deg"></i>':""):'<i class="ha-bd" style="top:84px;transform:rotate(-6deg)"></i><i class="ha-bd" style="top:214px;transform:rotate(5deg)"></i><i class="ha-bd" style="top:342px;transform:rotate(-3deg)"></i>')+"</div>"+
+        '<div class="h-sign h-'+d+'"><b>'+h.n+"</b>"+(h.ok?'<span class="h-pr" data-i="'+i+'"></span><span>Rated '+h.g+", "+h.l+" left</span>":"<span>Unavailable</span>")+"</div>";
+    }
+    html+="</div>";
+  }
+  html+='<div class="h-fog"></div><div class="h-thing" aria-hidden="true"><svg viewBox="0 0 80 515" width="80" height="515"><g fill="#020101"><ellipse cx="41" cy="24" rx="12" ry="18" transform="rotate(9 41 24)"/><path d="M36 38h9l1 30 14 6-5 180-3 258H42l-2-200-3 200H27l-2-258L20 74l15-6Z"/><path d="M21 74 12 190l-3 150 6 2 8-150 5-110ZM59 74l9 116 3 150-6 2-8-150-5-110Z"/></g><g fill="#e9dcb4" style="opacity:var(--ey,.3)"><circle cx="37" cy="23" r="1.5"/><circle cx="46" cy="24" r="1.5"/></g></svg></div>';
+  Rt.insertAdjacentHTML("afterbegin",'<div class="h-view"><div class="h-eye"><div class="h-hall">'+html+'</div></div></div><div class="h-vig" aria-hidden="true"></div><div class="h-dip" aria-hidden="true"></div><button type="button" class="h-chip"><b></b><span></span></button><button type="button" class="h-tap" tabindex="-1"><span></span></button>');
+  Rt.insertAdjacentHTML("beforeend",'<div class="h-bar"><p class="h-rd" role="status"></p><button type="button" class="h-btn h-prev">Step back</button><button type="button" class="h-btn pri h-ent"></button><button type="button" class="h-btn h-next">Walk on</button></div>');
+
+  var hall=$(".h-hall"),eye=$(".h-eye"),dip=$(".h-dip"),room=$(".h-room"),board=$(".s-board"),view=$(".h-view"),segs=all(".h-seg"),thing=$(".h-thing"),fl=$(".h-floor"),
+      prev=$(".h-prev"),next=$(".h-next"),ent=$(".h-ent"),chip=$(".h-chip"),tap=$(".h-tap"),wallEl=$(".d-wall"),box=$(".d-box");
+  /* c = the door you stand at. mode: hall, turn (facing the door), in (pushing through), room, desk (the search board). */
+  var c=1,mode="hall",found=5,fz=FAR,vis=false,tm=0,dipT=0,runT=0,raf=0,seen=false;
+  /* in the room: con = room idea, tab = open label (0 is the house), pi = photograph, ti = rate */
+  var con="r",tab=1,pi=0,lit=false,ti=0,booked=false,clo=false,boxFrom=null;
+  function later(ms,f){clearTimeout(tm);tm=setTimeout(f,red()?0:ms)}
+
+  /* ----- filters ----- */
+  function act(){return F.max||F.min||F.bf}
+  function match(i){var h=H[i];if(!h)return false;if(!act())return true;return h.ok&&(!F.max||hfrom(h)<=F.max)&&+h.g>=F.min&&(!F.bf||h.bf)}
+  function count(){var n=0;H.forEach(function(h,i){if(h.ok&&match(i))n++});return n}
+  function step(dir){for(var i=c+dir;i>=0&&i<N;i+=dir)if(match(i))return i;return -1}
+  function sum(){return ($("#nd-dest").value.trim()||"Anywhere")+", "+S.a+" to "+S.b+" Dec, "+pl(S.g,"guest")}
+
+  function light(){
+    var lim=found>=N?N+3:found;
+    segs.forEach(function(s,k){
+      var i=k-1,on=i<0||(i<lim&&i+.6<fz),dy=(!on&&i===Math.ceil(fz-.6))||(on&&i===3);
+      if(i===3&&on)on=false;
+      s.classList.toggle("h-on",on);s.classList.toggle("h-dy",dy);
+      s.style.setProperty("--dk",on?Math.min(.76,.14+Math.max(0,i-c)*.13):dy?.74:.93);
+    });
+    thing.style.transform="translateZ("+(-fz*S6)+"px)";
+    thing.style.setProperty("--ey",Math.max(.15,Math.min(.9,1-(fz-c-NEAR)/6)).toFixed(2));
+  }
+  function cam(){
+    var s=side(c)==="r"?1:-1,inn=mode==="turn"||mode==="in"||mode==="room",p=mode==="in"||mode==="room"?(fl.offsetWidth/2||200)+220:0;
+    hall.style.transitionDuration=mode==="in"?".6s":"";
+    hall.style.transform="translateZ("+p+"px) rotateY("+(inn?s*90:0)+"deg) translate3d(0,0,"+(c*S6+(inn?300:-300))+"px)";
+    if(inn)eye.style.transform="";
+  }
+  function ui(){
+    var h=H[c],away=mode!=="hall",inn=mode==="turn"||mode==="in"||mode==="room",m=match(c),ok=h.ok&&m,nm=count();
+    set(".h-rd",!m?"No door here matches your filters. Tap the plate to change them.":"Door "+(c+1)+" of "+N+". "+h.n+(h.ok?", from EUR "+hfrom(h)+" total, rated "+h.g+", "+h.l+" left":", unavailable"));
+    chip.firstChild.textContent=sum();
+    chip.lastChild.textContent=(act()?nm+" of "+H.filter(function(x){return x.ok}).length+" doors match. ":found+" of "+N+" doors found. ")+"Search and filters";
+    prev.disabled=step(-1)<0;next.disabled=step(1)<0;ent.disabled=!ok;ent.textContent=ok?"Open the door":h.ok||!m?"Papered over":"Boarded shut";
+    Rt.classList.toggle("is-in",away);view.inert=away;tap.hidden=!ok;tap.className="h-tap "+side(c);tap.firstChild.textContent="Open door "+(c+1);tap.setAttribute("aria-label","Open the door of "+h.n);
+    segs.forEach(function(s,k){var i=k-1;s.classList.toggle("h-open",inn&&i===c);s.classList.toggle("h-off",!!H[i]&&!match(i))});
+    all(".h-pr").forEach(function(e){e.textContent="from EUR "+hfrom(H[+e.dataset.i])+" total"});
+    all(".h-dr").forEach(function(b,i){var o=H[i].ok&&match(i);b.disabled=!o;b.tabIndex=i===c?0:-1;b.setAttribute("aria-label","Door "+(i+1)+", "+H[i].n+(o?". Open the door":". Unavailable"))});
+  }
+  function render(){cam();light();ui()}
+
+  /* ----- the search board ----- */
+  function put(e,key,html){if(e.dataset.k===key)return;e.dataset.k=key;e.innerHTML=html;e.classList.remove("is-new");void e.offsetWidth;e.classList.add("is-new")}
+  function boardUp(){
+    var nm=count(),nok=H.filter(function(x){return x.ok}).length;
+    var dest=$("#nd-dest").value.normalize("NFD").toUpperCase().replace(/[^A-Z0-9 ]/g,"").trim();
+    put($("#nd-word"),"w"+dest,rakeText(dest||"ANYWHERE",112,1));
+    put($("#nd-a"),"a"+S.a,'<span class="vh">'+S.a+' Dec</span>'+rakeText(S.a+" DEC",58,1));
+    put($("#nd-b"),"b"+S.b,'<span class="vh">'+S.b+' Dec</span>'+rakeText(S.b+" DEC",58,1));
+    put($("#nd-g"),"g"+S.g,'<span class="vh">'+pl(S.g,"guest")+"</span>"+tally(S.g,50)+'<small aria-hidden="true">'+pl(S.g,"guest")+"</small>");
+    put($("#nd-max"),"m"+F.max,'<span class="vh">'+(F.max?"EUR "+F.max:"Any")+"</span>"+rakeText(F.max||"ANY",58,!F.max)+'<small aria-hidden="true">'+(F.max?"EUR, whole stay":"no limit")+"</small>");$("#nd-max").classList.toggle("on",!!F.max);
+    all(".s-seg button").forEach(function(b){var r=+b.dataset.r;if(!b.firstChild)b.innerHTML='<span class="vh">'+(r?r+" and up":"Any rating")+"</span>"+rakeText(r?r+"+":"ANY",40,1)+'<small aria-hidden="true">'+(r?r+" and up":"any")+"</small>";b.setAttribute("aria-pressed",String(r===F.min))});
+    var bf=$("#nd-bf");bf.setAttribute("aria-pressed",String(F.bf));put(bf,"f"+F.bf,'<span class="vh">'+(F.bf?"Yes":"No")+"</span>"+rakeText(F.bf?"YES":"NO",40,1)+'<small aria-hidden="true">'+(F.bf?"only with breakfast":"does not matter")+"</small>");if(!$("#nd-odd").firstChild)$("#nd-odd").innerHTML=rakeText("COME IN",38,1);
+    set("#nd-count",N+" doors found for "+pl(nights(),"night")+", 1 of them boarded shut. "+(act()?nm+" of the other "+nok+" match these filters."+(nm?"":" Loosen one."):"No filters set."));
+    set("#nd-show","Show "+pl(act()?nm:N,"door"));
+  }
+  function refit(){
+    if(!match(c)){var n=step(1);if(n<0)n=step(-1);if(n>=0)c=n}
+    boardUp();render();
+  }
+  function openDesk(){
+    if(mode==="desk")return;snap();mode="desk";Rt.classList.add("is-desk");board.inert=false;ui();boardUp();$("#nd-dest").focus({preventScroll:true});
+  }
+  function closeDesk(){if(mode!=="desk")return;mode="hall";Rt.classList.remove("is-desk");board.inert=true;render();chip.focus({preventScroll:true})}
+  /* back to the hall at once, whatever was happening */
+  function snap(){clearTimeout(tm);Rt.classList.remove("is-room","is-desk");room.inert=board.inert=true;box.hidden=true;mode="hall";render()}
+
+  /* ----- the room ----- */
+  function doors(){return [{house:1,t:"The house",no:"R/C",ph:HP}].concat(H[c].rooms)}
+  function frames(){return doors()[tab].ph.length}
+  function frame(){var p=doors()[tab].ph,x=p[pi];return{src:shot(x[0],c),cap:x[1],n:(pi+1)+" of "+p.length}}
+  function wallUp(){
+    var ds=doors(),t="";
+    ds.forEach(function(d,i){
+      t+='<button type="button" role="tab" class="d-tab" id="nd-t'+i+'" data-t="'+i+'" aria-selected="'+(i===tab)+'" aria-controls="nd-p" tabindex="'+(i===tab?0:-1)+'"><b class="d-no">'+d.no+'</b><span class="d-nm">'+d.t+'</span><span class="d-fr">'+(d.house?"Photographs":"from EUR "+rfrom(d))+"</span></button>";
+    });
+    wallEl.innerHTML='<div class="d-tabs" role="tablist" aria-label="The house and its rooms">'+t+'</div><div class="d-panel" role="tabpanel" id="nd-p" aria-labelledby="nd-t'+tab+'">'+
+      '<div class="d-view"><div class="d-tr" role="group" aria-label="Photographs">'+ds[tab].ph.map(function(x,j){return '<button type="button" class="d-thumb" data-p="'+j+'" aria-label="Photograph '+(j+1)+", "+x[1]+'"><img alt="" src="'+shot(x[0],c)+'"></button>'}).join("")+"</div>"+
+      '<div class="d-ph"><img class="d-img" alt=""><div class="d-tools"><button type="button" class="d-chip d-lit" aria-pressed="false">Lights on</button><button type="button" class="d-chip d-full">Full size</button></div></div>'+
+      '<div class="d-th"><button type="button" class="d-ar d-prev" aria-label="Previous photograph">'+arrow(-1)+'</button><p class="d-cap" role="status"><b></b><span></span></p><button type="button" class="d-ar d-next" aria-label="Next photograph">'+arrow(1)+"</button></div></div>"+
+      '<div class="d-offers"></div><div class="d-foot"></div></div>';
+    shotUp();offersUp(true);
+  }
+  function shotUp(moved){
+    var f=frame(),im=$(".d-img");
+    im.src=f.src;im.alt="Example photograph. "+f.cap;$(".d-cap b").textContent=f.n;$(".d-cap span").textContent=f.cap;
+    if(moved){im.classList.remove("is-new");void im.offsetWidth;im.classList.add("is-new")}
+    all(".d-thumb").forEach(function(b){b.setAttribute("aria-current",String(+b.dataset.p===pi))});
+    $(".d-lit").setAttribute("aria-pressed",String(lit));room.classList.toggle("is-lit",lit);
+    if(!box.hidden){$(".d-bimg").src=f.src;$(".d-bimg").alt=im.alt;set(".d-bcap",f.n+". "+f.cap)}
+  }
+  /* fresh = build the offers again so they arrive; otherwise only the chosen one changes, so nothing jumps */
+  function offersUp(fresh){
+    var h=H[c],d=doors()[tab],w=W[con],of=$(".d-offers"),ft=$(".d-foot"),NI=nights();
+    wallEl.classList.toggle("is-taken",booked);
+    if(d.house){
+      of.innerHTML='<p class="d-h">'+w.house+'</p><div class="d-notice"><p>'+h.n+". "+h.st+" stars. "+h.a+", Lisbon.</p><p>Rated "+h.g+" by "+h.rv+' guests.</p><dl class="d-facts"><div><dt>Check-in</dt><dd>from 15:00</dd></div><div><dt>Check-out</dt><dd>by 11:00</dd></div></dl><p class="d-k">Due at the hotel<small>Not included in any total</small></p><p>Lisbon city tax, EUR 4 per guest per night.</p></div>';
+      ft.innerHTML='<p class="d-tot"><span>Rooms from</span><b>EUR '+hfrom(h)+'</b></p><p class="d-for">Total for '+pl(NI,"night")+", "+pl(S.g,"guest")+", with free cancellation. Choose a room above to see its rates.</p>";
+      return;
+    }
+    if(fresh){
+      of.innerHTML='<p class="d-h">'+w.h+"<small>Rates for the "+d.t.toLowerCase()+' room, cheapest first</small></p><div class="d-rates is-new" role="listbox" aria-label="Rates for the '+d.t.toLowerCase()+' room">'+
+        d.rates.map(function(r,j){return '<button type="button" role="option" class="d-rate" data-j="'+j+'" style="--j:'+j+'"'+(r.ref?"":' aria-disabled="true"')+">"+(w.pre||"")+KEY+"<b>"+r.n+"</b><strong><i>EUR</i> "+(w.num?w.num(tot(r.p)):tot(r.p))+'<small></small></strong><span class="d-rt"><span class="d-fob '+(r.ref?"ok":"no")+'">'+(r.ref?w.ok+h.fd:w.no)+"</span><span>"+(r.ref?"Free to cancel until "+h.fc:"Non-refundable")+"</span>"+(r.ref?"":"<em>"+w.nr+" Night Desk only books free-cancellation rates during the demo period.</em>")+"</span></button>"}).join("")+'</div><div class="d-sel"></div>';
+    }
+    all(".d-rate").forEach(function(b){var on=+b.dataset.j===ti;b.setAttribute("aria-selected",String(on));b.tabIndex=on?0:-1;b.querySelector("small").textContent=on?w.on:"total"});
+    var q=d.rates[ti],p=tot(q.p),vat=p*6/106;
+    if(booked){
+      $(".d-sel").innerHTML='<p class="d-k">Key in hand</p><p>'+h.n+". "+d.t+" room "+d.no+", "+q.n.toLowerCase()+", "+d.bed+", free cancellation until "+h.fc+", EUR "+p+" total.</p><p>"+w.done+'</p><p>Next is the guest ledger, where the desk takes your name. That screen is not in this mockup.</p><button type="button" class="d-undo">Put the key back</button>';
+      ft.innerHTML="";return;
+    }
+    $(".d-sel").innerHTML='<p class="d-k">The curse clause<small>Cancellation terms</small></p><ol class="d-steps"><li>Free to cancel until '+h.fc+'</li><li class="ch">From '+h.fc+" to "+S.a+" Dec, 15:00: EUR "+p+'</li></ol><button type="button" class="d-clo" aria-expanded="'+clo+'">Skeletons in the closet<small>Taxes and fees</small></button>'+
+      (clo?'<dl class="d-bill"><div><dt>Room price before tax</dt><dd>'+eur(p-vat)+"</dd></div><div><dt>Taxes</dt><dd>"+eur(vat)+"</dd></div><div><dt>Total charged now</dt><dd>"+eur(p)+'</dd></div></dl><p class="d-for"><b>Due at the hotel (not included in the total).</b> Lisbon city tax, EUR 4 per guest per night: '+eur(city())+".</p>":"");
+    ft.innerHTML='<p class="d-tot"><span>Total</span><b>EUR '+p+'</b></p><p class="d-for">'+d.t+", "+q.n.toLowerCase()+". Charged now for "+pl(NI,"night")+", "+pl(S.g,"guest")+". An average of EUR "+Math.round(p/NI)+' per night.</p><button type="button" class="d-book" aria-label="Reserve this room">Take this key</button>';
+  }
+  function pick(i){var d=doors()[i];if(!d)return;tab=i;pi=0;ti=d.house?0:d.def;booked=clo=false;wallUp();$("#nd-t"+i).focus({preventScroll:true})}
+  function openBox(from){boxFrom=from;box.hidden=false;shotUp();$(".d-bclose").focus({preventScroll:true})}
+  function closeBox(){box.hidden=true;if(boxFrom)boxFrom.focus({preventScroll:true})}
+  function idea(k){con=k;room.classList.toggle("k-r",k==="r");room.classList.toggle("k-s",k==="s");if(mode==="room")wallUp()}
+
+  /* Whatever is at the far end comes one step nearer while the light is down. Slow fade both ways, never a flash. */
+  function creep(){
+    var nz=Math.max(c+NEAR,fz-.55);if(nz===fz)return;
+    if(red()){fz=nz;light();return}
+    dip.classList.add("go");clearTimeout(dipT);
+    dipT=setTimeout(function(){fz=nz;light();dip.classList.remove("go")},680);
+  }
+  function go(n){
+    if(n<0||n>=N||n===c||mode!=="hall")return;
+    var f=n>c;if(seen&&!f)Rt.classList.add("is-gone");
+    c=n;if(c>=5)seen=true;if(found<N&&red())found=N;render();if(f)creep();
+  }
+  function enter(){
+    var h=H[c];if(mode!=="hall"||!h.ok||!match(c))return;
+    tab=1;pi=0;ti=h.rooms[0].def;booked=clo=lit=false;box.hidden=true;
+    set(".r-name",h.n);set(".r-sub",h.a+", Lisbon. Rated "+h.g+" by "+h.rv+" guests. "+pl(nights(),"night")+", "+pl(S.g,"guest"));
+    wallUp();mode="turn";render();
+    later(1000,function(){mode="in";cam();later(520,function(){mode="room";Rt.classList.add("is-room");room.inert=false;wallUp();$(".r-name").focus({preventScroll:true})})});
+  }
+  function leave(){
+    if(mode!=="room")return;
+    Rt.classList.remove("is-room");room.inert=true;mode="turn";cam();
+    later(620,function(){mode="hall";render();ent.focus({preventScroll:true})});
+  }
+  function run(){
+    clearTimeout(runT);if(found>=N||!vis)return;
+    runT=setTimeout(function(){if(!red()){found++;light();ui()}run()},800);
+  }
+
+  next.addEventListener("click",function(){go(step(1))});
+  prev.addEventListener("click",function(){go(step(-1))});
+  ent.addEventListener("click",enter);
+  chip.addEventListener("click",openDesk);
+  tap.addEventListener("click",enter);
+  /* a click on a door opens it or walks to it; a click anywhere else in the hall walks on to the next door */
+  view.addEventListener("click",function(e){
+    if(mode!=="hall")return;
+    var b=e.target.closest(".h-dr"),i=b&&!b.disabled?+b.dataset.i:-1;
+    if(i===c)enter();else go(i>=0?i:step(1));
+  });
+  board.addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b)return;
+    var ds=b.dataset;
+    if(ds.s){
+      var v=+ds.d;
+      if(ds.s==="g")S.g=Math.max(1,Math.min(4,S.g+v));
+      else if(ds.s==="a"){S.a=Math.max(1,Math.min(29,S.a+v));if(S.b<=S.a)S.b=S.a+1;if(S.b>S.a+7)S.b=S.a+7}
+      else S.b=Math.max(S.a+1,Math.min(Math.min(31,S.a+7),S.b+v));
+    }
+    else if(ds.m){var k=MAXES.indexOf(F.max)+(+ds.m);F.max=MAXES[(k+MAXES.length)%MAXES.length]}
+    else if(ds.r)F.min=+ds.r;
+    else if(b.id==="nd-bf")F.bf=!F.bf;
+    else if(b.classList.contains("s-close")){closeDesk();return}
+    else return;
+    refit();
+  });
+  $("#nd-search").addEventListener("submit",function(e){e.preventDefault();found=red()?N:0;fz=Math.max(c+NEAR,FAR);closeDesk();run()});
+  var wt=0;$("#nd-dest").addEventListener("input",function(){ui();clearTimeout(wt);wt=setTimeout(boardUp,280)});
+  room.addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b)return;
+    var k=b.classList,sel;
+    if(k.contains("r-back"))leave();
+    else if(k.contains("d-tab")){if(+b.dataset.t!==tab)pick(+b.dataset.t)}
+    else if(k.contains("d-thumb")){pi=+b.dataset.p;shotUp(1)}
+    else if(k.contains("d-next")||k.contains("d-bnext")){pi=(pi+1)%frames();shotUp(1)}
+    else if(k.contains("d-prev")||k.contains("d-bprev")){pi=(pi-1+frames())%frames();shotUp(1)}
+    else if(k.contains("d-lit")){lit=!lit;shotUp()}
+    else if(k.contains("d-full"))openBox(b);
+    else if(k.contains("d-bclose"))closeBox();
+    else{
+      if(k.contains("d-rate")){if(booked||b.getAttribute("aria-disabled"))return;ti=+b.dataset.j}
+      else if(k.contains("d-clo")){clo=!clo;sel=".d-clo"}
+      else if(k.contains("d-book")){booked=true;sel=".d-undo"}
+      else if(k.contains("d-undo")){booked=false;sel=".d-book"}
+      else return;
+      offersUp(false);if(sel)$(sel).focus({preventScroll:true});
+    }
+  });
+  Rt.addEventListener("keydown",function(e){
+    var t=e.target,k=e.key,st=k==="ArrowRight"||k==="ArrowDown"?1:k==="ArrowLeft"||k==="ArrowUp"?-1:0;
+    if(mode==="desk"){if(k==="Escape")closeDesk();return}
+    if(mode==="room"){
+      if(k==="Escape"){if(!box.hidden)closeBox();else leave();return}
+      if(!st||!t.classList)return;
+      if(t.classList.contains("d-tab")){var ds=doors();e.preventDefault();pick((tab+st+ds.length)%ds.length)}
+      else if(t.classList.contains("d-rate")&&!booked){
+        var rs=doors()[tab].rates,j=ti;do{j=(j+st+rs.length)%rs.length}while(!rs[j].ref);
+        e.preventDefault();ti=j;offersUp(false);$('.d-rate[data-j="'+ti+'"]').focus({preventScroll:true});
+      }
+      return;
+    }
+    if(mode!=="hall")return;
+    if(k==="ArrowUp"){e.preventDefault();go(step(1))}else if(k==="ArrowDown"){e.preventDefault();go(step(-1))}
+  });
+  Rt.addEventListener("pointermove",function(e){
+    if(raf||red()||mode!=="hall"||e.pointerType==="touch")return;
+    raf=requestAnimationFrame(function(){
+      raf=0;if(red()||mode!=="hall")return;var r=Rt.getBoundingClientRect();
+      var x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;
+      eye.style.transform="translateZ(700px) rotateY("+(x*5).toFixed(2)+"deg) rotateX("+(-y*3).toFixed(2)+"deg)";
+    });
+  },{passive:true});
+
+  /* the reviewer's controls above the stage */
+  document.getElementById("ctl").addEventListener("click",function(e){
+    var b=e.target.closest("button");if(!b)return;
+    var ds=b.dataset;
+    if(ds.view)document.getElementById("dev").dataset.view=ds.view;
+    else if(ds.con)idea(ds.con);
+    else if(ds.go==="desk")openDesk();
+    else if(ds.go==="hall")snap();
+    else if(ds.go==="room"){
+      if(mode==="room")return;
+      snap();if(!H[c].ok||!match(c)){var n=step(1);if(n<0||!H[n].ok)n=step(-1);if(n<0||!H[n].ok)return;c=n;render()}
+      enter();
+    }
+    if(ds.view||ds.con)[].forEach.call(b.parentNode.querySelectorAll("button"),function(x){x.setAttribute("aria-pressed",String(x===b))});
+  });
+  if(window.ResizeObserver)new ResizeObserver(cam).observe(Rt);else window.addEventListener("resize",cam);
+  if("IntersectionObserver" in window){new IntersectionObserver(function(es){vis=es[0].isIntersecting;if(vis)run()},{threshold:.3}).observe(Rt)}else{vis=true;run()}
+  setInterval(function(){if(vis&&!red()&&!document.hidden&&mode==="hall"&&found>=N)creep()},9000);
+  boardUp();render();
+})();
+</script>
+
+</body></html>
