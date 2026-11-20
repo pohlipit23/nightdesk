@@ -25,7 +25,7 @@ The approved mock `docs/design/residential-floor-mockup.html` (round 9) is repro
 | Raked echoes go through one local component, `SearchEcho`, which renders nothing at Lights On and nothing when the text cannot be drawn | `RakedText` already falls back to typeset text at Lights On and beyond 12 characters. On the door that fallback would show the value twice, so the echo slot stays empty instead (R04.1.8, R04.1.9, R04.13.1). The one raked word that is not a value, "COME IN", is Scenery in `DoorScenery` under the same Lights On rule. |
 | Filters and sort are sent with the request; nothing is filtered or sorted in the browser | R04.8.5. List order is arrival order, which is the partner's order for the current sort (P04.4). |
 | The Knock Promise is a small in-memory outcome bus keyed by the search key | The Knock Button at `/` unmounts when the route changes, but its `onClick` Promise must settle on the first frame, an empty result or an error (R04.4.6). `search-outcome.ts` resolves it from the engine on `/results`. It always resolves, never rejects, so the SDK Button never enters its `error` state. |
-| Every costume Button and costume label carries its plain meaning as small visible text, as the mock does on the search door | Resolves the WCAG 2.5.3 open item for the door (visible "Knock / Search hotels"). The hall bar follows the mock (no small line) and switches on the same small line through one prop if the 2.5.3 check fails (see Open questions). |
+| Every costume Button and costume label carries its plain meaning as small visible text, as the mock does on the search door | Resolves the WCAG 2.5.3 open item for the door (visible "Knock / Search hotels"). The hall bar follows the mock (no small line) and switches on the same small line through one prop if the 2.5.3 check fails (see Open questions). Amended 2026-11-21: every costume control's accessible name is the visible costume words, a comma, then the plain meaning ("Knock, search hotels", "Where, Destination", "Walk on, next hotel"), because axe reported `label-content-name-mismatch` (serious); owner-review item. |
 | Geometry numbers reach CSS only as custom properties set inline from `hall-geometry.ts` | R04.11.15. `hall.css` contains tokens and `var(--hall-*)` references only. |
 
 ### UI SDK check (installed docs, 2026-11-20)
@@ -160,11 +160,14 @@ src/lib/api/search.ts                      streamSearch, fetchSearchPage
 src/lib/api/places.ts                      fetchPlaces
 src/components/checkbox.tsx, checkbox.css  themed Checkbox, CheckboxIndicator, CheckboxGroup
 src/components/claw-marks.tsx              ClawMarks: four claw gouges, scenery, built only on raked-drawing.tsx
+src/components/listbox.tsx                 + re-exports createListboxController, ListboxController, ListHighlightDetails (added 2026-11-21)
+shared/currency.ts                         + currencyExponent (added 2026-11-21; also used by worker/partner/normalize.ts)
 src/features/search/
   types.ts                                 SearchRun, SearchStatus, Door, HeldRun, SearchOutcome, component props
-  copy.ts                                  every guest-facing string and countText
+  copy.ts                                  every guest-facing string, countText, foundText, sessionAnnouncements, stepper names
   hotel-text.ts                            formatTotal, optionLabel, signLines, statusLine, cancellationLine, echoDate
-  search-outcome.ts                        expectOutcome, reportOutcome (Knock Promise)
+  search-outcome.ts                        expectOutcome(key, clock?, timeoutMs?), reportOutcome (Knock Promise); the clock is passed whole or not at all
+  costume-label.tsx                        CostumeLabel: costume and plain lines inside one label element (added 2026-11-21)
   index.tsx                                SearchPage (route /)
   search-door.tsx, search-door.css         SearchDoor scene (page and in-place)
   search-form.tsx                          the form body shared by both modes
@@ -206,7 +209,7 @@ export interface SearchState {
   rooms: { adults: number; children: number[] }[];
   sort?: Exclude<SortValue, "recommended">;                             // absent means Recommended
   filter?: { stars?: number[]; priceMax?: number; name?: string };      // absent when no filter is set
-  currency?: string;
+  currency?: SupportedCurrency;                                         // amended 2026-11-21 (was string)
 }
 export const SEARCH_PARAMS = ["loc", "lt", "ln", "in", "out", "rooms", "sort", "stars", "pmax", "name", "cur"] as const;
 export type SearchParam = (typeof SEARCH_PARAMS)[number];
@@ -221,7 +224,7 @@ export function searchKey(state: SearchState): string;                  // encod
 
 Encoding rules:
 
-- `loc` = location id, `lt` = location type, `ln` = display name (1 to 120 characters).
+- `loc` = location id, `lt` = location type, `ln` = display name (1 to 200 code points, `MAX_LOCATION_NAME`; amended 2026-11-21 from 120 because place names run up to 200).
 - `in` and `out` = ISO dates. Validated with `validateSearchRequest` from `shared/search-request-rules.ts` against the guest's local today.
 - `rooms` = per room the adult count, then `:` and the child ages joined by `,` when the room has children; rooms joined by `_` (`2_2:5,9`). Limits from `MAX_ROOMS`, `MAX_ADULTS`, `MAX_CHILDREN`, `MAX_CHILD_AGE`.
 - `sort` only when not `recommended`. `stars` = sorted unique values from 3, 4, 5 joined by `,`. `pmax` = whole number 1 to 999999 (whole stay, all rooms, major units). `name` = trimmed, 1 to 60 characters. `cur` = a value of `SUPPORTED_CURRENCIES`.
@@ -251,7 +254,7 @@ export function hotelHref(propertyId: string, state: SearchState | Partial<Searc
 export function resultsHref(state: SearchState): string;                   // /results?<encodeSearch(state)>
 ```
 
-`hotelHref` URL-encodes the property id. For a partial state (06's links back to a hotel carry dates, rooms and currency but no location) it writes only the parameters present, in canonical order, with the same per-parameter encoders as `encodeSearch`; `/hotel/:id` then decodes it as `{ ok: false, partial }` and 05 shows its Check rates form prefilled. The `searchId` and start time never go in the URL (non-functional requirement 7); they travel in `history.state`, which survives a reload of the same tab and is absent when the link is shared.
+`hotelHref` URL-encodes the property id and builds its query with `encodeSearchParts(state: Partial<SearchState>)`, an extra export of `search-url.ts` (added 2026-11-21) that `encodeSearch` also delegates to. For a partial state (06's links back to a hotel carry dates, rooms and currency but no location) it writes only the parameters present, in canonical order, with the same per-parameter encoders as `encodeSearch`; `/hotel/:id` then decodes it as `{ ok: false, partial }` and 05 shows its Check rates form prefilled. The `searchId` and start time never go in the URL (non-functional requirement 7); they travel in `history.state`, which survives a reload of the same tab and is absent when the link is shared.
 
 ### Component 2: API modules (`src/lib/api/`)
 
@@ -339,6 +342,8 @@ export interface HotelSearch {
   run: SearchRun;
   shown: number;                         // hotels shown in the list and the hall: multiples of PAGE_SIZE
   restored: "no" | "fresh" | "expired";  // how this mount began
+  restoredDoor: number | null;           // held current door when restored is "fresh" (added 2026-11-21)
+  moreError: boolean;                    // last Show more request failed (added 2026-11-21)
   restart(): Promise<SearchOutcome>;     // Knock again, Search again; also when nothing changed
   showMore(): Promise<void>;
   hold(currentDoor: number): void;       // called by useOpenDoor; stops a running search first
@@ -348,9 +353,9 @@ export function useHotelSearch(state: SearchState, deps?: Partial<HotelSearchDep
 
 Behaviour:
 
-- On mount and whenever `searchKey(state)` changes: try `takeHeldRun`. `fresh` dispatches `restore` (no request, R04.12.4). `expired` starts a search and sets `restored: "expired"` (R04.12.6). `none` starts a search.
+- On mount and whenever `searchKey(state)` changes: try `takeHeldRun`. `fresh` dispatches `restore` (no request, R04.12.4). `expired` starts a search and sets `restored: "expired"` (R04.12.6). `none` starts a search. A sort or filter change, and Knock or Knock again, skip the held run and search afresh from page 1 (R04.8.3; noted 2026-11-21).
 - Start: abort any previous run (one search in flight per page), dispatch `start`, arm the 45 s timer from `now()`, call `streamSearch`. Each frame dispatches an event. The first `results`, `done` or `error` calls `reportOutcome(key, ...)` for the Knock Promise.
-- Fallback (R04.6.2 as amended): on `StreamUnavailableError` before the first frame, poll `fetchSearchPage(toSearchRequest(state, 1, PAGE_SIZE))`; the next poll starts 1500 ms after the previous one started, while `progress < 1`. A failed poll ends the run with its Api_Error.
+- Fallback (R04.6.2 as amended): on `StreamUnavailableError` before the first frame, poll `fetchSearchPage(toSearchRequest(state, 1, PAGE_SIZE))`; the next poll starts `POLL_INTERVAL_MS` (2000 ms; amended 2026-11-21 from 1500 ms, which tripped `RL_SEARCH` 6 per 10 s) after the previous one started, while `progress < 1`. A failed poll ends the run with its Api_Error.
 - Timeout: at 45 s without completion, abort and dispatch `timeout` (status `timed_out`, hotels kept).
 - Rate limit: `rate_limited` with whole `retryAfter >= 1` sets the error; `SearchNotices` runs the countdown and calls `restart()` once at zero (`autoRetried` flag on the run). Otherwise the notice shows "Knock again".
 - `invalid_request` returns a redirect instruction to `ResultsPage` (Requirement 9.6).
@@ -365,7 +370,7 @@ export function useOpenDoor(args: {
 }): { open(index: number): void; opened: number | null };
 ```
 
-`open(index)`: if `opened !== null` return (R04.12.3). Otherwise, synchronously and in this order: set `opened`; `search.hold(index)` (stops a running search, status `stopped`, then holds); `emitDoorOpened({ propertyId, searchId, hotelName, doorIndex: index, currency: state.currency ?? DEFAULT_CURRENCY })`; `navigate(hotelHref(id, state), { state: HotelNavState })`. Nothing is awaited (R04.12.2). The list's item press, the "Open the door" Button, a click on the current door and the narrow tap target all call this function and nothing else (R04.12.1).
+`open(index)`: if `opened !== null` return (R04.12.3). If the run is still searching and no `searchId` has arrived yet, return without opening (amended 2026-11-21, R04.12.1); a hotel from a "Show more hotels" page carries that page's own `searchId` (`searchIdOf(hotelId)`). Otherwise, synchronously and in this order: set `opened`; `search.hold(index)` (stops a running search, status `stopped`, then holds); `emitDoorOpened({ propertyId, searchId, hotelName, doorIndex: index, currency: state.currency ?? DEFAULT_CURRENCY })`; `navigate(hotelHref(id, state), { state: HotelNavState })`. Nothing is awaited (R04.12.2). The list's item press, the "Open the door" Button, a click on the current door and the narrow tap target all call this function and nothing else (R04.12.1).
 
 ### Component 8: `ResultsPage` (`results-page.tsx`)
 
@@ -389,7 +394,7 @@ DOM order (also the tab order):
 - Invalid URL: `decodeSearch` fails, so `navigate("/?" + encode(partial), { replace: true, state: { invalid } })` (R04.4.5).
 - Current door: set to 0 when the first hotel arrives (R04.11.3), `null` while there are no hotels, unchanged when more arrive (R04.11.12), reset on restart (R04.11.13), set from the held run on restore.
 - Two-way sync (R04.7.10): `HotelList.onHighlight(id)` sets `current`; a change of `current` from the hall calls `controller.highlight(id)`. Equal values are ignored, so there is no loop. `listFocused` comes from `focusin` and `focusout` on the list and is passed to the hall to draw the ring on the current door.
-- Announcements through `useLiveRegion` (R04.5.6, R04.11.9, R04.10.5): "Searching for hotels" on start; "N hotels found" or "No hotels found" on completion; the error's plain meaning on failure; the status line when the guest changes the current door (not when the first result sets it); the count text when it changes while the door is shown. Each text is set once; repeating identical text clears the region for one frame first.
+- Announcements through `useLiveRegion` (R04.5.6, R04.11.9, R04.10.5): "Searching for hotels" on start; "N hotels found" or "No hotels found" on completion; the error's plain meaning on failure (for `session_required` and `session_rejected`, the `sessionAnnouncements` line; added 2026-11-21); the status line when the guest changes the current door (not when the first result sets it); the count text when it changes while the door is shown. Each text is set once; repeating identical text clears the region for one frame first.
 - Focus: the `h1` once per search start (R04.11.17) and on expiry (R04.12.6); on restore, `controller.highlight(id)` then `controller.focus()` (R04.12.4); the door heading when the door opens; the plate when the door closes (R04.10.4).
 - Sound: `useSound().play("door-knock")` exactly once when the run reaches `complete` from `searching` (never on restore, never for `empty` or errors) (R04.5.3, P04.3).
 - Dial change: nothing here depends on the level except `presentation`, so the run, `current`, the highlight, sort, filters and form values survive and no request is sent (R04.13.3).
@@ -409,7 +414,7 @@ export interface HotelListProps {
 
 - `Listbox` named "Hotels" (`aria-label`), `activation="manual"`, `value={null}` kept controlled so selection never sticks; `onValueChange(v, d)` with `d.reason === "item-press"` calls `onActivate`; `onHighlight` calls `onHighlight`.
 - Each `ListboxItem` has `value={hotel.id}` and `aria-label={optionLabel(hotel)}` (R04.7.2).
-- `presentation="visible"` (Lights On): a row shows the thumbnail (`loading="lazy"`, `alt` = hotel name, `md` then `sm`, placeholder with empty `alt` on missing or failed image, R04.7.7), name (Bodoni, `--nd-text-4`), stars, "Rated 8.6 by 412 guests", the total with "for 3 nights", and the cancellation line. Up to 4 skeleton rows (`aria-hidden`) while arriving.
+- `presentation="visible"` (Lights On): a row shows the thumbnail (`loading="lazy"`, `alt` = hotel name, `md` then `sm`, placeholder with empty `alt` on missing or failed image, R04.7.7), name (Bodoni, `--nd-text-4`), stars, "Rated 8.6 by 412 guests", the total as "USD 412 total for 3 nights" (`hotelCopy.totalFor`, so the visible text matches the option's accessible name for axe; amended 2026-11-21), and the cancellation line. Up to 4 skeleton rows (`aria-hidden`) while arriving.
 - `presentation="assistive"` (Dusk, Witching Hour): the same Listbox with the `sr-only` utility on its wrapper, rows render text only (no image request), no skeletons. It stays in the accessibility tree (R04.7.8).
 - "Show more hotels" is a Button after the list, returning `onShowMore()`'s Promise. The hall shows its own copy of the action (R04.11.12); both call the same function.
 
@@ -436,7 +441,7 @@ DOM (both modes; the mock's `.s-board > .s-door`):
 <section data-slot="search-door" data-mode="page|in-place" aria-labelledby="door-h">
   <div data-part="door">
     <DoorScenery />                               two handprints and raked "COME IN", aria-hidden, absent at Lights On
-    <h1|h2 id="door-h" tabindex="-1" data-part="plate">Night Desk <small>Search hotels</small></h1|h2>
+    <h1|h2 id="door-h" tabindex="-1" data-part="plate" aria-label="Night Desk, Search hotels">Night Desk <small>Search hotels</small></h1|h2>
     <form data-part="form" noValidate>
       <div data-part="where">                     Destination
         <div data-part="word" aria-hidden="true"><SearchEcho text=... height=mark-4/></div>
@@ -457,14 +462,14 @@ DOM (both modes; the mock's `.s-board > .s-door`):
 </section>
 ```
 
-`CostumeLabel` renders the mock's `.s-lab`: a costume line (Bodoni `--nd-weight-bold`, `--nd-text-1`, `--nd-tracking-caps`, uppercase, `--nd-brass-bright`, `aria-hidden`) above a small plain line (Newsreader `--nd-text-1`, `--nd-bone-dim`) whose first words are the real `<label>` text (`FieldLabel` or `ComboboxLabel`), so the accessible name is exactly the plain label.
+`CostumeLabel` renders the mock's `.s-lab`: a costume line (Bodoni `--nd-weight-bold`, `--nd-text-1`, `--nd-tracking-caps`, uppercase, `--nd-brass-bright`, `aria-hidden`) above a small plain line (Newsreader `--nd-text-1`, `--nd-bone-dim`) whose first words are the real `<label>` text (`FieldLabel` or `ComboboxLabel`), so the accessible name is exactly the plain label. Amended 2026-11-21 (owner review): both lines sit inside the real label element with a visually hidden comma, so the accessible name is costume then plain ("Where, Destination", "Cost under, Maximum total price"), WCAG 2.5.3 label in name; built as `costume-label.tsx`.
 
 | Field | Costume line | Plain label (accessible name) | Raked echo |
 |---|---|---|---|
-| Destination | Where | Destination (+ helper "It rakes in what you type.") | typed text, `--nd-mark-4` (`--nd-mark-3` below 768 px) |
-| Stay dates | Arriving, leaving | Stay dates | check-in and check-out day and month ("12 DEC"), `--nd-mark-2` each |
-| Guests (fieldset legend) | Guests | One mark each (legend text "Guests") | `Tally` of all guests, `--nd-mark-2` |
-| Maximum total price | Cost under | Maximum total price | the value, `chosen` (filter-on colour), `--nd-mark-2`, caption "USD, whole stay" |
+| Destination | Where | Destination (+ helper "It rakes in what you type.") | typed text in a `--nd-mark-4` box (`--nd-mark-3` below 768 px); glyphs `--nd-mark-3` wide, `--nd-mark-2` narrow, a long word scaled below the 40 px minimum (as built 2026-11-21, per mock) |
+| Stay dates | Arriving, leaving | Stay dates | check-in and check-out day and month ("12 DEC"), `--nd-mark-1` each (as built 2026-11-21: `--nd-mark-2` overflows the mock's 68 px well); shown only once both dates are chosen |
+| Guests (fieldset legend) | Guests | One mark each (legend text "Guests") | `Tally` of all guests, `--nd-mark-1` (as built 2026-11-21) |
+| Maximum total price | Cost under | Maximum total price | the value, `chosen` (filter-on colour), `--nd-mark-1` (as built 2026-11-21), caption "USD, whole stay"; no steppers on this field |
 | Stars (CheckboxGroup) | Have stars | Stars | none (typeset only, R04.8.9) |
 | Hotel name contains | Are called | Hotel name contains | none |
 | Sort by (Select) | In the order | Sort by | none |
@@ -479,8 +484,8 @@ DOM (both modes; the mock's `.s-board > .s-door`):
 
 Actions:
 
-- Page mode: `Button variant="primary"` with visible "Knock" and small "Search hotels", `aria-label="Search hotels"`, `focusableWhenDisabled`, `aria-describedby="knock-reasons"` while disabled. `onClick` returns `expectOutcome(key)` and then calls `navigate(resultsHref(state))` (R04.4.1, R04.4.6).
-- In place: "Knock again" (small "Search again", `aria-label="Search again"`, plain variant) calls `onKnockAgain(next)` and returns its Promise; "Walk the hall" (small "Show results", `aria-label="Show results"`, primary variant) calls `onWalkTheHall` (R04.4.8, R04.10.4). Order and variants follow the mock's `.s-go`.
+- Page mode: `Button variant="primary"` with visible "Knock" and small "Search hotels", `aria-label="Knock, search hotels"` (amended 2026-11-21), `focusableWhenDisabled`, `aria-describedby="knock-reasons"` while disabled. `onClick` returns `expectOutcome(key)` and then calls `navigate(resultsHref(state))` (R04.4.1, R04.4.6).
+- In place: "Knock again" (small "Search again", `aria-label="Knock again, search again"`, plain variant) calls `onKnockAgain(next)` and returns its Promise; "Walk the hall" (small "Show results", `aria-label="Walk the hall, show results"`, primary variant; both names amended 2026-11-21) calls `onWalkTheHall` (R04.4.8, R04.10.4). Order and variants follow the mock's `.s-go`.
 - Escape on the door (in place): if the event was handled by a popup (`event.defaultPrevented`) or any `[data-open]` element is inside the door, do nothing; else `onWalkTheHall()` (Requirement 10.5, 10.6).
 - Disabled reasons (plain type, one line each): "Choose a destination from the list.", "Choose check-in and check-out dates.", "Stay dates - <range rule>.", "Enter the age of child M in room N."
 
@@ -537,7 +542,7 @@ DOM (the mock's `.lh` stage, generated by React instead of the mock script):
 </div>
 ```
 
-`HallControls` (the mock's `.h-bar`): `<p data-part="status">` with the status line (plain text, not a live region; the page's live region announces it), then `Button` "Step back" (`aria-label="Previous hotel"`), `Button variant="primary"` "Open the door" (`aria-label="View this hotel"`), `Button` "Walk on" (`aria-label="Next hotel"`), and "Show more hotels" when `canShowMore` and the current door is the last shown (R04.11.12). Disabled Buttons use `focusableWhenDisabled` and `aria-describedby` to a plain reason under the bar: "This is the first door.", "This is the last door.", "No doors yet." (R04.11.4, Requirement 11.5). `HallControls` takes `plainLines: boolean` (default false) to add the small plain line inside each Button if the 2.5.3 check fails.
+`HallControls` (the mock's `.h-bar`): `<p data-part="status">` with the status line (plain text, not a live region; the page's live region announces it), then `Button` "Step back" (`aria-label="Step back, previous hotel"`), `Button variant="primary"` "Open the door" (`aria-label="Open the door, view this hotel"`), `Button` "Walk on" (`aria-label="Walk on, next hotel"`; names amended 2026-11-21), and "Show more hotels" when `canShowMore` and the current door is the last shown (R04.11.12). Disabled Buttons use `focusableWhenDisabled` and `aria-describedby` to a plain reason under the bar: "This is the first door.", "This is the last door.", "No doors yet." (R04.11.4, Requirement 11.5). `HallControls` takes `plainLines: boolean` (default false) to add the small plain line inside each Button if the 2.5.3 check fails.
 
 Input handling in `Hall`:
 
@@ -598,7 +603,7 @@ All values are the mock's, in CSS pixels unless stated. `hallStyle()` returns th
 |---|---|---|
 | `PERSPECTIVE` | 700 | `.h-view { perspective: 700px }` |
 | `EYE_Z` | 700 | `.h-eye { transform: translateZ(700px) }` |
-| `HORIZON_WIDE`, `HORIZON_NARROW` | `"42%"`, `"38%"` | `--oy` |
+| `HORIZON_WIDE`, `HORIZON_MID`, `HORIZON_NARROW` | `"max(42%, 296px)"`, `"max(42%, 392px)"` (48rem to 75rem), `"max(38%, 284px)"` (as built 2026-11-21: pixel minimums keep the current blade sign inside the stage; narrow is lower than the mock's 255 px) | `--oy` |
 | `HALL_BLOCK` | `"clamp(35rem, calc(100svh - 7rem), 50rem)"` | 800 px stage; narrow `clamp(560px, 100svh - 110px, 760px)` |
 | `HALF_WIDTH` | `"clamp(100px, 25cqi, 300px)"` | `--hw` (hall root is an inline-size container) |
 | `SIGN_WIDTH` | `"clamp(104px, 13cqi, 150px)"` | `--sw` |
@@ -661,13 +666,13 @@ export function eyeOpacity(args: { figure: number; current: number }): number;  
 The rule (coordinator 2026-11-20, owner instruction "match the mock"): every mock scenery piece is adapted, not dropped, unless a hard rule forbids it. All pieces are inline SVG or shared drawing components, `aria-hidden`, non-interactive, under content (`--nd-z-scenery`), and absent at Lights On (the hall is not rendered there).
 
 - Wall pieces cycle through the mock's `WALL` list (tally, hand, tear-hand, hands, tally, tear, hand) by segment index and sit only on the wall opposite the door (the mock's rule `d ? WALL[i] : ""`), never on a leaf, frame or sign.
-- Wall tallies are not free scenery: a `"tally"` slot draws `Tally count={nights}` at `--nd-mark-3`, rotated as in the mock (`-2deg`, `3deg`), so the marks count the nights of the stay "the way days are counted on a cell wall" (mock copy). The night count is plain text in every Hotel_List option label ("for 3 nights"). When `nights` is above `MAX_TALLY_MARKS` the slot is left empty rather than showing a typeset number on the wall (Requirement 11.21). The colour is `Tally`'s own; nothing overrides it.
-- Claw marks: on the leaves of door 1 (segment 0) and door 6 (segment 5), at the mock's places (`150, 270, 12deg` and `60, 250, -9deg` in leaf pixels, stored in `hall-geometry.ts`), drawn only by `ClawMarks` from `src/components/claw-marks.tsx`, inside the leaf's panel and never over the number plate, the knob or the blade sign. No boards and no paper on any leaf.
+- Wall tallies are not free scenery: a `"tally"` slot draws `Tally count={nights}` at `--nd-mark-3` (as built 2026-11-21, lowered for a long stay so its gates still end on the wall; `Tally` keeps its minimum), rotated as in the mock (`-2deg`, `3deg`), so the marks count the nights of the stay "the way days are counted on a cell wall" (mock copy). The night count is plain text in every Hotel_List option label ("for 3 nights"). When `nights` is above `MAX_TALLY_MARKS` the slot is left empty rather than showing a typeset number on the wall (Requirement 11.21). The colour is `Tally`'s own; nothing overrides it.
+- Claw marks: on the leaves of door 1 (segment 0) and door 6 (segment 5), at the mock's places (`150, 270, 12deg` and `60, 250, -9deg` in leaf pixels, stored in `hall-geometry.ts`), drawn only by `ClawMarks` from `src/components/claw-marks.tsx` at `--nd-mark-4` (as built 2026-11-21: the gouges cross the panel moulding by about 10 px; the mock's gouge is about 150 px, and the lane 0 default of `--nd-mark-3`, about 80 px, read too small; the colours are the shared raked colours, not the mock's dark gouge), inside the leaf's panel and never over the number plate, the knob or the blade sign. No boards and no paper on any leaf.
 - Floor: footprints on segments 0 to 3 with opacity `min(0.9, 0.3 + i * 0.28)`, the drag trail from segment 4 on and in the tail.
 - The slump sits by door 6, as in the mock: in segment 5, on the floor against the wall opposite door 6 (`SLUMP_X`, `SLUMP_Y`, `SLUMP_Z`), never in front of a leaf, frame, sign or Button. It is a plain silhouette: one flat `--nd-ground` fill, no face, no wound, no detail, with a soft `--nd-shade` shadow. With fewer than 6 doors it sits in the first tail segment instead. Under `[data-scenery="changing"]` it fades out (opacity over `--nd-dur-walk`) once the guest has walked past door 6 and steps back, as the mock's `is-gone`; the flag resets per `searchKey`.
 - The pool sits in the first tail segment, after the last door, against the wall, so it never reads as part of a hotel.
 - The mouth (segment -1) has `sconce: true`: a wall bracket on the left wall with a round glass, steady light, no cord and no conical shade, so its form differs from a Lamp; it sits outside the row of ceiling Lamps, is `aria-hidden`, and is never counted in `lit` or in the progress value (Requirement 11.22). The mock's dying lamp (`.h-dy`, a lamp that flickers out near the figure) is not built: a Lamp is a found door, and a flickering one would misstate progress.
-- `figureDepth = max(current + FIGURE_NEAR, lastDrawnDoor + 1 + FIGURE_CLEAR, current + FIGURE_FAR - creep * CREEP_STEP)` where `lastDrawnDoor = min(doorCount - 1, current + DOORS_AHEAD)`. The figure is never in front of a drawn door, a sign or a lamp (P04.18).
+- `figureDepth = max(current + FIGURE_NEAR, lastDrawnDoor + 1 + FIGURE_CLEAR, current + FIGURE_FAR - creep * CREEP_STEP)` where `lastDrawnDoor = min(doorCount - 1, current + DOORS_AHEAD)`. As built (2026-11-21) the far term is capped at the hall's end, `min(current + FIGURE_FAR, doorCount + TAIL_SEGMENTS - FIGURE_CLEAR) - creep * CREEP_STEP`, so the figure never stands beyond the last tail segment. The figure is never in front of a drawn door, a sign or a lamp (P04.18).
 - The figure's eyes: only under `[data-scenery="changing"]` (Witching Hour), two points of light in the figure's head (`EYE_R` in the SVG's own units, `fill: var(--nd-bone)`), opacity `eyeOpacity = clamp(EYE_MIN, 1 - (figure - current - FIGURE_NEAR) / EYE_FADE, EYE_MAX)`, so they stay faint and brighten a little as it creeps nearer. No other facial feature. Owner-review item.
 
 ## Visual design: the search door (mock `.s-board`)
@@ -705,7 +710,7 @@ Scoped under `[data-slot="hall"]`. Geometry comes from `--hall-*` (set from `hal
 | Stage | `#030202`, `#e9dcc0` text, Newsreader 16 px | `background: var(--nd-ground)`, `color: var(--nd-bone)`, `font: var(--nd-text-2)/var(--nd-leading-body) var(--nd-font-ui)`; `block-size: var(--hall-block)`; `container-type: inline-size`; `position: relative; overflow: hidden; isolation: isolate` |
 | View | `perspective: 700px`, origin `50% 42%` (38% narrow) | `perspective: var(--hall-perspective)`, `perspective-origin: 50% var(--hall-horizon)`; narrow (`width < 48rem`) the horizon var switches and the view starts below the plate strip (`inset-block-start: var(--nd-space-8)`) |
 | Eye | at the horizon, `translateZ(700px)`, tilt transition 0.5 s ease-out | `transform: translateZ(var(--hall-eye-z)) rotateY(calc(var(--hall-tilt-x) * var(--hall-tilt-y-deg) * var(--nd-motion-travel))) rotateX(...)`, `transition: transform var(--nd-dur-3) var(--nd-ease-out)` |
-| Track (walking) | `translate3d(0, 0, c * 600 - 300px)`, transition 1 s `cubic-bezier(.45, .05, .3, 1)` | `transform: translate3d(0, 0, calc(var(--current) * var(--hall-seg) - var(--hall-stand)))`, `transition: transform var(--nd-dur-walk) var(--nd-ease-walk)` (exactly the mock's values; 0 s under reduced motion, so a cut). `[data-cut]` sets `transition: none` for the restore frame (R04.12.7) |
+| Track (walking) | `translate3d(0, 0, c * 600 - 300px)`, transition 1 s `cubic-bezier(.45, .05, .3, 1)` | `transform: translate3d(0, 0, calc(var(--current) * var(--hall-seg) - var(--hall-stand)))`, `transition: transform var(--nd-dur-walk) var(--nd-ease-walk)` (exactly the mock's values; 0 s under reduced motion, so a cut). `[data-cut]` sets `transition: none` for the restore frame (R04.12.7). As built (2026-11-21) a step of more than one door, or a step taken while a walk is still under way, is also a cut |
 | Segment | `translateZ(i * -600px)`, `preserve-3d` | `transform: translateZ(calc(var(--i) * var(--hall-seg) * -1))`; each child `position: absolute; transform-origin: 0 0` |
 | Darkness | per segment `::after` `#030101` at `--dk`, 0.6 s linear | `::after { background: var(--nd-shade); opacity: var(--seg-dark); transition: opacity calc(var(--nd-dur-3) * var(--nd-motion-travel)) linear }` on walls, floor, ceiling, leaf and sign; `--seg-dark` from `segmentDarkness` |
 | Walls | 600 x 540; left `translate3d(-hw, -240px, 0) rotateY(90deg)`, right `translate3d(hw, -240px, -600px) rotateY(-90deg)`; lamp light at the top, skirting, top shade, damp stains, a blood stain, two paper seams, damask | `background:` lamplight `radial-gradient(ellipse 50% 56% at var(--lx) 0, color-mix(in srgb, var(--nd-lamp) 30%, transparent), transparent 70%)` only on `[data-lit]` segments; skirting bands `var(--nd-ground-sunken)`, `var(--nd-line)`, `var(--nd-ground-raised)` at `--hall-skirt-*`; top shade and stains `color-mix(in srgb, var(--nd-shade) 60%, transparent)`; blood stain `color-mix(in srgb, var(--nd-blood-dry) 55%, transparent)`; seams `color-mix(in srgb, var(--nd-wood-deep) 50%, transparent)`; then `var(--nd-damask-pattern) 0 0 / var(--nd-damask-tile), var(--nd-damask)` |
@@ -781,7 +786,7 @@ start(state):
   catch StreamUnavailableError before first frame:
     loop while progress < 1 and not aborted:
       t0 = now(); page = await fetchSearchPage(toSearchRequest(state, 1, PAGE_SIZE)); dispatch(page)
-      await sleep(max(0, 1500 - (now() - t0)))
+      await sleep(max(0, POLL_INTERVAL_MS - (now() - t0)))   // 2000 ms, amended 2026-11-21
   catch ApiClientError e: dispatch(error, e.body)
   first terminal or first results -> reportOutcome(key, outcome)
 ```
@@ -813,9 +818,9 @@ walkTo(index):
 | `ignoredFilters` not empty | none | "The booking system ignored these filters: Maximum total price, Stars." | Stays until the next restart |
 | Next page failed | none | "More hotels could not be loaded." | "Show more hotels" stays available |
 | Places lookup failed | none | "Destination - the place list could not be loaded." | "Try again" repeats the lookup with the current text |
-| `session_required` that the client cannot recover, `session_rejected` | as the app shell's `ApiErrorState` | as the app shell's | as the app shell's |
+| `session_required` that the client cannot recover, `session_rejected` | as the app shell's `ApiErrorState` | as the app shell's | as the app shell's; the live region also announces the matching `sessionAnnouncements` line from `copy.ts`, with a "Walk the hall" variant while the door is shown in place (added 2026-11-21) |
 
-Every "Knock again" here is a `Button` with visible "Knock again" and `aria-label="Search again"` (R04.4.9). Notices keep the brass plate working (R04.9.3). No message blames the guest, and none is raked.
+Every "Knock again" here is a `Button` with visible "Knock again" and `aria-label="Knock again, search again"` (R04.4.9, amended 2026-11-21). Notices keep the brass plate working (R04.9.3). No message blames the guest, and none is raked.
 
 ## Testing Strategy
 
@@ -844,7 +849,7 @@ Vitest with fast-check, `numRuns` at least 100, seeds recorded as regression `ex
 ### Example and component tests
 
 - `use-places`: no request under 3 characters; one request 250 ms after the last keystroke; an earlier request aborted; a late response of an aborted request ignored; "Try again" repeats with the current text.
-- `use-hotel-search` with a fake stream: fallback on `StreamUnavailableError` only; no fallback on an `ApiError` response; poll cadence of 1500 ms start to start; 45 s timeout keeps hotels; abort on unmount and key change; rate-limit retry exactly once; `showMore` reveals locally before it requests; restore makes zero requests.
+- `use-hotel-search` with a fake stream: fallback on `StreamUnavailableError` only; no fallback on an `ApiError` response; poll cadence of 2000 ms start to start (amended 2026-11-21); 45 s timeout keeps hotels; abort on unmount and key change; rate-limit retry exactly once; `showMore` reveals locally before it requests; restore makes zero requests.
 - `ResultsPage`: exactly one `progressbar` named "Search progress" with `aria-valuenow = round(progress * 100)`; the live region sequence for start, a door change, completion; no announcement on arrival; focus on the `h1` once; dial change keeps the run, the current door and the highlight and sends no request; Lights On renders no hall, a visible Progress and the list; invalid URL redirects with the invalid names.
 - `HotelList`: arrows move the highlight and never navigate; Enter, Space and click open; labels match `optionLabel`; failed image shows the placeholder and the row still opens.
 - `Hall`: no door, sign or lamp before the first result; the three Buttons with accessible names and disabled reasons; Arrow Up and Arrow Down; click routing (current door opens, another door walks, elsewhere walks on); input ignored after open; no text "left" or "unavailable" anywhere; the scene is `aria-hidden` with no focusable descendant except itself at `tabIndex=-1`; under reduced motion `getAnimations()` on the hall is empty. Scenery: the count of `[data-part="lamp"][data-lit]` equals `lit` with the mouth sconce present; claw marks only on the leaves of doors 1 and 6 and never inside the number plate, knob or sign boxes; the wall tallies show `nights` and are absent above `MAX_TALLY_MARKS`; the slump is in segment 5 with 6 or more doors, else in the first tail segment; the eye circles exist only at `scenery === "changing"`.
@@ -1012,8 +1017,8 @@ What 04 hands to 05 and 06. 05 and 06 import only from `src/lib/handoff/` and `s
 
 ## Open questions
 
-- WCAG 2.5.3 for the costume labels "Where" over "Destination" and for the hall Buttons without a small plain line. Test with speech input; `HallControls plainLines` and the label layout switch with one change each.
-- The Date Picker's range value is `null` until both ends are valid, so the check-in echo appears when the range is complete, not when the first end is chosen (R04.2.6 "when a check-in or check-out date is chosen"). Check during implementation whether the SDK exposes the pending start; if it does, echo it at once.
+- WCAG 2.5.3 for the costume labels "Where" over "Destination" and for the hall Buttons without a small plain line. Test with speech input; `HallControls plainLines` and the label layout switch with one change each. Settled 2026-11-21 (coordinator, pending owner review): accessible names begin with the visible costume words; see Implementation notes.
+- The Date Picker's range value is `null` until both ends are valid, so the check-in echo appears when the range is complete, not when the first end is chosen (R04.2.6 "when a check-in or check-out date is chosen"). Check during implementation whether the SDK exposes the pending start; if it does, echo it at once. As built 2026-11-21: the date echoes appear only once both dates are chosen.
 - Whether the partner stream delivers every result or only a first page. The engine handles both (local reveal first, then `page` requests), and de-duplicates.
 - `--nd-nail-size` (nail dot on the door plate) and breakpoint tokens do not exist. Nail: request in `docs/handoff/token-requests.md` with `TODO(token)`. Breakpoints cannot be custom properties inside media queries, so `48rem` is written in `hall.css` and `search-door.css` and named `NARROW_BELOW` in `hall-geometry.ts` for scripts.
 - `ambient-hall` is not a `SoundCue` yet; the hall plays no ambient bed until the design-system spec adds it.
@@ -1021,3 +1026,57 @@ What 04 hands to 05 and 06. 05 and 06 import only from `src/lib/handoff/` and `s
 - Brief 05 R05.7.3 searches with `locationType` `property_id`, which the partner proxy rejects (R5.16, owner rule). 04 has no `property_id` path; the 05 spec keeps its stopgap and records the owner decision.
 - Owner review (coordinator 2026-11-20, mock fidelity): the figure's eyes at Witching Hour (the plan says "no faces"; built as two faint points of light only), "COME IN" (steering: scenery is never aimed at the guest in words), claw marks on door leaves (steering: no damage reads as part of a named hotel), the wall tallies bound to nights (a new data meaning for `Tally`), the mouth sconce, and the dying lamp, which stays unbuilt because a Lamp is progress. Each switches off with one change in `scenery-plan.ts` or `hall-scenery.tsx` if the owner declines it.
 - `ClawMarks` is a new component in `src/components/` that the design-system spec did not list. It uses only that spec's `RakedDrawing` and `tallyStrokes`; the design-system owner may take it over.
+
+## Implementation notes (2026-11-21)
+
+What the build changed against this design, folded into the sections above. Items marked "owner review" wait for the owner's design review.
+
+Lane 0 (tasks 0.1 to 0.10):
+
+- `SearchState.currency` is typed `SupportedCurrency`, not `string` (Component 1).
+- `ln` allows 1 to 200 code points (`MAX_LOCATION_NAME`), not 120, because place names run up to 200 (Component 1).
+- `HotelSearch` gains `moreError` and `restoredDoor` (Component 6).
+- `expectOutcome(key, clock?, timeoutMs?)` takes the whole clock or none, so a fake timer handle never reaches the real `clearTimeout` (Files).
+- `encodeSearchParts(state: Partial<SearchState>)` is a new export of `search-url.ts`, used by `hotelHref` and `encodeSearch` (Component 1).
+- `countText(0)` reads "0 hotels so far"; `foundText(0)` reads "No hotels found" (Files, R04.5.6, R04.8.7).
+- Outside the lane: `src/components/listbox.tsx` re-exports `createListboxController`, `ListboxController` and `ListHighlightDetails`; `shared/currency.ts` gains `currencyExponent`, which `worker/partner/normalize.ts` also uses (Files).
+- `ClawMarks` is drawn at `--nd-mark-4` in the hall (lane 0 started at `--nd-mark-3`, about 80 px; the mock's gouge is about 150 px) and uses the shared raked colours, not the mock's dark gouge (Scenery plan).
+- Dismissed: hotel ids "." and ".." as a precondition here; the partner proxy should reject them at its boundary.
+
+Coordinator decision (owner review), WCAG 2.5.3:
+
+- Every costume control's accessible name is the visible costume words, then the plain meaning, for example "Knock, search hotels", because axe reported `label-content-name-mismatch` (serious). The plan had the name "Search hotels". Amended R04.1.1, R04.2.1, R04.4.1, R04.4.8, R04.4.9, R04.8.2, R04.10.4 and R04.11.4 (Key design decisions, Component 11, Component 12, Error Handling).
+
+Lane A, search door (tasks 3.1 to 3.11; P04.5, P04.15 to P04.17):
+
+- Names "Knock, search hotels", "Knock again, search again", "Walk the hall, show results"; field labels "Where, Destination" and "Cost under, Maximum total price" through the new `costume-label.tsx` (owner review).
+- The heading at `/` reads "Night Desk Search hotels" on screen, with `aria-label="Night Desk, Search hotels"` (check in the final design review).
+- Echo sizes follow the mock: destination glyphs `--nd-mark-3` wide and `--nd-mark-2` narrow, a long word scaled below the 40 px minimum; dates, tally and price at `--nd-mark-1`; the price field has no steppers; the date echoes appear only once both dates are chosen (Component 11, Open questions).
+- `TODO(token)` for `--nd-nail-size` stays open (Open questions). The stepper names moved into `copy.ts` in the polish pass.
+- Outside the lane: `copy.ts`, `copy.test.ts`, `shell.test.tsx`, `e2e/smoke.spec.ts`; new `costume-label.tsx` and `stepper-names.ts` (the latter later folded into `copy.ts`).
+
+Lane B, engine and results page (tasks 1.1 to 1.13, 2.1 to 2.7, 5.1 to 5.3):
+
+- Rows show "USD 412 total for 3 nights" (`hotelCopy.totalFor`) so the visible text matches the option's accessible name (Component 9, R04.7.2 example).
+- A hotel cannot be opened until the stream's `searchId` has arrived (Component 7, R04.12.1).
+- A sort or filter change skips the held run and searches afresh (Component 6).
+- Fallback polling every 2 s start to start (`POLL_INTERVAL_MS`), not 1.5 s, which tripped `RL_SEARCH` (6 per 10 s); matches 05 lane D (Component 6, Algorithmic Pseudocode, Testing, R04.6.2).
+- Session errors are announced in the live region through `sessionAnnouncements` in `copy.ts` (Component 8, Error Handling).
+- Outside the lane: `shell.test.tsx`, `e2e/smoke.spec.ts`.
+
+Polish pass:
+
+- `POLL_INTERVAL_MS` 2000, `sessionAnnouncements` and the stepper names in `copy.ts`, the heading `aria-label` "Night Desk, Search hotels".
+- The horizon has pixel minimums: `max(42%, 296px)` wide, `max(42%, 392px)` from 48rem to 75rem, `max(38%, 284px)` narrow (lower than the mock's 255 px) (Geometry).
+- Open for the final polish, in the shell and not in this feature: the header dial wraps to three rows at 320 px; the route fallback is plain "Loading" text; the plate height against the sign at mid widths with a long destination.
+
+Lane C, hall (tasks 4.1 to 4.12):
+
+- `figureDepth` caps the far term at the hall's end (Scenery plan).
+- A step of more than one door, or a step taken during a walk, is a cut (Visual design: the hall, Track).
+- A long stay's wall tally is lowered so its gates still end on the wall (Scenery plan).
+- The horizon pixel minimums above, wide and narrow.
+- Claw marks at `--nd-mark-4` cross the panel moulding by about 10 px (Scenery plan).
+- The flaky P03.26 (seed 901926348) seen again; it belongs to spec 03 and was fixed on `feat/p3-flaky` (exact BigInt minor-unit scaling).
+
+Tasks left open: 5.3 (the Playwright performance marks; the 200-hotel component test is done) and the stretch tasks 6.1 to 6.4.
