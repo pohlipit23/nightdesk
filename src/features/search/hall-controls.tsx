@@ -78,7 +78,15 @@ export function HallControls({
   return (
     <>
       {current !== null && (
-        <Button data-part="tap" data-side={doorSideOf(current)} tabIndex={-1} aria-hidden="true" onClick={() => onOpen()}>
+        <Button
+          data-part="tap"
+          data-side={doorSideOf(current)}
+          tabIndex={-1}
+          aria-hidden="true"
+          // A press must not leave focus on this hidden duplicate of "Open the door".
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onOpen()}
+        >
           <span data-part="tap-tag">{openDoorTag(current + 1)}</span>
         </Button>
       )}
@@ -119,14 +127,14 @@ export function HallControls({
         {showsMore && (
           <Button
             data-part="show-more"
+            ref={(node: HTMLButtonElement | null) => {
+              if (!node) return;
+              // Detached before it leaves the DOM: note whether it still holds focus at that moment.
+              return () => {
+                moreHadFocus.current = document.activeElement === node;
+              };
+            }}
             onClick={() => onShowMore()}
-            onFocus={() => {
-              moreHadFocus.current = true;
-            }}
-            onBlur={(event) => {
-              // A blur with somewhere to go is the guest moving on; removal blurs with nowhere to go.
-              if (event.relatedTarget) moreHadFocus.current = false;
-            }}
           >
             {resultsCopy.showMore}
           </Button>

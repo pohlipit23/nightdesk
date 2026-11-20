@@ -15,8 +15,8 @@ import type { HallProps } from "./types";
 import "./hall.css";
 
 interface Handlers {
-  /** Walks one door on (+1) or back (-1); true when the current door changed. */
-  step(direction: 1 | -1): boolean;
+  /** Walks one door on (+1) or back (-1); true when the current door changed or more doors were asked for. */
+  arrow(direction: 1 | -1): boolean;
   /** A click in the view, on a door leaf (its index) or elsewhere (null). */
   clickAt(index: number | null): void;
   frozen: boolean;
@@ -62,14 +62,15 @@ export function Hall({
   };
   // Both ways of asking for more doors share one guard: nothing after a door is opened, and one request at
   // a time, so "Show more hotels" and "Walk on" never start a second page while the first is loading.
-  const moreInFlight = useRef<Promise<void> | null>(null);
+  // The guard belongs to one search: a page still loading for an earlier search never blocks this one.
+  const moreInFlight = useRef<{ key: string; request: Promise<void> } | null>(null);
   const showMore = (): Promise<void> => {
     if (frozen || !canShowMore) return Promise.resolve();
-    if (moreInFlight.current) return moreInFlight.current;
+    if (moreInFlight.current?.key === searchKey) return moreInFlight.current.request;
     const request = Promise.resolve(onShowMore()).finally(() => {
-      moreInFlight.current = null;
+      if (moreInFlight.current?.request === request) moreInFlight.current = null;
     });
-    moreInFlight.current = request;
+    moreInFlight.current = { key: searchKey, request };
     return request;
   };
   const walkOn = (): void | Promise<void> => {
@@ -77,6 +78,16 @@ export function Hall({
     if (step(1)) return;
     // At the last door with more to show, Walk on brings the next doors in (R04.11.5, R04.11.12).
     if (hasCurrent && at === doors.length - 1 && canShowMore) return showMore();
+  };
+  // Arrow Up does what Walk on does, including bringing more doors in at the last door.
+  const arrow = (direction: 1 | -1): boolean => {
+    if (step(direction)) return true;
+    if (direction === 1 && !frozen && hasCurrent && at === doors.length - 1 && canShowMore) {
+      // A failed page shows in the results page's own error line; the key press needs no answer.
+      showMore().catch(() => {});
+      return true;
+    }
+    return false;
   };
   const clickAt = (index: number | null) => {
     if (frozen) return;
@@ -87,7 +98,7 @@ export function Hall({
 
   const handlers = useRef<Handlers | null>(null);
   useLayoutEffect(() => {
-    handlers.current = { step, clickAt, frozen };
+    handlers.current = { arrow, clickAt, frozen };
   });
 
   // Native listeners: the view is aria-hidden and only a pointer target; its keyboard path is the bar and
@@ -103,7 +114,7 @@ export function Hall({
       // The scene and the three walking Buttons only (R04.11.7); "Show more hotels" keeps its own keys.
       const walking = target?.closest('[data-part="step-back"], [data-part="open"], [data-part="walk-on"]');
       if (!target || !(target === scene || walking)) return;
-      if (handlers.current?.step(event.key === "ArrowUp" ? 1 : -1)) event.preventDefault();
+      if (handlers.current?.arrow(event.key === "ArrowUp" ? 1 : -1)) event.preventDefault();
     };
     const onClick = (event: MouseEvent) => {
       const leaf = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-door-index]") : null;
@@ -147,8 +158,19 @@ export function Hall({
 
   // A jump of more than one door is a cut: the drawn window moves at once, so a walk past doors that are
   // no longer drawn would show gaps in the corridor.
-  const [walk, setWalk] = useState({ at, jump: false });
-  if (walk.at !== at) setWalk({ at, jump: walk.at >= 0 && at >= 0 && Math.abs(at - walk.at) > 1 });
+  // A step taken while the last one is still under way is a cut too: the segment the eye is still in may
+  // already be gone. The cut lasts until the walk would have ended, then later changes animate again.
+  const [walk, setWalk] = useState({ at, cut: false, moving: false });
+  if (walk.at !== at) {
+    const jump = walk.at >= 0 && at >= 0 && Math.abs(at - walk.at) > 1;
+    setWalk({ at, cut: jump || walk.moving, moving: true });
+  }
+  const walkMs = profile.durMs.walk;
+  useEffect(() => {
+    if (!walk.moving) return;
+    const id = window.setTimeout(() => setWalk((w) => ({ ...w, cut: false, moving: false })), walkMs);
+    return () => window.clearTimeout(id);
+  }, [walk.moving, walk.at, walkMs]);
 
   return (
     <div
@@ -156,7 +178,8 @@ export function Hall({
       data-slot="hall"
       style={hallStyle()}
       data-list-focus={listFocused ? "" : undefined}
-      data-cut={cut || walk.jump || doors.length === 0 ? "" : undefined}
+      data-cut={cut || walk.cut || doors.length === 0 ? "" : undefined}
+      data-arriving={status === "searching" ? "" : undefined}
       data-creeping={dip ? "" : undefined}
       data-opened={frozen ? "" : undefined}
     >

@@ -9,7 +9,8 @@ export const PERSPECTIVE = 700;
 /** `.h-eye { transform: translateZ(700px) }`: the eye sits at the perspective point. */
 export const EYE_Z = 700;
 /** Height of the horizon in the view (`--oy`), wide and narrow. */
-export const HORIZON_WIDE = "42%";
+/** On a short wide stage the horizon keeps the current door's blade sign inside the stage. */
+export const HORIZON_WIDE = "max(42%, 296px)";
 export const HORIZON_NARROW = "38%";
 /** Block size of the hall: the mock's 800 px stage, and its narrow `clamp(560px, 100svh - 110px, 760px)`. */
 export const HALL_BLOCK = "clamp(35rem, calc(100svh - 7rem), 50rem)";
@@ -43,6 +44,8 @@ export const FRAME_EDGE = 14;
 /** The leaf's top and depth in its segment (`.h-leaf`): it fills the door hole of the wall. */
 export const LEAF_Y = WALL_TOP + DOOR_TOP;
 export const LEAF_Z = -(DOOR_X + DOOR_W);
+/** The leaf stands this far in front of its wall, so it covers the hole without touching the wall plane. */
+export const LEAF_INSET = 1;
 /** Panel moulding inset on the leaf: block-start, inline, block-end (`.h-leaf::before`). */
 export const PANEL_INSET = [70, 40, 56] as const;
 /** The brass door number (`.h-no`): place and size on the leaf. */
@@ -220,6 +223,7 @@ export function hallStyle(): CSSProperties {
     "--hall-frame-edge": px(FRAME_EDGE),
     "--hall-leaf-y": px(LEAF_Y),
     "--hall-leaf-z": px(LEAF_Z),
+    "--hall-leaf-inset": px(LEAF_INSET),
     "--hall-panel-inset": PANEL_INSET.map(px).join(" "),
     "--hall-plate-x": px(PLATE_X),
     "--hall-plate-y": px(PLATE_Y),

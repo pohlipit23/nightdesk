@@ -409,12 +409,43 @@ describe("Hall", () => {
     expect(props.onWalkTo).not.toHaveBeenCalled();
   });
 
-  it("cuts a jump of more than one door and walks a single step", () => {
+  it("cuts a jump of more than one door, and a step taken during a walk, then walks again", () => {
+    vi.useFakeTimers();
     const { root, rerender } = renderHall({ hotels: hotels(12), current: 1 });
     rerender({ current: 6 });
     expect(root).toHaveAttribute("data-cut");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(root).not.toHaveAttribute("data-cut");
     rerender({ current: 7 });
     expect(root).not.toHaveAttribute("data-cut");
+    rerender({ current: 8 });
+    expect(root).toHaveAttribute("data-cut");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(root).not.toHaveAttribute("data-cut");
+  });
+
+  it("brings more doors in at Arrow Up on the last door, as Walk on does", () => {
+    const { props, view } = renderHall({ current: 6, canShowMore: true });
+    expect(fireEvent.keyDown(view, { key: "ArrowUp" })).toBe(false);
+    expect(props.onShowMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks again for a new search while an earlier search's page is still loading", () => {
+    const onShowMore = vi.fn(() => new Promise<void>(() => {}));
+    const { rerender } = renderHall({ current: 6, canShowMore: true, onShowMore });
+    fireEvent.click(screen.getByRole("button", { name: "Show more hotels" }));
+    rerender({ searchKey: "k2" });
+    fireEvent.click(screen.getByRole("button", { name: "Next hotel" }));
+    expect(onShowMore).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps focus where the guest left it when Show more hotels goes away", () => {
+    const { rerender } = renderHall({ current: 6, canShowMore: true });
+    const view = document.querySelector('[data-part="view"]') as HTMLElement;
+    act(() => screen.getByRole("button", { name: "Show more hotels" }).focus());
+    act(() => view.focus());
+    rerender({ hotels: hotels(9), lit: 9 });
+    expect(view).toHaveFocus();
   });
 
   it("fits a long stay's tally on the wall", () => {
@@ -443,6 +474,28 @@ describe("Hall", () => {
     act(() => vi.advanceTimersByTime(2000));
     hidden.mockRestore();
     expect(figure()).toBe(start);
+  });
+
+  it("lets the last creep step finish under the dip before the light returns", () => {
+    vi.useFakeTimers();
+    state.view = WITCHING;
+    const { root } = renderHall({ hotels: hotels(3) });
+    const dip = () => root.querySelector('[data-part="dip"]') as HTMLElement;
+    const figure = () => Number((root.querySelector('[data-part="figure"]') as HTMLElement).style.getPropertyValue("--figure"));
+    for (let step = 0; step < 4; step++) {
+      // The interval keeps its beat: a dip every 9 s, lasting two walk durations.
+      act(() => vi.advanceTimersByTime(step === 0 ? 9000 : 7000));
+      expect(dip()).toHaveAttribute("data-dip");
+      act(() => vi.advanceTimersByTime(1000));
+      expect(dip()).toHaveAttribute("data-dip");
+      expect(root).toHaveAttribute("data-creeping");
+      act(() => vi.advanceTimersByTime(1000));
+      expect(dip()).not.toHaveAttribute("data-dip");
+    }
+    const nearest = figure();
+    act(() => vi.advanceTimersByTime(30000));
+    expect(dip()).not.toHaveAttribute("data-dip");
+    expect(figure()).toBe(nearest);
   });
 
   it("starts no dip when the figure cannot come any nearer", () => {

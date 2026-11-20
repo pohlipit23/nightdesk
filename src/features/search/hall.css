@@ -38,6 +38,11 @@
   outline: none;
 }
 
+[data-slot="hall"] [data-part="view"]:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: calc(var(--nd-focus-width) * -2);
+}
+
 [data-slot="hall"][data-opened] [data-part="view"] {
   cursor: default;
 }
@@ -362,9 +367,10 @@
   opacity: 0.9;
 }
 
-/* A door that arrives already lit fades its lamp on too; a restore shows it lit at once. */
+/* While results arrive, a door that arrives already lit fades its lamp on; a lamp of a finished search
+   that comes back into the drawn window, or a restore, shows it lit at once. */
 @starting-style {
-  [data-slot="hall"]:not([data-cut]) [data-part="lamp"][data-lit]::after {
+  [data-slot="hall"][data-arriving]:not([data-cut]) [data-part="lamp"][data-lit]::after {
     opacity: 0;
   }
 }
@@ -438,13 +444,13 @@
 }
 
 [data-slot="hall"] [data-part="leaf"][data-side="right"] {
-  transform: translate3d(calc(var(--hall-hw) - 1px), var(--hall-leaf-y), var(--hall-leaf-z)) rotateY(-90deg);
+  transform: translate3d(calc(var(--hall-hw) - var(--hall-leaf-inset)), var(--hall-leaf-y), var(--hall-leaf-z)) rotateY(-90deg);
 }
 
 [data-slot="hall"] [data-part="leaf"][data-side="left"] {
   inset-inline-start: calc(var(--hall-door-w) * -1);
   transform-origin: 100% 0;
-  transform: translate3d(calc(1px - var(--hall-hw)), var(--hall-leaf-y), var(--hall-leaf-z)) rotateY(90deg);
+  transform: translate3d(calc(var(--hall-leaf-inset) - var(--hall-hw)), var(--hall-leaf-y), var(--hall-leaf-z)) rotateY(90deg);
 }
 
 [data-slot="hall"] [data-part="leaf"] > * {

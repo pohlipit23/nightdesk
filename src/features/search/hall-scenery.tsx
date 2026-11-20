@@ -2,7 +2,7 @@
 // placed by scenery-plan.ts. Everything here sits inside the hall's aria-hidden view, is never focusable or
 // interactive, never covers a door, sign or control, and is never rendered at Lights On (the page shows the
 // list there). The one exception to "no data" is the wall tally, which counts the nights of the stay.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import Tally from "../../components/tally";
 import { useFrightView } from "../../theme/fright";
@@ -274,21 +274,27 @@ export function useCreep({ enabled, intervalMs, walkMs, searchKey, at, rootRef, 
   // Every new search key starts from zero, also a key seen before (search keys recur).
   if (state.key !== searchKey) setState({ key: searchKey, creep: 0, dip: false });
   const visible = useRef(true);
-  const onScreen = () => visible.current && !document.hidden;
-  const nearer = nearerFrom(state.key === searchKey ? state.creep : 0);
+  // Read at each tick, so the last step does not cancel its own dip on the way out.
+  const nearer = useRef(false);
+  useLayoutEffect(() => {
+    nearer.current = nearerFrom(state.key === searchKey ? state.creep : 0);
+  });
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver((entries) => {
-      visible.current = entries.some((entry) => entry.isIntersecting);
+      // Entries arrive in order; the last one for the hall is its current state.
+      const last = entries.at(-1);
+      if (last) visible.current = last.isIntersecting;
     });
     observer.observe(root);
     return () => observer.disconnect();
   }, [rootRef]);
 
   useEffect(() => {
-    if (!enabled || !nearer || intervalMs <= 0) return;
+    if (!enabled || intervalMs <= 0) return;
+    const onScreen = () => visible.current && !document.hidden;
     const timers = new Set<number>();
     const later = (ms: number, run: () => void) => {
       const id = window.setTimeout(() => {
@@ -298,7 +304,7 @@ export function useCreep({ enabled, intervalMs, walkMs, searchKey, at, rootRef, 
       timers.add(id);
     };
     const interval = window.setInterval(() => {
-      if (!onScreen() || timers.size > 0) return;
+      if (!nearer.current || !onScreen() || timers.size > 0) return;
       setState((s) => ({ ...s, dip: true }));
       // The figure moves only while the light is down and the hall is still in view.
       later(walkMs, () => {
@@ -311,7 +317,7 @@ export function useCreep({ enabled, intervalMs, walkMs, searchKey, at, rootRef, 
       for (const id of timers) window.clearTimeout(id);
       setState((s) => (s.dip ? { ...s, dip: false } : s));
     };
-  }, [enabled, nearer, intervalMs, walkMs, searchKey, at]);
+  }, [enabled, intervalMs, walkMs, searchKey, at]);
 
   const own = state.key === searchKey;
   return { creep: own ? state.creep : 0, dip: own && enabled && state.dip };
