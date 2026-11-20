@@ -496,7 +496,8 @@ describe("OpenAPI accuracy", () => {
   });
 
   it("documents the fixture header on every success and the stale header on property content", () => {
-    for (const { op } of ops) expect(op.responses["200"]?.headers).toHaveProperty("X-Night-Desk-Fixture");
+    // POST /api/stays answers 201; every other route answers 200.
+    for (const { op } of ops) expect((op.responses["200"] ?? op.responses["201"])?.headers).toHaveProperty("X-Night-Desk-Fixture");
     expect(doc.paths["/api/properties/{id}"]?.get?.responses["200"]?.headers).toHaveProperty("X-Night-Desk-Stale");
   });
 
