@@ -109,6 +109,13 @@ describe("RateOption", () => {
     expect(short.container.querySelector('[data-part="key"]')).not.toHaveAttribute("data-long");
   });
 
+  it("types a total with more whole digits than a mark can hold", () => {
+    const { container } = renderKey(viewOf({ amount: 1_234_567_890_123_00, currency: "USD" }));
+    expect(container.querySelector('[data-mode="drawn"]')).toBeNull();
+    expect(container.querySelector('[data-part="key"]')).not.toHaveAttribute("data-long");
+    expect(container.querySelector('[data-part="total-type"]')?.textContent).toBe(formatMoney({ amount: 1_234_567_890_123_00, currency: "USD" }));
+  });
+
   it("has no minor part for a whole amount", () => {
     const { container } = renderKey(viewOf(usd(41200)));
     expect(container.querySelector('[data-part="minor"]')).toBeNull();

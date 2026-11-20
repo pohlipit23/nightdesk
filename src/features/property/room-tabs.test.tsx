@@ -111,6 +111,22 @@ describe("RoomTabs", () => {
     expect(document.activeElement).toBe(more);
   });
 
+  it("moves focus after a reveal even when a shown key holds a line break", async () => {
+    const odd = groupOf("n:Garden\nTwin|", "Garden Twin", { amount: 30000, currency: "USD" });
+    render(<Door batches={[[odd], [suite]]} />);
+    await userEvent.click(screen.getByRole("button", { name: "Show more rooms" }));
+    expect(document.activeElement).toBe(screen.getByRole("tab", { name: /Tower Suite/ }));
+  });
+
+  it("forgets a press that revealed nothing, so a later reload does not move focus", async () => {
+    const props = { groups: [attic, twin], tab: "house", onTab: () => {}, hasMoreRooms: true, onShowMoreRooms: () => {}, house: <p>House</p>, panel: (g: RoomGroup) => <p>{g.name}</p> };
+    const { rerender } = render(<RoomTabs {...props} visibleGroups={[attic]} />);
+    const more = screen.getByRole("button", { name: "Show more rooms" });
+    await userEvent.click(more);
+    rerender(<RoomTabs {...props} visibleGroups={[attic, twin]} />);
+    expect(document.activeElement).toBe(more);
+  });
+
   it("has no Show more rooms Button when every plate is shown", () => {
     render(<Door batches={[[attic, twin]]} />);
     expect(screen.queryByRole("button", { name: "Show more rooms" })).not.toBeInTheDocument();

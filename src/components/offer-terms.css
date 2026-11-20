@@ -149,7 +149,7 @@
 }
 
 [data-slot="closet"] [data-part="bill"] dd {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums lining-nums;
 }
 

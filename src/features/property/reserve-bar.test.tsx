@@ -79,10 +79,11 @@ describe("ReserveBar", () => {
     expect(onReserve).not.toHaveBeenCalled();
   });
 
-  it("shows the reason alone when there is no bookable total", () => {
+  it("asks for no key when there is no bookable total, leaving the reason to the page", () => {
     bar({ fromTotal: null });
     expect(screen.queryByText("Rooms from")).not.toBeInTheDocument();
-    expect(screen.getByText("Choose a key first")).toBeInTheDocument();
+    expect(screen.queryByText("Choose a key first")).not.toBeInTheDocument();
+    expect(button()).toHaveAttribute("aria-disabled", "true");
   });
 
   it("with a key chosen shows its total typeset, the plain line and the average per night", () => {

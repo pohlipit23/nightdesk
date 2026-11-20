@@ -26,8 +26,8 @@ export default function ReserveBar({ selected, breakdown, fromTotal, groupName, 
   // A key that can no longer be taken is shown as no key: the summary falls back to the lowest total.
   const chosen = selected !== null && selected.selectable ? selected : null;
   const blocked = disabled || chosen === null;
-  // "Choose a key first" only when choosing one would help; any other hold is the page's to explain.
-  const reason = chosen === null;
+  // "Choose a key first" only when there is a key to choose; any other hold is the page's to explain.
+  const reason = chosen === null && fromTotal !== null;
   let average: Money | null = null;
   if (chosen !== null) average = breakdown?.perNightAverage ?? null;
   if (chosen !== null && average === null && nights > 0) average = perNightAverage(chosen.offer.total, nights);

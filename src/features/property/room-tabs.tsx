@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useReducer, useRef } from "react";
 import { Button } from "../../components/button";
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "../../components/tabs";
 import { formatMoney } from "../../../shared/money";
@@ -17,20 +17,22 @@ const houseName = `${tabsCopy.house.name}, ${tabsCopy.house.from}`;
  */
 export default function RoomTabs({ visibleGroups, tab, onTab, hasMoreRooms, onShowMoreRooms, house, panel }: RoomTabsProps) {
   const platesRef = useRef<HTMLDivElement>(null);
-  // The plates shown when "Show more rooms" was pressed. Used once, by the next change of the plates: only a
+  // The plates shown when "Show more rooms" was pressed. Used once, by the commit of that press: only a
   // reveal that kept them and added more moves focus, to the first added plate.
   const revealFrom = useRef<string[] | null>(null);
-  const keys = visibleGroups.map((g) => g.key).join("\n");
+  // A press always commits, even when the page reveals nothing, so the pending reveal is always consumed.
+  const [, pressed] = useReducer((n: number) => n + 1, 0);
 
+  // No dependencies on purpose: the pending reveal is consumed by the very next commit, changed or not.
   useEffect(() => {
     const before = revealFrom.current;
     if (before === null) return;
     revealFrom.current = null;
-    const now = keys.split("\n");
+    const now = visibleGroups.map((g) => g.key);
     if (now.length <= before.length || before.some((key, i) => now[i] !== key)) return;
     // Tab 0 is the house, so the first added room plate is tab before.length + 1.
     platesRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[before.length + 1]?.focus();
-  }, [keys]);
+  });
 
   // A tab whose group a reload removed falls back to the house, so a plate and a panel are always shown.
   const current = tab === tabsCopy.houseValue || visibleGroups.some((g) => g.key === tab) ? tab : tabsCopy.houseValue;
@@ -71,6 +73,7 @@ export default function RoomTabs({ visibleGroups, tab, onTab, hasMoreRooms, onSh
             data-part="more-rooms"
             onClick={() => {
               revealFrom.current = visibleGroups.map((g) => g.key);
+              pressed();
               onShowMoreRooms();
             }}
           >

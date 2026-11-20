@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { ListboxItem } from "../../components/listbox";
 import RakedText from "../../components/raked-text";
+import { MAX_RAKED_CHARS } from "../../components/raked-strokes";
 import { freeWindowEnd } from "../../../shared/cancellation-timeline";
 import { formatMoney, majorWholeDigits, minorPart } from "../../../shared/money";
 import { formatPartnerTime } from "../../../shared/partner-time";
@@ -32,7 +33,7 @@ function fobText(view: OfferView): string {
   return blockedReasonText(view.blockedReason, view.blockedReason === "deadline_passed" ? endedDeadline(view) : null);
 }
 
-/** From this many drawn digits the total takes the whole first row of a key on a narrow screen. */
+/** From this many drawn digits the total takes the whole first row of a key. */
 const LONG_DIGITS = 5;
 
 function KeyIcon() {
@@ -62,8 +63,9 @@ export default function RateOption({ view, selected, drawn, markHeight }: RateOp
   const total = formatMoney(offer.total);
   const minor = minorPart(offer.total);
   // The drawing has no sign, so a negative amount (never expected) is typeset rather than drawn as positive.
-  const raked = presentation === "full" && drawn && offer.total.amount >= 0;
+  // So is an amount too long to draw, which RakedText would otherwise show as ungrouped digits.
   const digits = majorWholeDigits(offer.total);
+  const raked = presentation === "full" && drawn && offer.total.amount >= 0 && digits.length <= MAX_RAKED_CHARS;
   const beds = bedSummary(offer.rooms);
   const fob = fobText(view);
   const note = blockedReason !== null && DEMO_NOTE_REASONS.has(blockedReason);

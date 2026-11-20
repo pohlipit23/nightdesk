@@ -94,13 +94,6 @@
   height: var(--nd-space-1);
   border-radius: var(--nd-radius-1);
   background: var(--nd-brass-bright);
-  transition-property: left, width;
-  transition-duration: calc(var(--nd-dur-2) * var(--nd-motion-travel));
-  transition-timing-function: var(--nd-ease-out);
-}
-
-[data-slot="room-plates"] [data-slot="tabs-indicator"][data-activation-direction="none"] {
-  transition: none;
 }
 
 [data-slot="room-plates"] [data-slot="button"][data-part="more-rooms"] {
@@ -122,7 +115,7 @@
   [data-slot="room-plates"] [data-slot="tabs-list"] {
     grid-auto-columns: minmax(calc(var(--nd-space-8) + var(--nd-space-7)), 1fr);
     gap: var(--nd-space-2);
-    padding-inline: var(--nd-space-1);
+    padding-inline: var(--nd-space-2);
     overflow-x: auto;
     scroll-snap-type: x mandatory;
     scrollbar-width: thin;
