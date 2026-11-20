@@ -2,6 +2,7 @@
 // to the door with the hotel's descriptions, amenities, policies and what is due at the hotel. Every line is
 // the partner's own text, rendered as text (R05.1.3, R05.1.4). When the content failed, the notice says so
 // and "Try again" repeats only the content request (R05.1.5).
+import { useState } from "react";
 import { Button } from "../../components/button";
 import CostumeHeading from "../../components/costume-heading";
 import { dueAtHotelLines } from "../../../shared/price-breakdown";
@@ -27,6 +28,18 @@ function ListSection({ heading, lines }: { heading: string; lines: readonly stri
 }
 
 export function HousePanel({ content, failed, onRetry }: HousePanelProps) {
+  // Try again stays in place (and keeps focus) while its request runs, even though the page reports the
+  // content as loading again meanwhile.
+  const [retrying, setRetrying] = useState(false);
+  const showFailed = failed || (retrying && content === null);
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await onRetry();
+    } finally {
+      setRetrying(false);
+    }
+  };
   const amenities = nonEmpty(content?.amenities ?? []);
   const policies = nonEmpty(content?.policies ?? []);
   const due = dueAtHotelLines(content);
@@ -35,14 +48,15 @@ export function HousePanel({ content, failed, onRetry }: HousePanelProps) {
   return (
     <div data-slot="house-panel">
       <CostumeHeading costume={tabsCopy.house.name} plain={tabsCopy.house.from} level={2} />
-      {failed && (
-        <div data-part="notice" data-kind="failed" role="status">
-          <p>{notices.contentFailed.plain}</p>
-          <Button data-part="retry" onClick={() => onRetry()}>
+      {/* The live region is always mounted, so the failure is announced when its text arrives. */}
+      <div data-part="failed">
+        <div role="status">{showFailed && <p>{notices.contentFailed.plain}</p>}</div>
+        {showFailed && (
+          <Button data-part="retry" onClick={retry}>
             {actionsCopy.tryAgain}
           </Button>
-        </div>
-      )}
+        )}
+      </div>
       {content !== null && any && (
         <div data-part="notice">
           <DescriptionSections descriptions={content.descriptions} />

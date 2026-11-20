@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,6 +82,41 @@ describe("PhotoDialog", () => {
     expect(img.closest('[data-frame="gashes"]')).toBeNull();
     // The photograph sits alone in its box.
     expect(img.parentElement?.children).toHaveLength(1);
+  });
+
+  it("returns focus to the opener it was given, even when the press did not focus it", async () => {
+    function Unfocused() {
+      const [open, setOpen] = useState<Photo | null>(null);
+      const [opener, setOpener] = useState<HTMLElement | null>(null);
+      return (
+        <>
+          <button type="button" ref={setOpener}>
+            {photoCopy.fullSize}
+          </button>
+          <button type="button" onClick={() => setOpen(photo)}>
+            Elsewhere
+          </button>
+          <PhotoDialog photo={open} opener={opener} onClose={() => setOpen(null)} />
+        </>
+      );
+    }
+    render(<Unfocused />);
+    await userEvent.click(screen.getByRole("button", { name: "Elsewhere" }));
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: photoCopy.fullSize })).toHaveFocus();
+  });
+
+  it("falls back to the viewer rendition, then to a neutral box, when the large one fails", async () => {
+    render(<PhotoDialog photo={photo} onClose={() => undefined} />);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.error(dialog.querySelector("img")!);
+    expect(dialog.querySelector("img")).toHaveAttribute("src", photo.src);
+    fireEvent.error(dialog.querySelector("img")!);
+    expect(dialog.querySelector("img")).toBeNull();
+    expect(dialog.querySelector('[data-part="full-empty"]')).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: photoCopy.close })).toBeInTheDocument();
   });
 
   it("renders nothing while no photograph is chosen", () => {

@@ -1,4 +1,5 @@
 import { act, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -88,7 +89,10 @@ describe("WalkIn", () => {
     expect(overlay).toHaveAttribute("data-phase", "push");
     const pushes = animations.filter((a) => a !== turn);
     expect(pushes.map(partOf).sort()).toEqual(["door", "room-door", "walk-in", "wall"]);
-    for (const a of pushes) expect(a.options.duration).toBe(600);
+    for (const a of pushes) {
+      expect(a.options.duration).toBeLessThanOrEqual(600);
+      expect(a.options.duration).toBeGreaterThan(500);
+    }
     expect(page.inert).toBe(true);
     expect(onDone).not.toHaveBeenCalled();
 
@@ -120,6 +124,36 @@ describe("WalkIn", () => {
     act(() => vi.advanceTimersByTime(WALK_IN_MAX_MS));
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(animations.every((a) => a.cancelled)).toBe(true);
+  });
+
+  it("shortens the push to the time left when the turn ends late, so the cap never cuts it", async () => {
+    render(<Door onDone={() => undefined} />);
+    act(() => vi.advanceTimersByTime(1200));
+    await act(async () => animations[0]!.resolve());
+    const fade = animations.find((a) => partOf(a) === "walk-in")!;
+    expect(fade.options.duration as number).toBeLessThanOrEqual(WALK_IN_MAX_MS - 1200);
+  });
+
+  it("cuts to the page when motion is reduced mid-walk", () => {
+    const onDone = vi.fn();
+    const { rerender } = render(<Door onDone={onDone} />);
+    state.view = { presentation: "plain", scenery: "none", motion: "reduced" };
+    rerender(<Door onDone={onDone} />);
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(document.querySelector<HTMLElement>('[data-slot="room-door"]')!.inert).toBe(false);
+    expect(document.querySelector('[data-slot="walk-in"]')).toBeNull();
+  });
+
+  it("reports a cut once under StrictMode", async () => {
+    document.documentElement.style.setProperty("--nd-dur-walk", "0s");
+    const onDone = vi.fn();
+    render(
+      <StrictMode>
+        <Door onDone={onDone} />
+      </StrictMode>,
+    );
+    await flush();
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it("is a cut when the walk duration is zero", async () => {
@@ -191,9 +225,15 @@ describe("useWalkInGate", () => {
   });
 });
 
+const attached = () => document.body.appendChild(document.createElement("article"));
+
 describe("walkOut", () => {
+  afterEach(() => {
+    document.body.innerHTML = "";
+  });
+
   it("shrinks and fades the page over the push, then goes", async () => {
-    const page = document.createElement("article");
+    const page = attached();
     const go = vi.fn();
     const done = walkOut(page, go);
     expect(page.inert).toBe(true);
@@ -216,9 +256,31 @@ describe("walkOut", () => {
 
   it("goes by the cap if the animation never ends", async () => {
     const go = vi.fn();
-    const done = walkOut(document.createElement("article"), go);
+    const done = walkOut(attached(), go);
     vi.advanceTimersByTime(WALK_IN_MAX_MS);
     await done;
     expect(go).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not go back again when the guest already left during the fade", async () => {
+    const page = attached();
+    const go = vi.fn();
+    const done = walkOut(page, go);
+    page.remove();
+    animations[0]!.resolve();
+    await done;
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it("restores the page when the navigation does not happen", async () => {
+    const page = attached();
+    const done = walkOut(page, () => undefined);
+    animations[0]!.resolve();
+    await done;
+    expect(page.inert).toBe(true);
+    vi.advanceTimersByTime(WALK_IN_MAX_MS);
+    expect(page.inert).toBe(false);
+    expect(page).toHaveAttribute("data-walk", "idle");
+    expect(animations[0]!.cancelled).toBe(true);
   });
 });

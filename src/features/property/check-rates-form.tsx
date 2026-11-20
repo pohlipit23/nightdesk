@@ -82,16 +82,30 @@ export function rangeFrom(initial: Partial<SearchState> | null, todayIso: string
   const checkOut = initial?.checkOut;
   if (checkIn === undefined || checkOut === undefined) return null;
   const ok = validateSearchRequest({ checkIn, checkOut, rooms: [{ adults: 1, children: [] }] }, todayIso).ok;
-  return ok && checkIn <= addDays(todayIso, BOOKING_HORIZON_DAYS - 1) ? [checkIn, checkOut] : null;
+  return ok && withinHorizon(checkIn, checkOut, todayIso) ? [checkIn, checkOut] : null;
+}
+
+/** The picker's own bounds: check-in up to today + 364 days, check-out up to today + 365 days. */
+export function withinHorizon(checkIn: string, checkOut: string, todayIso: string): boolean {
+  return checkIn <= addDays(todayIso, BOOKING_HORIZON_DAYS - 1) && checkOut <= addDays(todayIso, BOOKING_HORIZON_DAYS);
 }
 
 export type CheckRatesResult = { ok: true; values: CheckRatesValues } | { ok: false; reason: string };
 
 /** The values to submit, or the first reason the button stays disabled. */
-export function checkRatesResult(range: [string, string] | null, datesInvalid: boolean, rooms: readonly RoomDraft[], todayIso: string): CheckRatesResult {
+export function checkRatesResult(
+  range: [string, string] | null,
+  datesInvalid: boolean,
+  rooms: readonly RoomDraft[],
+  todayIso: string,
+  refused: string | null = null,
+): CheckRatesResult {
   const datesError = stayDatesError(lastCheckInText(todayIso));
   if (datesInvalid) return { ok: false, reason: datesError };
   if (range === null) return { ok: false, reason: checkRatesCopy.chooseDates };
+  // A count the guest typed out of range keeps its message until it is fixed, even though the last
+  // accepted value is still held.
+  if (refused !== null) return { ok: false, reason: refused };
   for (const [r, room] of rooms.entries()) {
     if (!whole(room.adults, 1, MAX_ADULTS)) return { ok: false, reason: rangeError(adultsLabel(r + 1), 1, MAX_ADULTS) };
     const missing = room.ages.findIndex((age) => age === null);
@@ -107,7 +121,7 @@ export function checkRatesResult(range: [string, string] | null, datesInvalid: b
     if (checked.path[0] === "checkIn" || checked.path[0] === "checkOut") return { ok: false, reason: datesError };
     return { ok: false, reason: checked.rule === "age" ? ageError(Number(checked.path[3]) + 1, Number(checked.path[1]) + 1) : datesError };
   }
-  if (range[0] > addDays(todayIso, BOOKING_HORIZON_DAYS - 1)) return { ok: false, reason: datesError };
+  if (!withinHorizon(range[0], range[1], todayIso)) return { ok: false, reason: datesError };
   return { ok: true, values };
 }
 
@@ -119,6 +133,8 @@ interface CountInputProps {
   required?: boolean;
   error?: string | null;
   onValue: (value: number | null) => void;
+  /** The range message while typed text is refused, else null. */
+  onRefused: (message: string | null) => void;
 }
 
 const wholeText = (text: string, min: number, max: number): boolean =>
@@ -131,9 +147,17 @@ const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1
  * the typed text is checked first: text out of range is refused with an error that names the input and
  * its range (R04.3.4). A refused required value (a child's age) is emptied, so the button waits for it.
  */
-function CountInput({ label, value, min, max, required, error, onValue }: CountInputProps) {
+function CountInput({ label, value, min, max, required, error, onValue, onRefused }: CountInputProps) {
   const text = useRef(value === null ? "" : String(value));
   const [refused, setRefused] = useState(false);
+  const report = useRef(onRefused);
+  useEffect(() => {
+    report.current = onRefused;
+  }, [onRefused]);
+  useEffect(() => {
+    report.current(refused ? rangeError(label, min, max) : null);
+  }, [refused, label, min, max]);
+  useEffect(() => () => report.current(null), []);
   const shown = error ?? (refused ? rangeError(label, min, max) : null);
   return (
     <Field data-part="count-field" invalid={shown ? true : undefined}>
@@ -145,6 +169,9 @@ function CountInput({ label, value, min, max, required, error, onValue }: CountI
         step={1}
         required={required}
         onValueChange={(v, details) => {
+          // Typed text is applied when it commits, never keystroke by keystroke, so replacing "2" with
+          // "10" rooms does not pass through 1 room and drop the second room's guests.
+          if (details.reason === "input-change") return;
           if (details.reason === "input-commit" && !wholeText(text.current, min, max) && !(required && text.current.trim() === "")) {
             setRefused(true);
             if (required) onValue(null);
@@ -181,8 +208,10 @@ export function CheckRatesForm({ initial, onSubmit, today }: CheckRatesFormProps
   const [range, setRange] = useState<[string, string] | null>(() => rangeFrom(initial, todayIso));
   const [datesInvalid, setDatesInvalid] = useState(false);
   const [rooms, setRooms] = useState<RoomDraft[]>(() => roomsFrom(initial));
+  const [refusals, setRefusals] = useState<ReadonlyMap<string, string>>(new Map());
   const ids = { heading: useId(), dates: useId(), datesError: useId(), reason: useId() };
-  const result = checkRatesResult(range, datesInvalid, rooms, todayIso);
+  const refused = refusals.values().next().value ?? null;
+  const result = checkRatesResult(range, datesInvalid, rooms, todayIso, refused);
   const nights = range ? nightsBetween(range[0], range[1]) : Number.NaN;
   const datesReason = stayDatesError(lastCheckInText(todayIso));
   const showDatesError = !result.ok && result.reason === datesReason;
@@ -197,9 +226,21 @@ export function CheckRatesForm({ initial, onSubmit, today }: CheckRatesFormProps
   };
   const editRoom = (r: number, edit: (room: RoomDraft) => RoomDraft) => setRooms((rs) => rs.map((room, i) => (i === r ? edit(room) : room)));
 
+  /** One callback per labelled field, so a field's refusal is kept until that field clears it. */
+  const refusalFor = (label: string) => (message: string | null) =>
+    setRefusals((m) => {
+      if ((m.get(label) ?? null) === message) return m;
+      const next = new Map(m);
+      if (message === null) next.delete(label);
+      else next.set(label, message);
+      return next;
+    });
+
   const submit = async () => {
-    if (!result.ok) return;
-    await onSubmit(result.values);
+    // Checked again against the guest's date now, in case the form stayed open past midnight.
+    const now = checkRatesResult(range, datesInvalid, rooms, today ?? localTodayIso(), refused);
+    if (!now.ok) return;
+    await onSubmit(now.values);
   };
 
   return (
@@ -247,12 +288,13 @@ export function CheckRatesForm({ initial, onSubmit, today }: CheckRatesFormProps
       </div>
       <FieldSet data-part="rooms">
         <FieldLegend>{checkRatesCopy.guests}</FieldLegend>
-        <CountInput label={checkRatesCopy.rooms} value={rooms.length} min={1} max={MAX_ROOMS} onValue={setRoomCount} />
+        <CountInput label={checkRatesCopy.rooms} value={rooms.length} min={1} max={MAX_ROOMS} onValue={setRoomCount} onRefused={refusalFor(checkRatesCopy.rooms)} />
         {rooms.map((room, r) => (
           <FieldSet key={r} data-part="room">
             <FieldLegend>{roomLegend(r + 1)}</FieldLegend>
             <CountInput
               label={adultsLabel(r + 1)}
+              onRefused={refusalFor(adultsLabel(r + 1))}
               value={room.adults}
               min={1}
               max={MAX_ADULTS}
@@ -260,6 +302,7 @@ export function CheckRatesForm({ initial, onSubmit, today }: CheckRatesFormProps
             />
             <CountInput
               label={childrenLabel(r + 1)}
+              onRefused={refusalFor(childrenLabel(r + 1))}
               value={room.ages.length}
               min={0}
               max={MAX_CHILDREN}
@@ -276,6 +319,7 @@ export function CheckRatesForm({ initial, onSubmit, today }: CheckRatesFormProps
               <CountInput
                 key={c}
                 label={ageLabel(c + 1, r + 1)}
+                onRefused={refusalFor(ageLabel(c + 1, r + 1))}
                 value={age}
                 min={0}
                 max={MAX_CHILD_AGE}

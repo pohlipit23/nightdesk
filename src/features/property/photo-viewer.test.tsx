@@ -22,8 +22,8 @@ const photos: Photo[] = [
 
 type Overrides = Partial<PhotoViewerProps> & { initialPhotos?: Photo[] };
 
-function Gallery({ initialPhotos = photos, ...props }: Overrides) {
-  const [page, setPage] = useState(props.page ?? 1);
+function Gallery({ initialPhotos = photos, page: firstPage, ...props }: Overrides) {
+  const [page, setPage] = useState(firstPage ?? 1);
   const [list, setList] = useState(initialPhotos);
   return (
     <PhotoViewer
@@ -125,6 +125,29 @@ describe("PhotoViewer", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
+  it("keeps the photograph on show when an earlier one fails, and makes off-screen slides inert", async () => {
+    render(<Gallery page={2} />);
+    const slides = () => [...document.querySelectorAll<HTMLButtonElement>('[data-part="photo"]')];
+    expect(slides().map((s) => s.hasAttribute("inert"))).toEqual([true, false, true]);
+    fireEvent.error(document.querySelector<HTMLImageElement>('img[src="https://img.test/a-md.jpg"]')!);
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Photograph 1" })).toHaveAttribute("aria-pressed", "true"));
+    expect(slides().map((s) => s.hasAttribute("inert"))).toEqual([false, true]);
+    expect(document.querySelector('[data-part="caption"]')).toHaveTextContent("Photograph 1 of 2");
+  });
+
+  it("falls back to the slide rendition when only a thumbnail fails", () => {
+    const onFailed = vi.fn();
+    render(<Gallery onFailed={onFailed} />);
+    const thumb = document.querySelector<HTMLImageElement>('img[src="https://img.test/b-sm.jpg"]')!;
+    fireEvent.error(thumb);
+    expect(onFailed).not.toHaveBeenCalled();
+    const again = screen.getByRole("button", { name: "Photograph 2" }).querySelector("img")!;
+    expect(again).toHaveAttribute("src", "https://img.test/b-md.jpg");
+    fireEvent.error(again);
+    expect(screen.getByRole("button", { name: "Photograph 2" }).querySelector("img")).toBeNull();
+    expect(onFailed).not.toHaveBeenCalled();
+  });
+
   it("settles on the last photograph when the current one is removed", () => {
     const onPage = vi.fn();
     render(<PhotoViewer galleryKey="house" name="H" photos={photos.slice(0, 2)} page={3} onPage={onPage} hasMore={false} onNeedMore={() => undefined} onFailed={() => undefined} onFullSize={() => undefined} />);
@@ -190,6 +213,7 @@ describe("PhotoViewer", () => {
     const button = screen.getByRole("button", { name: photoCopy.fullSize });
     await userEvent.click(button);
     expect(onFullSize).toHaveBeenCalledWith({ ...photos[1], alt: "Photo 2 of Alder Quay Hotel" }, button);
+    await userEvent.click(screen.getByRole("button", { name: "Photograph 1, The house from the street" }));
     const slide = screen.getByRole("button", { name: "Full size, The house from the street" });
     await userEvent.click(slide);
     expect(onFullSize).toHaveBeenLastCalledWith({ ...photos[0], alt: "The house from the street" }, slide);

@@ -15,32 +15,44 @@
 [data-slot="photo-viewer"] [data-part="thumbs"] {
   position: relative;
   display: flex;
-  justify-content: center;
-  gap: var(--nd-space-4);
-  padding: var(--nd-space-2) var(--nd-space-3) var(--nd-space-4);
+  justify-content: safe center;
+  gap: var(--nd-space-1);
+  padding: var(--nd-space-2) var(--nd-space-3) var(--nd-space-3);
   overflow-x: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--nd-brass-dim) transparent;
 }
 
+/* The button keeps the full 44 px target; the nick bored through the door is the image inside it. */
 [data-slot="photo-viewer"] [data-part="thumb"] {
   flex: 0 0 auto;
-  inline-size: var(--nd-space-6);
-  /* The mockup's nicks are 34 by 60; the nearest tokens are 32 by 64. */
-  block-size: var(--nd-space-8);
-  padding: 0;
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--nd-target-min);
+  min-block-size: var(--nd-target-min);
+  padding: var(--nd-space-1) 0;
   border: 0;
+  border-radius: var(--nd-radius-1);
+  background: transparent;
+  cursor: pointer;
+}
+
+[data-slot="photo-viewer"] [data-part="thumb"] :is(img, [data-part="thumb-empty"]) {
+  display: block;
+  /* The mockup's nicks are 34 by 60; the nearest tokens are 32 by 64. */
+  inline-size: var(--nd-space-6);
+  block-size: var(--nd-space-8);
+  object-fit: cover;
   border-radius: var(--nd-radius-pill);
-  overflow: hidden;
   background: var(--nd-ground-sunken);
   box-shadow: var(--nd-shadow-ring);
+  filter: var(--nd-photo-grade);
   opacity: var(--nd-opacity-struck);
   rotate: 14deg;
-  cursor: pointer;
   transition: opacity var(--nd-dur-2) var(--nd-ease-out);
 }
 
-[data-slot="photo-viewer"] [data-part="thumb"][aria-pressed="true"] {
+[data-slot="photo-viewer"] [data-part="thumb"][aria-pressed="true"] :is(img, [data-part="thumb-empty"]) {
   opacity: 1;
   outline: var(--nd-focus-width) solid var(--nd-brass-bright);
   outline-offset: var(--nd-space-1);
@@ -49,16 +61,11 @@
 [data-slot="photo-viewer"] [data-part="thumb"]:focus-visible {
   outline: var(--nd-focus-width) solid var(--nd-ecto);
   outline-offset: var(--nd-focus-offset);
-  box-shadow: var(--nd-shadow-focus), var(--nd-shadow-ring);
-  opacity: 1;
+  box-shadow: var(--nd-shadow-focus);
 }
 
-[data-slot="photo-viewer"] [data-part="thumb"] img {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: cover;
-  filter: var(--nd-photo-grade);
+[data-slot="photo-viewer"] [data-part="thumb"]:focus-visible :is(img, [data-part="thumb-empty"]) {
+  opacity: 1;
 }
 
 /* ---- The photograph ---- */
@@ -248,11 +255,10 @@
 
 [data-slot="photo-viewer"][data-frame="plain"] [data-part="thumbs"] {
   justify-content: start;
-  gap: var(--nd-space-2);
-  padding: 0;
+  padding: var(--nd-space-2);
 }
 
-[data-slot="photo-viewer"][data-frame="plain"] [data-part="thumb"] {
+[data-slot="photo-viewer"][data-frame="plain"] [data-part="thumb"] :is(img, [data-part="thumb-empty"]) {
   inline-size: var(--nd-space-8);
   block-size: var(--nd-space-7);
   border-radius: var(--nd-radius-1);
@@ -260,66 +266,8 @@
   box-shadow: var(--nd-shadow-keyline);
 }
 
-@media (width < 48rem) {
-  [data-slot="photo-viewer"] [data-part="thumbs"] {
-    justify-content: start;
-    gap: var(--nd-space-3);
-  }
-}
-
-/* ---- Full size dialog: the whole photograph, ungraded and unmasked, over the scrim ---- */
-
-[data-slot="dialog-content"][data-part="photo-dialog"] {
-  position: fixed;
-  inset: var(--nd-space-4);
-  margin: 0;
-  inline-size: auto;
-  block-size: auto;
-  max-inline-size: none;
-  max-block-size: none;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: minmax(0, 1fr) auto;
-  grid-template-areas: "photo photo" "caption close";
-  align-items: center;
-  gap: var(--nd-space-3) var(--nd-space-4);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-[data-part="photo-dialog"] [data-part="full-photo"] {
-  grid-area: photo;
-  min-block-size: 0;
+[data-part="photo-dialog"] [data-part="full-empty"] {
   block-size: 100%;
-}
-
-[data-part="photo-dialog"] [data-part="full-photo"] img {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  object-fit: contain;
-  filter: none;
-  clip-path: none;
-}
-
-[data-part="photo-dialog"] [data-part="full-caption"] {
-  grid-area: caption;
-  font-family: var(--nd-font-ui);
-  font-size: var(--nd-text-2);
-  font-weight: var(--nd-weight-regular);
-  overflow-wrap: anywhere;
-}
-
-[data-part="photo-dialog"] [data-slot="dialog-close"] {
-  grid-area: close;
-  background: var(--nd-blood);
-  color: var(--nd-bone);
-  font-family: var(--nd-font-ui);
-  font-weight: var(--nd-weight-semibold);
-  letter-spacing: normal;
-}
-
-[data-part="photo-dialog"] [data-slot="dialog-close"]:is(:hover, [data-preview~="hover"]) {
-  background: color-mix(in srgb, var(--nd-bone) 12%, var(--nd-blood));
+  background: var(--nd-ground-sunken);
+  box-shadow: var(--nd-shadow-keyline);
 }

@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { PropertyContent } from "../../../shared/schemas/property";
@@ -57,10 +57,30 @@ describe("HousePanel", () => {
   it("says the details are unavailable and Try again repeats only the content request", async () => {
     vi.useRealTimers();
     const onRetry = vi.fn(async () => undefined);
-    render(<HousePanel content={null} failed onRetry={onRetry} />);
-    expect(screen.getByRole("status")).toHaveTextContent(notices.contentFailed.plain);
-    await userEvent.click(screen.getByRole("button", { name: actionsCopy.tryAgain }));
+    const { rerender } = render(<HousePanel content={null} failed={false} onRetry={onRetry} />);
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    rerender(<HousePanel content={null} failed onRetry={onRetry} />);
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent(notices.contentFailed.plain);
+    const button = screen.getByRole("button", { name: actionsCopy.tryAgain });
+    expect(status.contains(button)).toBe(false);
+    await userEvent.click(button);
     expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps Try again in place while the retry runs", async () => {
+    vi.useRealTimers();
+    let settle = () => {};
+    const onRetry = vi.fn(() => new Promise<void>((resolve) => (settle = resolve)));
+    const { rerender } = render(<HousePanel content={null} failed onRetry={onRetry} />);
+    const button = screen.getByRole("button", { name: actionsCopy.tryAgain });
+    await userEvent.click(button);
+    // The page reports the content as loading again: failed is false, content still null.
+    rerender(<HousePanel content={null} failed={false} onRetry={onRetry} />);
+    expect(screen.getByRole("button", { name: actionsCopy.tryAgain })).toBe(button);
+    await act(async () => settle());
+    expect(screen.queryByRole("button", { name: actionsCopy.tryAgain })).toBeNull();
   });
 
   it("renders amenity and policy text with markup as text", () => {

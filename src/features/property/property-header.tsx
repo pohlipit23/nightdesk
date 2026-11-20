@@ -8,6 +8,8 @@ import type { PropertyHeaderProps } from "./types";
 import "./house.css";
 
 const numberText = new Intl.NumberFormat("en-GB");
+// The score exactly as the partner gave it (no rounding to the formatter's default three places).
+const scoreText = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 20, useGrouping: false });
 
 /** "Back to the hall, back to results": the costume words, then the plain meaning (WCAG 2.5.3, coordinator rule). */
 export const backName = `${headerCopy.back.text}, ${headerCopy.back.name.charAt(0).toLowerCase()}${headerCopy.back.name.slice(1)}`;
@@ -20,7 +22,7 @@ export function factsOf(content: PropertyContent | null): string {
   if (content.address !== null && content.address.trim() !== "") facts.push(content.address);
   const rating = content.guestRating;
   if (rating !== null && Number.isFinite(rating.overall) && rating.count > 0) {
-    facts.push(ratedByFact(numberText.format(rating.overall), numberText.format(rating.count), rating.count));
+    facts.push(ratedByFact(scoreText.format(rating.overall), numberText.format(rating.count), rating.count));
   }
   if (content.checkIn !== null && content.checkIn.trim() !== "") facts.push(checkInFact(content.checkIn.trim()));
   if (content.checkOut !== null && content.checkOut.trim() !== "") facts.push(checkOutFact(content.checkOut.trim()));

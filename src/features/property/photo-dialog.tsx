@@ -1,13 +1,24 @@
 // The Full_Size_Dialog (R05.2.4): the whole photograph at its largest size, ungraded and unmasked, at every
-// fright level. The caption is the dialog's title. Escape and Close shut it; the SDK returns focus to the
-// control that opened it.
+// fright level. The caption is the dialog's title. Escape and Close shut it, and focus goes back to the
+// control that opened it: the `opener` the viewer handed over when there is one (a pointer press does not
+// focus a button in every browser), else the SDK's default, the element focused before it opened.
 import { useState } from "react";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "../../components/dialog";
 import { photoCopy } from "./copy";
 import type { Photo, PhotoDialogProps } from "./types";
 import "./photos.css";
 
-export function PhotoDialog({ photo, onClose }: PhotoDialogProps) {
+/**
+ * The large rendition, then the viewer's rendition if the large one fails, then a neutral box. A missing
+ * rendition never leaves a broken image in the dialog, and Close stays where it is.
+ */
+function FullPhoto({ photo }: { photo: Photo }) {
+  const [src, setSrc] = useState<string | null>(photo.fullSrc);
+  if (src === null) return <div data-part="full-empty" aria-hidden="true" />;
+  return <img src={src} alt={photo.alt} decoding="async" onError={() => setSrc(src !== photo.src ? photo.src : null)} />;
+}
+
+export function PhotoDialog({ photo, onClose, opener = null }: PhotoDialogProps & { opener?: HTMLElement | null }) {
   // Keep the last photograph while the dialog plays its closing transition.
   const [last, setLast] = useState<Photo | null>(photo);
   if (photo !== null && photo !== last) setLast(photo);
@@ -20,11 +31,11 @@ export function PhotoDialog({ photo, onClose }: PhotoDialogProps) {
       }}
     >
       <DialogBackdrop />
-      <DialogContent data-part="photo-dialog" closeLabel={photoCopy.close}>
+      <DialogContent data-part="photo-dialog" closeLabel={photoCopy.close} {...(opener ? { finalFocus: opener } : {})}>
         {shown !== null && (
           <>
             <div data-part="full-photo">
-              <img src={shown.fullSrc} alt={shown.alt} decoding="async" />
+              <FullPhoto key={shown.id} photo={shown} />
             </div>
             <DialogTitle data-part="full-caption">{shown.caption ?? shown.alt}</DialogTitle>
           </>

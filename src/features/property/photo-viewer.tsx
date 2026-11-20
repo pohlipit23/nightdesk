@@ -4,7 +4,7 @@
 // is the one branch on the flag here (R05.10.4); the grade comes from `--nd-photo-grade`. Nothing is drawn
 // into or over a photograph: the raw wood edge sits behind it, and every control and caption sits outside
 // its box (R05.2.8).
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { Button } from "../../components/button";
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, CarouselViewport } from "../../components/carousel";
@@ -50,6 +50,24 @@ function Arrow({ back }: { back: boolean }) {
   );
 }
 
+/**
+ * A thumbnail: the small rendition, then the slide's own rendition if the small one fails, then a neutral
+ * hole. A thumbnail that fails never removes a photograph that loads.
+ */
+function Thumb({ photo }: { photo: Photo }) {
+  const [src, setSrc] = useState<string | null>(photo.thumbSrc);
+  if (src === null) return <span data-part="thumb-empty" />;
+  return (
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={() => setSrc(src !== photo.src ? photo.src : null)}
+    />
+  );
+}
+
 export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, onNeedMore, onFailed, onFullSize }: PhotoViewerProps) {
   const { presentation } = useFrightView();
   const framed = presentation === "full";
@@ -60,10 +78,28 @@ export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, o
   const current = count === 0 ? 0 : Math.min(Math.max(1, page), count);
   const strip = useRef<HTMLDivElement>(null);
 
-  // A photograph that failed and was removed can leave the page past the end: settle on the last one.
+  // Keep the photograph the guest was looking at when the list changes (an earlier one failed and was
+  // removed, or a page was appended); when that one itself was removed, settle on its neighbour.
+  const memory = useRef<{ photos: Photo[]; id: string | null }>({ photos, id: null });
   useEffect(() => {
-    if (count > 0 && current !== page) onPage(current);
-  }, [count, current, page, onPage]);
+    const m = memory.current;
+    if (count === 0) {
+      m.photos = photos;
+      return;
+    }
+    if (m.photos !== photos && m.id !== null) {
+      const at = photos.findIndex((p) => p.id === m.id);
+      m.photos = photos;
+      const want = at === -1 ? current : at + 1;
+      if (want !== page) {
+        onPage(want);
+        return;
+      }
+    }
+    m.photos = photos;
+    m.id = photos[current - 1]!.id;
+    if (current !== page) onPage(current);
+  }, [photos, count, current, page, onPage]);
 
   // The next image page, once per loaded length, when the current photograph is near the end (R05.2.3).
   const askedAt = useRef<number | null>(null);
@@ -80,7 +116,7 @@ export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, o
     if (!row || !button || typeof row.scrollTo !== "function") return;
     // The strip is positioned (photos.css), so offsetLeft is measured from its own edge.
     row.scrollTo({ left: button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2 });
-  }, [current]);
+  }, [current, count, framed, galleryKey]);
 
   const frameKind = framed ? "gashes" : "plain";
   if (count === 0) {
@@ -108,7 +144,7 @@ export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, o
             aria-label={thumbName(i + 1, text(photo.caption))}
             onClick={() => onPage(i + 1)}
           >
-            <img src={photo.thumbSrc} alt="" loading="lazy" decoding="async" />
+            <Thumb photo={photo} />
           </button>
         ))}
       </div>
@@ -124,6 +160,8 @@ export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, o
                     <button
                       type="button"
                       data-part="photo"
+                      // Off-screen slides are clipped away; they take no focus and no clicks.
+                      inert={i + 1 !== current}
                       aria-label={fullSizeOf(alt)}
                       onClick={(event) => onFullSize({ ...photo, alt }, event.currentTarget)}
                     >

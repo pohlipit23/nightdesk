@@ -20,6 +20,14 @@ describe("checkRatesResult", () => {
     expect(checkRatesResult(["2026-12-14", "2026-12-16"], true, one, TODAY)).toEqual({ ok: false, reason: stayDatesError(lastCheckInText(TODAY)) });
     expect(checkRatesResult(["2026-11-20", "2026-11-22"], false, one, TODAY)).toEqual({ ok: false, reason: stayDatesError("20 Nov 2027") });
     expect(checkRatesResult(["2026-12-01", "2027-01-05"], false, one, TODAY).ok).toBe(false);
+    // The last check-in day allows one night only: the picker ends at today + 365.
+    expect(checkRatesResult(["2027-11-20", "2027-11-21"], false, one, TODAY).ok).toBe(true);
+    expect(checkRatesResult(["2027-11-20", "2027-11-22"], false, one, TODAY).ok).toBe(false);
+    expect(rangeFrom({ checkIn: "2027-11-20", checkOut: "2027-11-22" }, TODAY)).toBeNull();
+    expect(checkRatesResult(["2026-12-14", "2026-12-16"], false, one, TODAY, "Rooms - enter a whole number from 1 to 4.")).toEqual({
+      ok: false,
+      reason: "Rooms - enter a whole number from 1 to 4.",
+    });
     expect(checkRatesResult(["2026-12-14", "2026-12-16"], false, [{ adults: null, ages: [] }], TODAY)).toEqual({
       ok: false,
       reason: rangeError(adultsLabel(1), 1, MAX_ADULTS),
@@ -101,7 +109,8 @@ describe("CheckRatesForm", () => {
     const age = screen.getByRole("textbox", { name: ageLabel(1, 1) });
     await user.type(age, String(MAX_CHILD_AGE + 1));
     await user.tab();
-    expect(screen.getByText(ageError(1, 1))).toBeInTheDocument();
+    // Shown under the field and as the button's reason.
+    expect(screen.getAllByText(ageError(1, 1))).toHaveLength(2);
     expect(submitButton()).toHaveAttribute("aria-disabled", "true");
   });
 
@@ -130,6 +139,27 @@ describe("CheckRatesForm", () => {
     await user.clear(adults);
     await user.type(adults, "9");
     await user.tab();
-    expect(screen.getByText(rangeError(adultsLabel(1), 1, MAX_ADULTS))).toBeInTheDocument();
+    expect(screen.getAllByText(rangeError(adultsLabel(1), 1, MAX_ADULTS))).toHaveLength(2);
+    // The last accepted count is still held, but the button waits for the field to be fixed.
+    expect(submitButton()).toHaveAttribute("aria-disabled", "true");
+    expect(submitButton()).toHaveAccessibleDescription(rangeError(adultsLabel(1), 1, MAX_ADULTS));
+    await user.clear(adults);
+    await user.type(adults, "3");
+    await user.tab();
+    expect(submitButton()).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("keeps the rooms and their guests while a refused room count is typed", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn(async () => undefined);
+    render(<CheckRatesForm initial={{ ...prefill, rooms: [{ adults: 2, children: [] }, { adults: 1, children: [6] }] }} onSubmit={onSubmit} today={TODAY} />);
+    const count = screen.getByRole("textbox", { name: checkRatesCopy.rooms });
+    await user.clear(count);
+    await user.type(count, "10");
+    await user.tab();
+    expect(screen.getAllByText(rangeError(checkRatesCopy.rooms, 1, MAX_ROOMS))).toHaveLength(2);
+    expect(screen.getByRole("textbox", { name: ageLabel(1, 2) })).toHaveValue("6");
+    await user.click(submitButton());
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });
