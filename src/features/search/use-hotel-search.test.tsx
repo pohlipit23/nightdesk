@@ -120,7 +120,13 @@ describe("search engine", () => {
     expect(t.timers.pending()).toBe(0);
   });
 
-  it("falls back to polling only on StreamUnavailableError, 1500 ms start to start, until progress 1", async () => {
+  it("stays inside the search rate limit (6 per 10 s) with the failed stream request counted", () => {
+    expect(POLL_INTERVAL_MS).toBe(2_000);
+    // Polls start T apart, so a 10 s window holds at most ceil(10 000 / T) of them, plus the stream request.
+    expect(Math.ceil(10_000 / POLL_INTERVAL_MS) + 1).toBeLessThanOrEqual(6);
+  });
+
+  it("falls back to polling only on StreamUnavailableError, 2000 ms start to start, until progress 1", async () => {
     const t = setup();
     t.engine.begin(STATE);
     t.stream.fail(new StreamUnavailableError());

@@ -7,12 +7,11 @@ import { useFrightView } from "../../theme/fright";
 import { MAX_TALLY_MARKS } from "../../components/raked-strokes";
 import { mark } from "../../theme/tokens";
 import { useRef, useState } from "react";
-import { adultsLabel, ageError, ageLabel, childrenLabel, doorCopy, rangeError, roomLegend } from "./copy";
+import { adultsLabel, ageError, ageLabel, childrenLabel, doorCopy, rangeError, roomLegend, stepDown, stepUp } from "./copy";
 import { CostumeLabel } from "./costume-label";
 import { guestCount, partySummary, setAdults, setAge, setChildren, setRoomCount } from "./form-draft";
 import type { FormDraft } from "./form-draft";
 import { SearchEcho } from "./search-echo";
-import { stepDown, stepUp } from "./stepper-names";
 
 const copy = doorCopy.guests;
 // The mock draws these at about 40 px inside a 68 px value well; --nd-mark-2 would overflow the well.
