@@ -173,14 +173,34 @@ describe("PaymentRoute inside StayGate (task 8.4)", () => {
     expect(await screen.findByText(/^The price changed again\. The new total is USD\s?520\.$/)).toBeInTheDocument();
   });
 
-  it("an answer lost and a failed re-read keep the page mounted under the same quote", async () => {
-    const getStay = vi.fn<() => Promise<StayView>>().mockResolvedValueOnce(priceChanged("ready_for_payment")).mockRejectedValue(new TypeError("Failed to fetch"));
-    open(getStay, manualClock(), () => Promise.reject(new TypeError("Failed to fetch")));
+  it.each([
+    ["a 404 shows no such door", apiError(404, "not_found"), { level: 1, name: "No such door on this floor Not found" }],
+    ["a 429 shows the restless spirits", apiError(429, "rate_limited", 8), { name: "The spirits are restless" }],
+  ] as const)("an answer lost and the re-read refused: %s, never the old bill", async (_label, readError, heading) => {
+    let answered = false;
+    const getStay = vi.fn(() => (answered ? Promise.reject(readError) : Promise.resolve(priceChanged("ready_for_payment"))));
+    open(getStay, manualClock(), () => {
+      answered = true;
+      return Promise.reject(new TypeError("Failed to fetch"));
+    });
     const dialog = await screen.findByRole("alertdialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept new price" }));
-    const said = await within(screen.getByRole("alertdialog")).findAllByText("The line went quiet. The new price was not accepted - try again.");
-    expect(said.length).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /^Pay the ferryman/, hidden: true })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", heading)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Pay the ferryman/, hidden: true })).not.toBeInTheDocument();
+    expect(screen.queryByText("Lead guest")).not.toBeInTheDocument();
+  });
+
+  it("a payment URL for a stay still being settled goes to the ledger on the first read", async () => {
+    const { router } = open(() => Promise.resolve(sampleStayView({ state: "prebooked", expiresAt: "2026-11-20T12:20:00.000Z" })));
+    expect(await screen.findByRole("heading", { name: "Ledger" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/ledger/${SAMPLE_STAY_ID}`);
+    expect(router.state.historyAction).toBe("REPLACE");
+  });
+
+  it("names the tab by the lapse variant", async () => {
+    open(() => Promise.resolve(sampleStayView({ state: "failed", failure: "hold_failed" })));
+    await screen.findByRole("heading", { level: 1, name: "This room slipped away The room could not be held" });
+    expect(document.title).toBe("The room could not be held - Night Desk");
   });
 
   it("accepting sends the shown total and shows the payment page for the stay it returns", async () => {

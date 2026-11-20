@@ -7,7 +7,7 @@ import { ApiErrorState } from "../../app/api-error-state";
 import type { ApiErrorKind } from "../../app/api-error-kind";
 import { classifyApiError, DEFAULT_RETRY_AFTER_SEC } from "../../app/api-error-kind";
 import { ApiClientError } from "../../lib/api/client";
-import { acknowledgePrice as defaultAcknowledgePrice, getStay as defaultGetStay } from "../../lib/api/stays";
+import { acknowledgePrice as defaultAcknowledgePrice } from "../../lib/api/stays";
 import { hotelUrl } from "../../lib/stay/hotel-url";
 import { stayPagePath } from "../../lib/stay/route-for-state";
 import { useStay, type UseStayDeps } from "../../lib/stay/use-stay";
@@ -93,14 +93,6 @@ export function stayRetryAfter(err: unknown, fallback: number): number {
   return Math.min(MAX_STAY_RETRY_AFTER_SEC, Math.max(0, Math.ceil(raw)));
 }
 
-/** The Worker no longer takes this answer from this stay: read the stay again and route by what it says. */
-function isStale(err: unknown): boolean {
-  return (
-    err instanceof ApiClientError &&
-    (err.status === 409 || err.status === 404 || err.body.code === "invalid_state" || err.body.code === "not_found")
-  );
-}
-
 /**
  * Routes one stay by its state for the ledger and the payment page (R06.3.5): loading, not found, the lapse page,
  * a load error with ApiErrorState (the countdown for a rate limit, R06.10.12), and the page itself. A stay that
@@ -108,11 +100,7 @@ function isStale(err: unknown): boolean {
  * to is shown with every forward action held, under the Price_Shift_Dialog (R06.7.1, R06.7.2).
  */
 export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps) {
-  const [d] = useState(() => ({
-    now: deps.now ?? (() => Date.now()),
-    acknowledgePrice: deps.acknowledgePrice ?? defaultAcknowledgePrice,
-    getStay: deps.getStay ?? defaultGetStay,
-  }));
+  const [d] = useState(() => ({ now: deps.now ?? (() => Date.now()), acknowledgePrice: deps.acknowledgePrice ?? defaultAcknowledgePrice }));
   const stay = useStay(stayId, deps);
   const { status, view, error, apply, refresh } = stay;
   const { presentation } = useFrightView();
@@ -139,13 +127,14 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
 
   useEffect(() => {
     if (status === "not_found") document.title = `${stayCopy.notFound.plain} - Night Desk`;
-    else if (status === "lapse") document.title = "Hold lapsed - Night Desk";
+    else if (status === "lapse") document.title = `${lapseTitle(view)} - Night Desk`;
     else document.title = `${PAGE_TITLE[expect]} - Night Desk`;
-  }, [status, expect]);
+  }, [status, expect, view]);
 
   // One read at a time: a read is counted once it has finished, and only then is the next one armed, up to
   // SETTLE_READS times. The loading notice stays while the last read is on its way.
-  const settling = status !== "error" && view !== null && (view.state === "created" || view.state === "prebooked");
+  // Only on the page the stay belongs to: the payment route sends such a stay to the ledger at once, which settles it.
+  const settling = target === expect && status !== "error" && view !== null && (view.state === "created" || view.state === "prebooked");
   const settleRead = useRef<{ inFlight: boolean; mounted: boolean }>({ inFlight: false, mounted: true });
   useEffect(() => {
     const s = settleRead.current;
@@ -249,37 +238,24 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
         apply(next);
         setAfterAccept((n) => n + 1);
       } catch (err) {
-        // A newer price was recorded meanwhile (R06.7.4), or the stay moved on: read it again. The dialog shows
-        // and says a newer quote; the same quote still waiting means this answer did not go through.
-        if (isStale(err)) {
-          setAcceptError(null);
-          await refresh();
-          setRefused((r) => ({ key, n: r.n + 1 }));
-          return;
-        }
-        failures.current += 1;
-        const id = failures.current;
+        // A rate limit keeps the answer on screen with its countdown.
         if (classifyApiError(err).kind === "rate_limited") {
+          failures.current += 1;
+          const id = failures.current;
           const seconds = stayRetryAfter(err, DEFAULT_RETRY_AFTER_SEC);
           setAcceptError({ key, error: { id, kind: "rate_limited", until: d.now() + seconds * 1000, seconds } });
           return;
         }
-        // The answer may have been saved before its reply was lost: read the stay before saying anything, and route
-        // by what the desk holds, as after a refused answer (a newer quote is announced, the same quote still waiting
-        // is told the answer did not go through). The read is a quiet one: if it fails too, the page stays mounted,
-        // with its unsaved entries, under the same quote.
+        // Any other failure: a newer price was recorded meanwhile (R06.7.4), the stay moved on, or the answer was
+        // saved before its reply was lost. Read it
+        // again through the stay hook (in sequence with its other reads, so a 404 is not found and a 429 its
+        // countdown) and route by what the desk holds. Only a read that still shows the same quote says the answer
+        // did not go through; a newer quote is announced. A price prompt the read removes takes the focus with it,
+        // so focus goes to the page heading.
         setAcceptError(null);
-        let fresh: StayView | null = null;
-        try {
-          fresh = await d.getStay(view.stayId);
-        } catch {
-          fresh = null;
-        }
-        if (fresh !== null) {
-          apply(fresh);
-          setAfterAccept((n) => n + 1);
-        }
+        await refresh();
         setRefused((r) => ({ key, n: r.n + 1 }));
+        setAfterAccept((n) => n + 1);
       }
     });
   };
@@ -331,6 +307,12 @@ function refusedAnnouncement(refused: { key: string | null; n: number }, key: st
   // The same quote still waiting is said by the price actions' own note and alert; only a newer quote is said here.
   if (refused.n === 0 || refused.key === key) return "";
   return `${stayCopy.price.changedAgain} ${formatMoney(change.current)}.`;
+}
+
+/** The document title for the lapse page, from the same variant as its heading: no hold lapsed when none was placed. */
+function lapseTitle(view: StayView | null): string {
+  if (view?.state !== "failed") return "Hold lapsed";
+  return view.failure === "hold_failed" ? stayCopy.lapse.holdFailed.plain : stayCopy.lapse.unavailable.plain;
 }
 
 /** The page a readable stay belongs on, or null when it is not one of the two pages. */

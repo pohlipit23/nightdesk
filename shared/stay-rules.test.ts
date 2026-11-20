@@ -307,9 +307,9 @@ describe("contact email", () => {
       expect(key([optIn, field({ key: k, scope: "contact" })])).toBe(k);
     }
     for (const k of ["email_opt_in", "emails_ok", "email_address_confirmed"]) expect(key([field({ key: k, scope: "contact" })])).toBeNull();
-    // Every keyed candidate in order when none is typed, so a blank optional one can be passed over.
+    // Every keyed candidate when none is typed, the contact's own names first, so a blank one can be passed over.
     const alternate = field({ key: "alternate_email", scope: "contact", required: false });
-    expect(contactEmailFields([optIn, alternate, address]).map((f) => f.key)).toEqual(["alternate_email", "email_address"]);
+    expect(contactEmailFields([optIn, alternate, address]).map((f) => f.key)).toEqual(["email_address", "alternate_email"]);
     // A traveler field is never the booking contact's address.
     expect(key([field({ key: "email", type: "email", scope: "traveler" })])).toBeNull();
   });

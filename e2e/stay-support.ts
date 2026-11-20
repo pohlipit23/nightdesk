@@ -238,6 +238,9 @@ export async function openTrialsDoor(page: Page) {
   await page.waitForURL(new RegExp(`/hotel/${TRIALS.hotel}\\?`));
   await expect(page.locator('[data-slot="walk-in"]')).toHaveCount(0, { timeout: 5000 });
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  // The offers load on their own: the room plates and a bookable key are on the page before anyone looks at it.
+  await expect(page.getByRole("tab", { name: /^Trial Twin, sleeps / })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("tabpanel").locator('[data-slot="listbox-item"][data-part="key"]:not([aria-disabled="true"])').first()).toBeVisible();
 }
 
 /** The scenario room's plate, its key in hand, and "Take this key" -> /ledger/:stayId. Returns the stay id. */

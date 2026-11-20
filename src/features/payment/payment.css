@@ -243,8 +243,14 @@
   }
 
   /* Keyboard focus scrolled into view stays clear of the pinned bar. */
-  :root:has([data-slot="payment-page"] [data-part="foot"]) {
+  :root:has([data-slot="payment-page"] [data-part="foot"]):not(:has([data-slot="price-shift-banner"])) {
     scroll-padding-block-end: calc(var(--nd-space-8) * 4);
+  }
+
+  /* While a changed price waits, Pay is held and the banner carries the answers: the bar scrolls with the page
+     rather than taking a share of a small screen. */
+  [data-slot="stay-scene"]:has([data-slot="price-shift-banner"]) [data-slot="payment-page"] [data-part="foot"] {
+    position: static;
   }
 
   [data-slot="payment-page"] [data-part="foot"] {
