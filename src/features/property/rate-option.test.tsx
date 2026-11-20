@@ -95,6 +95,20 @@ describe("RateOption", () => {
     expect(container.querySelector('[data-part="key"]')).toHaveAttribute("data-drawn", "true");
   });
 
+  it("types a negative amount rather than drawing it without its sign", () => {
+    const { container } = renderKey(viewOf(usd(-1237)));
+    expect(container.querySelector('[data-mode="drawn"]')).toBeNull();
+    expect(container.querySelector('[data-part="total-type"]')?.textContent).toBe(formatMoney(usd(-1237)));
+  });
+
+  it("marks a long drawn total, so a narrow screen gives it the whole first row", () => {
+    const long = renderKey(viewOf(usd(1234567)));
+    expect(long.container.querySelector('[data-part="key"]')).toHaveAttribute("data-long");
+    long.unmount();
+    const short = renderKey(viewOf(usd(123456)));
+    expect(short.container.querySelector('[data-part="key"]')).not.toHaveAttribute("data-long");
+  });
+
   it("has no minor part for a whole amount", () => {
     const { container } = renderKey(viewOf(usd(41200)));
     expect(container.querySelector('[data-part="minor"]')).toBeNull();

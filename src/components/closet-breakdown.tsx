@@ -49,19 +49,22 @@ export function ClosetBreakdown({ breakdown, open, onOpenChange, id }: ClosetBre
         </dl>
         {tax === null && <p data-part="no-breakdown">{copy.noBreakdown}</p>}
         <p data-part="due-heading">{copy.dueHeading}</p>
-        {breakdown.dueAtHotelUnavailable ? (
-          <p data-part="due-note">{copy.unavailable}</p>
-        ) : breakdown.dueAtHotelEmpty || breakdown.dueAtHotel.length === 0 ? (
-          <p data-part="due-note">{copy.noneReported}</p>
-        ) : (
-          <ul data-part="due-lines">
-            {breakdown.dueAtHotel.map((line, i) => (
-              <li key={i}>{line}</li>
-            ))}
-          </ul>
-        )}
+        <DueAtHotel breakdown={breakdown} />
       </div>
     </div>
+  );
+}
+
+/** What is due at the hotel. Unavailable wins over empty, so an unread property never says "None reported". */
+function DueAtHotel({ breakdown }: Pick<ClosetBreakdownProps, "breakdown">) {
+  if (breakdown.dueAtHotelUnavailable) return <p data-part="due-note">{copy.unavailable}</p>;
+  if (breakdown.dueAtHotelEmpty || breakdown.dueAtHotel.length === 0) return <p data-part="due-note">{copy.noneReported}</p>;
+  return (
+    <ul data-part="due-lines">
+      {breakdown.dueAtHotel.map((line, i) => (
+        <li key={i}>{line}</li>
+      ))}
+    </ul>
   );
 }
 

@@ -161,6 +161,22 @@ describe("RoomRates", () => {
     expect(sound.play).toHaveBeenCalledTimes(1);
   });
 
+  it("after Show more rates focuses the first revealed key that can be taken", async () => {
+    const views = Array.from({ length: 8 }, (_, i) => viewOf(`k${i}`, 20000 + i * 100, i !== 5));
+    render(<Rates group={groupOf(views)} />);
+    await userEvent.click(screen.getByRole("button", { name: "Show more rates" }));
+    expect(document.activeElement).toBe(options()[6]);
+  });
+
+  it("keeps a selection that moved past the first five keys on show", () => {
+    const views = Array.from({ length: 7 }, (_, i) => viewOf(`k${i}`, 20000 + i * 100));
+    render(<Rates group={groupOf(views)} initial="k6" />);
+    expect(options()).toHaveLength(7);
+    expect(options()[6]).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("button", { name: "Show more rates" })).not.toBeInTheDocument();
+    expect(screen.getByText("Terms of k6")).toBeInTheDocument();
+  });
+
   it("has no Show more rates Button for five keys or fewer", () => {
     render(<Rates group={groupOf(Array.from({ length: 5 }, (_, i) => viewOf(`k${i}`, 20000 + i)))} />);
     expect(screen.queryByRole("button", { name: "Show more rates" })).not.toBeInTheDocument();

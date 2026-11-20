@@ -154,6 +154,7 @@
 [data-part="key"] [data-part="name"] {
   grid-area: name;
   align-self: end;
+  overflow-wrap: anywhere;
   font-family: var(--nd-font-display);
   font-size: var(--nd-text-2);
   font-weight: var(--nd-weight-bold);
@@ -178,6 +179,8 @@
 [data-part="key"] [data-part="terms"] {
   grid-area: rt;
   align-self: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: grid;
   justify-items: start;
   gap: var(--nd-space-1);
@@ -284,7 +287,8 @@
   font-weight: var(--nd-weight-bold);
   line-height: var(--nd-leading-tight);
   font-variant-numeric: tabular-nums lining-nums;
-  white-space: nowrap;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 [data-slot="reserve-bar"] :is([data-part="plain"], [data-part="reason"]) {
@@ -313,5 +317,13 @@
 
   [data-part="key"] [data-part="fob"] {
     letter-spacing: normal;
+  }
+
+  /* A long drawn total takes the whole first row, so it never squeezes the words off a narrow screen. */
+  [data-slot="listbox-item"][data-part="key"][data-long] {
+    grid-template-areas:
+      "num num key"
+      "name name name"
+      "rt rt rt";
   }
 }

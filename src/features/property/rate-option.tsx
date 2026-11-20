@@ -32,6 +32,9 @@ function fobText(view: OfferView): string {
   return blockedReasonText(view.blockedReason, view.blockedReason === "deadline_passed" ? endedDeadline(view) : null);
 }
 
+/** From this many drawn digits the total takes the whole first row of a key on a narrow screen. */
+const LONG_DIGITS = 5;
+
 function KeyIcon() {
   return (
     <svg data-part="key-icon" aria-hidden="true" focusable="false" viewBox="0 0 26 56">
@@ -58,21 +61,27 @@ export default function RateOption({ view, selected, drawn, markHeight }: RateOp
   const { offer, selectable, blockedReason } = view;
   const total = formatMoney(offer.total);
   const minor = minorPart(offer.total);
-  const raked = presentation === "full" && drawn;
+  // The drawing has no sign, so a negative amount (never expected) is typeset rather than drawn as positive.
+  const raked = presentation === "full" && drawn && offer.total.amount >= 0;
+  const digits = majorWholeDigits(offer.total);
   const beds = bedSummary(offer.rooms);
-  const state = !selectable ? "struck" : selected ? "chosen" : "rest";
   const fob = fobText(view);
   const note = blockedReason !== null && DEMO_NOTE_REASONS.has(blockedReason);
-  const described = selectable ? undefined : [fob !== "" ? `${id}-fob` : null, note ? `${id}-note` : null].filter(Boolean).join(" ") || undefined;
+  const describedBy = [fob !== "" ? `${id}-fob` : null, note ? `${id}-note` : null].filter((x) => x !== null);
+
+  let state: "struck" | "chosen" | "rest" = "rest";
+  if (!selectable) state = "struck";
+  else if (selected) state = "chosen";
 
   return (
     <ListboxItem
       value={offer.id}
       label={view.label}
       disabled={!selectable}
-      aria-describedby={described}
+      aria-describedby={selectable || describedBy.length === 0 ? undefined : describedBy.join(" ")}
       data-part="key"
       data-drawn={raked ? "true" : "false"}
+      data-long={raked && digits.length >= LONG_DIGITS ? "" : undefined}
     >
       <span className="sr-only" data-part="label">
         {view.label}
@@ -82,7 +91,7 @@ export default function RateOption({ view, selected, drawn, markHeight }: RateOp
           <>
             <span data-part="currency">{offer.total.currency}</span>
             <span data-part="figure">
-              <RakedText text={majorWholeDigits(offer.total)} height={markHeight} chosen={selected} struck={!selectable} />
+              <RakedText text={digits} height={markHeight} chosen={selected} struck={!selectable} />
               {minor !== null && <span data-part="minor">{minor}</span>}
             </span>
           </>

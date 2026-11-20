@@ -11,9 +11,11 @@
   position: relative;
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-columns: minmax(calc(var(--nd-space-8) * 2), 1fr);
   gap: var(--nd-space-3);
-  padding-block: var(--nd-space-2) var(--nd-space-3);
+  padding: var(--nd-space-2) var(--nd-space-2) var(--nd-space-3);
+  overflow-x: auto;
+  scrollbar-width: thin;
   box-shadow: none;
 }
 
@@ -37,8 +39,8 @@
   box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
   rotate: -1.6deg;
   transition:
-    rotate var(--nd-dur-2) var(--nd-ease-out),
-    translate var(--nd-dur-2) var(--nd-ease-out);
+    rotate calc(var(--nd-dur-2) * var(--nd-motion-travel)) var(--nd-ease-out),
+    translate calc(var(--nd-dur-2) * var(--nd-motion-travel)) var(--nd-ease-out);
 }
 
 [data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"]:nth-child(2n) {
@@ -84,7 +86,7 @@
   border-radius: var(--nd-radius-1);
   background: var(--nd-brass-bright);
   transition-property: left, width;
-  transition-duration: var(--nd-dur-2);
+  transition-duration: calc(var(--nd-dur-2) * var(--nd-motion-travel));
   transition-timing-function: var(--nd-ease-out);
 }
 
@@ -94,6 +96,13 @@
 
 [data-slot="room-plates"] [data-slot="button"][data-part="more-rooms"] {
   justify-self: end;
+}
+
+/* Forced colours drop the shadows and the bar's fill; a system-colour rule keeps the selection visible. */
+@media (forced-colors: active) {
+  [data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"][data-selected] {
+    border-block-end: var(--nd-space-1) solid CanvasText;
+  }
 }
 
 @media (width < 48rem) {

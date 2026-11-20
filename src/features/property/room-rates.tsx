@@ -19,16 +19,20 @@ export default function RoomRates({ group, selectedOfferId, expanded, onSelect, 
   const listRef = useRef<HTMLDivElement>(null);
   const focusAfterReveal = useRef(false);
   const selectable = new Set(group.offers.filter((v) => v.selectable).map((v) => v.offer.id));
-  const inGroup = selectedOfferId !== null && group.offers.some((v) => v.offer.id === selectedOfferId);
-  const shown = expanded ? group.offers : group.offers.slice(0, RAKED_PER_GROUP);
-  const hasMore = !expanded && group.offers.length > RAKED_PER_GROUP;
+  const selectedIndex = selectedOfferId === null ? -1 : group.offers.findIndex((v) => v.offer.id === selectedOfferId);
+  const inGroup = selectedIndex >= 0;
+  // A selection that a reload moved past the first keys stays on show, so the list never hides its own value.
+  const open = expanded || selectedIndex >= RAKED_PER_GROUP;
+  const shown = open ? group.offers : group.offers.slice(0, RAKED_PER_GROUP);
+  const hasMore = !open && group.offers.length > RAKED_PER_GROUP;
 
-  // The "Show more rates" Button leaves with the press, so focus goes to the first key it revealed.
+  // The "Show more rates" Button leaves with the press, so focus goes to the first key it revealed that can
+  // be taken (arrow keys skip the others), else the first revealed key, which still says why it cannot.
   useEffect(() => {
     if (!expanded || !focusAfterReveal.current) return;
     focusAfterReveal.current = false;
-    const options = listRef.current?.querySelectorAll<HTMLElement>('[role="option"]');
-    options?.[RAKED_PER_GROUP]?.focus();
+    const revealed = [...(listRef.current?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].slice(RAKED_PER_GROUP);
+    (revealed.find((o) => o.getAttribute("aria-disabled") !== "true") ?? revealed[0])?.focus();
   }, [expanded]);
 
   const choose = (value: string | null) => {

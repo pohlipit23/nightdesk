@@ -100,6 +100,13 @@ describe("ReserveBar", () => {
   it("stays disabled while the page says so, even with a key", () => {
     bar({ selected: view, breakdown, disabled: true });
     expect(button()).toHaveAttribute("aria-disabled", "true");
+    // Choosing another key would not help, so the button does not ask for one.
+    expect(screen.queryByText("Choose a key first")).not.toBeInTheDocument();
+  });
+
+  it("works out the average per night itself when no breakdown is given", () => {
+    const { container } = bar({ selected: view, breakdown: null });
+    expect(container.querySelector('[data-part="plain"]')?.textContent).toContain("An average of USD\u00a0137.46 per night.");
   });
 
   it("returns the reserve Promise from the press, so the button is pending until it settles", async () => {
