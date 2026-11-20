@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import type { Money } from "../../../shared/schemas/search";
+import { formatMoney } from "../../../shared/money";
 import type { PriceChange, StayView } from "../../../shared/schemas/stay";
 import { ApiErrorState } from "../../app/api-error-state";
 import type { ApiErrorKind } from "../../app/api-error-kind";
@@ -92,8 +93,12 @@ export function stayRetryAfter(err: unknown, fallback: number): number {
   return Math.min(MAX_STAY_RETRY_AFTER_SEC, Math.max(0, Math.ceil(raw)));
 }
 
-function isInvalidState(err: unknown): boolean {
-  return err instanceof ApiClientError && (err.status === 409 || err.body.code === "invalid_state");
+/** The Worker no longer takes this answer from this stay: read the stay again and route by what it says. */
+function isStale(err: unknown): boolean {
+  return (
+    err instanceof ApiClientError &&
+    (err.status === 409 || err.status === 404 || err.body.code === "invalid_state" || err.body.code === "not_found")
+  );
 }
 
 /**
@@ -114,7 +119,8 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [acceptError, setAcceptError] = useState<PriceAcceptError | null>(null);
-  const [announce, setAnnounce] = useState("");
+  // After a refused accept and a fresh read: which quote was refused, and a counter so each read is announced.
+  const [refused, setRefused] = useState<{ key: string | null; n: number }>({ key: null, n: 0 });
   const [afterAccept, setAfterAccept] = useState(0);
   const failures = useRef(0);
   const [settleReads, setSettleReads] = useState(0);
@@ -133,7 +139,7 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
   }, [status, expect]);
 
   // Re-arms after every read that is still unsettled (each read is a new view object), up to SETTLE_READS times.
-  const settling = view !== null && (view.state === "created" || view.state === "prebooked");
+  const settling = status !== "error" && view !== null && (view.state === "created" || view.state === "prebooked");
   useEffect(() => {
     if (!settling || settleReads >= SETTLE_READS) return;
     const id = setTimeout(() => {
@@ -193,7 +199,16 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
   if (status === "error" || view === null || target === null) {
     return (
       <Scene presentation={presentation}>
-        <LoadFailed key={seen.n} kind={error ?? { kind: "other" }} onRetry={refresh} now={d.now} />
+        <LoadFailed
+          // Only a rate limit needs a fresh notice per failure (its countdown); the others keep their own count.
+          key={error?.kind === "rate_limited" ? seen.n : "notice"}
+          kind={error ?? { kind: "other" }}
+          onRetry={() => {
+            setSettleReads(0);
+            return refresh();
+          }}
+          now={d.now}
+        />
       </Scene>
     );
   }
@@ -211,15 +226,16 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
       try {
         const next = await d.acknowledgePrice(view.stayId, change.current);
         setAcceptError(null);
-        setAnnounce("");
+        setRefused({ key: null, n: 0 });
         apply(next);
         setAfterAccept((n) => n + 1);
       } catch (err) {
-        // A newer price was recorded meanwhile (R06.7.4): read it, and the dialog shows it and says so.
-        if (isInvalidState(err)) {
+        // A newer price was recorded meanwhile (R06.7.4), or the stay moved on: read it again. The dialog shows
+        // and says a newer quote; the same quote still waiting means this answer did not go through.
+        if (isStale(err)) {
           setAcceptError(null);
           await refresh();
-          setAnnounce(stayCopy.price.changedAgain);
+          setRefused((r) => ({ key, n: r.n + 1 }));
           return;
         }
         failures.current += 1;
@@ -260,13 +276,20 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
           onChoose={choose}
           error={dialogOpen ? acceptError : null}
           pending={busy}
-          announce={announce}
+          announce={refusedAnnouncement(refused, key, change)}
+          announceKey={refused.n}
           finalFocus={() => bannerAccept.current}
           now={d.now}
         />
       ) : null}
     </Scene>
   );
+}
+
+function refusedAnnouncement(refused: { key: string | null; n: number }, key: string | null, change: PriceChange): string {
+  if (refused.n === 0) return "";
+  if (refused.key === key) return stayCopy.price.quiet;
+  return `${stayCopy.price.changedAgain} ${formatMoney(change.current)}.`;
 }
 
 /** The page a readable stay belongs on, or null when it is not one of the two pages. */

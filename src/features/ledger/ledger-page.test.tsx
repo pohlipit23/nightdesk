@@ -359,6 +359,23 @@ describe("review fixes", () => {
     expect(await screen.findByText(/asked for these details again/)).toBeInTheDocument();
   });
 
+  it("counts a save that timed out as unsaved, so Continue sends it again", async () => {
+    let calls = 0;
+    const api = fakeApi({
+      saveContact: vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) throw apiError("partner_timeout", 504);
+        return sampleStayView({ state: "contact_saved" });
+      }),
+    });
+    await renderLedger(savedView(), api);
+    await userEvent.click(screen.getByRole("button", { name: "Save contact" }));
+    expect(await screen.findByText("The line went quiet. The desk could not confirm the save - try again.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await waitFor(() => expect(api.prebook).toHaveBeenCalled());
+    expect(api.saveContact).toHaveBeenCalledTimes(2);
+  });
+
   it("fills saved children by age, whatever order they were saved in", async () => {
     const search = { ...sampleStayView().search, rooms: [{ adults: 1, children: [7, 10] }] };
     const saved: Traveler[] = [
@@ -368,7 +385,9 @@ describe("review fixes", () => {
     ];
     await renderLedger(sampleStayView({ search, state: "travelers_saved", travelers: saved }));
     const seven = screen.getByRole("group", { name: "Child 1, age 7" });
-    expect(within(seven).getByRole("textbox", { name: /Given name/ })).toHaveValue("");
+    expect(within(seven).getByRole("textbox", { name: /Given name/ })).toHaveValue("Seven");
+    const ten = screen.getByRole("group", { name: "Child 2, age 10" });
+    expect(within(ten).getByRole("textbox", { name: /Given name/ })).toHaveValue("Ten");
   });
 });
 

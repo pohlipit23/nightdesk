@@ -13,6 +13,7 @@ export const ledgerCopy = {
   choose: "Choose one",
   notGiven: "Not given",
   datePattern: "1990-04-21",
+  dateHint: "Year, month and day, like 1990-04-21",
   contact: { legend: "Booking contact", plain: "Where the booking provider writes to you" },
   contactLocked: "Save the guests first",
   emailNotice: "Your booking confirmation will be sent to this address by the booking provider",

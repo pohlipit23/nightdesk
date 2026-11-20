@@ -312,10 +312,13 @@
 
   [data-slot="stay-summary"] [data-part="details"] {
     display: none;
-    max-block-size: 60svh;
-    overflow-y: auto;
     margin-block-start: var(--nd-space-3);
     box-shadow: none;
+  }
+
+  /* Open, the summary lets go of the bottom edge and scrolls with the page, so nothing is covered. */
+  [data-slot="stay-summary"][data-open] {
+    position: static;
   }
 
   [data-slot="stay-summary"][data-open] [data-part="details"] {
@@ -373,6 +376,7 @@
 
 [data-slot="price-figures"] > div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   gap: var(--nd-space-3);
@@ -429,7 +433,6 @@
 
 [data-slot="price-actions"] [data-part="row"] > [data-slot="button"] {
   flex: 1 1 auto;
-  white-space: nowrap;
 }
 
 [data-slot="price-actions"] [data-part="note"] {
@@ -512,8 +515,13 @@
   scroll-padding-block-start: calc(var(--nd-space-8) * 2);
 }
 
-/* On a short screen the banner scrolls with the page rather than taking a fixed share of it. */
-@media (height < 40rem) {
+/* While the banner is pinned on a wide screen, the pinned summary sits below it. */
+[data-slot="stay-scene"]:has([data-slot="price-shift-banner"]) [data-slot="ledger"] > [data-slot="stay-summary"] {
+  inset-block-start: calc(var(--nd-space-8) * 2 + var(--nd-space-5));
+}
+
+/* On a short or narrow screen the banner scrolls with the page rather than taking a fixed share of it. */
+@media (height < 40rem), (width < 45rem) {
   [data-slot="price-shift-banner"] {
     position: static;
   }

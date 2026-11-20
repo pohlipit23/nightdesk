@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type FocusEvent, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type FocusEvent, type ReactNode } from "react";
 import type { FieldDef } from "../../../shared/schemas/stay";
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/field";
 import { Input } from "../../components/input";
@@ -26,7 +26,6 @@ export interface LedgerFieldProps {
 // Dates are typed as text in the form the rules ask for ("1990-04-21"): a native date control can hold a partial
 // date it reports as empty, which would be saved as nothing without a word.
 const INPUT_TYPE = { text: "text", email: "email", tel: "tel", date: "text", number: "text", select: "text" } as const;
-const INPUT_MODE = { number: "decimal", date: "numeric" } as const;
 
 // An optional list can be set back to nothing; this item stands for that choice.
 const NONE = "∅none";
@@ -73,6 +72,8 @@ type ListProps = Pick<LedgerFieldProps, "value" | "autoComplete" | "onChange" | 
 
 function ListControl({ field, value, autoComplete, onChange, onCommit }: ListProps) {
   const [open, setOpen] = useState(false);
+  // Whether the guest chose something while the list was open; closing it without a choice checks the line.
+  const chose = useRef(false);
   const options = (field.options ?? []).map((o) => ({ value: o.value, label: o.label }));
   const items = field.required ? options : [{ value: NONE, label: ledgerCopy.notGiven }, ...options];
   return (
@@ -81,8 +82,13 @@ function ListControl({ field, value, autoComplete, onChange, onCommit }: ListPro
       items={items}
       placeholder={ledgerCopy.choose}
       {...(autoComplete ? { autoComplete } : {})}
-      onOpenChange={(next) => setOpen(next)}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) chose.current = false;
+        else if (!chose.current) onCommit(value);
+      }}
       onValueChange={(next) => {
+        chose.current = true;
         const v = next === null || next === NONE ? "" : next;
         onChange(v);
         onCommit(v);
@@ -134,7 +140,6 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
         ) : (
           <Input
             type={INPUT_TYPE[field.type]}
-            {...(field.type === "number" || field.type === "date" ? { inputMode: INPUT_MODE[field.type] } : {})}
             {...(field.type === "date" ? { placeholder: ledgerCopy.datePattern } : {})}
             {...(autoComplete ? { autoComplete } : {})}
             spellCheck={false}
@@ -148,6 +153,7 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
       </span>
       {field.description ? <FieldDescription data-part="help">{field.description}</FieldDescription> : null}
       {notice ? <FieldDescription data-part="help">{notice}</FieldDescription> : null}
+      {field.type === "date" ? <FieldDescription data-part="help">{ledgerCopy.dateHint}</FieldDescription> : null}
       {invalid ? (
         <FieldError match data-part="error">
           <InkBlot />

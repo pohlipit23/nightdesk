@@ -53,6 +53,7 @@ type FieldsLoad = { status: "loading" } | { status: "ready"; fields: FieldDef[] 
 /** Why the last action did not finish, shown under the actions with a way to try again. */
 type Problem =
   | { kind: "rate_limited"; retryAfter: number; until: number; id: number }
+  | { kind: "session"; session: { kind: "turnstile" } | { kind: "cold_key" }; id: number }
   | { kind: "quiet"; text: string; id: number }
   | { kind: "failed"; id: number };
 
@@ -149,6 +150,8 @@ function SheetBody({ load, onRetry, ...rest }: Omit<SheetProps, "fields"> & { lo
 
 function LoadProblem({ error, onRetry, now }: { error: unknown; onRetry: () => void; now: () => number }) {
   const kind = classifyApiError(error);
+  // The stay API may ask for a longer wait than the shell-wide cap; keep its own figure.
+  if (kind.kind === "rate_limited") return <ApiErrorState kind={{ kind: "rate_limited", retryAfter: stayRetryAfter(error, kind.retryAfter) }} onRetry={onRetry} now={now} />;
   if (kind.kind !== "other") return <ApiErrorState kind={kind} onRetry={onRetry} now={now} />;
   const quiet = isCode(error, "partner_timeout", "partner_unavailable");
   return (
@@ -283,29 +286,33 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
   };
 
   const lastRetry = useRef<Action>("continue");
-  const fail = (err: unknown, section: Section | null, retry: Action, quietText: string) => {
+  const fail = async (err: unknown, section: Section | null, retry: Action, quietText: string): Promise<void> => {
     if (section !== null && err instanceof ApiClientError && err.status === 400 && err.body.code === "invalid_request") {
       update({ type: "serverErrors", section, fields: err.body.fields ?? {}, fallback: ledgerCopy.rejected });
       focusFirst(section);
       return;
     }
     if (isStale(err)) {
-      void gate.refresh().then(() => {
-        // Still here after the read: the stay is still on the ledger, so the Worker wants these details again.
-        if (!alive.current || section !== null) return;
-        update({ type: "unsaved" });
-        update({ type: "formError", section: "travelers", message: ledgerCopy.resave });
-        focusFirst("travelers");
-      });
+      // Read again inside the running action, so nothing else starts against the old view.
+      await gate.refresh();
+      // Still here after the read: the stay is still on the ledger, so the Worker wants these details again.
+      if (!alive.current) return;
+      update({ type: "unsaved" });
+      update({ type: "formError", section: section ?? "travelers", message: ledgerCopy.resave });
+      focusFirst(section ?? "travelers");
       return;
     }
+    // A save that timed out may have reached the booking system; it counts as unsaved until one is confirmed.
+    if (section !== null) update({ type: "unsaved", section });
     problems.current += 1;
     const id = problems.current;
     lastRetry.current = retry;
-    if (classifyApiError(err).kind === "rate_limited") {
+    const kind = classifyApiError(err);
+    if (kind.kind === "rate_limited") {
       const retryAfter = stayRetryAfter(err, DEFAULT_RETRY_AFTER_SEC);
       setProblem({ kind: "rate_limited", retryAfter, until: gate.now() + retryAfter * 1000, id });
-    } else if (isQuiet(err)) setProblem({ kind: "quiet", text: quietText, id });
+    } else if (kind.kind === "turnstile" || kind.kind === "cold_key") setProblem({ kind: "session", session: kind, id });
+    else if (isQuiet(err)) setProblem({ kind: "quiet", text: quietText, id });
     else setProblem({ kind: "failed", id });
   };
 
@@ -325,7 +332,7 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
       gate.apply(next);
       return true;
     } catch (err) {
-      fail(err, section, retry, ledgerCopy.quietSave);
+      await fail(err, section, retry, ledgerCopy.quietSave);
       return false;
     }
   };
@@ -359,7 +366,7 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
           gate.apply(await api.prebook(view.stayId));
         } catch (err) {
           setSaid("");
-          fail(err, null, action, ledgerCopy.quietPrice);
+          await fail(err, null, action, ledgerCopy.quietPrice);
         }
       } finally {
         setRunning(null);
@@ -471,6 +478,13 @@ function ActionProblem({ problem, onRetry, now }: { problem: Problem; onRetry: (
   useEffect(() => {
     box.current?.scrollIntoView?.({ block: "nearest" });
   }, []);
+  if (problem.kind === "session") {
+    return (
+      <div data-part="problem" ref={box}>
+        <ApiErrorState kind={problem.session} onRetry={async () => void (await onRetry())} />
+      </div>
+    );
+  }
   if (problem.kind === "rate_limited") {
     return (
       <div data-part="problem" ref={box}>

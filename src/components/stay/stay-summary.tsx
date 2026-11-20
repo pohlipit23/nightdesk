@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { formatMoney } from "../../../shared/money";
 import type { StayView } from "../../../shared/schemas/stay";
 import { Button } from "../button";
@@ -24,6 +24,7 @@ export function StaySummary({ view, now }: StaySummaryProps) {
   const detailsId = `${id}-details`;
   const headingId = `${id}-heading`;
   const [open, setOpen] = useState(false);
+  const details = useRef<HTMLElement>(null);
   const hotel = view.hotel.name ?? copy.noName;
   const rooms = roomNames(view);
   const total = formatMoney(view.total);
@@ -40,11 +41,21 @@ export function StaySummary({ view, now }: StaySummaryProps) {
             <span data-part="amount">{total}</span> {badge}
           </span>
         </p>
-        <Button data-part="toggle" aria-expanded={open} aria-controls={detailsId} onClick={() => setOpen((o) => !o)}>
+        <Button
+          data-part="toggle"
+          aria-expanded={open}
+          aria-controls={detailsId}
+          onClick={() => {
+            const next = !open;
+            setOpen(next);
+            // Opened on a phone, the bar lets go of the bottom edge and the details join the page; show them.
+            if (next) requestAnimationFrame(() => details.current?.scrollIntoView?.({ block: "nearest" }));
+          }}
+        >
           {copy.details}
         </Button>
       </div>
-      <section id={detailsId} data-part="details" aria-labelledby={headingId}>
+      <section ref={details} id={detailsId} data-part="details" aria-labelledby={headingId}>
         <h2 id={headingId} data-part="heading">
           <span data-part="costume">{copy.heading}</span> <span data-part="plain">{copy.plain}</span>
         </h2>

@@ -175,6 +175,10 @@
   gap: var(--nd-space-1);
 }
 
+[data-slot="ledger"] [data-part="line"] :is([data-part="label"], [data-part="error"]) {
+  overflow-wrap: anywhere;
+}
+
 [data-slot="ledger"] [data-part="line"] [data-part="label"] {
   color: var(--nd-ink);
   font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
@@ -306,11 +310,6 @@
   border-inline-start: 3px solid var(--nd-blood);
   color: var(--nd-ink);
   font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-ui);
-}
-
-[data-slot="ledger"] [data-part="section-error"]:focus {
-  outline: none;
-  box-shadow: none;
 }
 
 [data-slot="ledger"] [data-part="actions"] {

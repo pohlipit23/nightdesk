@@ -66,13 +66,22 @@ export function isDirty(form: LedgerForm, section: Section): boolean {
   return form.saved[section] === null || form.saved[section] !== sectionDigest(form, section);
 }
 
-// The saved state comes back in the StayView; it fills the lines only when it is the same party in the same order.
+// The saved state comes back in the StayView, in the order it was sent. Each guest on the page takes the first
+// unused saved traveler with the same room, type and age, so a child never gets another child's details. When
+// the saved party is not this party, nothing is filled.
 function savedTravelers(view: Pick<StayView, "travelers">, envelopes: readonly Traveler[]): readonly Traveler[] | null {
   const saved = view.travelers;
   if (saved === null || saved.length !== envelopes.length) return null;
-  // Children may be saved in any order within a room, so the age must match too, or a value lands under the wrong child.
-  const same = saved.every((t, i) => t.type === envelopes[i]?.type && t.room === envelopes[i]?.room && t.age === envelopes[i]?.age);
-  return same ? saved : null;
+  const used = new Set<number>();
+  const out: Traveler[] = [];
+  for (const e of envelopes) {
+    const at = saved.findIndex((t, i) => !used.has(i) && t.room === e.room && t.type === e.type && t.age === e.age);
+    const match = saved[at];
+    if (at < 0 || match === undefined) return null;
+    used.add(at);
+    out.push(match);
+  }
+  return out;
 }
 
 /**
@@ -150,8 +159,8 @@ export type LedgerEvent =
   | { type: "submit"; section: Section; ctx: RuleContext; party: Party }
   | { type: "serverErrors"; section: Section; fields: Readonly<Record<string, string>>; fallback: string }
   | { type: "formError"; section: Section; message: string | null }
-  /** The Worker no longer counts these sections as saved (it asked for them again). */
-  | { type: "unsaved" }
+  /** The Worker may not count these sections as saved (it asked for them again, or a save went unconfirmed). */
+  | { type: "unsaved"; section?: Section }
   /** `digest` is of the values that were sent, so lines typed while the save was on its way still count as unsaved. */
   | { type: "saved"; section: Section; digest?: string };
 
@@ -187,6 +196,11 @@ function place(form: LedgerForm, section: Section, map: Readonly<Record<string, 
   return { lineErrors, sectionError: sectionError ?? (Object.keys(lineErrors).length === 0 ? fallback : null) };
 }
 
+// Values are trimmed before they are sent, so a rejection stands for the trimmed value.
+function sameValue(rejected: string | undefined, value: string): boolean {
+  return rejected !== undefined && rejected.trim() === value.trim();
+}
+
 function withoutKey(map: Readonly<Record<string, string>>, key: string): Record<string, string> {
   const next = { ...map };
   delete next[key];
@@ -212,7 +226,7 @@ export function ledgerReducer(form: LedgerForm, event: LedgerEvent): LedgerForm 
       if (input === undefined) return form;
       const values = { ...form.values, [event.key]: event.value };
       // A rejection by the Worker stands while the rejected value is still there.
-      if (form.rejected[event.key] === event.value) return { ...form, values };
+      if (sameValue(form.rejected[event.key], event.value)) return { ...form, values };
       const rejected = withoutKey(form.rejected, event.key);
       // A line already marked keeps its message in step with what is typed; an untouched one waits for blur.
       const live = form.touched[event.key] === true || form.errors[event.key] !== undefined;
@@ -225,7 +239,7 @@ export function ledgerReducer(form: LedgerForm, event: LedgerEvent): LedgerForm 
       const value = form.values[event.key] ?? "";
       const touched = { ...form.touched, [event.key]: true as const };
       const message = validateValue(input.field, value, event.ctx);
-      if (message === null && form.rejected[event.key] === value) return { ...form, touched };
+      if (message === null && sameValue(form.rejected[event.key], value)) return { ...form, touched };
       return { ...form, touched, errors: withFieldError(form.errors, event.key, message) };
     }
     case "submit": {
@@ -254,7 +268,7 @@ export function ledgerReducer(form: LedgerForm, event: LedgerEvent): LedgerForm 
     case "formError":
       return { ...form, sectionErrors: { ...form.sectionErrors, [event.section]: event.message } };
     case "unsaved":
-      return { ...form, saved: { travelers: null, contact: null } };
+      return { ...form, saved: event.section ? { ...form.saved, [event.section]: null } : { travelers: null, contact: null } };
     case "saved":
       return {
         ...form,

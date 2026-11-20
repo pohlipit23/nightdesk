@@ -36,7 +36,7 @@ export const stayCopy = {
     region: "Price change",
     lockNote: "Accept the new price or choose another room first",
     quiet: "The line went quiet. The new price was not accepted - try again.",
-    changedAgain: "The price changed again. The new total is shown.",
+    changedAgain: "The price changed again. The new total is",
     restless: (seconds: number) =>
       seconds > 0
         ? `The spirits are restless. Too many requests - try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`

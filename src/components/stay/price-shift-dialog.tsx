@@ -20,6 +20,8 @@ export interface PriceShiftDialogProps {
   pending?: boolean;
   /** Said once when the totals change under an open dialog (a newer price after a 409). */
   announce?: string;
+  /** Changes with every announcement, so the same words are said again. */
+  announceKey?: number;
   /** Where focus goes when Escape closes the dialog: the banner's "Accept new price". */
   finalFocus?: () => HTMLElement | null;
   now?: () => number;
@@ -29,7 +31,7 @@ export interface PriceShiftDialogProps {
  * "The price has shifted" (R06.7.1): a parchment notice in the mock's `.d-notice` form over the scrim, with the
  * old total, the new one and the difference, and exactly two answers. Focus starts on "Accept new price".
  */
-export function PriceShiftDialog({ change, open, onDismiss, onAccept, onChoose, error, pending = false, announce = "", finalFocus, now }: PriceShiftDialogProps) {
+export function PriceShiftDialog({ change, open, onDismiss, onAccept, onChoose, error, pending = false, announce = "", announceKey = 0, finalFocus, now }: PriceShiftDialogProps) {
   const accept = useRef<HTMLButtonElement>(null);
   const nowId = useId();
   return (
@@ -60,7 +62,7 @@ export function PriceShiftDialog({ change, open, onDismiss, onAccept, onChoose, 
           {...(now ? { now } : {})}
         />
         <p role="status" className="sr-only">
-          {announce}
+          <span key={announceKey}>{announce}</span>
         </p>
       </AlertDialogContent>
     </AlertDialog>

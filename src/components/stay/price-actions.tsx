@@ -15,7 +15,7 @@ export interface PriceActionsProps {
   onAccept(): Promise<void>;
   onChoose(): void;
   error: PriceAcceptError | null;
-  /** True while an answer is on its way: "Choose another room" waits for it. */
+  /** True while an answer is on its way: both answers wait for it. */
   busy?: boolean;
   /** Ids that describe Accept, such as the new total, so the amount is heard on focus. */
   describedBy?: string;
@@ -57,6 +57,9 @@ export function PriceActions({ onAccept, onChoose, error, busy = false, describe
   const until = error?.kind === "rate_limited" ? error.until : null;
   const left = useSecondsUntil(until, now);
   const waiting = until !== null && left > 0;
+  // The wait as this surface first saw it (the banner may first see it part way through), said once.
+  const [heard, setHeard] = useState<{ id: number; seconds: number } | null>(null);
+  if (error?.kind === "rate_limited" && heard?.id !== error.id) setHeard({ id: error.id, seconds: left });
   const described = [describedBy, error ? noteId : undefined].filter(Boolean).join(" ") || undefined;
   return (
     <div data-slot="price-actions">
@@ -65,7 +68,7 @@ export function PriceActions({ onAccept, onChoose, error, busy = false, describe
           ref={acceptRef}
           variant="primary"
           data-part="accept"
-          disabled={waiting}
+          disabled={waiting || busy}
           focusableWhenDisabled
           aria-describedby={described}
           onClick={() => onAccept()}
@@ -83,7 +86,8 @@ export function PriceActions({ onAccept, onChoose, error, busy = false, describe
       ) : null}
       {/* The visible count ticks; screen readers hear the whole wait once and then its end. */}
       <p role="alert" className="sr-only">
-        {announcement(error, waiting, error?.kind === "rate_limited" ? error.seconds : 0)}
+        {/* Keyed by the failure, so a second failure with the same words is still announced. */}
+        <span key={error?.id ?? 0}>{announcement(error, waiting, heard?.seconds ?? 0)}</span>
       </p>
     </div>
   );
