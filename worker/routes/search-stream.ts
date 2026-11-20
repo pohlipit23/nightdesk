@@ -18,7 +18,7 @@ export async function postSearchStream(c: Ctx): Promise<Response> {
       timers: realTimers,
       normalizeHotel: (input, currency) => normalizeHotel(input, currency ? { ...read.hotelContext, currency } : read.hotelContext),
       genId: () => c.get("correlationId") ?? newCorrelationId(),
-      mapSearchId: (id) => bindSearchId(id, c.get("sid"), c.env.SESSION_SECRET),
+      mapSearchId: (id) => bindSearchId(id, c.get("sid"), c.env.SESSION_SECRET, read.criteria),
     });
     return new Response(stream, {
       headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store" },

@@ -29,11 +29,12 @@ function client(sid = newSid()) {
     return res;
   }
   async function create(offerId = "nd-trials-offer-1", propertyId = TRIALS_HOTEL_ID): Promise<Response> {
+    const search = { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [] }], currency: "USD" };
     return call("POST", "/api/stays", {
       propertyId,
-      searchId: await bindSearchId("nd-search-trials", sid, SECRET),
+      searchId: await bindSearchId("nd-search-trials", sid, SECRET, search),
       offerId,
-      search: { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [] }], currency: "USD" },
+      search,
     });
   }
   return { sid, call, create };
@@ -145,10 +146,39 @@ describe("stay flow through the routes and both objects", () => {
     expect(retryAfter).toBeLessThanOrEqual(30 * 60);
   });
 
-  it("frees the slot of a failed hold", async () => {
+  it("keeps the slot of a hold whose outcome is unknown, for the partner's default hold", async () => {
     const c = client();
+    // A cart 502 says nothing about whether the supplier placed the hold.
     for (let i = 0; i < 3; i += 1) expect((await c.create("nd-fixture-offer-cart-fails")).status).toBe(502);
+    const res = await c.create();
+    expect(res.status).toBe(429);
+    expect(Number(res.headers.get("Retry-After"))).toBeLessThanOrEqual(30 * 60);
+  });
+
+  it("frees the slot of a stay refused before any cart", async () => {
+    const c = client();
+    for (let i = 0; i < 3; i += 1) expect((await c.create("nd-no-such-offer")).status).toBe(409);
     expect((await c.create()).status).toBe(201);
+  });
+
+  it("answers 410 to a stay whose dates, party or currency differ from the search", async () => {
+    const c = client();
+    const issued = { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [] }], currency: "USD" };
+    const searchId = await bindSearchId("nd-search-trials", c.sid, SECRET, issued);
+    for (const search of [
+      { ...issued, checkOut: "2026-12-14" },
+      { ...issued, rooms: [{ adults: 1, children: [5] }] },
+      { ...issued, currency: "EUR" },
+    ]) {
+      const res = await c.call("POST", "/api/stays", { propertyId: TRIALS_HOTEL_ID, searchId, offerId: "nd-trials-offer-1", search });
+      expect(res.status).toBe(410);
+      expect((await errorOf(res)).code).toBe("search_expired");
+    }
+    // A search id issued before criteria were bound is refused the same way.
+    const plain = await bindSearchId("nd-search-trials", c.sid, SECRET);
+    expect((await c.call("POST", "/api/stays", { propertyId: TRIALS_HOTEL_ID, searchId: plain, offerId: "nd-trials-offer-1", search: issued })).status).toBe(410);
+    // The issued criteria themselves are accepted, child ages in any order.
+    expect((await c.call("POST", "/api/stays", { propertyId: TRIALS_HOTEL_ID, searchId, offerId: "nd-trials-offer-1", search: issued })).status).toBe(201);
   });
 });
 

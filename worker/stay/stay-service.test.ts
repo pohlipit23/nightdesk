@@ -898,8 +898,10 @@ describe("review round 3 guards", () => {
     await h.service.create(command());
     expect(h.registry.close).toBe(1);
     const t = setup({ over: { openCart: async () => fail({ kind: "timeout" }) } });
-    await t.service.create(command());
+    expect(failure(await t.service.create(command()))).toMatchObject({ status: 504, holdUnknown: true });
     expect(t.registry.close).toBe(0);
+    // Counted for the partner's default hold from now, not the longest one.
+    expect(t.registry.setExpiry.at(-1)).toBe(T0 + HOLD_DEFAULT_MS);
   });
 
   it("refuses an offer whose free-cancellation window has closed", async () => {

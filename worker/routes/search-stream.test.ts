@@ -89,6 +89,7 @@ describe("POST /api/search/stream first frame", () => {
     }).post("/api/search/stream", searchBody());
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("text/event-stream");
-    expect(await res.text()).toMatch(/"searchId":"s1\.[A-Za-z0-9_-]{22}"/);
+    // Session MAC, then the MAC over the search's dates, party and currency (spec 06 hardening).
+    expect(await res.text()).toMatch(/"searchId":"s1\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{16}"/);
   });
 });

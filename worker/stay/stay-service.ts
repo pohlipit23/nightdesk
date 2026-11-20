@@ -13,6 +13,7 @@ import {
   type SaveContactRequest,
   type SaveTravelersRequest,
   type StayState,
+  type StayView,
   type Traveler,
 } from "../../shared/schemas/stay";
 import { freeWindowStatus } from "../../shared/cancellation-timeline";
@@ -486,8 +487,14 @@ export function createStayService(deps: StayDeps): StayService {
         // after a timeout, a network error or an unreadable reply the hold may exist, so the slot stays counted.
         const f = asFailure(e);
         apply(record, { type: "HOLD_FAILED" }, cid);
-        await persist(record, "created", f.kind === "http" && f.status >= 400 && f.status < 500);
-        return fromMapped(mapShoppingFailure(f, () => cid, { ...mapOptions("cart"), route: "cart" }));
+        const definite = f.kind === "http" && f.status >= 400 && f.status < 500;
+        await persist(record, "created", definite);
+        const mapped = fromMapped<StayView>(mapShoppingFailure(f, () => cid, { ...mapOptions("cart"), route: "cart" }));
+        if (definite) return mapped;
+        // A hold may exist with an unknown expiry: count the slot for the partner's default hold rather than the longest
+        // one, so a few timeouts cannot lock the guest out for a day.
+        await recordExpiry({ ...record, expiresAt: deps.now() + HOLD_DEFAULT_MS }, 1);
+        return { ...mapped, holdUnknown: true };
       }
 
       const heldAt = deps.now();

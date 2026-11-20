@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { bindSearchId, unbindSearchId } from "./search-binding";
+import { bindSearchId, canonicalCriteria, unbindSearchId, unbindSearchIdFor } from "./search-binding";
 
 const SECRET = "test-session-secret-0123456789abcdef";
 const SID_A = "ab".repeat(16);
@@ -39,6 +39,43 @@ describe("properties", () => {
         expect(await unbindSearchId(flipped, owner, SECRET)).toBeUndefined();
       }),
       { numRuns: 100 },
+    );
+  });
+});
+
+describe("search criteria binding", () => {
+  const criteria = { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [7, 3] }], currency: "usd" };
+
+  it("binds the criteria and still unbinds for every route that only needs the partner id", async () => {
+    const bound = await bindSearchId("s-1", SID_A, SECRET, criteria);
+    expect(await unbindSearchId(bound, SID_A, SECRET)).toBe("s-1");
+    expect(await unbindSearchIdFor(bound, SID_A, SECRET, criteria)).toBe("s-1");
+    // Child ages in any order and the currency in any case are the same party.
+    expect(await unbindSearchIdFor(bound, SID_A, SECRET, { ...criteria, rooms: [{ adults: 2, children: [3, 7] }], currency: "USD" })).toBe("s-1");
+    expect(await unbindSearchIdFor(bound, SID_B, SECRET, criteria)).toBeUndefined();
+    expect(await unbindSearchIdFor(await bindSearchId("s-1", SID_A, SECRET), SID_A, SECRET, criteria)).toBeUndefined();
+  });
+});
+
+describe("properties", () => {
+  const room = fc.record({ adults: fc.integer({ min: 1, max: 6 }), children: fc.array(fc.integer({ min: 0, max: 17 }), { maxLength: 4 }) });
+  const criteriaArb = fc.record({
+    checkIn: fc.constantFrom("2026-12-10", "2026-12-11"),
+    checkOut: fc.constantFrom("2026-12-12", "2026-12-13"),
+    rooms: fc.array(room, { minLength: 1, maxLength: 4 }),
+    currency: fc.constantFrom("USD", "EUR"),
+  });
+
+  // Feature: guest-ledger-and-payment-page, Property 20: a stay can only repeat the criteria its search ran with
+  it("P06.20 a search id unbinds for a stay exactly when the stay repeats the search's criteria", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.stringMatching(/^[A-Za-z0-9_-]{1,40}$/), criteriaArb, criteriaArb, async (id, issued, claimed) => {
+        const bound = await bindSearchId(id, SID_A, SECRET, issued);
+        expect(await unbindSearchId(bound, SID_A, SECRET)).toBe(id);
+        const same = canonicalCriteria(issued) === canonicalCriteria(claimed);
+        expect(await unbindSearchIdFor(bound, SID_A, SECRET, claimed)).toBe(same ? id : undefined);
+      }),
+      { numRuns: 200 },
     );
   });
 });
