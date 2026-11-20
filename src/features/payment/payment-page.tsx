@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ClosetBreakdown from "../../components/closet-breakdown";
 import CurseClause from "../../components/curse-clause";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
@@ -27,7 +27,7 @@ export interface PaymentPageProps {
   now?: () => number;
   judgeNotice?: string;
   /** Hands the guest to the provider's checkout; a test seam over followPaymentStart. */
-  handoff?: (start: PaymentStart) => void;
+  handoff?: (start: PaymentStart) => boolean;
 }
 
 // The badge only changes in its last 5 minutes ("4 minutes left"); outside them it never needs a re-render.
@@ -71,6 +71,27 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
   // The page is the last look before paying, so the bill starts open; the guest can still close it.
   const [closetOpen, setClosetOpen] = useState(true);
   const badge = useHoldBadge(view.expiresAt, now);
+  const [payFailed, setPayFailed] = useState(false);
+  // A start that resolves after the guest left the page, or after the hold lapsed, is never followed.
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+
+  // Phase 2 path: the noop provider is never available, so phase 1 never calls this.
+  const pay = async () => {
+    setPayFailed(false);
+    try {
+      const start = await provider.begin(view);
+      if (!live.current || msUntil(view.expiresAt, now()) <= 0) return;
+      if (!handoff(start)) setPayFailed(true);
+    } catch {
+      if (live.current) setPayFailed(true);
+    }
+  };
 
   const lines = stayLines(view);
   const breakdown = stayBreakdown(view);
@@ -163,8 +184,8 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
               total={view.total}
               available={provider.isAvailable()}
               blocked={blocked}
-              // Never called in phase 1: the noop provider is never available.
-              onPay={async () => handoff(await provider.begin(view))}
+              failed={payFailed}
+              onPay={pay}
             />
           </div>
         </div>

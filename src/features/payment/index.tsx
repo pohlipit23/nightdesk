@@ -4,12 +4,14 @@
 // main: the page shows only for a stay in `ready_for_payment`, a ledger state is sent to /ledger/:id with replace, a
 // price change is answered before anything else, the hold lapses at `expiresAt` on the guest's clock (useStay), and
 // nothing about the stay is kept outside React state.
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, Navigate, useParams } from "react-router";
 import { ApiErrorState } from "../../app/api-error-state";
 import type { ApiErrorKind } from "../../app/api-error-kind";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
 import { Button } from "../../components/button";
+import { ApiClientError } from "../../lib/api/client";
 import { acknowledgePrice as defaultAcknowledge } from "../../lib/api/stays";
 import { hotelUrl } from "../../lib/stay/hotel-url";
 import { stayPagePath } from "../../lib/stay/route-for-state";
@@ -69,15 +71,26 @@ function Lapsed({ view }: { view: StayView | null }) {
 
 /**
  * Interim answer to a price change (R06.7.2 to R06.7.5) until lane B's dialog lands: the change and exactly two
- * actions. Accepting sends the shown total; the gate then routes by the new state. A refusal (the price moved
- * again) re-reads the stay, which shows the newer price.
+ * actions. Accepting sends the shown total; the gate then routes by the new state. A 409 means the price moved again:
+ * the stay is read again and the newer price shown. Any other failure says so and the guest can press again.
  */
 function PriceShift({ view, onAccept, onRefresh }: { view: StayView; onAccept: () => Promise<void>; onRefresh: () => Promise<void> }) {
   const change = view.priceChange;
+  const [failed, setFailed] = useState(false);
+  const accept = async () => {
+    setFailed(false);
+    try {
+      await onAccept();
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) await onRefresh();
+      else setFailed(true);
+    }
+  };
   return (
     <GateNotice costume={copy.price.costume} plain={copy.price.plain}>
       {change && <p>{copy.price.line(formatMoney(change.previous), formatMoney(change.current))}</p>}
-      <Button variant="primary" onClick={() => onAccept().catch(onRefresh)}>
+      {failed && <p role="alert">{copy.price.failed}</p>}
+      <Button variant="primary" onClick={accept}>
         {copy.price.accept}
       </Button>
       <p>
@@ -99,25 +112,30 @@ function Failed({ onRetry }: { onRetry: () => Promise<void> }) {
   );
 }
 
-// Each failure is a new object from the stay hook, so a second 429 after "Try again" restarts its countdown.
+// Each failure is a new object from the stay hook. Keying the rate-limit notice by it restarts the countdown after a
+// second 429; the other notices keep their identity (the Turnstile one counts its own failures).
 const failureIds = new WeakMap<object, number>();
 let nextFailureId = 0;
-function failureId(error: object): number {
+function failureKey(error: ApiErrorKind): string {
+  if (error.kind !== "rate_limited") return error.kind;
   let id = failureIds.get(error);
   if (id === undefined) {
     id = ++nextFailureId;
     failureIds.set(error, id);
   }
-  return id;
+  return `rate_limited-${id}`;
 }
 
 function Unavailable({ error, onRetry }: { error: Exclude<ApiErrorKind, { kind: "other" }>; onRetry: () => Promise<void> }) {
   useRouteAnnouncer(paymentCopy.pageName);
+  // The notice has no h1 of its own (ApiErrorState titles with an h2), so focus goes to the notice itself.
+  const notice = useRef<HTMLElement>(null);
+  useEffect(() => notice.current?.focus(), []);
   return (
     <div data-slot="payment-page" data-part="gate">
-      <div data-part="notice">
-        <ApiErrorState key={failureId(error)} kind={error} onRetry={onRetry} />
-      </div>
+      <section ref={notice} tabIndex={-1} data-part="notice" aria-label={paymentCopy.pageName}>
+        <ApiErrorState key={failureKey(error)} kind={error} onRetry={onRetry} />
+      </section>
     </div>
   );
 }

@@ -77,7 +77,7 @@
 }
 
 /* Headings take focus only from script, on load; they are not operable, so they show no ring. */
-[data-slot="payment-page"] :where(h1:focus) {
+[data-slot="payment-page"] :where([tabindex="-1"]:focus) {
   outline: none;
   box-shadow: none;
 }
@@ -99,6 +99,11 @@
   background: var(--nd-parchment);
   color: var(--nd-ink);
   box-shadow: var(--nd-shadow-3);
+}
+
+/* The judge notice is a slip, not a sheet. */
+[data-slot="payment-page"] [data-part="judge-notice"] {
+  padding: var(--nd-space-3);
 }
 
 /* A ledger margin: one thin blood rule down the paper (decoration, no content). Absent at Lights On. */
@@ -123,6 +128,7 @@
 
 [data-slot="payment-page"] [data-part="hotel"] {
   font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+  overflow-wrap: anywhere;
 }
 
 /* Rows (the mock's `.d-facts`) and the total (`.d-tot`): a term and its value on one line, wrapping when they
@@ -156,6 +162,8 @@
 [data-slot="payment-page"] [data-part="tot"] b {
   font: var(--nd-weight-bold) var(--nd-text-7) / var(--nd-leading-tight) var(--nd-font-display);
   font-variant-numeric: tabular-nums lining-nums;
+  /* A long amount (a multi-room JPY total) wraps as a last resort rather than scrolling the page sideways. */
+  overflow-wrap: anywhere;
 }
 
 /* The closet and the curse clause are drawn for dark wells; on paper they are ink. */
@@ -253,6 +261,11 @@
   cursor: default;
 }
 
+/* Struck while inactive; at full strength when focused, so the focus ring is not faded with it. */
+[data-slot="payment-page"] [data-part="pay"][data-disabled]:not(:focus-visible) {
+  opacity: var(--nd-opacity-struck);
+}
+
 [data-slot="payment-page"] [data-part="pay-note"] {
   color: var(--nd-bone-dim);
 }
@@ -285,15 +298,18 @@
   }
 
   /* Keyboard focus scrolled into view stays clear of the pinned bar. */
-  :root:has([data-part="foot"]) {
-    scroll-padding-block-end: calc(var(--nd-space-8) * 3);
+  :root:has([data-slot="payment-page"] [data-part="foot"]) {
+    scroll-padding-block-end: calc(var(--nd-space-8) * 4);
   }
 
   [data-slot="payment-page"] [data-part="foot"] {
     position: sticky;
     bottom: 0;
     z-index: var(--nd-z-bar);
-    grid-template-columns: auto 1fr;
+    /* The hold and the total share a row when they fit and stack when they do not. */
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
     align-items: center;
     margin: 0 calc(var(--nd-space-4) * -1) calc(var(--nd-space-7) * -1);
     padding: var(--nd-space-3) var(--nd-space-4);
@@ -303,11 +319,10 @@
   }
 
   [data-slot="payment-page"] [data-part="foot"] > :not([data-part="fob"], [data-part="tot"]) {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
   }
 
   [data-slot="payment-page"] [data-part="fare"] [data-part="tot"] {
-    justify-content: end;
     padding: 0;
     border: 0;
   }

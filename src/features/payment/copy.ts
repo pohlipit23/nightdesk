@@ -63,6 +63,8 @@ export const paymentCopy = {
     unavailable: "The ferryman takes no fares yet. Card payment opens in the next release. Nothing is charged and nothing is booked.",
     /** While a price change waits for an answer (R06.7.2). */
     blocked: "Accept the new price or choose another room first",
+    /** Phase 2: the provider could not start checkout. */
+    failed: "Payment could not start. Nothing was charged. Try again.",
   },
   gate: {
     loading: "Finding your stay",
@@ -77,6 +79,7 @@ export const paymentCopy = {
       /** "Was USD 486, now USD 510." */
       line: (was: string, now: string): string => `Was ${was}, now ${now}.`,
       accept: "Accept new price",
+      failed: "The answer did not reach the desk. Nothing has changed. Try again.",
       another: "Choose another room",
     },
     failed: { costume: "Something at the desk went wrong", plain: "The stay could not be read. Try again.", retry: "Try again" },

@@ -21,35 +21,26 @@ describe("payment provider seam (R06.8.5)", () => {
 });
 
 describe("followPaymentStart (the phase 2 handoff)", () => {
-  const env = () => ({ assign: vi.fn(), document });
+  const env = () => ({ assign: vi.fn() });
 
-  it("follows a redirect to a web address", () => {
+  it("follows an HTTPS redirect to the provider's checkout", () => {
     const e = env();
     expect(followPaymentStart({ kind: "redirect", url: "https://pay.example.test/checkout?s=1" }, e)).toBe(true);
     expect(e.assign).toHaveBeenCalledWith("https://pay.example.test/checkout?s=1");
   });
 
-  it("never follows a script or data address", () => {
-    const e = env();
-    expect(followPaymentStart({ kind: "redirect", url: "javascript:alert(1)" }, e)).toBe(false);
-    expect(followPaymentStart({ kind: "form", action: "data:text/html,x", method: "POST", fields: {} }, e)).toBe(false);
-    expect(e.assign).not.toHaveBeenCalled();
-  });
+  it.each(["javascript:alert(1)", "data:text/html,x", "http://pay.example.test/checkout", "/relative", "not a url"])(
+    "never follows %s",
+    (url) => {
+      const e = env();
+      expect(followPaymentStart({ kind: "redirect", url }, e)).toBe(false);
+      expect(e.assign).not.toHaveBeenCalled();
+    },
+  );
 
-  it("posts a hidden form with the provider's fields", () => {
-    const submit = vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(() => {});
-    expect(followPaymentStart({ kind: "form", action: "https://pay.example.test/start", method: "POST", fields: { session: "s-1" } }, env())).toBe(true);
-    const form = document.body.querySelector("form") as HTMLFormElement;
-    expect(form.action).toBe("https://pay.example.test/start");
-    expect(form.method).toBe("post");
-    expect((form.elements.namedItem("session") as HTMLInputElement).value).toBe("s-1");
-    expect(submit).toHaveBeenCalledTimes(1);
-    form.remove();
-    submit.mockRestore();
-  });
-
-  it("does nothing while unavailable", () => {
+  it("follows no form handoff and nothing while unavailable (phase 2 adds forms with an origin allowlist)", () => {
     const e = env();
+    expect(followPaymentStart({ kind: "form", action: "https://pay.example.test/start", method: "POST", fields: { a: "1" } }, e)).toBe(false);
     expect(followPaymentStart({ kind: "unavailable" }, e)).toBe(false);
     expect(e.assign).not.toHaveBeenCalled();
   });

@@ -144,6 +144,18 @@ describe("PaymentRoute (interim gate until StayGate lands)", () => {
     open(getStay, manualClock(), () => Promise.reject(apiError(409, "invalid_state")));
     await userEvent.click(await screen.findByRole("button", { name: "Accept new price" }));
     await vi.waitFor(() => expect(getStay).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("any other failed answer says so, re-reads nothing, and the guest can press again", async () => {
+    const getStay = vi.fn(() => Promise.resolve(priceChanged("ready_for_payment")));
+    const acknowledgePrice = vi.fn(() => Promise.reject(apiError(503, "upstream_unavailable")));
+    open(getStay, manualClock(), acknowledgePrice);
+    await userEvent.click(await screen.findByRole("button", { name: "Accept new price" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The answer did not reach the desk. Nothing has changed. Try again.");
+    expect(getStay).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole("button", { name: "Accept new price" }));
+    expect(acknowledgePrice).toHaveBeenCalledTimes(2);
   });
 
   it("an accepted change found before prebook goes on to the ledger", async () => {
@@ -162,6 +174,8 @@ describe("PaymentRoute (interim gate until StayGate lands)", () => {
   it("shows the restless spirits with a countdown when rate limited", async () => {
     open(() => Promise.reject(apiError(429, "rate_limited", 8)));
     expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
+    // ApiErrorState titles with an h2, so focus goes to the notice that holds it.
+    expect(document.activeElement).toBe(screen.getByRole("region", { name: "Payment" }));
   });
 
   it("offers to try again after any other failure", async () => {

@@ -127,13 +127,41 @@ describe("PaymentPage", () => {
   it("with an available provider, a press begins payment once and hands its start to the checkout handoff", async () => {
     const start = { kind: "redirect" as const, url: "https://pay.example.test/checkout" };
     const begin = vi.fn(async () => start);
-    const handoff = vi.fn();
+    const handoff = vi.fn(() => true);
     show({ provider: { id: "test", isAvailable: () => true, begin }, handoff });
     const pay = screen.getByRole("button", { name: PAY_NAME });
     expect(pay).not.toHaveAttribute("aria-disabled");
     await userEvent.click(pay);
     await vi.waitFor(() => expect(handoff).toHaveBeenCalledWith(start));
     expect(begin).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the provider cannot start", () => Promise.reject(new Error("down")), () => true],
+    ["the start cannot be followed", async () => ({ kind: "unavailable" as const }), () => false],
+  ])("says so when %s, and the guest can press again", async (_, begin, handoff) => {
+    const beginSpy = vi.fn(begin);
+    show({ provider: { id: "test", isAvailable: () => true, begin: beginSpy }, handoff });
+    const pay = screen.getByRole("button", { name: PAY_NAME });
+    await userEvent.click(pay);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Payment could not start. Nothing was charged. Try again.");
+    expect(pay).toHaveAccessibleDescription("Payment could not start. Nothing was charged. Try again.");
+    await userEvent.click(pay);
+    expect(beginSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("never follows a start that arrives after the hold lapsed", async () => {
+    let clock = NOW;
+    let resolve: (s: { kind: "redirect"; url: string }) => void = () => {};
+    const begin = () => new Promise<{ kind: "redirect"; url: string }>((r) => (resolve = r));
+    const handoff = vi.fn(() => true);
+    show({ provider: { id: "test", isAvailable: () => true, begin }, handoff, now: () => clock });
+    await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+    clock = Date.parse("2026-11-20T12:25:00.000Z");
+    resolve({ kind: "redirect", url: "https://pay.example.test/checkout" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(handoff).not.toHaveBeenCalled();
   });
 
   it("uses the factory's noop provider by default", () => {
