@@ -71,7 +71,7 @@ Constraints from workspace steering that apply to every requirement below:
 
 1. WHEN `/hotel/:id` opens, THE Room_Door SHALL request property content, the first image page and, if a valid Search_Context is present, the room offers, all three at once without one waiting for another, and SHALL render each section as soon as its own response arrives. [R05.1.1]
 2. WHEN `/hotel/:id` opens with a valid Search_Context, THE Room_Door SHALL send exactly one offers request for that page load, and SHALL NOT poll for offers. [R05.1.1]
-3. THE Room_Door SHALL show the hotel name as the page `h1`, and SHALL show the star rating, the address, the guest rating with its review count, and the check-in and check-out times, each only when the content has it. [R05.1.2]
+3. THE Room_Door SHALL show the hotel name as the page `h1`, and SHALL show the star rating, the address, the guest rating with its review count, and the check-in and check-out times, each only when the content has it; a star rating of 0 and a review count of 0 count as not given. [R05.1.2] (amended 2026-11-21)
 4. THE Room_Door SHALL show, inside the panel of the House_Tab, the description sections that have text as headed sections in the order Overview, Rooms, Dining, Location, Amenities, followed by any other description keys that have text, in the order received, and then lists for amenities and policies. [R05.1.3]
 5. THE Room_Door SHALL NOT render the description sections in Tabs of their own. [R05.1.3]
 6. THE Room_Door SHALL render every partner string (name, address, descriptions, amenities, policies, fees, captions, room names, board basis, beds) as plain text and never as HTML. [R05.1.4]
@@ -111,8 +111,8 @@ Constraints from workspace steering that apply to every requirement below:
 
 1. THE Room_Door SHALL render exactly one Key per Offer and SHALL NOT render a Key, hook or mark that stands for no Offer. [R05.3.1]
 2. THE Room_Door SHALL put each Room_Group's Keys in one single-select Listbox with the accessible name "Rates for <room group name>", sorted by total amount ascending, with ties kept in the order the offers arrived. [R05.3.1]
-3. THE Room_Door SHALL give each Key a full-text accessible label made of the room group name, the board basis, the bed summary, the cancellation phrase and the total with its currency, separated by commas, leaving out each part the Offer does not have (example: "Garden Twin, breakfast included, 2 single beds, free cancellation until 29 Oct, 412 USD total"). [R05.3.2]
-4. THE cancellation phrase of criterion 3 SHALL be "free cancellation until <deadline>" for an Offer with a free cancellation window that ends in the future, "free cancellation ended <deadline>" when it has ended, "no free cancellation" for a refundable Offer without a free window, and "non-refundable" for an Offer that is not refundable. [R05.3.2]
+3. THE Room_Door SHALL give each Key a full-text accessible label made of the room group name, the board basis, the bed summary, the cancellation phrase and the total with its currency, separated by commas, leaving out each part the Offer does not have (example: "Garden Twin, breakfast included, 2 single beds, free cancellation until 29 Oct, 412 USD total"). The label is the Key's own visually hidden text, not an `aria-label`, so the accessible name contains the visible text (axe). [R05.3.2] (amended 2026-11-21)
+4. THE cancellation phrase of criterion 3 SHALL be "free cancellation until <deadline>" for an Offer with a free cancellation window that ends in the future, "free cancellation ended <deadline>" when it has ended, "no free cancellation" for a refundable Offer without a free window, and "non-refundable" for an Offer that is not refundable. WHERE a cancellation entry with a fee may start before the free deadline (or the deadline cannot be read, or its readings without an offset straddle now), the window is unconfirmed: the phrase SHALL be "free cancellation deadline could not be confirmed" and the Offer SHALL be blocked with `deadline_passed`. [R05.3.2] (amended 2026-11-21)
 5. WHEN an Offer covers more than one room, THE Room_Door SHALL put it in a Room_Group of its own kind, SHALL list every room in `idx` order on that group's Room_Tab and in each Key's label, and SHALL show one total per Key. [R05.3.3]
 6. IF an Offer is not Selectable, THEN THE Room_Door SHALL show its Key visible and priced but not selectable, with `aria-disabled="true"`, with its total drawn raked through (`RakedText` with `struck`), and with its Blocked_Reason in type. [R05.3.4]
 7. WHERE the Blocked_Reason is `non_refundable`, `deadline_passed` or `no_free_window`, THE Key SHALL show the note "Night Desk only books free-cancellation rates during the demo period". [R05.3.4]
@@ -124,7 +124,7 @@ Constraints from workspace steering that apply to every requirement below:
 13. THE Room_Door SHALL render at first the Room_Tabs of the longest run of Room_Groups, in tab order, whose drawn Keys (at most 5 each) add up to no more than 30, and at least one Room_Group; WHEN the guest presses "Show more rooms", THE Room_Door SHALL add the next such run and move focus to the first added Room_Tab. [R05.3.8]
 14. THE Room_Door SHALL NOT show a count the data does not contain, such as rooms left, sold-out rooms or other guests looking. [R05.3.9]
 15. THE Room_Door SHALL mark all Scenery `aria-hidden="true"`, keep it out of the tab order and out of every photograph's box, place it under content, and render none of it while the Presentation_Flag is `plain`. [R05.3.9]
-16. THE Room_Door SHALL present the page in Tabs with the accessible name "The house and its rooms": first the House_Tab "The house", then one Room_Tab per Room_Group. [R05.3.10]
+16. THE Room_Door SHALL present the page in Tabs with the accessible name "The house and its rooms": first the House_Tab "The house" (plain line "Photographs and details", accessible name "The house, Photographs and details"), then one Room_Tab per Room_Group. [R05.3.10] (amended 2026-11-21)
 17. THE Room_Door SHALL order Room_Groups by their lowest Selectable total ascending, and SHALL place groups with no Selectable Offer last, in order of their lowest total. [R05.3.10]
 18. THE Room_Door SHALL label each Room_Tab with the room group name, the occupancy ("sleeps N") when every room in the group has one, and "from <lowest Selectable total>", or "no bookable rate" in place of the price when the group has no Selectable Offer. [R05.3.11]
 19. WHEN the page opens with offers, THE Room_Door SHALL select the first Room_Tab that has a Selectable Offer, or the House_Tab when none has. [R05.3.12]
@@ -160,12 +160,12 @@ Constraints from workspace steering that apply to every requirement below:
 #### Acceptance Criteria
 
 1. WHILE a Key is selected, THE Room_Door SHALL render the Curse_Clause headed "The curse clause" with the plain subtitle "Cancellation terms" for that Offer. [R05.5.1]
-2. WHEN the Offer has a free cancellation window, THE Curse_Clause SHALL show "Free to cancel until <date and time>" as the first step, where the window ends at `freeCancellationDeadline`, or, when that is null, at the end of a cancellation entry with a zero fee that starts no later than any other entry. [R05.5.2]
+2. WHEN the Offer has a free cancellation window, THE Curse_Clause SHALL show "Free to cancel until <date and time>" as the first step, where the window ends at `freeCancellationDeadline`, or, when that is null, at the end of a cancellation entry with a zero fee that starts no later than any other entry. IF an entry with a fee may start before that end, THEN the window is unconfirmed and THE Curse_Clause SHALL show no free step. [R05.5.2] (amended 2026-11-21)
 3. THE Curse_Clause SHALL render each `cancellations[]` entry with a fee above zero as a step "From <start> to <end>: <fee>", or "From <start> until check-in: <fee>" when `to` is null, in order of start time, with ties ordered by end time and then by fee. [R05.5.3]
 4. THE Curse_Clause SHALL fold every zero-fee entry into the free step and SHALL show at most one free step. [R05.5.3]
 5. THE Curse_Clause SHALL render the steps as an ordered list (`ol`) in the DOM, and the drawn rail and dots SHALL be CSS decoration on that same list, with no content of their own. [R05.5.4]
 6. THE Curse_Clause SHALL display each date and time with the digits the partner sent, with the time zone label from the timestamp's own offset ("UTC" for `Z`, "UTC+HH:MM" otherwise), and SHALL NOT convert a time to another zone. [R05.5.5]
-7. IF a timestamp has no offset, THEN THE Curse_Clause SHALL show it with the label held in the single constant `UNZONED_LABEL` (to be confirmed on the developer portal) and SHALL NOT guess a zone. [R05.5.5]
+7. IF a timestamp has no offset, THEN THE Curse_Clause SHALL show it with the label held in the single constant `UNZONED_LABEL` (built as "(time zone not given)", to be confirmed on the developer portal, OQ2) and SHALL NOT guess a zone. [R05.5.5] (amended 2026-11-21)
 8. IF an Offer has neither a free cancellation deadline nor cancellation entries, THEN THE Room_Door SHALL show "No cancellation terms were provided" in place of the steps and SHALL treat the Offer as not Selectable with Blocked_Reason `no_terms`. [R05.5.6]
 9. THE Curse_Clause SHALL typeset every step and SHALL draw nothing raked. [R05.5.4]
 
@@ -175,7 +175,7 @@ Constraints from workspace steering that apply to every requirement below:
 
 #### Acceptance Criteria
 
-1. THE Reserve_Bar SHALL render a Button with the visible text "Take this key" and the accessible name "Reserve this room", disabled with `focusableWhenDisabled` and the reason "Choose a key first" shown as text until a Selectable Key is selected. [R05.6.1]
+1. THE Reserve_Bar SHALL render a Button with the visible text "Take this key" and the accessible name "Take this key, reserve this room" (WCAG 2.5.3), disabled with `focusableWhenDisabled` and the reason "Choose a key first" shown as text until a Selectable Key is selected. [R05.6.1] (amended 2026-11-21)
 2. WHEN the reserve Button is pressed, THE Room_Door SHALL call the Create_Stay_Port (`createStay` from `src/lib/api/stays.ts`, owned by brief 06) with `{ propertyId, searchId, offerId, search: { checkIn, checkOut, rooms, currency } }` taken from the route, the Search_Context and the selected Offer, where `currency` is always present (the decoded `cur`, else `DEFAULT_CURRENCY`), and SHALL return that Promise from `onClick`. [R05.6.2]
 3. WHEN the stay is created, THE Room_Door SHALL navigate to `/ledger/:stayId`. [R05.6.3]
 4. IF creation fails with `offer_unavailable`, THEN THE Room_Door SHALL clear the selection, reload the offers once, and show "That key has just been taken" with the plain line "This room is no longer available. Choose another key." [R05.6.4]
@@ -221,7 +221,7 @@ Constraints from workspace steering that apply to every requirement below:
 2. THE Walk_In SHALL take no longer than 1.6 s from start to finish, SHALL NOT wait for any response, and SHALL animate `transform` and `opacity` only. [R05.9.1]
 3. WHILE the Walk_In plays, THE Room_Door content under it SHALL be `inert`. [R05.9.1]
 4. WHEN the page is shown, after the Walk_In or at once, THE Room_Door SHALL move focus to the `h1`. [R05.9.2]
-5. THE Room_Door SHALL render a Button with the visible text "Back to the hall" and the accessible name "Back to results". [R05.9.3]
+5. THE Room_Door SHALL render a Button with the visible text "Back to the hall" and the accessible name "Back to the hall, back to results" (WCAG 2.5.3). [R05.9.3] (amended 2026-11-21)
 6. WHEN "Back to the hall" is pressed and the page was reached from the hall in this history, THE Room_Door SHALL play the Walk_Out and then go back one history entry, so that the hall restores the same search at the door the guest came through with focus on that door's control (R04.12.4). [R05.9.3]
 7. WHEN "Back to the hall" is pressed and the page was not reached from the hall, THE Room_Door SHALL navigate to `/results` with the Search_Context, or to `/` when there is none. [R05.9.3]
 8. WHEN the browser goes back from the Room_Door, THE Room_Door SHALL leave with a cut. [R05.9.3]
@@ -312,6 +312,7 @@ The properties are verified with fast-check in `describe("properties")` blocks c
 - The time zone of partner timestamps without an offset (`UNZONED_LABEL`), the real search lifetime, and whether offers carry their own tax amount: verify on the developer portal.
 - Whether `propertyRoomId` is always present. If it can be missing, the group key falls back to room name and bed summary (design) and the fallback is logged in `docs/kiro-log.md`.
 - Whether `OfferRoom.images` is filled often enough to be worth a viewer per room. If it is usually empty, room panels open on the rates alone (R05.2.7).
-- The visible text "Take this key" with the accessible name "Reserve this room", and "Back to the hall" with "Back to results", may fail WCAG 2.5.3 (label in name) for speech input. If a check fails, the plain meaning is shown as small visible text inside the Button.
+- The visible text "Take this key" with the accessible name "Reserve this room", and "Back to the hall" with "Back to results", may fail WCAG 2.5.3 (label in name) for speech input. If a check fails, the plain meaning is shown as small visible text inside the Button. Settled 2026-11-21 by the coordinator (owner review): every costume control's accessible name is its visible costume words followed by the plain meaning ("Take this key, reserve this room", "Back to the hall, back to results"); axe flagged the old names as a serious label-content-name-mismatch. R05.6.1 and R05.9.3 are amended.
+- 2026-11-21: the implementation notes and the questions still open for the owner are listed in `design.md`, "Implementation notes (2026-11-21)" and its "Open for owner" heading.
 - Copy: `copy-voice.md` gives the curse clause the subheading "Cancellation policy"; the brief gives "Cancellation terms". This spec follows the brief.
 - Which staging destinations return refundable offers reliably, for the e2e and demo paths.

@@ -21,9 +21,9 @@ Source: `docs/handoff/05-property-and-key-rack.md`. Visual authority: `docs/desi
 | Selection is one page-level `selectedOfferId`. Each group's Listbox is controlled with `value = selectedOfferId` when the offer is in that group, else `null`. | Single selection across tabs; the reserve bar always shows the one selected offer (R05.4.1). |
 | Listbox `activation="manual"`. | Arrow keys must not select (and must not jingle) on every step; selection is deliberate (R05.3.5). |
 | Non-selectable keys use `ListboxItem disabled`. | The SDK sets `aria-disabled` and `data-disabled` and keeps the option in the accessibility tree (R05.3.4). Arrow keys skip it (SDK behaviour); its reason stays readable in browse mode and in the option text. A manual screen reader check is a task. |
-| Each key has an `aria-label` with the full label of R05.3.2, and a visually hidden formatted total inside it. | The accessible name never depends on the drawing (R05.3.13, P05.8). |
+| Each key carries the full label of R05.3.2 as visually hidden text (`<span class="sr-only" data-part="label">`), not as an `aria-label`, and a visually hidden formatted total inside it. (Amended 2026-11-21: an `aria-label` that does not contain the visible text fails axe.) | The accessible name never depends on the drawing (R05.3.13, P05.8). |
 | `RakedText` draws only the whole major units as digits ("412"); a non-zero minor part (".37") is typeset beside it. | `RakedText` drops characters it cannot draw, so "412.37" would rake as "41237". A drawn value must never read as a different amount. |
-| Lights On branches in exactly three components: `RateOption` (typeset total), `PhotoViewer` (`data-frame="gashes"` or `"plain"`), `DoorScenery` (rendered or not). | Steering rule 6 and R05.10.4. Grading comes from `--nd-photo-grade` (already `none` at Lights On), motion from duration tokens. |
+| Lights On branches in exactly three components: `RateOption` (typeset total), `PhotoViewer` (`data-frame="gashes"` or `"plain"`), `DoorScenery` (rendered or not; `RateOption` mounts it inside the selected key, and the page mounts no other, amended 2026-11-21). | Steering rule 6 and R05.10.4. Grading comes from `--nd-photo-grade` (already `none` at Lights On), motion from duration tokens. |
 | Walk-in and walk-out are drawn by `WalkIn` itself: its own copy of the door over the page. | The hall unmounts on route change, and front-desk-search draws no walk-in (R04.12.2). This settles the shared open question: no view transition, no shared layout. |
 | Phase durations: the turn takes `var(--nd-dur-walk)`, the push through `calc(var(--nd-dur-walk) * 0.6)`. | 1 s + 0.6 s = 1.6 s, the R05.9.1 cap. At Lights On and under reduced motion `--nd-dur-walk` is `0s`, and `WalkIn` is not mounted at all (cut). |
 | Requests start from `src/app/door-preload.ts`, which subscribes to `DoorOpened` at app start and calls `preloadProperty` with the signal's `propertyId`, `searchId` and `currency`. | The property route is lazy-loaded; the subscription must exist before the hall emits (R05.9.1). `src/app/` is the composition root and may import features. |
@@ -219,7 +219,7 @@ This section is the mockup's `section.h-room.c-k.k-r` translated into this app's
 ```html
 <article data-slot="room-door" data-walk="idle|in|out">        <!-- .h-room; ground on the article -->
   <header data-slot="door-top">                                 <!-- .r-top -->
-    <Button data-part="back" aria-label="Back to results">Back to the hall</Button>
+    <Button data-part="back" aria-label="Back to the hall, back to results">Back to the hall</Button>  <!-- name amended 2026-11-21 (WCAG 2.5.3) -->
     <div>
       <h1 tabindex="-1">Hotel name</h1>                         <!-- .r-name -->
       <p data-part="facts">4 stars. 12 Harbour Street. Rated 8.6 by 1,204 guests. Check-in from 15:00. Check-out by 11:00.</p>
@@ -242,7 +242,7 @@ This section is the mockup's `section.h-room.c-k.k-r` translated into this app's
       <section data-area="offers">                              <!-- .d-offers -->
         <CostumeHeading costume="Raked into the door" plain="Rates, lowest total first" level={2} />
         <Listbox aria-label="Rates for Garden Twin" activation="manual" value={selectedOrNull}>
-          <ListboxItem value="<offer id>" aria-label="<full label>" disabled={!selectable} data-slot="key"> ... see Key ... </ListboxItem>
+          <ListboxItem value="<offer id>" disabled={!selectable} data-part="key"> ... see Key ... </ListboxItem>  <!-- named by its hidden label, amended 2026-11-21 -->
         </Listbox>
         <Button>Show more rates</Button>
         <section data-slot="offer-terms">                       <!-- .d-sel, only for the selected offer in this group -->
@@ -261,7 +261,8 @@ This section is the mockup's `section.h-room.c-k.k-r` translated into this app's
 Key (one `ListboxItem`, the mockup's `.d-rate` in `.k-r`):
 
 ```html
-<ListboxItem data-slot="key" data-drawn="true|false" aria-label="Garden Twin, breakfast included, 2 single beds, free cancellation until 12 Dec 2026, 18:00 UTC, USD 412.37 total">
+<ListboxItem data-part="key" data-drawn="true|false">        <!-- amended 2026-11-21: data-part, no aria-label -->
+  <span class="sr-only" data-part="label">Garden Twin, breakfast included, 2 single beds, free cancellation until 12 Dec 2026, 18:00 UTC, USD 412.37 total</span>
   <span data-part="total">                                     <!-- grid-area num -->
     <span data-part="currency">USD</span>                      <!-- <i>EUR</i>, small caps above -->
     <RakedText text="412" height={mark-3 or mark-2} chosen={selected} struck={!selectable} />
@@ -308,7 +309,7 @@ At Lights On `RateOption` renders the formatted total in one typeset `<span data
 | `<small>` "total" / "your hand is on it" 14 px | `--nd-font-ui` `--nd-text-1` `--nd-bone-dim`; text "total" / "in your hand" |
 | Rate name `b` Bodoni 700 17 px | `--nd-font-display` `--nd-weight-bold` `--nd-text-2` |
 | Key icon 18 x 40, stroke `#8a6a2c` | inline SVG, `stroke: currentColor`, `color: var(--nd-brass)`; selected `var(--nd-brass-bright)`; size `var(--nd-space-4)` by `var(--nd-mark-1)` |
-| Fob `.d-fob.ok` `#8a6a2c` on `#fff7e6`; `.d-fob.no` `#5e070b` | ok: `background: var(--nd-brass-plate); color: var(--nd-ink)`; not ok: `background: var(--nd-ground-sunken); box-shadow: var(--nd-shadow-keyline); color: var(--nd-bone-dim)`; `border-radius: var(--nd-radius-pill)`; padding `--nd-space-1` `--nd-space-2`; `--nd-font-display` `--nd-text-1` `--nd-tracking-label` |
+| Fob `.d-fob.ok` `#8a6a2c` on `#fff7e6`; `.d-fob.no` `#5e070b` | ok: `background: var(--nd-brass-plate); color: var(--nd-ink)`; not ok: `background: var(--nd-ground-sunken); box-shadow: var(--nd-shadow-keyline); color: var(--nd-bone-dim)`; `border-radius: var(--nd-radius-pill)`; padding `--nd-space-1` `--nd-space-2`; `--nd-font-display` `--nd-text-1` `--nd-tracking-label` (as built: fob text is not uppercase, and below 1024 px it drops the letter spacing) |
 | Disabled key `#b8ab8c`, struck number `#7d6947`, struck overlay SVG | text `--nd-bone-dim`; the drawing uses `RakedText struck` (raked through corner to corner, `--nd-opacity-struck`) |
 | Selected number `#cf1420`, drip `k-run`, handprint `#7d0b10` at .6 | `RakedText chosen` (`--nd-blood-wet`, runnels at Witching Hour with full motion); handprint: `DoorScenery` SVG `fill: var(--nd-blood-dry)`, behind the key (`z-index: var(--nd-z-below)` inside an isolated key), opacity transition `--nd-dur-2` |
 | Selected terms `.d-sel`: `rgba(8,4,3,.74)`, left rule `#7d0b10` | `background: var(--nd-veil); border-inline-start: var(--nd-focus-width) solid var(--nd-blood)`; padding `--nd-space-3` |
@@ -320,18 +321,18 @@ At Lights On `RateOption` renders the formatted total in one typeset `<span data
 | Photo raw edge `.d-ph::before`: raw wood gradient clipped by `#nd-gash2` | `background: var(--nd-raw-edge)` on a sibling behind the viewport, `clip-path: url(#<edge id>)` |
 | Photo `.d-img`: `clip-path: url(#nd-gash)`, `filter: sepia(.42) saturate(.75) brightness(.8) contrast(1.08)` | `filter: var(--nd-photo-grade)` (already `none` at Lights On); clip on the Carousel viewport |
 | Arrival `.d-img.is-new`: `opacity 0, translateY(-8%)` .45 s | slide `[data-active]` img: `opacity` and `translate: 0 calc(var(--nd-space-3) * -1 * var(--nd-motion-travel))` over `--nd-dur-3` `--nd-ease-out` |
-| Thumbnails `.k-r .d-tr button`: 34 x 60 ellipse, `rotate(14deg)`, ring `0 0 0 3px #caa46a, 0 0 0 5px #120a06`, opacity .6 / 1 | `width: var(--nd-space-6); height: var(--nd-space-7); border-radius: var(--nd-radius-pill); rotate: 14deg; box-shadow: var(--nd-shadow-ring)`; unpressed `opacity: var(--nd-opacity-struck)`, pressed full opacity plus `outline: var(--nd-focus-width) solid var(--nd-brass-bright)` (state not by opacity alone) |
+| Thumbnails `.k-r .d-tr button`: 34 x 60 ellipse, `rotate(14deg)`, ring `0 0 0 3px #caa46a, 0 0 0 5px #120a06`, opacity .6 / 1 | `width: var(--nd-space-6); height: var(--nd-space-7); border-radius: var(--nd-radius-pill); rotate: 14deg; box-shadow: var(--nd-shadow-ring)`; unpressed `opacity: var(--nd-opacity-struck)`, pressed full opacity plus `outline: var(--nd-focus-width) solid var(--nd-brass-bright)` (state not by opacity alone). As built: a 32 by 64 nick inside a 44 px button (mockup 34 by 60) |
 | Arrows `.d-ar` 44 x 44, 1 px border, radius 2 px | `CarouselPrevious`, `CarouselNext`: `min-width` and `min-height: var(--nd-target-min)`, `box-shadow: var(--nd-shadow-keyline)`, `border-radius: var(--nd-radius-1)` |
 | Caption `.d-cap b`: Bodoni 500 14 px tracking .14em caps | `--nd-font-display` `--nd-weight-medium` `--nd-text-1` `--nd-tracking-caps` uppercase; caption `--nd-font-ui` `--nd-text-1` |
 | Full size box `.d-box`: `rgba(3,1,1,.96)`, image `object-fit: contain` | `Dialog` wrapper backdrop (`--nd-scrim`); content image `object-fit: contain`, max size of the viewport minus `--nd-space-7`; no filter |
 | Narrow sticky foot: `var(--pit)` background, shadow up | `position: sticky; bottom: 0; z-index: var(--nd-z-bar); background: var(--nd-ground-sunken); box-shadow: var(--nd-shadow-up)` |
 | House notice `.d-notice`: parchment `#e6d9bc`, ink, shadow | `background: var(--nd-parchment); color: var(--nd-ink); box-shadow: var(--nd-shadow-3)`; padding `--nd-space-4` |
-| Walk timings: hall turn `transform 1s`, push `.6s` (`later(1000)` then `later(520)`), room `scale(.7)` to `none` with opacity `.45s` and transform `.7s` | turn `var(--nd-dur-walk)` `var(--nd-ease-walk)`; push `calc(var(--nd-dur-walk) * 0.6)` `var(--nd-ease-swing)`; page scale from `calc(1 - 0.3 * var(--nd-motion-travel))` to 1 with opacity |
+| Walk timings: hall turn `transform 1s`, push `.6s` (`later(1000)` then `later(520)`), room `scale(.7)` to `none` with opacity `.45s` and transform `.7s` | turn `var(--nd-dur-walk)` `var(--nd-ease-walk)`; push `calc(var(--nd-dur-walk) * 0.6)` `var(--nd-ease-swing)`; page scale from `calc(1 - 0.3 * var(--nd-motion-travel))` to 1 with opacity. As built: the overlay uses viewport-unit geometry and a raw `perspective` value (possible token gap, see "Open for owner") |
 
 ### Layout
 
-- **Wide (768 px and up):** top strip; plate row across the top; panel grid as in the token table. The offers column is `position: sticky; top: 0` with `max-height: 100dvh` and its own scroll (`overflow-y: auto`), and the reserve bar sits in the `foot` area below it with `position: sticky; bottom: 0`, so the total and button stay visible while the rates scroll (R05.6.6).
-- **Narrow (below 768 px):** one column, areas `"offers" "view" "foot"` for room panels, so the rates come before the photographs. The reserve bar is `position: sticky; bottom: 0` at the foot of the viewport. A sticky element keeps its own place in the flow, so it never covers the last content of the page and needs no padding trick (R05.6.6). The plate row scrolls sideways.
+- **Wide (768 px and up):** top strip; plate row across the top; panel grid as in the token table. The offers column is `position: sticky; top: 0` with `max-height: 100dvh` and its own scroll (`overflow-y: auto`), and the reserve bar sits in the `foot` area below it with `position: sticky; bottom: 0`, so the total and button stay visible while the rates scroll (R05.6.6). As built (amended 2026-11-21): the photographs column sticks and the page itself scrolls; the offers column has no scroll of its own, and the `foot` grid item itself is `position: sticky; bottom: 0`, so the reserve bar stays at the foot while the rates scroll past. R05.6.6 is still met.
+- **Narrow (below 768 px):** one column, areas `"offers" "view" "foot"` for room panels, so the rates come before the photographs. The reserve bar is `position: sticky; bottom: 0` at the foot of the viewport. A sticky element keeps its own place in the flow, so it never covers the last content of the page and needs no padding trick (R05.6.6). The plate row scrolls sideways. As built (amended 2026-11-21): `door.css` adds scroll padding for the reserve bar so focused content is not hidden under it; on phones "Back to the hall" sits beside the hotel name; below 1024 px the fobs drop their letter spacing.
 - **House panel:** areas `"view offers"` wide (photos left, house notice right), `"offers" "view"` narrow; its foot shows "Rooms from <lowest Selectable total>" when offers exist, else nothing.
 - **Container widths** are read from the viewport, not from a container query, so the 768 px breakpoint matches front-desk-search. The breakpoint is the one media query `@media (width < 48rem)` (rem, not px), repeated in the four stylesheets that need it.
 
@@ -373,6 +374,8 @@ At Lights On `RateOption` renders the formatted total in one typeset `<span data
 
 `WalkIn` renders only when all of these hold: the navigation type is `PUSH`, `readHotelNavState(location.state)` returns a valid state, the location key has not walked before (a module-level `Set` of walked keys, so a reload or a back-forward visit is a cut, R05.9.5), and the Motion_Flag is `full` (R05.9.4).
 
+As built (amended 2026-11-21): the page mounts one door per history entry (the door and `WalkIn` are keyed by the entry), except that a search the door runs itself, which replaces the entry, keeps the same door mounted; the key is not the raw `location.key`. `useWalkInGate(location.state)` applies the rule above, and `walkOut(() => navigate(-1))` runs the walk-out.
+
 ```html
 <div data-slot="walk-in" data-phase="turn|push" data-side="left|right" aria-hidden="true">  <!-- fixed, inset 0, z --nd-z-scene -->
   <div data-part="wall">                       <!-- perspective container -->
@@ -398,13 +401,14 @@ At Lights On `RateOption` renders the formatted total in one typeset `<span data
 ```ts
 // shared/money.ts
 export function minorDigits(currency: string): number;          // Intl resolvedOptions().maximumFractionDigits
-export function formatMoney(m: Money): string;                  // Intl "en-GB", style currency, currencyDisplay "code", trailingZeroDisplay "stripIfInteger"; e.g. "USD 412", "USD 412.37"
+export function formatMoney(m: Money): string;                  // Intl "en-GB", style currency, currencyDisplay "code", trailingZeroDisplay "stripIfInteger"; e.g. "USD 412", "USD 412.37"; U+00A0 between code and number (as built)
 export function majorWholeDigits(m: Money): string;             // "412" for 41237 USD; digits only, no separators
 export function minorPart(m: Money): string | null;             // ".37", or null when zero or the currency has no minor unit
 export function addMoney(a: Money, b: Money): Money;            // throws on currency mismatch
 export function subtractMoney(a: Money, b: Money): Money;
 
-// shared/offer-terms.ts (types only, lane 0, so that shared modules and src/components share them)
+// shared/offer-terms.ts (lane 0, so that shared modules and src/components share them; as built it also holds
+// ClosetBreakdownProps, CurseClauseProps and offerTermsCopy, which src/features/property/copy.ts re-exports)
 export interface PriceBreakdown {
   beforeTax: Money | null; tax: Money | null; total: Money;     // beforeTax + tax = total when tax is present
   perNightAverage: Money; nights: number;
@@ -420,7 +424,7 @@ export function dueAtHotelLines(property: Pick<PropertyContent, "fees" | "onsite
 export function perNightAverage(total: Money, nights: number): Money;   // round half up to a whole minor unit
 
 // shared/partner-time.ts
-export const UNZONED_LABEL: string;                             // OQ: verify on the developer portal
+export const UNZONED_LABEL: string;                             // "(time zone not given)" as built; OQ2: verify on the developer portal
 export interface PartnerTime { year: number; month: number; day: number; hour: number; minute: number; zone: string | null }
 export function parsePartnerTime(raw: string): PartnerTime | null;      // literal fields, no Date conversion
 export function formatPartnerTime(raw: string): string;                 // "8 Dec 2026, 18:00 UTC"; raw string when unparseable
@@ -428,6 +432,7 @@ export function partnerInstant(raw: string): number | null;             // epoch
 
 // shared/cancellation-timeline.ts
 export function freeWindowEnd(offer: Pick<Offer, "freeCancellationDeadline" | "cancellations">): string | null;
+export function freeWindowStatus(offer: Pick<Offer, "freeCancellationDeadline" | "cancellations">, nowMs: number): FreeWindowStatus;  // as built: none, open, ended or unconfirmed
 export function toTimeline(offer: Pick<Offer, "freeCancellationDeadline" | "cancellations" | "total">): TimelineStep[];
 ```
 
@@ -435,8 +440,10 @@ export function toTimeline(offer: Pick<Offer, "freeCancellationDeadline" | "canc
 
 ```ts
 // offer-view.ts
-export type BlockedReason = "expired" | "no_terms" | "non_refundable" | "deadline_passed" | "no_free_window";
-export interface OfferView { offer: Offer; selectable: boolean; blockedReason: BlockedReason | null; label: string; groupName: string }
+export type BlockedReason = "expired" | "no_terms" | "non_refundable" | "no_free_window" | "deadline_passed";  // order amended 2026-11-21
+export interface OfferView { offer: Offer; selectable: boolean; blockedReason: BlockedReason | null; label: string; groupName: string;
+  board: string | null; endedDeadline: string | null }   // as built: board resolved in lane A; endedDeadline from endedDeadlineOf, for blockedReasonText
+export function endedDeadlineOf(offer: Offer, nowMs: number): string | null;   // as built; null when the window is unconfirmed
 export function blockedReasonOf(offer: Offer, nowMs: number, expired: boolean): BlockedReason | null;  // priority in the order of the union
 export function toOfferView(offer: Offer, nowMs: number, expired: boolean, boardLabels: Record<string, string>): OfferView;
 export function offerLabel(offer: Offer, groupName: string, nowMs: number, boardLabels: Record<string, string>): string;
@@ -456,6 +463,8 @@ export interface RoomGroup {
   fromTotal: Money | null;             // lowest selectable total
 }
 export function groupKeyOf(offer: Offer): string;   // propertyRoomId values in idx order joined with "+"; a null id falls back to "n:" + name + "|" + beds
+                                                    // as built: escaped, tagged parts with a "g:" prefix, e.g. "g:r:<id>+r:<id>", so a key never equals "house"
+export function plateLabel(group: RoomGroup): string;   // as built: the Room_Tab name of R05.3.11 (P05.17)
 export function groupOffers(views: OfferView[]): RoomGroup[];
 export function initialTab(groups: RoomGroup[]): string;                // first group key with fromTotal !== null, else "house"
 export function revealBatches(groups: RoomGroup[]): RoomGroup[][];      // consecutive runs, each with sum(min(5, offers)) <= 30, at least one group
@@ -463,6 +472,7 @@ export function revealBatches(groups: RoomGroup[]): RoomGroup[][];      // conse
 // offer-expiry.ts
 export function isExpired(nowMs: number, startedAtMs: number, saw410: boolean, lifetimeMs: number): boolean;
 export function msUntilExpiry(nowMs: number, startedAtMs: number, lifetimeMs: number): number;   // >= 0
+export function loadStartOf(nowMs: number, startedAtMs: number): number;   // as built: the start time a load uses (future clamped to now); injected into useOffers, applied once per load
 
 // search-context.ts (reads only through src/lib/handoff/)
 export interface SearchContext {
@@ -488,7 +498,7 @@ export interface CreateStayInput {
 export type CreateStay = (input: CreateStayInput) => Promise<{ stayId: string }>;   // bound to createStay from src/lib/api/stays.ts (06); a StayView satisfies it; throws ApiClientError
 
 export type PropertySearchResult =
-  | { kind: "found"; searchId: string; startedAt: number }
+  | { kind: "found"; searchId: string; startedAt: number }   // as built it also carries the location searched
   | { kind: "not_found" }
   | { kind: "unsearchable" };
 export interface PropertySearchInput {
@@ -503,7 +513,7 @@ export interface SearchPort {                 // bound to the front-desk-search 
 }
 export type PropertyApi = {
   getProperty(id: string, signal?: AbortSignal): Promise<PropertyContent>;
-  getPropertyImages(id: string, page: number, signal?: AbortSignal): Promise<ImagesResponse>;
+  getPropertyImages(id: string, page: number, signal?: AbortSignal): Promise<ImagesResponse>;   // as built: sends no perPage (Worker default)
   getRooms(searchId: string, propertyId: string, currency: string, signal?: AbortSignal): Promise<RoomsResponse>;
 };
 export interface Clock { now(): number }
@@ -533,6 +543,9 @@ export interface OffersState {
   error: ApiError | null; context: SearchContext | null;
   reload(): Promise<void>; expireNow(): void; searchAgain(input: Partial<SearchContext>): Promise<void>;
 }
+// As built (2026-11-21): searchAgain(input: { hotelName: string; state?: Partial<SearchState> }); OffersState adds
+// liveText ("Checking the rooms" or "") and cause (the thrown value, for classifyApiError); deps add
+// loadStartOf. Content and image data also carry error, retry and cause.
 // DeriveOffers is declared in types.ts (lane 0); index.tsx binds it to toOfferView and groupOffers (lane A),
 // so lane D builds and tests use-offers with a stub and never imports lane A code.
 export type DeriveOffers = (rooms: RoomsResponse, nowMs: number, expired: boolean) => { views: OfferView[]; groups: RoomGroup[] };
@@ -576,7 +589,7 @@ export function runPropertySearch(input: PropertySearchInput, port: SearchPort, 
 | `RoomRates` | `group: RoomGroup; selectedOfferId: string \| null; expanded: boolean; onSelect(id): void; onShowMore(): void; terms: ReactNode; markHeight: number` | One `Listbox`; first 5 drawn, rest typeset after "Show more rates"; plays `key-jingle` on selection |
 | `RateOption` | `view: OfferView; selected: boolean; drawn: boolean; markHeight: number` | The one branch for totals on `presentation` |
 | `DoorScenery` | `anchor: "selected-key"` | Renders nothing at `scenery === "none"` |
-| `ReserveBar` | `selected: OfferView \| null; breakdown: PriceBreakdown \| null; fromTotal: Money \| null; groupName: string \| null; nights: number; guests: number; disabled: boolean; onReserve(): Promise<void>` | Typeset total; `Button variant="primary" aria-label="Reserve this room"` |
+| `ReserveBar` | `selected: OfferView \| null; breakdown: PriceBreakdown \| null; fromTotal: Money \| null; groupName: string \| null; nights: number; guests: number; disabled: boolean; onReserve(): Promise<void>` | Typeset total; `Button variant="primary" aria-label="Take this key, reserve this room"` (amended 2026-11-21, WCAG 2.5.3) |
 | `ClosetBreakdown` (components) | `breakdown: PriceBreakdown; open: boolean; onOpenChange(open: boolean): void; id?: string` | Disclosure; `dl` of lines; due at hotel list, "None reported" when `dueAtHotelEmpty`, "Hotel fees could not be loaded. Ask the hotel before you travel." when `dueAtHotelUnavailable`; brief 06 reuses |
 | `CurseClause` (components) | `steps: TimelineStep[]; headingLevel?: 2 \| 3` | `CostumeHeading` plus `ol`; "No cancellation terms were provided" when `steps` is empty; brief 06 reuses |
 | `HousePanel` | `content: PropertyContent \| null; failed: boolean; onRetry(): Promise<void>` | Parchment notice, `DescriptionSections`, lists |
@@ -584,7 +597,7 @@ export function runPropertySearch(input: PropertySearchInput, port: SearchPort, 
 | `PhotoViewer` | `galleryKey: string; name: string; photos: Photo[]; page: number; onPage(page): void; hasMore: boolean; onNeedMore(): void; onFailed(id): void; onFullSize(photo, opener): void` | The one branch for the frame on `presentation` |
 | `PhotoDialog` | `photo: Photo \| null; onClose(): void` | `Dialog`, returns focus to the opener (SDK default) |
 | `WalkIn` | `hotelName: string; doorIndex: number; onDone(): void` | Mounted only per the rule above |
-| `CheckRatesForm` | `initial: Partial<SearchContext> \| null; onSubmit(values): Promise<void>` | Date Picker range, rooms, adults, child ages; `validateSearchRequest` |
+| `CheckRatesForm` | `initial: Partial<SearchContext> \| null; onSubmit(values): Promise<void>` (as built: `initial: Partial<SearchState>`, `values: CheckRatesValues`) | Date Picker range, rooms, adults, child ages; `validateSearchRequest` |
 
 `Photo` is `{ id: string; src: string; fullSrc: string; thumbSrc: string; alt: string; caption: string | null }`, built from `PropertyImage` (`md`, `lg ?? md`, `sm ?? md`) or from a room image URL (all three the same).
 
@@ -610,14 +623,14 @@ The inputs are the shared schemas (`Offer`, `OfferRoom`, `CancellationStep`, `Ro
 2. `no_terms` when `freeCancellationDeadline` is null and `cancellations` is empty.
 3. `non_refundable` when `refundable` is false.
 4. Let `end = freeWindowEnd(offer)`. `no_free_window` when `end` is null.
-5. `deadline_passed` when `partnerInstant(end)` is null or not after now.
+5. `deadline_passed` when `partnerInstant(end)` is null or not after now. As built (amended 2026-11-21), through `freeWindowStatus`: also when the window is unconfirmed, that is, a paid entry may start before `end`, or a time without an offset straddles now. Such a key reads "free cancellation deadline could not be confirmed" and the curse clause has no free step.
 6. Otherwise null, and the offer is Selectable.
 
 **Free window** (`freeWindowEnd`): `freeCancellationDeadline` when present; else the `to` of the zero-fee entry with the earliest `from`, when its `to` is not null; else null.
 
 **Timeline** (`toTimeline`, P05.5):
 
-1. `end = freeWindowEnd(offer)`. If not null, the first step is `{ kind: "free", from: null, to: end, fee: null, text: "Free to cancel until " + formatPartnerTime(end) }`.
+1. `end = freeWindowEnd(offer)`. If not null (and, as built, not contradicted by a paid entry that may start before it), the first step is `{ kind: "free", from: null, to: end, fee: null, text: "Free to cancel until " + formatPartnerTime(end) }`.
 2. Take the entries with `fee.amount > 0`. Sort by `partnerInstant(from)` (unparseable last), then by `partnerInstant(to)` with null last, then by fee amount, then by original index.
 3. Each becomes `{ kind: "fee", from, to, fee, text: "From " + formatPartnerTime(from) + (to ? " to " + formatPartnerTime(to) : " until check-in") + ": " + formatMoney(fee) }`. A fee above the offer total is clamped to the total in the step and the clamp is logged once (P05.5 "no fee exceeds the total"; the partner data should never do this).
 4. Zero-fee entries are dropped (folded into the free step).
@@ -632,7 +645,7 @@ The inputs are the shared schemas (`Offer`, `OfferRoom`, `CancellationStep`, `Ro
 
 **Expiry** (`isExpired`, P05.14): `saw410 || now - startedAt > lifetimeMs`. `use-offers` sets one `setTimeout(msUntilExpiry)` per load and clears it on unmount or reload. A start time in the future is treated as now (clock skew), so a page never waits longer than the lifetime.
 
-**Property search** (`runPropertySearch`): see "Reconciliation". The poll loop follows the partner-proxy contract (repeat the same request while `progress < 1`), stops at the first page containing the property, and gives up after 45 s with `not_found` (the same limit as R04 search timeout). It aborts on `signal`.
+**Property search** (`runPropertySearch`): see "Reconciliation". The poll loop follows the partner-proxy contract (repeat the same request while `progress < 1`), stops at the first page containing the property, and gives up after 45 s with `not_found` (the same limit as R04 search timeout). It aborts on `signal`. As built: one request every 2 s (`POLL_INTERVAL_MS`, the same cadence as 04, to stay under the search rate limit), and without a location it tries each matching place in turn.
 
 ## Correctness Properties
 
@@ -663,7 +676,7 @@ Each property test carries `// Feature: property-and-key-rack, Property N: <titl
 | Offers, none selectable | (none) | "None of these rates can be booked here. Night Desk only books free-cancellation rates during the demo period." | "Back to results" | above the plates; each key states its reason |
 | `offer_unavailable` on reserve | "That key has just been taken" | "This room is no longer available. Choose another key." | Offers reload once; selection cleared | `door-notices` |
 | `rate_limited` anywhere | "The spirits are restless" | "Too many requests. Try again in N seconds." | `ApiErrorState` countdown, retry at zero | in the failed section |
-| `too_many_stays` on reserve (06, R06.2.6) | "The desk can only hold three rooms for you" | "Wait until 21:40, when a hold lapses." (local time of now plus `retryAfter`) | Selection kept; Button stays enabled | `door-notices` |
+| `too_many_stays` on reserve (06, R06.2.6) | "The desk can only hold three rooms for you" | "Wait until 21:40, when a hold lapses." (local time of now plus `retryAfter`; as built, `retryAfter` is 0 when the answer gives none) | Selection kept; Button stays enabled | `door-notices` |
 | Reserve fails otherwise | "The desk could not hold this room" | "Something went wrong while reserving. Try again." | Button stays enabled | `door-notices` |
 | Property search unsearchable | "This door cannot be searched on its own yet" | "Search for its city at the front desk" | link to `/` | in place of the plates |
 | `session_required` / `session_rejected` | as `ApiErrorState` (cold key, turnstile) | as foundation | as foundation | whole page |
@@ -727,6 +740,81 @@ Copied from the brief.
 - OQ2 (portal): the time zone of partner timestamps without an offset (`UNZONED_LABEL`), and whether such timestamps occur at all.
 - OQ3 (decided by the coordinator 2026-11-20): `searchId` and the start time travel only in `HotelNavState`, never in the URL. A shared link, a new tab or a direct load opens on the Check rates form.
 - OQ4 (decided by the coordinator 2026-11-20): `DoorOpened` carries `currency`, so the rooms preload starts with the signal.
-- OQ5: WCAG 2.5.3 for "Take this key" / "Reserve this room" and "Back to the hall" / "Back to results".
+- OQ5: WCAG 2.5.3 for "Take this key" / "Reserve this room" and "Back to the hall" / "Back to results". Decided by the coordinator 2026-11-21 (owner review): the accessible name is the visible costume words plus the plain meaning ("Take this key, reserve this room", "Back to the hall, back to results").
 - OQ6: whether the Check rates form reuses front-desk-search fields promoted to `src/components/`, or keeps its own composition of the wrappers (this design).
 - OQ7 (owner review): whether "Hotel fees could not be loaded. Ask the hotel before you travel." is the wanted wording for unavailable due-at-hotel lines, on both the room door and 06's payment page.
+
+## Implementation notes (2026-11-21)
+
+Spec 05 is built and merged on `main`. These are the places where the build differs from or adds to the text above, as reported by the lane agents and the coordinator. Each is also edited in place above; requirement IDs are unchanged and amended criteria carry "(amended 2026-11-21)".
+
+### Coordinator decision (owner review): WCAG 2.5.3
+
+- Costume controls take the accessible name "visible costume words, plain meaning": "Take this key, reserve this room" (R05.6.1) and "Back to the hall, back to results" (R05.9.3). The plan's plain-only names failed axe `label-content-name-mismatch` (serious). The House_Tab is named "The house, Photographs and details" the same way (R05.3.10). Closes OQ5.
+
+### Lane 0 (tasks 0.1 to 0.5)
+
+- `shared/offer-terms.ts` is not types only: it also holds `ClosetBreakdownProps`, `CurseClauseProps` and `offerTermsCopy`; `copy.ts` re-exports them.
+- `formatMoney` puts U+00A0 between the currency code and the number.
+- `OfferView.board: string | null` (filled by lane A).
+- The property search result `found` also carries the location searched.
+- `BlockedReason` order: `no_free_window` before `deadline_passed` (the selectability order of "Algorithms").
+- `CheckRatesFormProps.initial` is `Partial<SearchState>`; a new `CheckRatesValues` type.
+- `getPropertyImages` sends no `perPage`.
+- Added `src/features/property/copy.test.ts`.
+
+### Lane A (tasks 1.1 to 1.15)
+
+- Stricter free window: when a paid cancellation entry may start before the free deadline, the window is unconfirmed. The key is blocked with `deadline_passed`, its label says "could not be confirmed", and the curse clause shows no free step (R05.3.2, R05.5.2 amended).
+- New exports: `freeWindowStatus`, `endedDeadlineOf` (passed to `blockedReasonText`), `loadStartOf` (applied once per load by `useOffers`), `plateLabel`.
+- `UNZONED_LABEL` is "(time zone not given)", pending OQ2 (R05.5.5 amended).
+- Group keys are escaped, tagged parts with a "g:" prefix (`g:r:<id>+...`).
+
+### Lane B (tasks 2.1 to 2.10)
+
+- The reserve Button's name is "Take this key, reserve this room" (see the WCAG decision).
+- Keys are named by their visually hidden `view.label`, not an `aria-label` (axe); the option uses `data-part="key"` (R05.3.2 amended).
+- `RateOption` mounts `DoorScenery` inside the selected key; the page mounts no other.
+- Fob text is not uppercase; the selected total is labelled "Total charged now".
+- `ClosetBreakdown` and `CurseClause` are not in the component gallery.
+- Integration: the foot grid item itself is sticky; `door.css` adds scroll padding for the reserve bar.
+
+### Lane C (tasks 3.1 to 3.8)
+
+- The walk overlay uses viewport-unit geometry and a raw `perspective` value (possible token gap).
+- Header styles live in `house.css`.
+- "Back to the hall" is named "Back to the hall, back to results" (see the WCAG decision).
+- Thumbnail nicks are 32 by 64 inside 44 px buttons (mockup 34 by 60, design 32 by 48).
+- The house plate reads "The house" / "Photographs and details".
+- A star rating of 0 and a review count of 0 are omitted (R05.1.2 amended).
+
+### Lane D (tasks 4.1 to 4.8)
+
+- `searchAgain` takes `{ hotelName, state?: Partial<SearchState> }`.
+- The offers state adds `liveText` and `cause`; content and image data add `error`, `retry` and `cause`.
+- The property search polls every 2 s and tries each matching place in turn.
+- `too_many_stays` without a `retryAfter` is read as 0.
+- Offers past the search lifetime are marked Expired without a request.
+- Dismissed by the coordinator: `session_required` and `session_rejected` fold into `failed` (the page reads `cause`); key selectability is not re-derived at the deadline; search limits are duplicated from the shared schemas.
+
+### Closing integration (tasks 5.1 to 5.4)
+
+- One door per history entry, except when the door's own search replaces the entry (not the raw `location.key`).
+- Wide layout: the photographs stick and the page scrolls, with the reserve bar sticky at the foot (the design had a rates column with its own scroll). R05.6.6 is still met.
+- Phone: "Back to the hall" sits beside the hotel name; below 1024 px the fobs drop their letter spacing.
+- `toOfferView` carries `endedDeadline`; `loadStartOf` is injected into `useOffers`.
+- Not done: 5.5 (manual screen reader pass, contrast from real token values) and the 5.6 secret scan of the diff and the OQ hand-over.
+
+### Open for owner
+
+- OQ1 (owner decision, stopgap in place): the proxy rejects `property_id` (partner-proxy R5.16), so "Search again" and Check rates use the destination stopgap (`SEARCH_STRATEGY = "destination"`): the same destination with a name filter, or a places lookup by hotel name. A hotel the places lookup cannot find shows R05.8.4. Re-admitting `property_id` is a one-line switch here plus a partner-proxy change.
+- OQ2 (portal): the time zone of partner timestamps without an offset, and the wording of `UNZONED_LABEL` (built as "(time zone not given)").
+- OQ6: the Check rates form keeps its own composition of the wrappers; switch to front-desk-search fields if 04 promotes them to `src/components/`.
+- OQ7 (owner review): the wording "Hotel fees could not be loaded. Ask the hotel before you travel." on the room door and 06's payment page.
+- Follow-up (coordinator): a tax amount above the total should be flagged invalid (a new `PriceBreakdown` field and copy).
+- Follow-up (partner-proxy): negative totals should be rejected in the Worker's normalisation.
+- Follow-up (lane D hook): the image section's Turnstile failure cause and the image page 1 retry state.
+- Token gaps: the walk overlay's raw `perspective` value and viewport-unit geometry; the thumbnail nick size.
+- Copy: the curse clause subtitle follows the brief ("Cancellation terms"), not `copy-voice.md` ("Cancellation policy").
+- Manual checks still owed (task 5.5): NVDA and VoiceOver pass, contrast of plate and fob text from the real token values, a speech-input check of the amended names.
+- Data questions still open from `requirements.md`: the real search lifetime and whether offers carry their own tax amount; whether `propertyRoomId` is always present; whether `OfferRoom.images` is filled often enough; which staging destinations return refundable offers reliably.

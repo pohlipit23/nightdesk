@@ -23,64 +23,64 @@ Conventions that apply to every task:
 
 ## Tasks
 
-- [ ] 0. Lane 0: shared contracts (lands first, alone)
-  - [ ] 0.1 Write the type and copy modules
+- [x] 0. Lane 0: shared contracts (lands first, alone)
+  - [x] 0.1 Write the type and copy modules
     - Create `shared/offer-terms.ts` with the types `PriceBreakdown` (including `dueAtHotelEmpty` and `dueAtHotelUnavailable`) and `TimelineStep` exactly as in `design.md`. Types only.
     - Create `src/features/property/types.ts` with `BlockedReason`, `OfferView`, `RoomGroup`, `SearchContext` (over `SearchState` from `src/lib/handoff/search-url.ts`), `NavState` (re-export of `HotelNavState`), `Photo`, `CreateStayInput` (the same shape as 06's `CreateStayRequest`, `currency: SupportedCurrency`), `CreateStay`, `ReserveOutcome` (with `too_many`), `PropertySearchInput`, `PropertySearchResult`, `SearchPort`, `PropertyApi`, `Clock`, `DeriveOffers`, `RunPropertySearch`, and the prop interfaces of every component in `design.md` "Presentation components". Types only, no logic.
     - Create `src/features/property/copy.ts` with every string of the page: tab names, plate parts, headings (costume and plain), key states ("total", "in your hand"), fob texts, reason notes per Blocked_Reason, closet lines (including "Hotel fees could not be loaded. Ask the hotel before you travel."), curse clause lines, the `too_many_stays` notice, reserve bar lines, notices of `design.md` "Error Handling", Check rates labels and messages, walk and back labels, accessible names. Functions for strings with values (for example `ratesFor(name)`).
     - _Requirements: R05.1.1, R05.1.5, R05.3.2, R05.3.4, R05.3.6, R05.3.7, R05.3.10, R05.3.11, R05.3.15, R05.4.1, R05.4.2, R05.5.1, R05.6.1, R05.6.4, R05.7.2, R05.7.3, R05.8.2, R05.9.3_
-  - [ ] 0.2 Write `shared/money.ts`
+  - [x] 0.2 Write `shared/money.ts`
     - `minorDigits`, `formatMoney` (`Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "code", trailingZeroDisplay: "stripIfInteger" })` over `amount / 10 ** minorDigits`), `majorWholeDigits`, `minorPart`, `addMoney`, `subtractMoney` (throw on a currency mismatch). Integer arithmetic only; divide only when formatting.
     - Add `worker/partner/money-agreement.test.ts`: for every `SUPPORTED_CURRENCIES` entry plus JPY, KWD and ISK, `10 ** minorDigits(c)` equals `toMinorUnits(1, c)` from `worker/partner/normalize.ts`.
     - _Requirements: R05.3.13, R05.4.6_
-  - [ ] 0.3 Write property tests for money formatting
+  - [x] 0.3 Write property tests for money formatting
     - **Property 8 (part): formatted total and drawn digits agree (P05.8)**
     - In `shared/money.test.ts`. For any amount and supported currency: `majorWholeDigits(m)` is digits only and equals the integer part of `formatMoney(m)` with separators removed; `minorPart(m)` is null exactly when the minor part is zero; `addMoney(subtractMoney(a, b), b)` equals `a`.
     - **Validates: Requirements R05.3.13, R05.4.6**
-  - [ ] 0.4 Write `src/lib/api/property.ts`
+  - [x] 0.4 Write `src/lib/api/property.ts`
     - `getProperty(id, signal?)`, `getPropertyImages(id, page, signal?)` (`perPage` default), `getRooms(searchId, propertyId, currency, signal?)`, each through `apiFetch`, URL-encoding every segment and query value, unwrapping `{ data }`, and parsing with `PropertyContentSchema`, `ImagesResponseSchema` and `RoomsResponseSchema`. A parse failure throws `ApiClientError` with code `partner_contract`. The `searchId` is passed exactly as given.
     - Tests in `src/lib/api/property.test.ts` with an injected `fetchImpl`: paths, encoding of a `searchId` containing dots and base64url characters, error passthrough (`not_found`, `search_expired`, `rate_limited` with `retryAfter`).
     - _Requirements: R05.1.1, R05.1.6, R05.7.1, R05.7.3_
-  - [ ] 0.5 Checkpoint
+  - [x] 0.5 Checkpoint
     - `npm run typecheck`, `npm test`, `npm run lint`. Merge lane 0 before lanes A to D branch.
 
-- [ ] 1. Lane A: pure offer logic
-  - [ ] 1.1 Write `shared/partner-time.ts`
+- [x] 1. Lane A: pure offer logic
+  - [x] 1.1 Write `shared/partner-time.ts`
     - `parsePartnerTime` reads year, month, day, hour, minute and the offset literally from an ISO-like string (seconds and fractions ignored), with no `Date` conversion. `formatPartnerTime` gives "8 Dec 2026, 18:00 UTC", "8 Dec 2026, 18:00 UTC+01:00", or the `UNZONED_LABEL` form; an unparseable string is returned as it is. `partnerInstant` returns epoch ms, reading a string with no offset as UTC+14 (the earliest instant, so a free window is never thought open for longer than it is).
     - _Requirements: R05.5.5_
-  - [ ] 1.2 Write property tests for partner time
+  - [x] 1.2 Write property tests for partner time
     - **Property 13: Deadlines are shown without conversion (P05.13)**
     - In `shared/partner-time.test.ts`. Generate timestamps with `Z`, positive and negative offsets, no offset, seconds and fractions. The displayed digits equal the raw fields; the label matches the raw offset; `partnerInstant` of a string with an offset equals `Date.parse` of it.
     - **Validates: Requirements R05.5.5**
-  - [ ] 1.3 Write `shared/cancellation-timeline.ts`
+  - [x] 1.3 Write `shared/cancellation-timeline.ts`
     - `freeWindowEnd` and `toTimeline` per `design.md` "Algorithms": free step first, fee steps sorted by start then end (null last) then fee then index, zero-fee entries folded, null `to` as "until check-in", a fee above the total clamped. Texts from `formatPartnerTime` and `formatMoney`. Example test from `fixtures/partner/rooms.refundable.json` (unordered entries with a zero-fee entry).
     - _Requirements: R05.5.2, R05.5.3, R05.5.6_
-  - [ ] 1.4 Write property tests for the timeline
+  - [x] 1.4 Write property tests for the timeline
     - **Property 5: Timeline steps are ordered, one free step first, no fee above the total (P05.5)**
     - In `shared/cancellation-timeline.test.ts`. Entries in any order with zero and non-zero fees, null `to`, missing deadline. Also: the step count equals the number of non-zero entries plus one when a free window exists.
     - **Validates: Requirements R05.5.2, R05.5.3**
-  - [ ] 1.5 Write `shared/price-breakdown.ts`
+  - [x] 1.5 Write `shared/price-breakdown.ts`
     - `breakDown`, `dueAtHotelLines`, `perNightAverage` per `design.md`. Due-at-hotel lines: mandatory lines, then "Optional: " lines, then the payment line built from `onsitePayments`; never summed. A null property gives `dueAtHotelUnavailable: true` and `dueAtHotelEmpty: false`. Examples from `fixtures/partner/property.default.json`.
     - _Requirements: R05.4.3, R05.4.4, R05.4.5, R05.4.6, R05.4.7, Requirement 4.12_
-  - [ ] 1.6 Write property tests for the breakdown
+  - [x] 1.6 Write property tests for the breakdown
     - **Property 1: Before tax plus taxes equals the total (P05.1)**
     - **Property 2: No tax amount means no computed tax row (P05.2)**
     - **Property 11: Every on-site line is listed once and never added (P05.11)**
     - **Property 12: The average per night is within half the night count (P05.12)**
     - In `shared/price-breakdown.test.ts`. Also: no line is negative; `dueAtHotelEmpty` and `dueAtHotelUnavailable` are never both true.
     - **Validates: Requirements R05.4.2, R05.4.3, R05.4.4, R05.4.5, R05.4.7**
-  - [ ] 1.7 Write `src/features/property/offer-view.ts`
+  - [x] 1.7 Write `src/features/property/offer-view.ts`
     - `blockedReasonOf` (order: expired, no_terms, non_refundable, no_free_window, deadline_passed), `toOfferView`, `offerLabel`, `bedSummary`, `boardOf`. Group name from rooms in `idx` order joined with " and ". Labels per R05.3.2 criteria 3 and 4, from `copy.ts`.
     - _Requirements: R05.3.2, R05.3.3, R05.3.4, R05.5.6, R05.7.2_
-  - [ ] 1.8 Write property tests for offer views
+  - [x] 1.8 Write property tests for offer views
     - **Property 3: Selectable exactly when refundable, open window, terms and not expired (P05.3)**
     - **Property 6: The label carries the name, the total and the cancellation phrase (P05.6)**
     - In `src/features/property/offer-view.test.ts`, with the clock injected.
     - **Validates: Requirements R05.3.2, R05.3.4, R05.5.6, R05.7.1**
-  - [ ] 1.9 Write `src/features/property/room-groups.ts`
+  - [x] 1.9 Write `src/features/property/room-groups.ts`
     - `groupKeyOf` (with the name and beds fallback for a null `propertyRoomId`), `groupOffers`, `initialTab`, `revealBatches`, `RAKED_PER_GROUP = 5`, `KEY_BUDGET = 30`. Stable sorts throughout.
     - _Requirements: R05.3.1, R05.3.3, R05.3.8, R05.3.10, R05.3.11, R05.3.12_
-  - [ ] 1.10 Write property tests for grouping and reveal
+  - [x] 1.10 Write property tests for grouping and reveal
     - **Property 4: Every offer in exactly one group, ascending inside (P05.4)**
     - **Property 7: Same rooms in the same order means the same group; groups ordered by fromTotal (P05.7)**
     - **Property 9 (model): One key per offer, at most 5 drawn per group, at most 30 before any press, all reachable (P05.9)**
@@ -88,147 +88,149 @@ Conventions that apply to every task:
     - **Property 17: Plate label shows "from" exactly when fromTotal exists (P05.17)** (on a pure `plateLabel(group)` exported here)
     - In `src/features/property/room-groups.test.ts`.
     - **Validates: Requirements R05.3.1, R05.3.3, R05.3.8, R05.3.10, R05.3.11, R05.3.12**
-  - [ ] 1.11 Write `src/features/property/offer-expiry.ts`
+  - [x] 1.11 Write `src/features/property/offer-expiry.ts`
     - `isExpired` and `msUntilExpiry`; a start time in the future counts as now.
     - _Requirements: R05.7.1_
-  - [ ] 1.12 Write property tests for expiry
+  - [x] 1.12 Write property tests for expiry
     - **Property 14: Expired exactly on a 410 or after the lifetime (P05.14)**
     - In `src/features/property/offer-expiry.test.ts`. Also: `msUntilExpiry` is never negative and is 0 exactly when expired by time.
     - **Validates: Requirements R05.7.1**
-  - [ ] 1.13 Write `src/features/property/search-context.ts`
+  - [x] 1.13 Write `src/features/property/search-context.ts`
     - `readSearchContext(params, navState, todayIso)`: the search keys only through `decodeSearch` from `src/lib/handoff/search-url.ts`, the `searchId` and `searchStartedAt` only through `readHotelNavState` from `src/lib/handoff/hotel-nav-state.ts`; null when either is missing or invalid; never throws; never reads `sid` or `st` from the query. `prefillOf` (the decoded state or `partial`, for Check rates), `contextHref` (over `hotelHref`), `nightsOf`. No local copy of the codec. The `searchId` is not trimmed, decoded twice or changed.
     - _Requirements: R05.1.5, R05.7.3, R05.8.1, R05.12.1, R05.12.2_
-  - [ ] 1.14 Write property tests for the search context
+  - [x] 1.14 Write property tests for the search context
     - **Property 15: Search context from the query and HotelNavState keeps the searchId byte for byte; read never throws and never reads it from the query (P05.15)**
     - In `src/features/property/search-context.test.ts`.
     - **Validates: Requirements R05.7.3, R05.8.2**
-  - [ ] 1.15 Lane A checkpoint
+  - [x] 1.15 Lane A checkpoint
     - `npm run typecheck`, `npm test`, `npm run lint:tokens`.
 
-- [ ] 2. Lane B: the rates side of the door
-  - [ ] 2.1 Write `src/components/closet-breakdown.tsx` and `src/components/offer-terms.css`
+- [x] 2. Lane B: the rates side of the door
+  - [x] 2.1 Write `src/components/closet-breakdown.tsx` and `src/components/offer-terms.css`
     - Props from `types.ts`. A `Button` disclosure with `aria-expanded` and `aria-controls`, heading "Skeletons in the closet" and subtitle "Taxes and fees"; the panel is a `dl` with "Room price before tax", "Taxes", "Total charged now", or the no-breakdown line; then "Due at the hotel (not included in the total)" with the lines, "None reported" when `dueAtHotelEmpty`, or "Hotel fees could not be loaded. Ask the hotel before you travel." when `dueAtHotelUnavailable`. Controlled `open`. Styles per `design.md` token table (bill rows, disclosure).
     - Tests: closed by default, Enter and Space toggle, names, the no-tax variant, the unavailable variant never says "None reported", no raked drawing inside.
     - _Requirements: R05.4.1, R05.4.2, R05.4.3, R05.4.4, R05.4.7, R05.4.8, Requirement 4.12_
-  - [ ] 2.2 Write `src/components/curse-clause.tsx`
+  - [x] 2.2 Write `src/components/curse-clause.tsx`
     - `CostumeHeading` "The curse clause" / "Cancellation terms", then an `ol` of steps with the rail and dots as CSS on the list (in `offer-terms.css`); "No cancellation terms were provided" when `steps` is empty. No drawn content.
     - Tests: list semantics (`ol`, one `li` per step), the free step first, empty variant.
     - _Requirements: R05.4.1, R05.5.1, R05.5.3, R05.5.4, R05.5.6_
-  - [ ] 2.3 Write `src/features/property/rate-option.tsx`
+  - [x] 2.3 Write `src/features/property/rate-option.tsx`
     - One `ListboxItem` per `OfferView` with `aria-label={view.label}`, `disabled={!view.selectable}`, the parts of `design.md` "Key". With `presentation === "full"` and `drawn`, draw `majorWholeDigits(total)` with `RakedText` (`chosen`, `struck`, height from `mark["--nd-mark-3"]` or `mark["--nd-mark-2"]` below 768 px), the currency and the minor part in type, and the formatted total as visually hidden text. Otherwise typeset the formatted total. Fob, beds, reason note, state text "total" or "in your hand". One key icon.
     - _Requirements: R05.3.1, R05.3.2, R05.3.4, R05.3.13, R05.3.14, R05.3.15, R05.10.1_
-  - [ ] 2.4 Write property tests for keys
+  - [x] 2.4 Write property tests for keys
     - **Property 8: The real text total equals the formatted total, the drawn digits its whole units (P05.8)**
     - **Property 18: Every drawn total has an equal text twin and is aria-hidden (P05.18)**
     - In `src/features/property/rate-option.test.tsx`, rendering with generated `OfferView` values (built in the test, not with lane A code) under `full` and `plain`.
     - **Validates: Requirements R05.3.13, R05.10.1**
-  - [ ] 2.5 Write `src/features/property/door-scenery.tsx`
+  - [x] 2.5 Write `src/features/property/door-scenery.tsx`
     - The handprint beside the selected key: inline SVG, `aria-hidden`, `fill: var(--nd-blood-dry)`, behind the key, opacity fade over `--nd-dur-2`. Renders nothing when `scenery === "none"`. Never inside a photo viewer.
     - Tests: absent at Lights On, `aria-hidden`, not focusable.
     - _Requirements: R05.3.9, R05.10.1_
-  - [ ] 2.6 Write `src/features/property/room-rates.tsx`
+  - [x] 2.6 Write `src/features/property/room-rates.tsx`
     - One `Listbox` with `aria-label="Rates for <name>"`, `activation="manual"`, controlled `value`. First `RAKED_PER_GROUP` options drawn, the rest typeset after "Show more rates" (same Listbox). `onValueChange` selects only selectable ids and plays `key-jingle` once per new selection through `useSound().play`. Renders the `terms` slot only when the selected offer is in this group. Heading "Raked into the door" / "Rates, lowest total first".
     - Tests: one option per offer, no extra options, arrows move without selecting, disabled options skipped and `aria-disabled`, jingle once, overflow behaviour.
     - _Requirements: R05.3.1, R05.3.5, R05.3.8, R05.3.12_
-  - [ ] 2.7 Write property test for rendered keys
+  - [x] 2.7 Write property test for rendered keys
     - **Property 9 (rendered): no key without an offer, no offer twice, at most 5 drawn (P05.9)**
     - In `src/features/property/room-rates.test.tsx`, with generated groups and random "Show more rates" presses.
     - **Validates: Requirements R05.3.1, R05.3.8, R05.3.9**
-  - [ ] 2.8 Write `src/features/property/room-tabs.tsx` and `room-plates.css`
+  - [x] 2.8 Write `src/features/property/room-tabs.tsx` and `room-plates.css`
     - `Tabs` with `aria-label="The house and its rooms"`, controlled, house tab first, one plate per visible group with name, occupancy and "from" line (or "no bookable rate"), `TabsIndicator`, "Show more rooms" Button that reveals the next batch and focuses its first new tab. Plate styles per the token table (tilt, nails, brass, selected plate straight and raised).
     - Tests: names, order, labels, show more and focus.
     - _Requirements: R05.1.3, R05.3.8, R05.3.10, R05.3.11_
-  - [ ] 2.9 Write `src/features/property/reserve-bar.tsx` and `rates.css`
+  - [x] 2.9 Write `src/features/property/reserve-bar.tsx` and `rates.css`
     - Typeset total and plain line ("<group>, <board>. Charged now for N nights, G guests."), "An average of <amount> per night", or "Rooms from <amount>" with "Choose a key to see its total" when nothing is selected. `Button variant="primary"`, text "Take this key", `aria-label="Reserve this room"`, `focusableWhenDisabled`, reason text "Choose a key first", `onClick` returns the `onReserve` Promise. Sticky foot styles, wide and narrow. Key styles in `rates.css`.
     - Tests: disabled until selection, Promise returned (pending state), no raked drawing.
     - _Requirements: R05.4.1, R05.4.7, R05.4.8, R05.6.1, R05.6.2, R05.6.6_
-  - [ ] 2.10 Lane B checkpoint
+  - [x] 2.10 Lane B checkpoint
     - `npm run typecheck`, `npm test`, `npm run lint:tokens`.
 
-- [ ] 3. Lane C: the house, the photographs and walking
-  - [ ] 3.1 Write `src/features/property/property-header.tsx`
+- [x] 3. Lane C: the house, the photographs and walking
+  - [x] 3.1 Write `src/features/property/property-header.tsx`
     - Top strip: "Back to the hall" Button (`aria-label="Back to results"`), `h1 tabIndex={-1}` with the name, facts line from present fields only.
     - Tests: missing fields omitted, `h1` focusable.
     - _Requirements: R05.1.2, R05.1.5, R05.9.3_
-  - [ ] 3.2 Write `description-sections.tsx`, `house-panel.tsx` and `house.css`
+  - [x] 3.2 Write `description-sections.tsx`, `house-panel.tsx` and `house.css`
     - Known keys in the order Overview, Rooms, Dining, Location, Amenities, then other keys in received order with the key as a sentence-case heading; amenities and policies lists; the due-at-hotel lines; parchment notice styles. The content-failed notice and "Try again".
     - Tests: order, text rendering of markup-like strings as text, no section for an empty key.
     - _Requirements: R05.1.3, R05.1.4, R05.1.5_
-  - [ ] 3.3 Write `gash-geometry.ts` and `photo-gashes.tsx`
+  - [x] 3.3 Write `gash-geometry.ts` and `photo-gashes.tsx`
     - The four gash paths and the four wider edge paths from the mockup (`#nd-gash`, `#nd-gash2`) as path data. `PhotoGashes` renders the `<svg><defs>` with ids from `useId()` and the raw edge span (`--nd-raw-edge`) behind the viewport. No state.
     - _Requirements: R05.2.8_
-  - [ ] 3.4 Write `photo-viewer.tsx` and `photos.css`
+  - [x] 3.4 Write `photo-viewer.tsx` and `photos.css`
     - Carousel with `aria-label`, controlled `page`, slides of `md` images (first eager, rest lazy, aspect ratio reserved), each a button that opens full size; caption row with Previous, caption ("Photograph N", "of M" only when the last page answered `hasMore: false`), Next; "Full size" Button below the frame; thumbnail buttons with `aria-pressed` and "Photograph N, <caption>". `data-frame="gashes"` when `presentation === "full"`, else `"plain"` (the one branch). Clip on the viewport, focus ring on the frame, grade with `var(--nd-photo-grade)`. `onError` reports the failed id. Near-end paging (within 3).
     - Tests: names, alt rules, lazy attributes, no autoplay and no play toggle, near-end request once, failed image removed and numbering contiguous, placeholder when empty, nothing positioned over the image box, plain frame at Lights On, photo page kept across a presentation change.
     - _Requirements: R05.2.1, R05.2.2, R05.2.3, R05.2.4, R05.2.5, R05.2.6, R05.2.7, R05.2.8, R05.2.9, R05.10.1, R05.10.2_
-  - [ ] 3.5 Write `photo-dialog.tsx`
+  - [x] 3.5 Write `photo-dialog.tsx`
     - `Dialog` with the photo at `lg` (or `md`), `object-fit: contain`, no filter, caption as title, Close; Escape closes; focus returns to the opener.
     - Tests: Escape, focus return, no `filter` and no clip on the image at every presentation.
     - _Requirements: R05.2.4_
-  - [ ] 3.6 Write `walk-timing.ts`, `walk-in.tsx` and `walk.css`
+  - [x] 3.6 Write `walk-timing.ts`, `walk-in.tsx` and `walk.css`
     - `readDurationMs(name)` from computed style, `WALK_IN_MAX_MS = 1600`, the mount rule (PUSH, a valid `HotelNavState`, unseen location key, `motion === "full"`). Turn then push with the Web Animations API, side from `doorSideOf(doorIndex)`, cap timer, `onDone` focuses the `h1`. `WalkOut` (push reversed) then `navigate(-1)`. Overlay `aria-hidden`; page `inert` while walking. Transforms and opacity only.
     - Tests with fake timers and a stubbed `animate`: cut when motion is reduced, cut on POP and on reload, total time never above 1.6 s, focus on `h1` after, page inert during.
     - _Requirements: R05.9.1, R05.9.2, R05.9.3, R05.9.4, R05.9.5_
-  - [ ] 3.7 Write `check-rates-form.tsx`
+  - [x] 3.7 Write `check-rates-form.tsx`
     - Date Picker range, rooms 1 to 4, adults per room, child ages, built from the wrappers with the R04.2 and R04.3 limits; `validateSearchRequest` with the guest's local date; disabled submit with the reason as text; `onClick` returns the Promise. Prefill from `initial`.
     - Tests: limits, messages name the field, submit disabled until valid, Promise returned.
     - _Requirements: R05.3.6, R05.8.1, R05.8.2_
-  - [ ] 3.8 Lane C checkpoint
+  - [x] 3.8 Lane C checkpoint
     - `npm run typecheck`, `npm test`, `npm run lint:tokens`.
 
-- [ ] 4. Lane D: data and page state
-  - [ ] 4.1 Write `src/features/property/page-state.ts`
+- [x] 4. Lane D: data and page state
+  - [x] 4.1 Write `src/features/property/page-state.ts`
     - `pageReducer` and `initialPageState` per `design.md`. A select of an id outside `selectableIds` is ignored; `offers_loaded` sets the tab only when the guest has not chosen one and drops a selection that is no longer selectable; nothing in the state depends on the presentation flag.
     - _Requirements: R05.3.12, R05.4.2, R05.6.4, R05.7.2, R05.10.2_
-  - [ ] 4.2 Write property tests for page state
+  - [x] 4.2 Write property tests for page state
     - **Property 16: Dial changes never touch page state (P05.16)**
     - **Property 10 (state): no selection is ever made by the system (P05.10)**
     - In `src/features/property/page-state.test.ts`. Random event sequences; assert the system events (`offers_loaded`, `notice`) never set `selectedOfferId`, and that replaying the same guest events gives the same state.
     - **Validates: Requirements R05.3.12, R05.10.2**
-  - [ ] 4.3 Write `src/features/property/preload.ts`
+  - [x] 4.3 Write `src/features/property/preload.ts`
     - `preloadProperty` starts content, image page 1 and (with `searchId` and `currency`) rooms through `PropertyApi`; `claimPreloaded` returns each promise once; unclaimed entries are dropped after 10 s (injected clock and timer). No completed offers response is ever kept after its claim.
     - Tests: one request per kind, one claim, expiry of unclaimed entries.
     - _Requirements: R05.1.1, R05.9.1_
-  - [ ] 4.4 Write `src/features/property/use-property-data.ts`
+  - [x] 4.4 Write `src/features/property/use-property-data.ts`
     - Content (claim or fetch; statuses loading, ready, not_found, failed, limited; `retry`), image pages (append, `hasMore`, `loadNext` once at a time, `markFailed`).
     - Tests: parallel start, not_found, retry repeats only content, image append order, failed ids filtered.
     - _Requirements: R05.1.1, R05.1.5, R05.1.6, R05.2.3, R05.2.4, R05.7.3_
-  - [ ] 4.5 Write `src/features/property/use-offers.ts`
+  - [x] 4.5 Write `src/features/property/use-offers.ts`
     - States of `design.md` "Offers state". One rooms request per load (claim or fetch). `derive`, `isExpired` and `msUntilExpiry` are injected (bound to lane A in the closing task). One expiry timer per load. 410 sets `expired`. `reload()` for `offer_unavailable` and Try again. `searchAgain()` calls the injected `runSearch`, then loads rooms with the new `searchId` and calls `onContext` (the page replaces the `HotelNavState` when there is one, else keeps the `searchId` in memory; never in the URL). Live region text "Checking the rooms" while loading or searching.
     - Tests with stubs: request count, expiry timer at the lifetime with an injected clock, 410, reload once, search again success, not_found to empty, unsearchable, rate limited.
     - _Requirements: R05.1.1, R05.3.6, R05.3.9, R05.6.4, R05.7.1, R05.7.2, R05.7.3, R05.7.4, R05.7.5, R05.8.2_
-  - [ ] 4.6 Write `src/features/property/property-search.ts`
+  - [x] 4.6 Write `src/features/property/property-search.ts`
     - `runPropertySearch` with `SEARCH_STRATEGY` per `design.md` "Reconciliation": `property-id` and `destination` (location plus `filter.name`; without a location, a places lookup whose name equals the hotel name, accents and case ignored). Poll while `progress < 1`, stop at the first page containing the property, give up after 45 s with `not_found`, abort on the signal.
     - Tests with a stub `SearchPort` and clock: found on a later page, completed without the property, no matching place gives `unsearchable`, abort, timeout.
     - _Requirements: R05.7.3, R05.7.4, R05.8.2_
-  - [ ] 4.7 Write `src/features/property/reserve.ts`
+  - [x] 4.7 Write `src/features/property/reserve.ts`
     - `reserve(view, ctx, propertyId, port)` builds `CreateStayInput` from the context (`checkIn`, `checkOut`, `rooms`, `currency`) and maps `ApiClientError` codes to `ReserveOutcome` (`offer_unavailable` to taken, `search_expired` to expired, `rate_limited` with `retryAfter`, `too_many_stays` to `too_many` with `retryAfter`, else failed). It refuses a view that is not selectable without calling the port.
     - Tests: exact input passed (including the `searchId` byte for byte and `currency` always present), every outcome.
     - _Requirements: R05.6.2, R05.6.3, R05.6.4, R05.6.5, Requirement 6.10_
-  - [ ] 4.8 Lane D checkpoint
+  - [x] 4.8 Lane D checkpoint
     - `npm run typecheck`, `npm test`.
 
 - [ ] 5. Closing integration (after lanes A to D merge; sequential)
-  - [ ] 5.1 Assemble `src/features/property/index.tsx` and `door.css`
+  - [x] 5.1 Assemble `src/features/property/index.tsx` and `door.css`
     - Replace the placeholder. Read the route id, `readSearchContext`, `readHotelNavState` (from `src/lib/handoff/`), `prefillOf` for Check rates; run `usePropertyData`, `useOffers` (bind `derive` to `toOfferView` and `groupOffers`, and the expiry functions with `SEARCH_LIFETIME_MS`), `pageReducer`. Compose `PropertyHeader`, notices, `RoomTabs` (house panel with `PhotoViewer` and `HousePanel`; room panels with `PhotoViewer` when the group has images, `RoomRates` with `CurseClause` and `ClosetBreakdown` as `terms`, `ReserveBar`), `DoorScenery`, `WalkIn`, `PhotoDialog`, `CheckRatesForm` for no context and for "Change dates". Use `useRouteAnnouncer` with the hotel name, and focus the `h1` after the walk. Page grid, ground and breakpoints in `door.css` per the token table.
     - Reserve flow: `reserve(...)`, then navigate to `/ledger/:stayId`, or apply the outcome (notice and reload, expiry, countdown, three-holds notice, failure).
     - Back flow: Walk_Out and `navigate(-1)` when `readHotelNavState` is valid, else `resultsHref(state)` from `src/lib/handoff/` when the query decodes, or `/`.
     - _Requirements: R05.1.1, R05.1.2, R05.1.5, R05.1.6, R05.3.5, R05.3.6, R05.3.7, R05.3.12, R05.4.1, R05.6.2, R05.6.3, R05.6.4, R05.6.5, R05.7.2, R05.7.3, R05.8.1, R05.9.2, R05.9.3_
-  - [ ] 5.2 Wire the preload and the ports
+  - [x] 5.2 Wire the preload and the ports
     - Create `src/app/door-preload.ts`: subscribe with `onDoorOpened` from `src/lib/handoff/door-signal.ts` and call `preloadProperty` with the signal's `propertyId`, `searchId` and `currency`. Import it once from `src/main.tsx`.
     - Bind `SearchPort` to the front-desk-search client in `src/lib/api/` and `CreateStay` to `createStay` from `src/lib/api/stays.ts` (06 lane 0). If either is missing, stop and ask the coordinator.
     - _Requirements: R05.6.2, R05.9.1_
-  - [ ] 5.3 Integration tests for the page
+  - [x] 5.3 Integration tests for the page
     - In `src/features/property/index.test.tsx` with stub ports: parallel requests, sections render on arrival, initial tab, no initial selection, select then closet and curse clause, reserve success navigates, taken reloads once, expiry by clock disables everything, Lights On and dial change keep state (P05.16 at page level), content failure with offers, not found, no context shows the form.
     - _Requirements: R05.1.1, R05.1.5, R05.3.12, R05.6.3, R05.6.4, R05.7.1, R05.8.1, R05.10.1, R05.10.2_
-  - [ ] 5.4 End-to-end tests
+  - [x] 5.4 End-to-end tests
     - `e2e/property.spec.ts` per `design.md` "End-to-end": main path at each level, axe at each level, reduced motion, keyboard only, raked totals have equal text twins, unhappy paths with `page.route` (mixed offers, empty, 410, 429, `offer_unavailable`, 404, no context). Do not edit `worker/partner/fixtures.ts`.
     - _Requirements: R05.1.1, R05.2.4, R05.3.2, R05.3.4, R05.3.6, R05.3.7, R05.6.1, R05.6.4, R05.7.2, R05.9.1, R05.9.2, R05.9.5, R05.10.1, Non-functional 1 to 8_
   - [ ] 5.5 Manual checks
     - Screen reader pass (NVDA and VoiceOver): disabled keys reachable in browse mode with their reason; the closet and curse clause read in order; walk-in announces nothing. WCAG 2.5.3 check for "Take this key" and "Back to the hall" (OQ5). Contrast of plate text and fob text from the real token values. Record results for the coordinator.
     - _Requirements: R05.3.4, R05.6.1, R05.9.3, Non-functional 4_
+    - Status 2026-11-21: not done. The NVDA and VoiceOver pass and the contrast check from real token values are still open. The WCAG 2.5.3 part is settled by the coordinator decision (accessible name = visible costume words plus the plain meaning, see `design.md` "Implementation notes (2026-11-21)"), but no speech-input check was run.
   - [ ] 5.6 Close out
     - `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`, `npm run test:e2e`. Scan the diff for key-shaped strings, private hostnames and real personal data. Hand the open questions OQ1 to OQ7 and the manual check results to the coordinator for `docs/kiro-log.md` and `.kiro/steering/status.md`.
+    - Status 2026-11-21: partly done. The checks ran green at the closing merge. Still open: the secret scan of the closing diff, and the hand-over of OQ1 to OQ7 and the 5.5 results to the coordinator (the open questions are listed in `design.md` "Open for owner").
 
 ## Parallel work lanes
 
