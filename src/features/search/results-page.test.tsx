@@ -46,17 +46,14 @@ vi.mock("../../theme/fright", async (importOriginal) => {
 const setView = (view: FrightView) => act(() => dial.set(view));
 vi.mock("../../sound/use-sound", () => ({ useSound: () => ({ play }) }));
 
-// The hall stand-in, made operable so the page's HallProps wiring can be driven.
+// The hall (lane C) is tested on its own; here a stand-in records the HallProps the page passes.
 const hallProps: { current?: HallProps } = {};
-vi.mock("./results-slots", async (importOriginal) => {
-  const real = await importOriginal<typeof import("./results-slots")>();
-  return {
-    ...real,
-    HallPlaceholder: (props: HallProps) => {
-      hallProps.current = props;
-      return <div data-slot="hall-placeholder" aria-hidden="true" />;
-    },
+vi.mock("./hall", () => {
+  const Hall = (props: HallProps) => {
+    hallProps.current = props;
+    return <div data-slot="hall-placeholder" aria-hidden="true" />;
   };
+  return { Hall, default: Hall };
 });
 
 // Dates within the window that decodeSearch accepts against the real local today.

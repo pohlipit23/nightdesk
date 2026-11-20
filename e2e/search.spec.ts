@@ -74,6 +74,12 @@ for (const level of FRIGHT_LEVELS) {
       await expect(hotelOption(page, 0)).toBeVisible();
     } else {
       await expect(page.locator('[data-slot="hotel-list"]')).toHaveClass(/sr-only/);
+      await expect(page.locator('[data-slot="hall"]')).toBeVisible();
+      // The hall bar walks and the list follows: walk on to door 2, then back to door 1.
+      await page.getByRole("button", { name: /next hotel/i }).click();
+      await expect(hotelOption(page, 1)).toHaveAttribute("tabindex", "0");
+      await page.getByRole("button", { name: /previous hotel/i }).click();
+      await expect(hotelOption(page, 0)).toHaveAttribute("tabindex", "0");
     }
 
     // Arrow to option 3 and open it with Enter.

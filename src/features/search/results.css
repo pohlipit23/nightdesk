@@ -31,14 +31,6 @@
   color: var(--nd-bone);
 }
 
-/* Until the hall lands (task 5.1), its place keeps the stage's size. */
-[data-slot="hall-placeholder"] {
-  block-size: min(calc(var(--nd-space-8) * 12.5), calc(100svh - var(--nd-space-8) * 2));
-  background:
-    radial-gradient(ellipse 74% 68% at 50% 42%, transparent 36%, color-mix(in srgb, var(--nd-shade) 80%, transparent)),
-    radial-gradient(ellipse 30% 26% at 50% 42%, var(--nd-ground-raised), var(--nd-ground));
-}
-
 /* The brass plate (mock .h-chip). The Button's hit area (::after) covers the whole plate. */
 [data-slot="brass-plate"] {
   position: relative;

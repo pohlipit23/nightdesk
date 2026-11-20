@@ -17,7 +17,8 @@ import { countText, resultsCopy } from "./copy";
 import { HotelList } from "./hotel-list";
 import { statusLine } from "./hotel-text";
 import "./results.css";
-import { DoorPlaceholder, HallPlaceholder } from "./results-slots";
+import { Hall as HallView } from "./hall";
+import { DoorPlaceholder } from "./results-slots";
 import type { InPlaceDoorProps } from "./results-slots";
 import { expectOutcome } from "./search-outcome";
 import { SearchNotices } from "./search-notices";
@@ -29,11 +30,11 @@ import type { HotelSearchDeps } from "./use-hotel-search";
 import { useLiveRegion } from "./use-live-region";
 import { useOpenDoor } from "./use-open-door";
 
-// Integration (task 5.1) wiring points: replace these two lines with the real components,
-//   const Hall: ComponentType<HallProps> = HallView;         (import { Hall as HallView } from "./hall")
+// Integration (task 5.1): the hall (lane C) is wired. The search door (lane A) still uses the stand-in;
+// wiring it is this one line plus its import:
 //   const InPlaceDoor: ComponentType<InPlaceDoorProps> = SearchDoor;   (import { SearchDoor } from "./search-door")
-// and delete results-slots.tsx.
-const Hall: ComponentType<HallProps> = HallPlaceholder;
+// after which results-slots.tsx is deleted.
+const Hall: ComponentType<HallProps> = HallView;
 const InPlaceDoor: ComponentType<InPlaceDoorProps> = DoorPlaceholder;
 
 const DAY_MS = 86_400_000;

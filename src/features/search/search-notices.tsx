@@ -40,7 +40,7 @@ function KnockAgain({ onPress }: { onPress(): Promise<SearchOutcome> }) {
   const { text, small } = resultsCopy.knockAgain;
   return (
     <Button data-part="knock-again" aria-label={costumeName(text, small)} onClick={async () => void (await onPress())}>
-      <span>{text}</span>
+      <span>{text}</span>{" "}
       <small>{small}</small>
     </Button>
   );
