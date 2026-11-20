@@ -66,22 +66,4 @@ export const paymentCopy = {
     /** Phase 2: the provider could not start checkout. */
     failed: "Payment could not start. Nothing was charged. Try again.",
   },
-  gate: {
-    loading: "Finding your stay",
-    notFound: { costume: "No such door on this floor", plain: "Not found", back: "Back to the front desk" },
-    expired: { costume: "The hold has lapsed", plain: "Your room is no longer held" },
-    roomUnavailable: { costume: "This room slipped away", plain: "The room is no longer available" },
-    holdFailed: { costume: "This room slipped away", plain: "The room could not be held" },
-    searchAgain: "Search again",
-    price: {
-      costume: "The price has shifted",
-      plain: "The price changed since you chose this room",
-      /** "Was USD 486, now USD 510." */
-      line: (was: string, now: string): string => `Was ${was}, now ${now}.`,
-      accept: "Accept new price",
-      failed: "The answer did not reach the desk. Nothing has changed. Try again.",
-      another: "Choose another room",
-    },
-    failed: { costume: "Something at the desk went wrong", plain: "The stay could not be read. Try again.", retry: "Try again" },
-  },
 } as const;

@@ -14,7 +14,7 @@ import { JUDGE_NOTICE } from "./judge-notice";
 import PayButton from "./pay-button";
 import { followPaymentStart, getPaymentProvider } from "./payment-provider";
 import type { PaymentProvider, PaymentStart } from "./payment-provider";
-import { contactEmail, leadGuestName, stayBreakdown, stayLines } from "./payment-summary";
+import { leadGuestName, stayBreakdown, stayLines } from "./payment-summary";
 import "./payment.css";
 
 const copy = paymentCopy;
@@ -73,7 +73,8 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
   const { presentation } = useFrightView();
   // Read once: phase 2 swaps the provider in the factory, never here.
   const [provider] = useState(() => given ?? getPaymentProvider());
-  // The page is the last look before paying, so the bill starts open; the guest can still close it.
+  // Owner decision (over design.md's "closed by default"): the page is the last look before paying, so the full
+  // breakdown is on the page from the start; the guest can still close it.
   const [closetOpen, setClosetOpen] = useState(true);
   const badge = useHoldBadge(view.expiresAt, now);
   const [payFailed, setPayFailed] = useState(false);
@@ -115,13 +116,13 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
   const lines = stayLines(view);
   const breakdown = stayBreakdown(view);
   const lead = leadGuestName(view);
-  const email = contactEmail(view);
+  // Resolved by the Worker from the contact field typed (or keyed) as email; the page never guesses.
+  const email = view.contactEmail;
   const total = formatMoney(view.total);
   const notice = judgeNotice.trim();
 
   return (
     <div data-slot="payment-page" data-presentation={presentation}>
-      <div data-part="page">
       <h1 tabIndex={-1} data-slot="costume-heading" data-part="plate">
         <span data-slot="costume-name">{copy.plate.costume}</span> <span data-slot="costume-plain">{copy.plate.plain}</span>
       </h1>
@@ -208,7 +209,6 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
             />
           </div>
         </div>
-      </div>
       </div>
     </div>
   );

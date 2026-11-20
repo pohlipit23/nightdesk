@@ -6,6 +6,7 @@ import {
   FIELD_TYPES,
   FieldsResponseSchema,
   PriceChangeSchema,
+  StayViewSchema,
   type FieldDef,
   type FieldType,
   type StayRoom,
@@ -16,6 +17,8 @@ import {
   MESSAGES,
   PARTY_MISMATCH_KEY,
   autocompleteFor,
+  contactEmailKey,
+  isEmailAddress,
   offerFitsSearch,
   expectedTravelers,
   isEnvelopeErrorKey,
@@ -25,6 +28,7 @@ import {
   validateTravelers,
   validateValue,
 } from "./stay-rules";
+import { sampleStayView } from "./testing/stay-view";
 
 const TODAY = "2026-11-20";
 const ctx = { todayIso: TODAY };
@@ -289,6 +293,40 @@ const boundaryValue = fc.oneof(
 const roomArb: fc.Arbitrary<StayRoom> = fc.record({
   adults: fc.integer({ min: 1, max: 3 }),
   children: fc.array(fc.integer({ min: 0, max: 17 }), { maxLength: 2 }),
+});
+
+describe("contact email", () => {
+  it("names the contact field typed email first, else a key that names an address, never one about email", () => {
+    expect(contactEmailKey([given, email, phone])).toBe("email");
+    const optIn = field({ key: "email_opt_in", scope: "contact" });
+    const address = field({ key: "email_address", scope: "contact" });
+    const mailbox = field({ key: "mailbox", scope: "contact", type: "email" });
+    expect(contactEmailKey([optIn, address, mailbox])).toBe("mailbox");
+    expect(contactEmailKey([optIn, address])).toBe("email_address");
+    expect(contactEmailKey([optIn, field({ key: "contact_email", scope: "contact" })])).toBe("contact_email");
+    expect(contactEmailKey([optIn])).toBeNull();
+    // A traveler field is never the booking contact's address.
+    expect(contactEmailKey([field({ key: "email", type: "email", scope: "traveler" })])).toBeNull();
+  });
+
+  it("isEmailAddress is the email rule", () => {
+    expect(isEmailAddress("ada@example.test")).toBe(true);
+    expect(isEmailAddress("ada@example")).toBe(false);
+    expect(isEmailAddress(" ada@example.test")).toBe(false);
+    expect(validateValue(email, "ada@example", ctx)).not.toBeNull();
+  });
+
+  it("the view's contactEmail is one of the saved contact values", () => {
+    const view = sampleStayView({ state: "contact_saved", contact: { values: { email: "ada@example.test" } } });
+    expect(StayViewSchema.safeParse({ ...view, contactEmail: "ada@example.test" }).success).toBe(true);
+    expect(StayViewSchema.safeParse({ ...view, contactEmail: null }).success).toBe(true);
+    expect(StayViewSchema.safeParse({ ...view, contactEmail: "bram@example.test" }).success).toBe(false);
+    expect(StayViewSchema.safeParse({ ...view, contact: null, contactEmail: "ada@example.test" }).success).toBe(false);
+    expect(StayViewSchema.safeParse({ ...view, contactEmail: "" }).success).toBe(false);
+    const withoutKey: Partial<typeof view> = { ...view };
+    delete withoutKey.contactEmail;
+    expect(StayViewSchema.safeParse(withoutKey).success).toBe(false);
+  });
 });
 
 describe("properties", () => {

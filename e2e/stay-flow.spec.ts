@@ -1,113 +1,60 @@
-import { randomBytes } from "node:crypto";
-import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { FRIGHT_LEVELS } from "../src/theme/tokens";
-import type { FrightLevel } from "../src/theme/tokens";
+import {
+  axe,
+  button,
+  call,
+  CONTACT,
+  createStay,
+  knockForTrials,
+  ledgerHeading,
+  open,
+  openTrialsDoor,
+  payButton,
+  paymentHeading,
+  signAndContinue,
+  takeKey,
+  toPrebook,
+  TRIALS,
+  typedDate,
+  line,
+  type View,
+} from "./stay-support";
 
-// The stay flow in fixture mode (spec 06, task 9.1), with the trials hotel (destination nd-fixture-trials, hotel
-// nd-h-trials) whose offers each select a scenario: nd-fixture-offer-<cart-price | prebook-up | prebook-down | slips |
-// quiet | busy | rejected | cart-fails | gone>; any other offer is the happy path to ready_for_payment.
-//
-// Two parts. "Payment page" walks the stay to ready_for_payment through the stay API with the browser's own
-// session, then checks the payment page in the browser: these run today. "Whole flow" drives the same steps through
-// the room door and the ledger; it waits for the room door (spec 05) and the ledger UI (spec 06 lane B) on main.
+// The stay flow in fixture mode (spec 06, task 9.1), with the trials hotel (e2e/stay-support.ts). Two parts.
+// "Payment page" walks the stay to ready_for_payment through the stay API with the browser's own session, then checks
+// the payment page in the browser. "Whole flow" drives every step through the UI: / -> Knock -> /results -> the
+// door -> /hotel/:id -> take a key -> /ledger/:stayId -> the ledger -> prebook -> the price shift where the scenario
+// has one -> /payment with the full breakdown and the inactive Pay control.
 
-const WIDGET_STUB = `
-window.turnstile = {
-  render(_container, options) { setTimeout(() => options.callback("XXXX.DUMMY.TOKEN.XXXX"), 0); return "w"; },
-  remove() {},
-};
-`;
-// Cloudflare's published dummy token, which the Worker checks with the published test secret in e2e.
-const DUMMY_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
-const TRIALS = { destination: "nd-fixture-trials", hotel: "nd-h-trials", happy: "nd-trials-offer-1" };
+/** USD 300 as formatMoney writes it, from an amount in minor units. */
+const usd = (minor: number) => `USD\u00a0${(minor / 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })}`;
 
-/** A local calendar date `days` from today. */
-function iso(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** The payment page as R06.8.1 to R06.8.4 ask for it, for the trials stay of two adults. */
+async function expectBill(page: Page, stayId: string) {
+  await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
+  await expect(paymentHeading(page)).toBeFocused();
+  await expect(page.getByText("The Trial Rooms", { exact: true })).toBeVisible();
+  await expect(page.getByText(/ to .+, 2 nights$/)).toBeVisible();
+  await expect(page.getByText("1 room, 2 adults")).toBeVisible();
+  await expect(page.getByText("Room 1", { exact: true })).toBeVisible();
+  await expect(page.getByText(/average per night, 2 nights$/)).toBeVisible();
+  // The full breakdown is on the page from the start (owner decision), with the lines due at the hotel.
+  await expect(page.getByRole("button", { name: "Skeletons in the closet Taxes and fees" })).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Due at the hotel (not included in the total)")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /^The curse clause/ })).toBeVisible();
+  await expect(page.getByText("Lead guest", { exact: true }).locator("xpath=following-sibling::dd")).toHaveText("Ada Lantern");
+  // The email the Worker resolved from the contact field typed email.
+  await expect(page.getByText("Contact email", { exact: true }).locator("xpath=following-sibling::dd")).toHaveText(CONTACT.values.email);
+  await expect(page.getByText(/^Held until \d\d:\d\d/)).toBeVisible();
+  // R06.8.3, R06.8.4: named, marked for the agent bridge, inactive with its honest reason.
+  const pay = payButton(page);
+  await expect(pay).toHaveText("Pay the ferryman");
+  await expect(pay).toHaveAttribute("data-agent-confirm", "Charges the card and books the room");
+  await expect(pay).toHaveAttribute("aria-disabled", "true");
+  await expect(pay).toHaveAccessibleDescription(/Card payment opens in the next release/);
 }
-
-const SEARCH = { checkIn: iso(20), checkOut: iso(22), rooms: [{ adults: 2, children: [] as number[] }], currency: "USD" as const };
-
-// Invented guest data, the same shape the Worker tests use. Offer rooms are numbered from 1, as on staging, and the
-// title is one the partner lists (no Mx).
-const TRAVELERS = [
-  { room: 1, type: "adult", values: { title: "Ms", first_name: "Ada", last_name: "Lantern" } },
-  { room: 1, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill" } },
-];
-const CONTACT = {
-  values: {
-    title: "Ms",
-    first_name: "Ada",
-    last_name: "Lantern",
-    email: "ada@example.test",
-    phone: "+44 20 7946 0000",
-    country_code: "GB",
-    address: "1 Lamp Street",
-    city: "Brindle Bay",
-    postcode: "BB1 1AA",
-  },
-};
-
-interface View {
-  stayId: string;
-  state: string;
-  expiresAt: string;
-  total: { amount: number; currency: string };
-}
-
-async function open(page: Page, level: FrightLevel) {
-  // POST /api/session is limited per client IP; each test claims its own address.
-  const [a, b, c] = randomBytes(3);
-  // On the context, so the stay API calls made with page.request carry it too.
-  await page.context().setExtraHTTPHeaders({ "CF-Connecting-IP": `10.${a}.${b}.${c}` });
-  await page.route("https://challenges.cloudflare.com/turnstile/v0/api.js*", (route) =>
-    route.fulfill({ contentType: "text/javascript", body: WIDGET_STUB }),
-  );
-  await page.route("https://img.example.test/**", (route) => route.fulfill({ status: 404, body: "" }));
-  await page.addInitScript((value) => window.localStorage.setItem("nd-fright", value), level);
-}
-
-async function call<T>(api: APIRequestContext, method: "GET" | "POST" | "PUT", path: string, data?: unknown): Promise<T> {
-  const res = await api.fetch(path, { method, ...(data === undefined ? {} : { data }) });
-  expect(res.status(), `${method} ${path}: ${await res.text()}`).toBeLessThan(300);
-  const text = await res.text();
-  return (text === "" ? undefined : (JSON.parse(text) as { data: T }).data) as T;
-}
-
-/** The browser's session, a trials search and a stay for `offerId`, through the stay API. */
-async function createStay(page: Page, offerId: string): Promise<View> {
-  const api = page.request;
-  await call(api, "POST", "/api/session", { token: DUMMY_TOKEN });
-  const search = await call<{ searchId: string }>(api, "POST", "/api/search", {
-    location: { id: TRIALS.destination, type: "place_id" },
-    ...SEARCH,
-  });
-  return call<View>(api, "POST", "/api/stays", { propertyId: TRIALS.hotel, searchId: search.searchId, offerId, search: SEARCH });
-}
-
-/** Travelers and contact saved, then prebook: the view the prebook returns. */
-async function toPrebook(page: Page, offerId: string): Promise<View> {
-  const api = page.request;
-  const { stayId } = await createStay(page, offerId);
-  await call(api, "GET", `/api/stays/${stayId}/fields`);
-  await call(api, "PUT", `/api/stays/${stayId}/travelers`, { travelers: TRAVELERS });
-  await call(api, "PUT", `/api/stays/${stayId}/contact`, CONTACT);
-  return call<View>(api, "POST", `/api/stays/${stayId}/prebook`, {});
-}
-
-async function axe(page: Page) {
-  const results = await new AxeBuilder({ page }).analyze();
-  return results.violations
-    .filter((v) => v.impact === "serious" || v.impact === "critical")
-    .map((v) => `${v.id}: ${v.help} [${v.nodes.map((n) => n.target.join(" ")).join(" | ")}]`);
-}
-
-const payButton = (page: Page) => page.getByRole("button", { name: /^Pay the ferryman, pay USD\s[\d,.]+ and book$/ });
 
 test.describe("Payment page", () => {
   for (const level of FRIGHT_LEVELS) {
@@ -115,31 +62,14 @@ test.describe("Payment page", () => {
       await open(page, level);
       const view = await toPrebook(page, TRIALS.happy);
       expect(view.state).toBe("ready_for_payment");
+      expect(view.contactEmail).toBe(CONTACT.values.email);
       await page.goto(`/payment/${view.stayId}`);
-
-      const plate = page.getByRole("heading", { level: 1, name: "Pay the ferryman Payment" });
-      await expect(plate).toBeFocused();
       await expect(page.locator("html")).toHaveAttribute("data-fright", level);
-      // R06.8.1: hotel, dates and nights, party, room and board, total, closet, curse clause, lead guest, email.
-      await expect(page.getByText(/ to .+, 2 nights$/)).toBeVisible();
-      await expect(page.getByText("1 room, 2 adults")).toBeVisible();
-      await expect(page.getByText("Room 1", { exact: true })).toBeVisible();
-      await expect(page.getByRole("button", { name: "Skeletons in the closet Taxes and fees" })).toHaveAttribute("aria-expanded", "true");
-      await expect(page.getByText("Due at the hotel (not included in the total)")).toBeVisible();
-      await expect(page.getByRole("heading", { level: 2, name: /^The curse clause/ })).toBeVisible();
-      await expect(page.getByText("Ada Lantern")).toBeVisible();
-      await expect(page.getByText("ada@example.test")).toBeVisible();
-      await expect(page.getByText(/^Held until \d\d:\d\d/)).toBeVisible();
+      await expectBill(page, view.stayId);
 
-      // R06.8.3, R06.8.4: named, marked for the agent bridge, inactive with its reason, and a press does nothing.
-      const pay = payButton(page);
-      await expect(pay).toHaveText("Pay the ferryman");
-      await expect(pay).toHaveAttribute("data-agent-confirm", "Charges the card and books the room");
-      await expect(pay).toHaveAttribute("aria-disabled", "true");
-      await expect(page.getByText(/Card payment opens in the next release/)).toBeVisible();
       const calls: string[] = [];
       page.on("request", (req) => calls.push(req.url()));
-      await pay.click({ force: true });
+      await payButton(page).click({ force: true });
       await page.waitForTimeout(300);
       expect(calls).toEqual([]);
       await expect(page).toHaveURL(new RegExp(`/payment/${view.stayId}$`));
@@ -200,14 +130,12 @@ test.describe("Payment page", () => {
       const ready = await call<View>(page.request, "POST", `/api/stays/${changed.stayId}/acknowledge-price`, { total: changed.total });
       expect(ready.state).toBe("ready_for_payment");
       await page.goto(`/payment/${ready.stayId}`);
-      const amount = (ready.total.amount / 100).toLocaleString("en-GB", { maximumFractionDigits: 2 });
-      await expect(page.getByRole("button", { name: `Pay the ferryman, pay USD\u00a0${amount} and book` })).toBeVisible();
+      await expect(page.getByRole("button", { name: `Pay the ferryman, pay ${usd(ready.total.amount)} and book` })).toBeVisible();
     });
   }
 
   test("phone width: the hold, total and Pay stay pinned in view, and focus is not hidden behind them", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, "dusk");
+    await open(page, "dusk", "narrow");
     const view = await toPrebook(page, TRIALS.happy);
     await page.goto(`/payment/${view.stayId}`);
     const pay = payButton(page);
@@ -232,9 +160,27 @@ test.describe("Payment page", () => {
 
   test("a stay still in the ledger is sent there", async ({ page }) => {
     await open(page, "dusk");
-    const view = await createStay(page, TRIALS.happy);
-    await page.goto(`/payment/${view.stayId}`);
-    await expect(page).toHaveURL(new RegExp(`/ledger/${view.stayId}$`));
+    const created = await createStay(page, TRIALS.happy);
+    const { stayId } = (created.body as { data: View }).data;
+    await page.goto(`/payment/${stayId}`);
+    await expect(page).toHaveURL(new RegExp(`/ledger/${stayId}$`));
+  });
+
+  test("a price change waiting at the payment page: the dialog over the bill, Pay held until it is answered", async ({ page }) => {
+    await open(page, "dusk");
+    const changed = await toPrebook(page, "nd-fixture-offer-prebook-up");
+    await page.goto(`/payment/${changed.stayId}`);
+    const dialog = page.getByRole("alertdialog", { name: "The price has shifted" });
+    await expect(dialog).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(payButton(page)).toHaveAttribute("aria-disabled", "true");
+    await expect(payButton(page)).toHaveAccessibleDescription("Accept the new price or choose another room first");
+    expect(await axe(page)).toEqual([]);
+    await page.getByRole("region", { name: "Price change" }).getByRole("button", { name: "Accept new price" }).click();
+    await expect(page.getByRole("region", { name: "Price change" })).toHaveCount(0);
+    await expect(payButton(page)).toHaveAccessibleDescription(/Card payment opens in the next release/);
   });
 
   test("prebook error items: this room slipped away, with no guest details", async ({ page }) => {
@@ -257,6 +203,7 @@ test.describe("Payment page", () => {
     await page.clock.fastForward(Date.parse(view.expiresAt) - Date.now() + 61_000);
     await expect(page.getByRole("heading", { level: 1, name: "The hold has lapsed Your room is no longer held" })).toBeVisible();
     await expect(payButton(page)).toHaveCount(0);
+    expect(await axe(page)).toEqual([]);
   });
 
   test("an unknown stay: no such door on this floor", async ({ page }) => {
@@ -264,105 +211,207 @@ test.describe("Payment page", () => {
     await page.goto("/payment/0b6f3c2e-7d41-4a8e-9c55-2f1e8d7a6b90");
     await expect(page.getByRole("heading", { level: 1, name: "No such door on this floor Not found" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to the front desk" })).toHaveAttribute("href", "/");
+    expect(await axe(page)).toEqual([]);
   });
 });
 
-// The whole flow through the UI. TODO(9.1): enable once the room door (spec 05, "Take this key" calling createStay)
-// and the ledger (spec 06 lane B) are on main; the steps below follow the spec flow and the design copy.
-const WAITING = "waits for the room door (spec 05) and the ledger UI (spec 06 lane B) on main";
-
-async function knockForTrials(page: Page) {
-  await page.goto("/");
-  await page.getByRole("combobox", { name: /^Where/ }).fill("trials");
-  await page.getByRole("option", { name: /The Trial Rooms/ }).click();
-  await page.getByRole("button", { name: /^Knock/ }).click();
-  await page.getByRole("option", { name: /Trial/ }).first().click();
-  await page.getByRole("button", { name: /^Open the door/ }).click();
-}
-
-async function takeKey(page: Page, offerId: string) {
-  await page.locator(`[data-offer-id="${offerId}"]`).click();
-  await page.getByRole("button", { name: "Take this key, reserve this room" }).click();
-  await expect(page).toHaveURL(/\/ledger\//);
-}
-
-async function signLedger(page: Page) {
-  await expect(page.getByRole("heading", { level: 1, name: /^Sign the ledger/ })).toBeFocused();
-  const lead = page.getByRole("group", { name: /^Room 1/ });
-  await lead.getByLabel(/^Given name/).first().fill("Ada");
-  await lead.getByLabel(/^Family name/).first().fill("Lantern");
-  await page.getByRole("button", { name: "Save guests" }).click();
-  await page.getByLabel(/^Email address/).fill("ada@example.test");
-  await page.getByRole("button", { name: "Continue to payment" }).click();
-}
-
 test.describe("Whole flow", () => {
+  // The search door's date fields read day, month, year in en-GB.
+  test.use({ locale: "en-GB" });
+  test.describe.configure({ timeout: 90_000 });
+
   for (const level of FRIGHT_LEVELS) {
     test(`room door, ledger, prebook, payment page at ${level}, with axe on every page`, async ({ page }) => {
-      test.fixme(true, WAITING);
       await open(page, level);
       await knockForTrials(page);
-      expect(await axe(page)).toEqual([]);
-      await takeKey(page, TRIALS.happy);
-      expect(await axe(page)).toEqual([]);
-      await signLedger(page);
-      await expect(page).toHaveURL(/\/payment\//);
-      await expect(payButton(page)).toHaveAttribute("aria-disabled", "true");
-      expect(await axe(page)).toEqual([]);
+      expect(await axe(page), "results").toEqual([]);
+      await openTrialsDoor(page);
+      expect(await axe(page), "room door").toEqual([]);
+      const stayId = await takeKey(page, TRIALS.happy);
+      await expect(ledgerHeading(page)).toBeFocused();
+      // Titles are only the partner's (no Mx); the trials room is offer room 1.
+      await line(page, "t0.title").locator('[data-slot="select-trigger"]').click();
+      expect((await page.getByRole("option").allTextContents()).map((t) => t.trim())).toEqual(["Mr", "Ms", "Mrs", "Dr"]);
+      await page.keyboard.press("Escape");
+      expect(await axe(page), "ledger").toEqual([]);
+      await signAndContinue(page);
+      await expectBill(page, stayId);
+      expect(await axe(page), "payment").toEqual([]);
+      // Saved as the ledger sent them: rooms by the offer's idx (from 1), titles from the list.
+      const view = await call<{ travelers: { room: number; values: Record<string, string> }[] }>(page.request, "GET", `/api/stays/${stayId}`);
+      expect(view.travelers.map((t) => [t.room, t.values.title])).toEqual([
+        [1, "Ms"],
+        [1, "Dr"],
+      ]);
     });
   }
 
-  test("cart price change accepted, back to the ledger", async ({ page }) => {
-    test.fixme(true, WAITING);
+  test("cart price change accepted, back to the ledger, on to payment at the new price", async ({ page }) => {
     await open(page, "dusk");
     await knockForTrials(page);
-    await takeKey(page, "nd-fixture-offer-cart-price");
-    await expect(page.getByRole("alertdialog", { name: "The price has shifted" })).toBeVisible();
-    await page.getByRole("button", { name: "Accept new price" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: /^Sign the ledger/ })).toBeVisible();
+    await openTrialsDoor(page);
+    const stayId = await takeKey(page, "nd-fixture-offer-cart-price");
+    const dialog = page.getByRole("alertdialog", { name: "The price has shifted" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(/^Up USD/)).toBeVisible();
+    expect(await axe(page)).toEqual([]);
+    await dialog.getByRole("button", { name: "Accept new price" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(ledgerHeading(page)).toBeVisible();
+    await signAndContinue(page);
+    await expectBill(page, stayId);
+    const view = await call<View>(page.request, "GET", `/api/stays/${stayId}`);
+    await expect(page.getByRole("button", { name: `Pay the ferryman, pay ${usd(view.total.amount)} and book` })).toBeVisible();
   });
 
-  test("prebook price rise accepted, and a fall shown as a saving", async ({ page }) => {
-    test.fixme(true, WAITING);
+  test("prebook price rise accepted on the payment page", async ({ page }) => {
     await open(page, "dusk");
     await knockForTrials(page);
-    await takeKey(page, "nd-fixture-offer-prebook-up");
-    await signLedger(page);
-    await expect(page.getByText(/^Up USD/)).toBeVisible();
-    await page.getByRole("button", { name: "Accept new price" }).click();
-    await expect(payButton(page)).toBeVisible();
+    await openTrialsDoor(page);
+    const stayId = await takeKey(page, "nd-fixture-offer-prebook-up");
+    await signAndContinue(page);
+    await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
+    const dialog = page.getByRole("alertdialog", { name: "The price has shifted" });
+    await expect(dialog.getByText(/^Up USD/)).toBeVisible();
+    await expect(payButton(page)).toHaveAttribute("aria-disabled", "true");
+    await dialog.getByRole("button", { name: "Accept new price" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expectBill(page, stayId);
+  });
+
+  test("prebook price fall shown as a saving, then accepted", async ({ page }) => {
+    await open(page, "dusk");
+    await knockForTrials(page);
+    await openTrialsDoor(page);
+    const stayId = await takeKey(page, "nd-fixture-offer-prebook-down");
+    await signAndContinue(page);
+    const dialog = page.getByRole("alertdialog", { name: "The price has shifted" });
+    await expect(dialog.getByText(/^Down USD.+, a saving$/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Accept new price" }).click();
+    await expectBill(page, stayId);
   });
 
   test("prebook error items: this room slipped away", async ({ page }) => {
-    test.fixme(true, WAITING);
     await open(page, "dusk");
     await knockForTrials(page);
+    await openTrialsDoor(page);
     await takeKey(page, "nd-fixture-offer-slips");
-    await signLedger(page);
-    await expect(page.getByRole("heading", { level: 1, name: /^This room slipped away/ })).toBeVisible();
+    await signAndContinue(page);
+    await expect(page.getByRole("heading", { level: 1, name: "This room slipped away The room is no longer available" })).toBeFocused();
+    await expect(page.getByText("Ada Lantern")).toHaveCount(0);
+    expect(await axe(page)).toEqual([]);
   });
 
   test("prebook 429: the spirits are restless, with a countdown", async ({ page }) => {
-    test.fixme(true, WAITING);
     await open(page, "dusk");
     await knockForTrials(page);
+    await openTrialsDoor(page);
     await takeKey(page, "nd-fixture-offer-busy");
-    await signLedger(page);
-    await expect(page.getByText(/Try again in \d+ seconds/)).toBeVisible();
+    await signAndContinue(page);
+    await expect(page.getByText(/try again in \d+ seconds?/i).first()).toBeVisible();
+    await expect(button(page, "Continue to payment")).toHaveAttribute("aria-disabled", "true");
   });
 
   test("contact rejected on the postcode", async ({ page }) => {
-    test.fixme(true, WAITING);
     await open(page, "dusk");
     await knockForTrials(page);
+    await openTrialsDoor(page);
     await takeKey(page, "nd-fixture-offer-rejected");
-    await signLedger(page);
-    await expect(page.getByLabel(/^Postcode/)).toHaveAttribute("aria-invalid", "true");
+    await signAndContinue(page);
+    const postcode = line(page, "c.postcode").locator("input");
+    await expect(postcode).toHaveAttribute("aria-invalid", "true");
+    await expect(postcode).toBeFocused();
   });
 
   test("the whole flow by keyboard only", async ({ page }) => {
-    test.fixme(true, WAITING);
     await open(page, "lights-on");
-    await knockForTrials(page);
+    const tabTo = async (target: ReturnType<Page["locator"]>, limit = 80) => {
+      for (let i = 0; i < limit && !(await target.evaluate((el) => el === document.activeElement || el.contains(document.activeElement))); i += 1) {
+        await page.keyboard.press("Tab");
+      }
+      await expect(target).toBeFocused();
+    };
+
+    // The search door.
+    await page.goto("/");
+    await tabTo(page.getByRole("combobox", { name: /destination/i }));
+    await page.keyboard.type("trials");
+    const place = page.getByRole("option", { name: TRIALS.place });
+    await expect(place).toBeVisible();
+    for (let i = 0; i < 12 && !(await place.evaluate((el) => el.hasAttribute("data-highlighted"))); i += 1) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("combobox", { name: /destination/i })).toHaveValue(TRIALS.place);
+    await tabTo(page.getByRole("textbox", { name: "Check-in" }));
+    await page.keyboard.type(typedDate(20));
+    await page.keyboard.press("Enter");
+    await tabTo(page.getByRole("textbox", { name: "Check-out" }));
+    await page.keyboard.type(typedDate(22));
+    await page.keyboard.press("Enter");
+    const knock = page.getByRole("button", { name: /search hotels/i });
+    await tabTo(knock);
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/results\?/);
+
+    // The hall (its list of doors), the door, the key.
+    const door = page.getByRole("listbox", { name: "Hotels" }).getByRole("option").first();
+    await expect(door).toContainText(TRIALS.place.replace(/^The /, ""), { timeout: 20_000 });
+    await tabTo(door);
+    await page.keyboard.press("Enter");
+    await page.waitForURL(new RegExp(`/hotel/${TRIALS.hotel}\\?`));
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    const plate = page.getByRole("tab", { name: /^Trial Twin, sleeps / });
+    await tabTo(plate);
+    await page.keyboard.press("Enter");
+    const key = page.getByRole("tabpanel").locator('[data-slot="listbox-item"][data-part="key"]:not([aria-disabled="true"])').first();
+    await tabTo(key);
+    await page.keyboard.press("Enter");
+    await expect(key.locator('[data-part="state"]')).toHaveText("in your hand");
+    await tabTo(page.getByRole("button", { name: "Take this key, reserve this room" }));
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/ledger\/[^/?#]+$/);
+    const stayId = decodeURIComponent(new URL(page.url()).pathname.split("/").pop() ?? "");
+
+    // The ledger, every line typed or chosen from the keyboard.
+    await expect(ledgerHeading(page)).toBeFocused();
+    const pick = async (key: string, option: string) => {
+      await tabTo(line(page, key).locator('[data-slot="select-trigger"]'));
+      await page.keyboard.press("Enter");
+      const choice = page.getByRole("option", { name: option, exact: true });
+      await expect(choice).toBeVisible();
+      for (let i = 0; i < 300 && !(await choice.evaluate((el) => el.hasAttribute("data-highlighted"))); i += 1) await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect(line(page, key).locator('[data-slot="select-trigger"]')).toContainText(option);
+    };
+    const enter = async (key: string, value: string) => {
+      await tabTo(line(page, key).locator("input"));
+      await page.keyboard.type(value);
+    };
+    await pick("t0.title", "Ms");
+    await enter("t0.first_name", "Ada");
+    await enter("t0.last_name", "Lantern");
+    await pick("t1.title", "Dr");
+    await enter("t1.first_name", "Bram");
+    await enter("t1.last_name", "Quill");
+    await tabTo(button(page, "Save guests"));
+    await page.keyboard.press("Enter");
+    await expect(page.getByText("Guests entered in the ledger.")).toBeVisible();
+    const v = CONTACT.values;
+    await pick("c.title", v.title);
+    await enter("c.first_name", v.first_name);
+    await enter("c.last_name", v.last_name);
+    await enter("c.email", v.email);
+    await enter("c.phone", v.phone);
+    await pick("c.country_code", "United Kingdom");
+    await enter("c.address", v.address);
+    await enter("c.city", v.city);
+    await enter("c.postcode", v.postcode);
+    await tabTo(button(page, "Continue to payment"));
+    await page.keyboard.press("Enter");
+
+    // The payment page: Pay reached and announced, a press does nothing.
+    await expectBill(page, stayId);
+    await tabTo(payButton(page));
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
   });
 });

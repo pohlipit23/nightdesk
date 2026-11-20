@@ -104,6 +104,10 @@ describe("stay flow through the routes and both objects", () => {
     expect((await data(await c.call("PUT", `/api/stays/${id}/contact`, CONTACT))).state).toBe("contact_saved");
     const ready = await data(await c.call("POST", `/api/stays/${id}/prebook`));
     expect(ready).toMatchObject({ state: "ready_for_payment", total: { amount: 30000 }, acknowledgedTotal: { amount: 30000 } });
+    // The Worker names the contact's email from the field the options type as email (the page never guesses).
+    expect(created.contactEmail).toBeNull();
+    expect(ready.contactEmail).toBe(CONTACT.values.email);
+    expect(StayViewSchema.safeParse(ready).success).toBe(true);
     expect(JSON.stringify(ready)).not.toContain("nd-fixture-cart");
   });
 

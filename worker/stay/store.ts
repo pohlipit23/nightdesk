@@ -21,6 +21,7 @@ import {
   type StayView,
   type Traveler,
 } from "../../shared/schemas/stay";
+import { contactEmail } from "./fields";
 
 export const STAY_KEY = "stay";
 
@@ -159,7 +160,10 @@ export function createDurableStore(storage: DurableObjectStorage): StayStore {
   };
 }
 
-/** The browser's view of a stay: no shopping id, owner digest, partner search id, fields or digests. */
+/**
+ * The browser's view of a stay: no shopping id, owner digest, partner search id, fields or digests. The fields only
+ * say which saved contact value is the email address (`contactEmail`).
+ */
 export function toView(r: StayRecord): StayView {
   const name = r.hotelName === null ? null : r.hotelName.trim();
   return {
@@ -181,6 +185,7 @@ export function toView(r: StayRecord): StayView {
     dueAtHotel: r.dueAtHotel === null ? null : [...r.dueAtHotel],
     travelers: r.travelers === null ? null : clone(r.travelers),
     contact: r.contact === null ? null : clone(r.contact),
+    contactEmail: contactEmail(r.fields, r.contact),
     priceChange: r.priceChange === null ? null : clone(r.priceChange),
     failure: r.failure,
   };
