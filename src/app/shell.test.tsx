@@ -14,7 +14,6 @@ async function open(path: string) {
 describe("shell", () => {
   it.each([
     ["/", "Night Desk Search hotels", "Search hotels"],
-    ["/results", "Results"],
     ["/hotel/abc", "Hotel"],
     ["/ledger/s1", "Ledger"],
     ["/payment/s1", "Payment"],
@@ -30,10 +29,16 @@ describe("shell", () => {
   it("moves focus and title on navigation", async () => {
     const router = await open("/");
     await screen.findByRole("heading", { level: 1, name: "Night Desk Search hotels" });
-    await router.navigate("/results");
-    const h1 = await screen.findByRole("heading", { name: "Results" });
+    await router.navigate("/hotel/abc");
+    const h1 = await screen.findByRole("heading", { name: "Hotel" });
     await waitFor(() => expect(h1).toHaveFocus());
-    expect(document.title).toBe("Results - Night Desk");
+    expect(document.title).toBe("Hotel - Night Desk");
+  });
+
+  it("sends /results without a search to / with the missing details named", async () => {
+    const router = await open("/results");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    expect(router.state.location.state).toEqual({ invalid: ["loc", "lt", "ln", "in", "out", "rooms"] });
   });
 
   it("shows not-found with a link to /", async () => {

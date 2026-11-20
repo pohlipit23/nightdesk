@@ -1,0 +1,323 @@
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { createMemoryRouter, RouterProvider, useLocation } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { HotelSummary, SearchRequest, StreamFrame } from "../../../shared/schemas/search";
+import { SEARCH_LIFETIME_MS } from "../../../shared/search-lifetime";
+import { createClock, createFakeTimers, flushMicrotasks } from "../../../shared/testing/helpers";
+import { ApiClientError } from "../../lib/api/client";
+import type { StreamCallbacks, StreamEnd } from "../../lib/api/search";
+import { resultsHref } from "../../lib/handoff/hotel-nav-state";
+import { searchKey } from "../../lib/handoff/search-url";
+import type { SearchState } from "../../lib/handoff/search-url";
+import type { FrightView } from "../../theme/fright";
+import { createHeldStore, holdRun } from "./held-run";
+import ResultsPage, { invalidParamsOf } from "./results-page";
+import { initialRun } from "./search-run";
+import type { HallProps } from "./types";
+import type { HotelSearchDeps } from "./use-hotel-search";
+
+const play = vi.fn();
+
+// The presentation flag as a small store, so a dial change re-renders the page as the real one does.
+const DUSK: FrightView = { presentation: "full", scenery: "still", motion: "full" };
+const WITCHING: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
+const LIGHTS_ON: FrightView = { presentation: "plain", scenery: "none", motion: "reduced" };
+const dial = vi.hoisted(() => {
+  let view: unknown = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => view,
+    set(next: unknown) {
+      view = next;
+      for (const l of listeners) l();
+    },
+    subscribe(l: () => void) {
+      listeners.add(l);
+      return () => listeners.delete(l);
+    },
+  };
+});
+vi.mock("../../theme/fright", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../theme/fright")>();
+  const { useSyncExternalStore } = await import("react");
+  return { ...real, useFrightView: () => useSyncExternalStore(dial.subscribe, dial.get) as FrightView };
+});
+const setView = (view: FrightView) => act(() => dial.set(view));
+vi.mock("../../sound/use-sound", () => ({ useSound: () => ({ play }) }));
+
+// The hall (lane C) is tested on its own; here a stand-in records the HallProps the page passes.
+const hallProps: { current?: HallProps } = {};
+vi.mock("./hall", () => {
+  const Hall = (props: HallProps) => {
+    hallProps.current = props;
+    return <div data-slot="hall-placeholder" aria-hidden="true" />;
+  };
+  return { Hall, default: Hall };
+});
+
+// Dates within the window that decodeSearch accepts against the real local today.
+const iso = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const STATE: SearchState = {
+  location: { id: "nd-place-brindle", type: "place_id", name: "Brindle Bay" },
+  checkIn: iso(20),
+  checkOut: iso(23),
+  rooms: [{ adults: 2, children: [] }],
+};
+
+const hotel = (id: string): HotelSummary => ({
+  id,
+  name: `Hotel ${id}`,
+  stars: 4,
+  address: null,
+  coordinates: null,
+  thumbnail: null,
+  guestRating: null,
+  nights: 3,
+  total: { amount: 30000, currency: "USD" },
+  tax: null,
+  freeCancellationDeadline: null,
+});
+const ids = (n: number) => Array.from({ length: n }, (_, i) => hotel(`h${i + 1}`));
+
+function setup(path = resultsHref(STATE), held = createHeldStore()) {
+  const clock = createClock(Date.now());
+  const timers = createFakeTimers(clock);
+  const calls: { req: SearchRequest; cb: StreamCallbacks; signal: AbortSignal; resolve: (e: StreamEnd) => void; reject: (e: unknown) => void }[] = [];
+  const streamSearch = vi.fn(
+    (req: SearchRequest, cb: StreamCallbacks, signal: AbortSignal) =>
+      new Promise<StreamEnd>((resolve, reject) => calls.push({ req, cb, signal, resolve, reject })),
+  );
+  const fetchSearchPage = vi.fn(() => new Promise<never>(() => undefined));
+  const deps: Partial<HotelSearchDeps> = { now: clock.now, setTimer: timers.set, clearTimer: timers.clear, streamSearch, fetchSearchPage, held };
+  function Door() {
+    const location = useLocation();
+    return <p data-testid="door">{JSON.stringify({ search: location.search, state: location.state })}</p>;
+  }
+  const router = createMemoryRouter(
+    [
+      { path: "/results", element: <ResultsPage deps={deps} /> },
+      { path: "/", element: <Door /> },
+      { path: "/hotel/:id", element: <h1>Hotel</h1> },
+    ],
+    { initialEntries: [path] },
+  );
+  render(<RouterProvider router={router} />);
+  const emit = (frame: StreamFrame) => act(() => (calls.at(-1) as (typeof calls)[number]).cb.onFrame(frame));
+  const region = () => screen.getByRole("status");
+  return { router, calls, emit, region, streamSearch, fetchSearchPage, clock, timers, held };
+}
+
+beforeEach(() => {
+  play.mockClear();
+  setView(DUSK);
+});
+afterEach(() => setView(DUSK));
+
+describe("ResultsPage", () => {
+  it("has exactly one progressbar named Search progress, with round(progress * 100)", () => {
+    const { emit } = setup();
+    expect(screen.getAllByRole("progressbar")).toHaveLength(1);
+    emit({ type: "results", progress: 0.374, hotels: ids(2) });
+    expect(screen.getByRole("progressbar", { name: "Search progress" })).toHaveAttribute("aria-valuenow", "37");
+  });
+
+  it("announces the start, a door change and the completion, and nothing on arrival; knocks once", async () => {
+    const { emit, region } = setup();
+    expect(region()).toHaveTextContent("Searching for hotels");
+    emit({ type: "meta", searchId: "s-1" });
+    emit({ type: "results", hotels: ids(2) });
+    expect(region()).toHaveTextContent("Searching for hotels");
+    expect(hallProps.current?.current).toBe(0);
+    act(() => hallProps.current?.onWalkTo(1));
+    expect(region()).toHaveTextContent("Door 2 of 2. Hotel h2, from USD 300");
+    emit({ type: "results", hotels: ids(3) });
+    expect(region()).toHaveTextContent("Door 2 of 2. Hotel h2, from USD 300");
+    expect(hallProps.current?.current).toBe(1);
+    emit({ type: "done", totalCount: 3 });
+    expect(region()).toHaveTextContent("3 hotels found");
+    expect(play).toHaveBeenCalledTimes(1);
+    expect(play).toHaveBeenCalledWith("door-knock");
+  });
+
+  it("focuses the h1 once per search, not on arrival", () => {
+    const { emit } = setup();
+    const h1 = screen.getByRole("heading", { level: 1 });
+    expect(h1).toHaveFocus();
+    act(() => (document.activeElement as HTMLElement).blur());
+    emit({ type: "results", hotels: ids(1) });
+    expect(h1).not.toHaveFocus();
+  });
+
+  it("opens a hotel from the list with the nav state, and the hall input is frozen", async () => {
+    const user = userEvent.setup();
+    const { emit, router } = setup();
+    emit({ type: "meta", searchId: "s-1" });
+    emit({ type: "results", hotels: ids(3) });
+    await user.click(screen.getAllByRole("option")[2] as HTMLElement);
+    expect(router.state.location.pathname).toBe("/hotel/h3");
+    expect(router.state.location.state).toMatchObject({ v: 1, searchId: "s-1", doorIndex: 2 });
+  });
+
+  it("restores a held run at its door with focus on its option and no request", async () => {
+    const held = createHeldStore();
+    holdRun(held, {
+      key: searchKey(STATE),
+      run: { ...initialRun(), status: "complete", startedAt: Date.now(), searchId: "s", hotels: ids(5), lit: 5, progress: 1 },
+      currentDoor: 3,
+      shown: 20,
+    });
+    const { streamSearch } = setup(resultsHref(STATE), held);
+    await flushMicrotasks();
+    expect(streamSearch).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("option")[3]).toHaveFocus();
+    expect(hallProps.current).toMatchObject({ current: 3, cut: true, lit: 5 });
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("an expired held run shows the notice and searches again, focusing the h1", () => {
+    const held = createHeldStore();
+    holdRun(held, {
+      key: searchKey(STATE),
+      run: { ...initialRun(), status: "complete", startedAt: Date.now() - SEARCH_LIFETIME_MS - 1000, hotels: ids(2) },
+      currentDoor: 1,
+      shown: 20,
+    });
+    const { streamSearch } = setup(resultsHref(STATE), held);
+    expect(streamSearch).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("The night has moved on")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+
+  it("keeps the run, the current door and the highlight across a dial change, with no request", () => {
+    const { emit, streamSearch } = setup();
+    emit({ type: "results", hotels: ids(3) });
+    act(() => hallProps.current?.onWalkTo(2));
+    const before = screen.getAllByRole("option")[2];
+    // With focus outside the list, the highlighted option holds the tab stop.
+    expect(before).toHaveAttribute("tabindex", "0");
+    setView(LIGHTS_ON);
+    expect(document.querySelector('[data-slot="hall-placeholder"]')).toBeNull();
+    expect(screen.getAllByRole("option")[2]).toHaveAttribute("tabindex", "0");
+    setView(WITCHING);
+    expect(hallProps.current?.current).toBe(2);
+    expect(streamSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("Lights On renders no hall, a visible Progress bar and the visible list", () => {
+    setView(LIGHTS_ON);
+    const { emit } = setup();
+    emit({ type: "results", hotels: ids(2) });
+    expect(document.querySelector('[data-slot="hall-placeholder"]')).toBeNull();
+    expect(screen.getByText("Search progress", { selector: '[data-slot="progress-label"]' })).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="hotel-list"]')).not.toHaveClass("sr-only");
+    expect(screen.getByRole("heading", { level: 1 })).not.toHaveClass("sr-only");
+  });
+
+  it("redirects an invalid URL to / with the valid values and the invalid names", async () => {
+    const { router } = setup("/results?loc=nd-place-brindle&lt=place_id&ln=Brindle+Bay&in=2001-01-01&out=x&rooms=2");
+    await flushMicrotasks();
+    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.location.state).toEqual({ invalid: ["in", "out"] });
+    expect(router.state.location.search).toBe("?loc=nd-place-brindle&lt=place_id&ln=Brindle+Bay&rooms=2");
+  });
+
+  it("redirects on invalid_request with the named field", async () => {
+    const { calls, router } = setup();
+    await act(async () => {
+      calls[0]?.reject(new ApiClientError({ code: "invalid_request", message: "Invalid field: rooms.0.adults", correlationId: "c" }, 400));
+      await flushMicrotasks();
+    });
+    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.location.state).toEqual({ invalid: ["rooms"] });
+  });
+
+  it("stays with Knock again when invalid_request names no field", async () => {
+    const { calls, router } = setup();
+    await act(async () => {
+      calls[0]?.reject(new ApiClientError({ code: "invalid_request", message: "The desk cannot read that request.", correlationId: "c" }, 400));
+      await flushMicrotasks();
+    });
+    expect(router.state.location.pathname).toBe("/results");
+    expect(screen.getByText("The desk cannot read that")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /search again/i })).toBeInTheDocument();
+  });
+
+  it("Clear filters searches afresh from page 1 even when that search is held", async () => {
+    const user = userEvent.setup();
+    const held = createHeldStore();
+    holdRun(held, {
+      key: searchKey(STATE),
+      run: { ...initialRun(), status: "complete", startedAt: Date.now(), searchId: "s", hotels: ids(4), lit: 4, progress: 1 },
+      currentDoor: 2,
+      shown: 20,
+    });
+    const filtered: SearchState = { ...STATE, filter: { stars: [5] } };
+    const { calls, emit, router } = setup(resultsHref(filtered), held);
+    emit({ type: "done", totalCount: 0 });
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(router.state.location.search).toBe(`?${searchKey(STATE)}`);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.req.filter).toBeUndefined();
+    expect(hallProps.current?.hotels).toHaveLength(0);
+  });
+
+  it("opens the door in place from the plate, and Walk the hall returns focus to the plate with no search", async () => {
+    const user = userEvent.setup();
+    const { streamSearch } = setup();
+    await user.click(screen.getByRole("button", { name: "Change search and filters" }));
+    expect(screen.getByRole("heading", { level: 2, name: /Night Desk/ })).toHaveFocus();
+    expect(document.querySelector('[data-part="stage"]')).toHaveAttribute("inert");
+    await user.click(screen.getByRole("button", { name: /show results/i }));
+    expect(screen.queryByRole("button", { name: /show results/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Change search and filters" })).toHaveFocus();
+    expect(streamSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it("Knock again in place runs the same search again and settles on its outcome", async () => {
+    const user = userEvent.setup();
+    const { calls, emit } = setup();
+    await user.click(screen.getByRole("button", { name: "Change search and filters" }));
+    await user.click(screen.getByRole("button", { name: /search again/i }));
+    expect(calls).toHaveLength(2);
+    expect(calls[0]?.signal.aborted).toBe(true);
+    emit({ type: "done", totalCount: 0 });
+    expect(screen.getByText("Nobody answers")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+});
+
+describe("performance (Non-functional 3, task 5.3)", () => {
+  it("appends 200 hotels one frame at a time within the per-frame budget", () => {
+    const { emit } = setup();
+    const times: number[] = [];
+    for (let i = 1; i <= 200; i++) {
+      const t0 = performance.now();
+      emit({ type: "results", hotels: [hotel(`p${i}`)] });
+      times.push(performance.now() - t0);
+    }
+    const mean = times.reduce((a, b) => a + b, 0) / times.length;
+    const sorted = [...times].sort((a, b) => a - b);
+    const p95 = sorted[Math.floor(sorted.length * 0.95)] as number;
+    console.info(`[perf] 200 appends in jsdom: mean ${mean.toFixed(2)} ms, p95 ${p95.toFixed(2)} ms`);
+    expect(hallProps.current?.hotels).toHaveLength(20);
+    expect(screen.getAllByRole("option")).toHaveLength(20);
+    expect(mean).toBeLessThan(16);
+  });
+});
+
+describe("invalidParamsOf", () => {
+  it("maps the Worker's field path to search parameters", () => {
+    expect(invalidParamsOf("Invalid field: checkIn")).toEqual(["in"]);
+    expect(invalidParamsOf("Invalid field: rooms.1.children.0")).toEqual(["rooms"]);
+    expect(invalidParamsOf("Invalid field: location.id")).toEqual(["loc"]);
+    expect(invalidParamsOf("Invalid field: filter.priceMax")).toEqual(["pmax"]);
+    expect(invalidParamsOf("Unknown field: filter.colour")).toEqual(["pmax", "stars", "name"]);
+    expect(invalidParamsOf("The request is not valid.")).toEqual([]);
+  });
+});

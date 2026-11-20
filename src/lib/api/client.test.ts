@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiClientError, createApiClient } from "./client";
+import { ApiClientError, createApiClient, StreamUnavailableError } from "./client";
 
 const unauthorized = () =>
   Response.json({ error: { code: "session_required", message: "m", correlationId: "c1" } }, { status: 401 });
@@ -62,5 +62,62 @@ describe("apiFetch", () => {
     const { client, calls } = setup([() => Response.json({ error: { code: "rate_limited", message: "m", correlationId: "c", retryAfter: 10 } }, { status: 429 })]);
     await expect(client.apiFetch("/api/x")).rejects.toMatchObject({ status: 429 });
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("apiFetchResponse", () => {
+  it("returns the raw response on success, body unread", async () => {
+    const { client, calls } = setup([() => new Response("event: meta\n\n", { status: 200 })]);
+    const res = await client.apiFetchResponse("/api/s", { method: "POST" });
+    expect(res.bodyUsed).toBe(false);
+    expect(await res.text()).toBe("event: meta\n\n");
+    expect(calls).toEqual(["/api/s"]);
+  });
+
+  it("uses the same session retry as apiFetch", async () => {
+    const { client, calls } = setup([unauthorized, () => new Response(null, { status: 204 }), () => new Response("ok")]);
+    const res = await client.apiFetchResponse("/api/s");
+    expect(await res.text()).toBe("ok");
+    expect(calls).toEqual(["/api/s", "/api/session", "/api/s"]);
+  });
+
+  it("throws ApiClientError for a non-ok response with an ApiError body", async () => {
+    const { client } = setup([
+      () => Response.json({ error: { code: "rate_limited", message: "m", correlationId: "c", retryAfter: 8 } }, { status: 429 }),
+    ]);
+    const err = await client.apiFetchResponse("/api/s").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiClientError);
+    expect((err as ApiClientError).body).toMatchObject({ code: "rate_limited", retryAfter: 8 });
+  });
+
+  it("throws StreamUnavailableError for a non-ok JSON error that is not an ApiError", async () => {
+    const { client } = setup([() => Response.json({ error: { code: "gateway_busy", message: "m", correlationId: "c" } }, { status: 503 })]);
+    await expect(client.apiFetchResponse("/api/s")).rejects.toBeInstanceOf(StreamUnavailableError);
+  });
+
+  it("sends nothing more when the caller aborted while the session was made", async () => {
+    const ctrl = new AbortController();
+    const { client, calls } = setup([
+      unauthorized,
+      () => {
+        ctrl.abort();
+        return new Response(null, { status: 204 });
+      },
+    ]);
+    await expect(client.apiFetchResponse("/api/s", { signal: ctrl.signal })).rejects.toBeDefined();
+    expect(calls).toEqual(["/api/s", "/api/session"]);
+  });
+
+  it("throws StreamUnavailableError for a non-ok response without an ApiError body", async () => {
+    const { client } = setup([() => new Response("<html>bad gateway</html>", { status: 502 })]);
+    await expect(client.apiFetchResponse("/api/s")).rejects.toBeInstanceOf(StreamUnavailableError);
+  });
+
+  it("lets a network error through unchanged", async () => {
+    const fetchImpl = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl, getToken: async () => "t", siteKey: "s" });
+    await expect(client.apiFetchResponse("/api/s")).rejects.toBeInstanceOf(TypeError);
   });
 });

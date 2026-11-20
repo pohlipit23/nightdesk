@@ -1,0 +1,234 @@
+import { randomBytes } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { FRIGHT_LEVELS } from "../src/theme/tokens";
+import type { FrightLevel } from "../src/theme/tokens";
+
+// Front desk search, fixture mode: the search door at /, Knock, the hall or list at /results, the door
+// opened with its handoff to /hotel/:id, and the way back. Most tests open /results with the URL Knock
+// produces (resultsHref(state)); the first test walks the whole flow from /.
+
+// Stands in for Cloudflare's api.js; the token is Cloudflare's published dummy token for the test secret.
+const WIDGET_STUB = `
+window.turnstile = {
+  render(_container, options) { setTimeout(() => options.callback("XXXX.DUMMY.TOKEN.XXXX"), 0); return "w"; },
+  remove() {},
+};
+`;
+
+/** A local calendar date `days` from today, as the guest's browser sees it. */
+function iso(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+function resultsUrl(loc = "nd-place-brindle", name = "Brindle Bay"): string {
+  const q = new URLSearchParams({ loc, lt: "place_id", ln: name, in: iso(20), out: iso(23), rooms: "2" });
+  return `/results?${q.toString()}`;
+}
+
+async function open(page: Page, level: FrightLevel) {
+  const [a, b, c] = randomBytes(3);
+  await page.setExtraHTTPHeaders({ "CF-Connecting-IP": `10.${a}.${b}.${c}` });
+  await page.route("https://challenges.cloudflare.com/turnstile/v0/api.js*", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: WIDGET_STUB }),
+  );
+  // Partner thumbnails point at a test host that does not exist; answer at once so rows settle.
+  await page.route("https://img.example.test/**", (route) => route.fulfill({ status: 404, body: "" }));
+  await page.addInitScript((value) => window.localStorage.setItem("nd-fright", value), level);
+  const streams: string[] = [];
+  page.on("request", (req) => {
+    if (req.url().includes("/api/search")) streams.push(req.url());
+  });
+  return { streams };
+}
+
+async function axe(page: Page) {
+  const results = await new AxeBuilder({ page }).analyze();
+  return results.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => `${v.id}: ${v.help} [${v.nodes.map((n) => n.target.join(" ")).join(" | ")}]`);
+}
+
+const plate = (page: Page) => page.getByRole("button", { name: "Change search and filters" });
+const plateBox = (page: Page) => page.locator('[data-slot="brass-plate"]');
+const hotelOption = (page: Page, index: number) => page.getByRole("listbox", { name: "Hotels" }).getByRole("option").nth(index);
+
+/** "14/12/2026": the door's date fields read day, month, year (en-GB locale below). */
+function typed(days: number): string {
+  const [y, m, d] = iso(days).split("-");
+  return `${d}/${m}/${y}`;
+}
+
+test.describe("from the search door", () => {
+  test.use({ locale: "en-GB" });
+
+  for (const level of ["dusk", "lights-on"] as const) {
+    test(`${level}: / -> Knock -> /results -> open a hotel -> back -> in-place door`, async ({ page }) => {
+      const { streams } = await open(page, level);
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: /search hotels/i })).toBeVisible();
+      expect(await axe(page), "/").toEqual([]);
+      await page.getByRole("combobox", { name: /destination/i }).click();
+      await page.keyboard.type("Bri");
+      await page.getByRole("option", { name: "Brindle Bay" }).click();
+      await page.getByRole("textbox", { name: "Check-in" }).click();
+      await page.keyboard.type(typed(20));
+      await page.keyboard.press("Enter");
+      await page.getByRole("textbox", { name: "Check-out" }).click();
+      await page.keyboard.type(typed(23));
+      await page.keyboard.press("Enter");
+      const knock = page.getByRole("button", { name: /search hotels/i });
+      await expect(knock).not.toHaveAttribute("aria-disabled", "true");
+      await knock.click();
+
+      await page.waitForURL(/\/results\?/);
+      const query = new URL(page.url()).search;
+      expect(new URLSearchParams(query).get("ln")).toBe("Brindle Bay");
+      await expect(plateBox(page)).toContainText("8 hotels found");
+      expect(await axe(page), "/results").toEqual([]);
+
+      await hotelOption(page, 0).focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/hotel\//);
+      expect(new URL(page.url()).pathname).toBe("/hotel/nd-h-1003");
+      expect(new URL(page.url()).search).toBe(query);
+      const nav = await page.evaluate(() => (window.history.state as { usr?: unknown } | null)?.usr);
+      expect(nav).toMatchObject({ v: 1, hotelName: "The Brindle House", doorIndex: 2 });
+
+      const before = streams.length;
+      await page.goBack();
+      await expect(hotelOption(page, 2)).toBeFocused();
+      expect(streams.length).toBe(before);
+
+      // The search door in place over the results, and back with no new search.
+      await plate(page).click();
+      await expect(page.getByRole("heading", { level: 2, name: /search hotels/i })).toBeFocused();
+      expect(await axe(page), "door in place").toEqual([]);
+      await page.getByRole("button", { name: /show results/i }).click();
+      await expect(plate(page)).toBeFocused();
+      expect(streams.length).toBe(before);
+    });
+  }
+});
+
+for (const level of FRIGHT_LEVELS) {
+  test(`${level}: results, open door 3 from the list, hand off to /hotel/:id and come back`, async ({ page }) => {
+    const { streams } = await open(page, level);
+    const url = resultsUrl();
+    await page.goto(url);
+    await expect(page.locator("html")).toHaveAttribute("data-fright", level);
+    await expect(page.getByRole("heading", { level: 1, name: /Search results/ })).toBeFocused();
+    await expect(page.getByRole("progressbar", { name: "Search progress" })).toHaveCount(1);
+    await expect(plateBox(page)).toContainText("8 hotels found");
+    await expect(page.getByRole("progressbar", { name: "Search progress" })).toHaveAttribute("aria-valuenow", "100");
+    await expect(page.getByRole("status").filter({ hasText: "8 hotels found" })).toHaveCount(1);
+    expect(await axe(page)).toEqual([]);
+
+    // The hall is drawn only above Lights On; the list is visible only at Lights On.
+    if (level === "lights-on") {
+      await expect(page.locator('[data-slot="hall-placeholder"], [data-slot="hall"]')).toHaveCount(0);
+      await expect(hotelOption(page, 0)).toBeVisible();
+    } else {
+      await expect(page.locator('[data-slot="hotel-list"]')).toHaveClass(/sr-only/);
+      await expect(page.locator('[data-slot="hall"]')).toBeVisible();
+      // The hall bar walks and the list follows: walk on to door 2, then back to door 1.
+      await page.getByRole("button", { name: /next hotel/i }).click();
+      await expect(hotelOption(page, 1)).toHaveAttribute("tabindex", "0");
+      await page.getByRole("button", { name: /previous hotel/i }).click();
+      await expect(hotelOption(page, 0)).toHaveAttribute("tabindex", "0");
+    }
+
+    // Arrow to option 3 and open it with Enter.
+    await hotelOption(page, 0).focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowDown");
+    await expect(hotelOption(page, 2)).toBeFocused();
+    expect(page.url()).toContain("/results?");
+    await page.keyboard.press("Enter");
+
+    await page.waitForURL(/\/hotel\//);
+    const opened = new URL(page.url());
+    expect(opened.pathname).toBe("/hotel/nd-h-1003");
+    expect(opened.search).toBe(new URL(url, page.url()).search);
+    await expect(page.getByRole("heading", { level: 1, name: "Hotel" })).toBeVisible();
+    const nav = await page.evaluate(() => (window.history.state as { usr?: unknown } | null)?.usr);
+    expect(nav).toMatchObject({ v: 1, hotelName: "The Brindle House", doorIndex: 2 });
+    expect((nav as { searchId: string }).searchId).toEqual(expect.any(String));
+    expect((nav as { searchStartedAt: number }).searchStartedAt).toBeGreaterThan(0);
+
+    // Back: the same hotels at the same door, focus on its option, and no new search request.
+    const before = streams.length;
+    await page.goBack();
+    await expect(hotelOption(page, 2)).toBeFocused();
+    await expect(plateBox(page)).toContainText("8 hotels found");
+    expect(streams.length).toBe(before);
+  });
+}
+
+for (const level of ["dusk", "lights-on"] as const) {
+  test(`${level}: keyboard only from the page to an open hotel`, async ({ page }) => {
+    await open(page, level);
+    await page.goto(resultsUrl());
+    await expect(plateBox(page)).toContainText("8 hotels found");
+    // From the h1, Tab reaches the plate, then the list.
+    await page.keyboard.press("Tab");
+    await expect(plate(page)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(hotelOption(page, 0)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Space");
+    await expect(page).toHaveURL(/\/hotel\/nd-h-1002\?/);
+  });
+}
+
+for (const level of ["dusk", "lights-on"] as const) {
+  test(`${level}: every state of /results has no serious or critical axe violations`, async ({ page }) => {
+    await open(page, level);
+
+    await page.goto(resultsUrl());
+    await expect(page.getByRole("status").filter({ hasText: "Searching for hotels" })).toHaveCount(1);
+    expect(await axe(page), "searching").toEqual([]);
+    await expect(plateBox(page)).toContainText("8 hotels found");
+    expect(await axe(page), "complete").toEqual([]);
+
+    await page.goto(resultsUrl("nd-fixture-empty", "The Quiet Fells"));
+    await expect(page.getByText("Nobody answers")).toBeVisible();
+    await expect(page.getByText("No hotels found for these dates.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Change dates" })).toBeVisible();
+    expect(await axe(page), "empty").toEqual([]);
+
+    await page.goto(resultsUrl("nd-fixture-500", "Nowhere"));
+    await expect(page.getByText("The switchboard is silent")).toBeVisible();
+    await expect(page.getByRole("button", { name: /search again/i })).toBeVisible();
+    expect(await axe(page), "switchboard").toEqual([]);
+
+    await page.goto(resultsUrl("nd-fixture-429", "Nowhere"));
+    await expect(page.getByText("The spirits are restless")).toBeVisible();
+    await expect(page.locator('[data-part="countdown"]')).toHaveText(/Too many searches right now - try again in \d+ seconds?\./);
+    expect(await axe(page), "rate limited").toEqual([]);
+  });
+}
+
+test("rate limited: the countdown retries once by itself, then offers Knock again", async ({ page }) => {
+  test.setTimeout(60_000);
+  const { streams } = await open(page, "dusk");
+  await page.goto(resultsUrl("nd-fixture-429", "Nowhere"));
+  await expect(page.locator('[data-part="countdown"]')).toHaveText(/try again in \d+ seconds?\./);
+  const first = streams.length;
+  await expect(page.getByRole("button", { name: /search again/i })).toBeVisible({ timeout: 20_000 });
+  expect(streams.length).toBe(first + 1);
+  await expect(page.getByRole("heading", { level: 2 })).toContainText("Too many searches right now.");
+});
+
+test("reduced motion: nothing animates on /results", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "witching-hour");
+  await page.goto(resultsUrl());
+  await expect(plateBox(page)).toContainText("8 hotels found");
+  const running = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length);
+  expect(running).toBe(0);
+});

@@ -1,0 +1,391 @@
+/* /results. Hall presentation: the plate and the notices lie over the hall, as the mock's .h-chip and its
+   notices over the dark end of the corridor. List presentation (Lights On): the h1, the plate as a block
+   Button, the Progress bar, the notices, then the list. Every value is a token. */
+
+[data-slot="results"] {
+  position: relative;
+  display: grid;
+  min-inline-size: 0;
+}
+
+[data-slot="results"] > [data-part="stage"] {
+  display: grid;
+  gap: var(--nd-space-4);
+  min-inline-size: 0;
+}
+
+/* ---------- Hall presentation ---------- */
+
+/* The hall fills the main area edge to edge, as the mock's stage does: this undoes the shell's main
+   padding (global.css: var(--nd-space-5) var(--nd-space-4)). */
+[data-slot="results"][data-presentation="hall"] {
+  margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
+}
+
+[data-slot="results"][data-presentation="hall"] > [data-part="stage"] {
+  position: relative;
+  gap: 0;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--nd-ground);
+  color: var(--nd-bone);
+}
+
+/* The brass plate (mock .h-chip). The Button's hit area (::after) covers the whole plate. */
+[data-slot="brass-plate"] {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: 0;
+  padding: var(--nd-space-2) var(--nd-space-3);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-brass-plate);
+  color: var(--nd-ink);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-regular);
+  line-height: var(--nd-leading-snug);
+  text-align: start;
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-3);
+  cursor: pointer;
+}
+
+[data-slot="brass-plate"] > [data-part="summary"] {
+  font-weight: var(--nd-weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+[data-slot="brass-plate"] > [data-part="action"] {
+  font-size: var(--nd-text-1);
+  text-decoration: underline;
+  text-underline-offset: calc(var(--nd-space-1) - 1px);
+}
+
+[data-slot="brass-plate"] [data-slot="button"][data-part="open"] {
+  display: inline;
+  min-inline-size: 0;
+  min-block-size: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: normal;
+  text-decoration: inherit;
+  text-underline-offset: inherit;
+  box-shadow: none;
+}
+
+[data-slot="brass-plate"] [data-slot="button"][data-part="open"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  min-block-size: var(--nd-target-min);
+  border-radius: inherit;
+}
+
+[data-slot="brass-plate"] [data-slot="button"][data-part="open"]:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+[data-slot="brass-plate"]:has([data-part="open"]:focus-visible) {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus), var(--nd-shadow-bevel), var(--nd-shadow-3);
+}
+
+[data-slot="brass-plate"]:has([data-part="open"]:hover) {
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-brass-bright) 30%, transparent), color-mix(in srgb, var(--nd-brass-bright) 30%, transparent)),
+    var(--nd-brass-plate);
+}
+
+[data-presentation="hall"] [data-slot="brass-plate"] {
+  position: absolute;
+  inset-block-start: var(--nd-space-3);
+  inset-inline-start: var(--nd-space-4);
+  z-index: var(--nd-z-bar);
+  max-inline-size: min(100% - var(--nd-space-6), 30ch);
+}
+
+/* The notices (mock .d-notice): parchment, ink, a nailed-on shadow. */
+[data-slot="search-notices"] {
+  display: grid;
+  gap: var(--nd-space-3);
+  min-inline-size: 0;
+}
+
+[data-slot="search-notice"] {
+  display: grid;
+  gap: var(--nd-space-2);
+  justify-items: start;
+  padding: var(--nd-space-3) var(--nd-space-4);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-3);
+}
+
+[data-slot="search-notice"] > p {
+  margin: 0;
+}
+
+[data-slot="search-notice"] [data-slot="costume-heading"] {
+  display: grid;
+  gap: var(--nd-space-1);
+}
+
+[data-slot="search-notice"] [data-slot="costume-name"] {
+  font-size: var(--nd-text-4);
+  font-weight: var(--nd-weight-bold);
+}
+
+[data-slot="search-notice"] [data-slot="costume-plain"] {
+  color: var(--nd-ink);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-regular);
+}
+
+[data-slot="search-notice"] [data-part="countdown"] {
+  font-variant-numeric: tabular-nums;
+}
+
+[data-slot="search-notice"] > [data-part="actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-2);
+}
+
+[data-slot="search-notice"] [data-slot="button"] {
+  flex-direction: column;
+  gap: 0;
+}
+
+[data-slot="search-notice"] [data-slot="button"] small {
+  display: block;
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-regular);
+  letter-spacing: normal;
+}
+
+/* The session states keep the app shell's own look inside the notice. */
+[data-slot="search-notice"][data-kind="session"] {
+  padding: 0;
+}
+
+/* Over the dark end of the corridor, under the plate. On a short screen the notices scroll inside the
+   hall, so the last action is always reachable. */
+[data-presentation="hall"] [data-slot="search-notices"] {
+  position: absolute;
+  inset-block: calc(var(--nd-space-8) * 2) var(--nd-space-4);
+  inset-inline: 0;
+  z-index: var(--nd-z-raised);
+  inline-size: min(100% - var(--nd-space-6), var(--nd-measure));
+  margin-inline: auto;
+  align-content: start;
+  justify-items: center;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+[data-presentation="hall"] [data-slot="search-notice"] {
+  pointer-events: auto;
+}
+
+[data-presentation="hall"] [data-slot="search-notice"] {
+  justify-items: center;
+  text-align: center;
+}
+
+[data-presentation="hall"] [data-slot="search-notice"] [data-slot="costume-heading"] {
+  justify-items: center;
+}
+
+/* ---------- List presentation (Lights On) ---------- */
+
+[data-slot="results"][data-presentation="list"] [data-part="heading"] {
+  display: grid;
+  justify-self: start;
+  gap: var(--nd-space-1);
+  margin: 0;
+}
+
+[data-slot="results"][data-presentation="list"] [data-part="heading"] > [data-slot="costume-name"] {
+  font-size: var(--nd-text-6);
+  line-height: var(--nd-leading-tight);
+}
+
+[data-slot="results"][data-presentation="list"] [data-slot="brass-plate"] {
+  justify-self: start;
+  max-inline-size: 100%;
+}
+
+[data-slot="results"] [data-slot="progress"][data-visual="bar"] {
+  max-inline-size: var(--nd-measure);
+}
+
+[data-slot="hotel-list"] {
+  display: grid;
+  gap: var(--nd-space-3);
+  min-inline-size: 0;
+}
+
+[data-slot="hotel-list"] [data-slot="listbox"] {
+  gap: 0;
+  padding: 0;
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-ground-raised);
+}
+
+[data-slot="hotel-list"] [data-slot="listbox-item"] {
+  display: block;
+  min-block-size: var(--nd-target-min);
+  padding: var(--nd-space-3) var(--nd-space-4);
+  border-radius: 0;
+  box-shadow: inset 0 -1px 0 var(--nd-line);
+}
+
+[data-slot="hotel-list"] [data-slot="listbox-item"]:last-child {
+  box-shadow: none;
+}
+
+[data-slot="hotel-list"] [data-slot="listbox-item"][data-highlighted] {
+  background: color-mix(in srgb, var(--nd-brass) 14%, var(--nd-ground-raised));
+}
+
+[data-slot="hotel-list"] [data-slot="listbox-item"]:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: calc(var(--nd-focus-width) * -2);
+  box-shadow: var(--nd-shadow-focus);
+}
+
+[data-slot="hotel-row"] {
+  display: grid;
+  grid-template-columns: calc(var(--nd-space-8) + var(--nd-space-6)) minmax(0, 1fr);
+  gap: var(--nd-space-4);
+  align-items: start;
+}
+
+[data-presentation="assistive"] [data-slot="hotel-row"] {
+  display: block;
+}
+
+[data-slot="hotel-row"] > [data-part="thumb"] {
+  display: block;
+  inline-size: calc(var(--nd-space-8) + var(--nd-space-6));
+  block-size: calc(var(--nd-space-8) + var(--nd-space-6));
+  border-radius: var(--nd-radius-1);
+  object-fit: cover;
+  filter: var(--nd-photo-grade);
+  background: var(--nd-ground-sunken);
+  box-shadow: var(--nd-shadow-keyline);
+}
+
+[data-slot="hotel-row"] > [data-part="text"] {
+  display: grid;
+  gap: var(--nd-space-1);
+  min-inline-size: 0;
+  color: var(--nd-bone);
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-snug);
+}
+
+[data-slot="hotel-row"] [data-part="name"] {
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-4);
+  font-weight: var(--nd-weight-bold);
+  overflow-wrap: anywhere;
+}
+
+[data-slot="hotel-row"] [data-part="meta"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-1) var(--nd-space-3);
+  color: var(--nd-bone-dim);
+  font-size: var(--nd-text-1);
+}
+
+[data-slot="hotel-row"] [data-part="total"] {
+  font-weight: var(--nd-weight-semibold);
+}
+
+[data-slot="hotel-row"] [data-part="cancellation"] {
+  color: var(--nd-bone-dim);
+  font-size: var(--nd-text-1);
+}
+
+[data-slot="hotel-list"] [data-part="skeletons"] {
+  display: grid;
+  gap: var(--nd-space-1);
+}
+
+[data-slot="hotel-list"] [data-part="skeleton"] {
+  block-size: calc(var(--nd-space-8) + var(--nd-space-6) + var(--nd-space-3) * 2);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-ground-sunken);
+  box-shadow: var(--nd-shadow-keyline);
+}
+
+[data-slot="hotel-list"] > [data-part="show-more"] {
+  justify-self: start;
+}
+
+[data-slot="hotel-list"] > [data-part="more-error"] {
+  margin: 0;
+  color: var(--nd-bone-dim);
+}
+
+/* At Lights On the results section is as tall as the list: the door in place starts at its top, so its
+   form is in view rather than centred far down a long page. */
+[data-slot="results"][data-presentation="list"] > [data-slot="search-door"] {
+  place-items: start center;
+}
+
+/* ---------- Narrow (the mock's phone layout below 720 px; 48rem as in hall.css) ---------- */
+
+@media (width < 48rem) {
+  /* Flush with the stage edges, the plate's focus ring is drawn inside it so the clipped stage keeps it. */
+  [data-presentation="hall"] [data-slot="brass-plate"]:has([data-part="open"]:focus-visible) {
+    outline-offset: calc(var(--nd-focus-width) * -2);
+  }
+
+  [data-presentation="hall"] [data-slot="brass-plate"] {
+    inset-block-start: 0;
+    inset-inline: 0;
+    max-inline-size: none;
+    min-block-size: var(--nd-space-8);
+    padding: var(--nd-space-2) var(--nd-space-4);
+    border-radius: 0;
+  }
+
+  /* Only the summary is cut short; the count and "Change search and filters" wrap, so the control
+     stays readable at any text size. */
+  [data-presentation="hall"] [data-slot="brass-plate"] > [data-part="summary"] {
+    max-inline-size: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  [data-slot="hotel-row"] {
+    grid-template-columns: calc(var(--nd-space-8) + var(--nd-space-2)) minmax(0, 1fr);
+    gap: var(--nd-space-3);
+  }
+
+  [data-slot="hotel-row"] > [data-part="thumb"] {
+    inline-size: calc(var(--nd-space-8) + var(--nd-space-2));
+    block-size: calc(var(--nd-space-8) + var(--nd-space-2));
+  }
+}
+
+/* A short screen: the notices join the flow of the hall, under the plate, so every action stays reachable. */
+@media (height < 32rem) {
+  [data-presentation="hall"] [data-slot="search-notices"] {
+    position: static;
+    margin: calc(var(--nd-space-8) + var(--nd-space-3)) auto var(--nd-space-3);
+    overflow: visible;
+    pointer-events: auto;
+  }
+}
