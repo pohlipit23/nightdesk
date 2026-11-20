@@ -28,6 +28,8 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 const MINUTE_MS = 60_000;
 /** UTC+14 is the earliest offset in use: a time read in it is the earliest instant the digits can mean. */
 const EARLIEST_OFFSET_MINUTES = 14 * 60;
+/** UTC-12 is the latest offset in use: a time read in it is the latest instant the digits can mean. */
+const LATEST_OFFSET_MINUTES = -12 * 60;
 
 interface Parsed extends PartnerTime {
   second: number;
@@ -48,10 +50,12 @@ function parseZone(raw: string | undefined): { zone: string | null; offsetMinute
   const digits = raw.slice(1).replace(":", "");
   const hours = Number(digits.slice(0, 2));
   const minutes = digits.length > 2 ? Number(digits.slice(2)) : 0;
-  if (hours > 14 || minutes > 59) return null;
+  const offsetMinutes = sign * (hours * 60 + minutes);
+  // Offsets in use run from UTC-12:00 to UTC+14:00; anything outside is not a real zone.
+  if (minutes > 59 || offsetMinutes > EARLIEST_OFFSET_MINUTES || offsetMinutes < LATEST_OFFSET_MINUTES) return null;
   const hh = String(hours).padStart(2, "0");
   const mm = String(minutes).padStart(2, "0");
-  return { zone: `${raw[0]}${hh}:${mm}`, offsetMinutes: sign * (hours * 60 + minutes) };
+  return { zone: `${raw[0]}${hh}:${mm}`, offsetMinutes };
 }
 
 function parse(raw: string): Parsed | null {
@@ -91,7 +95,18 @@ export function formatPartnerTime(raw: string): string {
   if (t === null) return raw;
   const hh = String(t.hour).padStart(2, "0");
   const mm = String(t.minute).padStart(2, "0");
-  return `${t.day} ${MONTHS[t.month - 1]} ${t.year}, ${hh}:${mm} ${zoneLabel(t.zone)}`;
+  // The year as sent, four digits ("0099" stays "0099").
+  const year = String(t.year).padStart(4, "0");
+  return `${t.day} ${MONTHS[t.month - 1]} ${year}, ${hh}:${mm} ${zoneLabel(t.zone)}`;
+}
+
+/** The wall time of a parsed string read as UTC, in epoch ms. */
+function wallAsUtc(p: Parsed): number {
+  // setUTCFullYear keeps years below 100 as written (Date.UTC would read 0099 as 1999).
+  const d = new Date(0);
+  d.setUTCFullYear(p.year, p.month - 1, p.day);
+  d.setUTCHours(p.hour, p.minute, p.second, p.millisecond);
+  return d.getTime();
 }
 
 /**
@@ -100,12 +115,38 @@ export function formatPartnerTime(raw: string): string {
  * open for longer than it is. Null when the string cannot be read.
  */
 export function partnerInstant(raw: string): number | null {
+  return partnerInstantRange(raw)?.earliest ?? null;
+}
+
+/**
+ * The instants a string can mean: one instant (`earliest === latest`) when it has an offset; for a string
+ * with none, from its reading at UTC+14 (earliest) to its reading at UTC-12 (latest). `zoned` says which.
+ * Null when the string cannot be read.
+ */
+export function partnerInstantRange(raw: string): { earliest: number; latest: number; zoned: boolean } | null {
   const p = parse(raw);
   if (p === null) return null;
-  // setUTCFullYear keeps years below 100 as written (Date.UTC would read 0099 as 1999).
-  const d = new Date(0);
-  d.setUTCFullYear(p.year, p.month - 1, p.day);
-  d.setUTCHours(p.hour, p.minute, p.second, p.millisecond);
-  const offset = p.offsetMinutes ?? EARLIEST_OFFSET_MINUTES;
-  return d.getTime() - offset * MINUTE_MS;
+  const wall = wallAsUtc(p);
+  if (p.offsetMinutes !== null) {
+    const at = wall - p.offsetMinutes * MINUTE_MS;
+    return { earliest: at, latest: at, zoned: true };
+  }
+  return {
+    earliest: wall - EARLIEST_OFFSET_MINUTES * MINUTE_MS,
+    latest: wall - LATEST_OFFSET_MINUTES * MINUTE_MS,
+    zoned: false,
+  };
+}
+
+/**
+ * True when `a` is certainly at or after `b`. Two strings with offsets compare as instants; two without
+ * compare their digits (same unknown zone); a mix is certain only when every reading of `a` is at or
+ * after every reading of `b`. False when either cannot be read.
+ */
+export function certainlyNotBefore(a: string, b: string): boolean {
+  const ra = partnerInstantRange(a);
+  const rb = partnerInstantRange(b);
+  if (ra === null || rb === null) return false;
+  if (ra.zoned === rb.zoned) return ra.earliest >= rb.earliest;
+  return ra.earliest >= rb.latest;
 }

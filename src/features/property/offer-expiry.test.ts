@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SEARCH_LIFETIME_MS } from "../../../shared/search-lifetime";
 import { createClock } from "../../../shared/testing/helpers";
 import type { Offer } from "../../../shared/schemas/offer";
-import { isExpired, msUntilExpiry } from "./offer-expiry";
+import { isExpired, loadStartOf, msUntilExpiry } from "./offer-expiry";
 import { toOfferView } from "./offer-view";
 
 const LIFETIME = SEARCH_LIFETIME_MS;
@@ -48,6 +48,17 @@ describe("isExpired and msUntilExpiry", () => {
   it("treat a time that cannot be read as expired", () => {
     expect(isExpired(Number.NaN, 0, false, LIFETIME)).toBe(true);
     expect(msUntilExpiry(Number.NaN, 0, LIFETIME)).toBe(0);
+    expect(isExpired(1000, Number.POSITIVE_INFINITY, false, LIFETIME)).toBe(true);
+    expect(msUntilExpiry(1000, Number.POSITIVE_INFINITY, LIFETIME)).toBe(0);
+  });
+
+  it("fix a future start at now once per load, so the timer lands on expiry", () => {
+    const clock = createClock();
+    const start = loadStartOf(clock.now(), clock.now() + 60_000);
+    expect(start).toBe(clock.now());
+    const delay = msUntilExpiry(clock.now(), start, LIFETIME);
+    clock.advance(delay);
+    expect(isExpired(clock.now(), start, false, LIFETIME)).toBe(true);
   });
 });
 
@@ -83,13 +94,22 @@ describe("properties", () => {
         const ms = msUntilExpiry(now, start, l);
         expect(ms).toBeGreaterThanOrEqual(0);
         expect(ms === 0).toBe(isExpired(now, start, false, l));
-        if (ms > 0 && start <= now) {
-          // The timer fires at the first instant the offers are expired, never later and never earlier.
-          expect(isExpired(now + ms, start, false, l)).toBe(true);
-          expect(isExpired(now + ms - 1, start, false, l)).toBe(false);
+        // The page fixes the start once per load; with that start, the timer fires at the first instant the
+        // offers are expired, never later and never earlier, and never later than the lifetime from now.
+        const loadStart = loadStartOf(now, start);
+        const delay = msUntilExpiry(now, loadStart, l);
+        expect(delay).toBe(ms);
+        expect(delay).toBeLessThanOrEqual(l + 1);
+        if (delay > 0) {
+          expect(isExpired(now + delay, loadStart, false, l)).toBe(true);
+          expect(isExpired(now + delay - 1, loadStart, false, l)).toBe(false);
         }
       }),
-      { numRuns: 300 },
+      {
+        numRuns: 300,
+        // A start 60 s ahead of the clock: the timer must still land on expiry (review finding).
+        examples: [[{ start: 1_000_060_000, now: 1_000_000_000, lifetime: LIFETIME }]],
+      },
     );
   });
 });

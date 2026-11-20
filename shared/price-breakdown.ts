@@ -19,13 +19,14 @@ const safeNights = (nights: number): number => (Number.isInteger(nights) && nigh
 
 /**
  * The average per night, rounded half up to a whole minor unit (R05.4.7): `floor((2 * total + n) / (2 * n))`,
- * computed from the integer quotient and remainder so no intermediate leaves the safe integers.
+ * computed from the integer quotient and remainder (for integers, `2r >= n` is `r >= ceil(n / 2)`), so no
+ * intermediate leaves the safe integers.
  */
 export function perNightAverage(total: Money, nights: number): Money {
   const n = safeNights(nights);
   const q = Math.floor(total.amount / n);
   const r = total.amount - q * n;
-  return { amount: 2 * r >= n ? q + 1 : q, currency: total.currency };
+  return { amount: r >= Math.ceil(n / 2) ? q + 1 : q, currency: total.currency };
 }
 
 const lines = (values: readonly string[]): string[] => values.map((v) => v.trim()).filter((v) => v !== "");

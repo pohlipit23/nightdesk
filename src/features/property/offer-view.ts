@@ -2,7 +2,7 @@
 // Pure; the clock arrives as `nowMs`.
 import { freeWindowEnd } from "../../../shared/cancellation-timeline";
 import { formatMoney } from "../../../shared/money";
-import { formatPartnerTime, partnerInstant } from "../../../shared/partner-time";
+import { formatPartnerTime, partnerInstant, partnerInstantRange } from "../../../shared/partner-time";
 import type { Offer, OfferRoom } from "../../../shared/schemas/offer";
 import { joinWithAnd, keyLabel, labelPhrases } from "./copy";
 import type { BlockedReason, OfferView } from "./types";
@@ -66,10 +66,24 @@ function cancellationPhrase(offer: Offer, nowMs: number): string {
   if (!offer.refundable) return labelPhrases.nonRefundable;
   const end = freeWindowEnd(offer);
   if (end === null) return labelPhrases.noFreeWindow;
-  const endMs = partnerInstant(end);
-  if (endMs === null) return labelPhrases.deadlineUnconfirmed;
+  const range = partnerInstantRange(end);
+  if (range === null) return labelPhrases.deadlineUnconfirmed;
   const deadline = formatPartnerTime(end);
-  return endMs > nowMs ? labelPhrases.freeUntil(deadline) : labelPhrases.freeEnded(deadline);
+  // The key can be taken only while even the earliest reading is ahead (blockedReasonOf). A deadline with
+  // no offset whose readings straddle now may or may not have ended, so the label does not claim either.
+  if (range.earliest > nowMs) return labelPhrases.freeUntil(deadline);
+  if (range.latest <= nowMs) return labelPhrases.freeEnded(deadline);
+  return labelPhrases.deadlineUnconfirmed;
+}
+
+function labelOf(offer: Offer, groupName: string, board: string | null, nowMs: number): string {
+  return keyLabel([
+    groupName,
+    board,
+    bedSummary(offer.rooms),
+    cancellationPhrase(offer, nowMs),
+    labelPhrases.total(formatMoney(offer.total)),
+  ]);
 }
 
 /**
@@ -77,25 +91,20 @@ function cancellationPhrase(offer: Offer, nowMs: number): string {
  * "<total> total", separated by commas, leaving out the parts the offer does not have.
  */
 export function offerLabel(offer: Offer, groupName: string, nowMs: number, boardLabels: Record<string, string>): string {
-  return keyLabel([
-    groupName,
-    offerBoard(offer, boardLabels),
-    bedSummary(offer.rooms),
-    cancellationPhrase(offer, nowMs),
-    labelPhrases.total(formatMoney(offer.total)),
-  ]);
+  return labelOf(offer, groupName, offerBoard(offer, boardLabels), nowMs);
 }
 
 /** One key's view of an offer. `expired` is true while the offers are Expired (R05.7.2). */
 export function toOfferView(offer: Offer, nowMs: number, expired: boolean, boardLabels: Record<string, string>): OfferView {
   const blockedReason = blockedReasonOf(offer, nowMs, expired);
   const groupName = groupNameOf(offer);
+  const board = offerBoard(offer, boardLabels);
   return {
     offer,
     selectable: blockedReason === null,
     blockedReason,
-    label: offerLabel(offer, groupName, nowMs, boardLabels),
-    board: offerBoard(offer, boardLabels),
+    label: labelOf(offer, groupName, board, nowMs),
+    board,
     groupName,
   };
 }

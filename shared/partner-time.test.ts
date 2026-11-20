@@ -1,6 +1,13 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { formatPartnerTime, parsePartnerTime, partnerInstant, UNZONED_LABEL } from "./partner-time";
+import {
+  certainlyNotBefore,
+  formatPartnerTime,
+  parsePartnerTime,
+  partnerInstant,
+  partnerInstantRange,
+  UNZONED_LABEL,
+} from "./partner-time";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const pad = (n: number, width = 2) => String(n).padStart(width, "0");
@@ -31,6 +38,8 @@ describe("parsePartnerTime", () => {
       "2026-12-08T24:00:00Z",
       "2026-12-08T18:60:00Z",
       "2026-12-08T18:00:00+15:00",
+      "2026-12-08T18:00:00+14:01",
+      "2026-12-08T18:00:00-12:01",
       "2026-12-08T18:00:00 Z",
       "2026-12-08T18:00:00+01:",
     ]) {
@@ -47,6 +56,10 @@ describe("formatPartnerTime", () => {
     expect(formatPartnerTime("2026-12-08T18:00:00+01:00")).toBe("8 Dec 2026, 18:00 UTC+01:00");
     expect(formatPartnerTime("2026-09-30T06:07:00.250-04:00")).toBe("30 Sep 2026, 06:07 UTC-04:00");
     expect(formatPartnerTime("2026-12-08T00:00:00+00:00")).toBe("8 Dec 2026, 00:00 UTC+00:00");
+  });
+
+  it("keeps a four-digit year as sent", () => {
+    expect(formatPartnerTime("0099-12-08T18:00:00Z")).toBe("8 Dec 0099, 18:00 UTC");
   });
 
   it("labels a timestamp with no offset with UNZONED_LABEL and does not guess a zone", () => {
@@ -75,6 +88,28 @@ describe("partnerInstant", () => {
   });
 });
 
+describe("partnerInstantRange and certainlyNotBefore", () => {
+  it("spans UTC+14 to UTC-12 for a timestamp with no offset, and one instant otherwise", () => {
+    expect(partnerInstantRange("2026-12-08T18:00:00")).toEqual({
+      earliest: Date.UTC(2026, 11, 8, 4),
+      latest: Date.UTC(2026, 11, 9, 6),
+      zoned: false,
+    });
+    const at = Date.UTC(2026, 11, 8, 17);
+    expect(partnerInstantRange("2026-12-08T18:00:00+01:00")).toEqual({ earliest: at, latest: at, zoned: true });
+    expect(partnerInstantRange("later")).toBeNull();
+  });
+
+  it("is certain only when every reading agrees", () => {
+    expect(certainlyNotBefore("2026-12-08T18:00:00Z", "2026-12-08T18:00:00+00:00")).toBe(true);
+    expect(certainlyNotBefore("2026-12-08T18:00:00", "2026-12-08T18:00:00")).toBe(true);
+    expect(certainlyNotBefore("2026-12-08T12:00:00Z", "2026-12-08T18:00:00")).toBe(false);
+    expect(certainlyNotBefore("2026-12-08T18:00:00", "2026-12-08T12:00:00Z")).toBe(false);
+    expect(certainlyNotBefore("2026-12-10T18:00:00", "2026-12-08T12:00:00Z")).toBe(true);
+    expect(certainlyNotBefore("soon", "2026-12-08T12:00:00Z")).toBe(false);
+  });
+});
+
 describe("properties", () => {
   const fields = fc.record({
     year: fc.integer({ min: 1970, max: 2200 }),
@@ -87,9 +122,14 @@ describe("properties", () => {
     zone: fc.oneof(
       fc.constant("Z"),
       fc.constant(""),
+      // Every offset in use, UTC-12:00 to UTC+14:00, in quarter hours, with both signs for zero.
       fc
-        .record({ sign: fc.constantFrom("+", "-"), h: fc.integer({ min: 0, max: 14 }), m: fc.constantFrom(0, 15, 30, 45) })
-        .map(({ sign, h, m }) => `${sign}${pad(h)}:${pad(m)}`),
+        .record({ quarters: fc.integer({ min: -48, max: 56 }), minusZero: fc.boolean() })
+        .map(({ quarters, minusZero }) => {
+          const minutes = Math.abs(quarters) * 15;
+          const sign = quarters < 0 || (quarters === 0 && minusZero) ? "-" : "+";
+          return `${sign}${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+        }),
     ),
   });
   type Fields = typeof fields extends fc.Arbitrary<infer T> ? T : never;

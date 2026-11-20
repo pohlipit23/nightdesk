@@ -63,6 +63,38 @@ describe("freeWindowEnd", () => {
     ).toBeNull();
     expect(freeWindowEnd({ freeCancellationDeadline: null, cancellations: [] })).toBeNull();
   });
+
+  it("takes the tied zero-fee entry that has an end, whatever the arrival order", () => {
+    const from = "2026-11-20T00:00:00Z";
+    const open = { from, to: null, fee: usd(0) };
+    const ended = { from, to: "2026-12-08T18:00:00Z", fee: usd(0) };
+    expect(freeWindowEnd({ freeCancellationDeadline: null, cancellations: [open, ended] })).toBe(ended.to);
+    expect(freeWindowEnd({ freeCancellationDeadline: null, cancellations: [ended, open] })).toBe(ended.to);
+  });
+
+  it("claims no window when a paid entry starts inside it", () => {
+    expect(
+      freeWindowEnd({
+        freeCancellationDeadline: null,
+        cancellations: [
+          { from: "2026-12-01T00:00:00Z", to: "2026-12-10T00:00:00Z", fee: usd(0) },
+          { from: "2026-12-05T00:00:00Z", to: null, fee: usd(100) },
+        ],
+      }),
+    ).toBeNull();
+  });
+
+  it("claims no window when a start without an offset may not come first", () => {
+    expect(
+      freeWindowEnd({
+        freeCancellationDeadline: null,
+        cancellations: [
+          { from: "2026-12-08T18:00:00", to: "2026-12-09T00:00:00Z", fee: usd(0) },
+          { from: "2026-12-08T12:00:00Z", to: null, fee: usd(100) },
+        ],
+      }),
+    ).toBeNull();
+  });
 });
 
 describe("toTimeline", () => {
@@ -117,6 +149,19 @@ describe("toTimeline", () => {
       ],
     });
     expect(steps.map((s) => s.fee?.amount)).toEqual([300, 700, 900, 500]);
+  });
+
+  it("puts a step with no end after one whose end cannot be read", () => {
+    const from = "2026-12-08T18:00:00Z";
+    const steps = toTimeline({
+      total: usd(100000),
+      freeCancellationDeadline: null,
+      cancellations: [
+        { from, to: null, fee: usd(100) },
+        { from, to: "at check-in", fee: usd(900) },
+      ],
+    });
+    expect(steps.map((s) => s.to)).toEqual(["at check-in", null]);
   });
 
   it("shows a fee above the total as the total, and says so once in the log", () => {

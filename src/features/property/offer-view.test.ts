@@ -72,6 +72,15 @@ describe("blockedReasonOf", () => {
     expect(blockedReasonOf(unzoned, Date.UTC(2026, 11, 8, 3, 59), false)).toBeNull();
     expect(blockedReasonOf(unzoned, Date.UTC(2026, 11, 8, 4), false)).toBe("deadline_passed");
   });
+
+  it("labels a deadline with no offset as ended only once every reading of it has passed", () => {
+    const unzoned = offer({ freeCancellationDeadline: "2026-12-08T18:00:00" });
+    expect(offerLabel(unzoned, "Room", Date.UTC(2026, 11, 8, 3), {})).toContain("free cancellation until 8 Dec 2026, 18:00");
+    expect(offerLabel(unzoned, "Room", Date.UTC(2026, 11, 8, 5), {})).toContain(
+      "free cancellation deadline could not be confirmed",
+    );
+    expect(offerLabel(unzoned, "Room", Date.UTC(2026, 11, 9, 6), {})).toContain("free cancellation ended 8 Dec 2026, 18:00");
+  });
 });
 
 describe("boardOf, offerBoard and bedSummary", () => {

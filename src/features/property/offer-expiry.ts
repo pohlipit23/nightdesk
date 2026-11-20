@@ -1,20 +1,27 @@
 // When the offers go stale (R05.7.1): on a 410 `search_expired`, or once the time since the search started
 // exceeds the lifetime. Pure; the page passes `SEARCH_LIFETIME_MS` and the injected clock's now.
+//
+// A start time in the future (clock skew) counts as now. These functions are stateless, so the caller
+// fixes the start once per load with `loadStartOf` and passes that same value to both; then the one timer
+// set from `msUntilExpiry` fires exactly when `isExpired` turns true, and never later than the lifetime.
 
-/**
- * Time since the search started. A start time in the future (clock skew) counts as now, so the page never
- * waits longer than the lifetime. Not finite when an input is not.
- */
-function elapsed(nowMs: number, startedAtMs: number): number {
-  return nowMs - Math.min(startedAtMs, nowMs);
+/** The start time to use for one load: the search start, or now when the start lies in the future. */
+export function loadStartOf(nowMs: number, startedAtMs: number): number {
+  return Math.min(startedAtMs, nowMs);
+}
+
+/** Time since the search started; null when either time cannot be read. */
+function elapsed(nowMs: number, startedAtMs: number): number | null {
+  if (!Number.isFinite(nowMs) || !Number.isFinite(startedAtMs)) return null;
+  return nowMs - loadStartOf(nowMs, startedAtMs);
 }
 
 /** True after a 410, or once more than `lifetimeMs` has passed since the search started (P05.14). */
 export function isExpired(nowMs: number, startedAtMs: number, saw410: boolean, lifetimeMs: number): boolean {
   if (saw410) return true;
   const e = elapsed(nowMs, startedAtMs);
-  // An unreadable time cannot prove the prices are fresh.
-  return !Number.isFinite(e) || e > lifetimeMs;
+  // A time that cannot be read cannot prove the prices are fresh.
+  return e === null || e > lifetimeMs;
 }
 
 /**
@@ -24,6 +31,6 @@ export function isExpired(nowMs: number, startedAtMs: number, saw410: boolean, l
  */
 export function msUntilExpiry(nowMs: number, startedAtMs: number, lifetimeMs: number): number {
   const e = elapsed(nowMs, startedAtMs);
-  if (!Number.isFinite(e) || e > lifetimeMs) return 0;
+  if (e === null || e > lifetimeMs) return 0;
   return lifetimeMs - e + 1;
 }

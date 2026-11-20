@@ -19,12 +19,13 @@ const escapePart = (s: string): string => s.replace(/[%+|,:]/g, (c) => `%${c.cha
 
 /**
  * The group of an offer: its rooms' `propertyRoomId` values in `idx` order joined with "+". A room with no
- * id falls back to its name and beds ("n:<name>|<beds>"). Each part is escaped and tagged, and the key
- * starts with "g:", so it never equals the House_Tab value and different room tuples never share a key.
+ * id (null or blank) falls back to its name and beds ("n:<name>|<beds>"). Each part is escaped and tagged,
+ * and the key starts with "g:", so it never equals the House_Tab value and different room tuples never
+ * share a key.
  */
 export function groupKeyOf(offer: Offer): string {
   const parts = roomsInOrder(offer.rooms).map((room) =>
-    room.propertyRoomId !== null
+    room.propertyRoomId !== null && room.propertyRoomId.trim() !== ""
       ? `r:${escapePart(room.propertyRoomId)}`
       : `n:${escapePart(room.name)}|${room.beds.map((bed) => `,${escapePart(bed)}`).join("")}`,
   );
@@ -54,9 +55,10 @@ export function groupOffers(views: OfferView[]): RoomGroup[] {
   const groups = [...buckets].map(([key, bucket]): RoomGroup => {
     const first = bucket[0] as OfferView;
     const rooms = roomsInOrder(first.offer.rooms);
+    // Only whole guest counts of at least one are summed; any other value makes the occupancy unknown.
     const occupancies = rooms.map((r) => r.occupancy);
-    const occupancy =
-      rooms.length > 0 && occupancies.every((o): o is number => o !== null) ? occupancies.reduce((a, b) => a + b, 0) : null;
+    const known = occupancies.every((o): o is number => o !== null && Number.isInteger(o) && o >= 1);
+    const occupancy = rooms.length > 0 && known ? occupancies.reduce<number>((a, b) => a + (b ?? 0), 0) : null;
     const offers = [...bucket].sort((a, b) => a.offer.total.amount - b.offer.total.amount);
     return {
       key,
@@ -77,7 +79,8 @@ export function groupOffers(views: OfferView[]): RoomGroup[] {
     if (ra !== rb) return ra < rb ? -1 : 1;
     const ta = anyTotal(a);
     const tb = anyTotal(b);
-    return ta === tb ? 0 : ta < tb ? -1 : 1;
+    if (ta === tb) return 0;
+    return ta < tb ? -1 : 1;
   });
 }
 

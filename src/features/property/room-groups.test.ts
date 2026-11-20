@@ -74,6 +74,22 @@ describe("groupKeyOf", () => {
     const named = offer("n", 1, { rooms: [room({ propertyRoomId: null, name: "r:x", beds: [] })] });
     expect(groupKeyOf(named)).not.toBe(groupKeyOf(offer("i", 1, { rooms: [room({ propertyRoomId: "x" })] })));
   });
+
+  it("treats a blank room id as missing", () => {
+    const blankA = offer("a", 1, { rooms: [room({ propertyRoomId: " ", name: "Garden Twin" })] });
+    const blankB = offer("b", 1, { rooms: [room({ propertyRoomId: "", name: "Attic Single" })] });
+    expect(groupKeyOf(blankA)).not.toBe(groupKeyOf(blankB));
+    expect(groupKeyOf(blankA)).toBe(groupKeyOf(offer("c", 1, { rooms: [room({ propertyRoomId: null, name: "Garden Twin" })] })));
+  });
+});
+
+describe("groupOffers occupancy", () => {
+  it("leaves the occupancy unknown when a room's count is not a whole number of at least one", () => {
+    for (const occupancy of [1.5, 0, -2]) {
+      const [g] = groupOffers([view(offer("o", 100, { rooms: [room({ occupancy })] }))]);
+      expect(g?.occupancy, String(occupancy)).toBeNull();
+    }
+  });
 });
 
 describe("groupOffers", () => {
