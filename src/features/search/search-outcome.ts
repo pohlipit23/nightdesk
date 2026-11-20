@@ -1,0 +1,65 @@
+// The Knock Promise (R04.4.6). The Knock Button on `/` unmounts when the route changes to `/results`, but
+// its onClick Promise must settle on the first results, an empty result or an error. The door waits here
+// under the search key; the engine on `/results` reports here. Waiting always resolves, never rejects, so
+// the SDK Button never enters its error state.
+import type { SearchOutcome } from "./types";
+
+/** The clock and timers, injected in tests. The same shapes as the engine's deps. */
+export interface OutcomeClock {
+  now: () => number;
+  setTimer: (fn: () => void, ms: number) => unknown;
+  clearTimer: (id: unknown) => void;
+}
+
+/** How long Knock waits for an answer before it settles with an error outcome. */
+export const OUTCOME_TIMEOUT_MS = 30_000;
+
+const realClock: OutcomeClock = {
+  now: () => Date.now(),
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
+};
+
+type Waiter = (outcome: SearchOutcome) => void;
+const waiters = new Map<string, Set<Waiter>>();
+
+/**
+ * Waits for the first outcome reported for `key` (a `searchKey`). Resolves with it, or with
+ * `{ kind: "error" }` when none arrives within `timeoutMs`. Call it before navigating, so the report
+ * cannot arrive first.
+ */
+export function expectOutcome(
+  key: string,
+  clock: Partial<OutcomeClock> = {},
+  timeoutMs: number = OUTCOME_TIMEOUT_MS,
+): Promise<SearchOutcome> {
+  const { setTimer, clearTimer } = { ...realClock, ...clock };
+  return new Promise<SearchOutcome>((resolve) => {
+    let set = waiters.get(key);
+    if (!set) {
+      set = new Set();
+      waiters.set(key, set);
+    }
+    const waiting = set;
+    // The timer id is set after `settle` exists, so a timer that fires at once still finds it.
+    const timer: { id?: unknown; done: boolean } = { done: false };
+    const settle: Waiter = (outcome) => {
+      if (timer.done) return;
+      timer.done = true;
+      clearTimer(timer.id);
+      waiting.delete(settle);
+      if (waiting.size === 0 && waiters.get(key) === waiting) waiters.delete(key);
+      resolve(outcome);
+    };
+    waiting.add(settle);
+    timer.id = setTimer(() => settle({ kind: "error" }), timeoutMs);
+  });
+}
+
+/** Resolves every waiter for `key` once with `outcome`. With no waiter it does nothing. */
+export function reportOutcome(key: string, outcome: SearchOutcome): void {
+  const set = waiters.get(key);
+  if (!set) return;
+  waiters.delete(key);
+  for (const settle of [...set]) settle(outcome);
+}

@@ -1,0 +1,61 @@
+/* The themed checkbox: a dark well on the door, a red keyline and a tick when checked, so the state is
+   never colour alone. Features lay out the cells (the Stars filter styles them as the mock's segmented
+   cells); this file only styles the box and its tick. */
+
+[data-slot="checkbox"] {
+  display: inline-grid;
+  place-items: center;
+  box-sizing: border-box;
+  flex: none;
+  inline-size: var(--nd-target-min);
+  block-size: var(--nd-target-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-veil);
+  color: var(--nd-bone-dim);
+  box-shadow: var(--nd-shadow-keyline);
+  cursor: pointer;
+}
+
+[data-slot="checkbox"]:is(:hover, [data-preview~="hover"]) {
+  color: var(--nd-bone);
+}
+
+[data-slot="checkbox"]:is(:focus-visible, [data-preview~="focus"]) {
+  box-shadow: var(--nd-shadow-focus), var(--nd-shadow-keyline);
+}
+
+[data-slot="checkbox"][data-checked] {
+  color: var(--nd-bone);
+  background: color-mix(in srgb, var(--nd-blood) 40%, var(--nd-veil));
+  box-shadow: inset 0 0 0 var(--nd-focus-width) var(--nd-blood);
+}
+
+[data-slot="checkbox"][data-checked]:is(:focus-visible, [data-preview~="focus"]) {
+  box-shadow: var(--nd-shadow-focus), inset 0 0 0 var(--nd-focus-width) var(--nd-blood);
+}
+
+[data-slot="checkbox"][data-disabled] {
+  opacity: var(--nd-opacity-struck);
+  cursor: not-allowed;
+}
+
+/* The tick: two strokes of a rotated corner, in the text colour. Any children of the indicator replace it. */
+[data-slot="checkbox-indicator"] {
+  display: block;
+  inline-size: var(--nd-space-2);
+  block-size: var(--nd-space-3);
+  margin-block-start: calc(var(--nd-space-1) * -1);
+  border-inline-end: var(--nd-focus-width) solid currentColor;
+  border-block-end: var(--nd-focus-width) solid currentColor;
+  rotate: 45deg;
+}
+
+[data-slot="checkbox-indicator"]:not(:empty) {
+  inline-size: auto;
+  block-size: auto;
+  margin: 0;
+  border: 0;
+  rotate: none;
+}
