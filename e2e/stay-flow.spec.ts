@@ -204,6 +204,31 @@ test.describe("Payment page", () => {
     });
   }
 
+  test("phone width: the hold, total and Pay stay pinned in view, and focus is not hidden behind them", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "dusk");
+    const view = await toPrebook(page, TRIALS.happy);
+    await page.goto(`/payment/${view.stayId}`);
+    const pay = payButton(page);
+    await expect(pay).toBeVisible();
+    // Before any scrolling the page is taller than the screen and the bar sits on the bottom edge.
+    const bar = page.locator('[data-slot="payment-page"] [data-part="foot"]');
+    const box = await bar.boundingBox();
+    expect(box).not.toBeNull();
+    expect(Math.round((box?.y ?? 0) + (box?.height ?? 0))).toBeLessThanOrEqual(844);
+    expect(box?.y ?? 0).toBeGreaterThan(844 / 2);
+    expect(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight)).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    // Keyboard focus on the last sheet control is scrolled clear of the bar, not under it.
+    const change = page.getByRole("button", { name: "Change guest details" });
+    for (let i = 0; i < 40 && !(await change.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press("Tab");
+    await expect(change).toBeFocused();
+    const target = await change.boundingBox();
+    const barNow = await bar.boundingBox();
+    expect((target?.y ?? 0) + (target?.height ?? 0)).toBeLessThanOrEqual(barNow?.y ?? 0);
+  });
+
   test("a stay still in the ledger is sent there", async ({ page }) => {
     await open(page, "dusk");
     const view = await createStay(page, TRIALS.happy);

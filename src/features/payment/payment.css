@@ -1,25 +1,21 @@
 /* The payment page (design.md "Payment page", not in the mock; designed in its language). The bill of passage:
    parchment and ink, typeset, nothing raked, no hall imagery. Left the sheet (the mock's `.d-notice` paper with
    `.d-facts` rows), right the fare (the `.d-sel` well, the `.d-foot` total, the `.d-book` button). Narrow: one
-   column, the fare's foot pinned to the bottom edge. The page lies on the house's lamp-lit wood, as the search door
-   does at `/`, so the mock's well and paper sit on the surface they were drawn for. Every value is a token. */
+   column, the fare's foot pinned to the bottom edge. The page lies on the house's wood, as the gallery does, so the
+   mock's well and paper sit on the surface they were drawn for (the search door's lamp glow does not fit the 20 KB
+   CSS budget). Every value is a token. */
 
+/* Tailwind's preflight already zeroes margins, sizes by border box and hides [hidden]. Figures are tabular. */
 [data-slot="payment-page"] {
-  box-sizing: border-box;
   display: grid;
+  font-variant-numeric: tabular-nums lining-nums;
   justify-items: center;
   align-content: start;
   /* Bleeds to the edges of the main area, under a header one 44 px control row tall (as the search door). */
   margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
   min-block-size: calc(100svh - var(--nd-target-min) - var(--nd-space-3) * 2);
   padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-7);
-  background:
-    radial-gradient(ellipse 60% 50% at 32% 30%, color-mix(in srgb, var(--nd-lamp) 16%, transparent), transparent 70%),
-    var(--nd-wood-grain);
-}
-
-[data-slot="payment-page"] :is(p, h1, h2, dl, dd) {
-  margin: 0;
+  background: var(--nd-wood-grain);
 }
 
 [data-slot="payment-page"] [data-part="page"] {
@@ -32,7 +28,9 @@
    Lights On, the one presentation branch on this page. */
 [data-slot="payment-page"] [data-part="plate"] {
   justify-self: start;
-  display: block;
+  /* The costume line over the plain one. */
+  display: grid;
+  gap: 0;
   padding: var(--nd-space-1) var(--nd-space-5);
   /* TODO(token): the nail is 3 px with a 1 px soft edge, as on the search door; --nd-nail-size is requested. */
   background:
@@ -55,29 +53,28 @@
   rotate: none;
 }
 
-/* Small capitals headings (the mock's `.d-k`) and their plain line; the plate's plain line too. */
-[data-slot="payment-page"] [data-part="k"] {
+/* Small capitals headings (the mock's `.d-k`) and the hold fob; their plain line, and the plate's. */
+[data-slot="payment-page"] :is([data-part="k"], [data-part="fob"]) {
   font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
   letter-spacing: var(--nd-tracking-caps);
   text-transform: uppercase;
 }
 
 [data-slot="payment-page"] :is([data-part="k"] small, [data-part="plate"] [data-slot="costume-plain"]) {
-  display: inline-block;
-  margin-inline-start: var(--nd-space-2);
   color: inherit;
   font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
   letter-spacing: 0;
   text-transform: none;
 }
 
-[data-slot="payment-page"] [data-part="plate"] [data-slot="costume-plain"] {
-  display: block;
-  margin: 0;
+[data-slot="payment-page"] [data-part="k"] small {
+  margin-inline-start: var(--nd-space-2);
+  white-space: nowrap;
 }
 
-/* Headings take focus only from script, on load; they are not operable, so they show no ring. */
-[data-slot="payment-page"] :where([tabindex="-1"]:focus) {
+/* Headings and notices take focus only from script, on load; they are not operable, so they show no ring. Zero
+   specificity: the plate keeps its own shadow. */
+[data-slot="payment-page"] :where([tabindex="-1"]) {
   outline: none;
   box-shadow: none;
 }
@@ -91,10 +88,9 @@
 
 /* Paper: the sheet and the notices of the route's other states. */
 [data-slot="payment-page"] :is([data-part="sheet"], [data-part="notice"], [data-part="judge-notice"]) {
-  position: relative;
   display: grid;
   gap: var(--nd-space-4);
-  padding: var(--nd-space-5) var(--nd-space-5) var(--nd-space-5) var(--nd-space-6);
+  padding: var(--nd-space-5);
   border-radius: var(--nd-radius-1);
   background: var(--nd-parchment);
   color: var(--nd-ink);
@@ -104,15 +100,6 @@
 /* The judge notice is a slip, not a sheet. */
 [data-slot="payment-page"] [data-part="judge-notice"] {
   padding: var(--nd-space-3);
-}
-
-/* A ledger margin: one thin blood rule down the paper (decoration, no content). Absent at Lights On. */
-[data-slot="payment-page"][data-presentation="full"] [data-part="sheet"]::before {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: var(--nd-space-4);
-  border-inline-start: 1px solid var(--nd-blood);
 }
 
 [data-slot="payment-page"] [data-part="sheet"] > section {
@@ -150,7 +137,6 @@
   margin-inline-start: auto;
   overflow-wrap: anywhere;
   text-align: end;
-  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /* Ledger entries are typeset in mono (steering, Typography). */
@@ -161,7 +147,6 @@
 /* The total in ink on paper and in bone in the well: the mock's --hot has no token and fails on parchment. */
 [data-slot="payment-page"] [data-part="tot"] b {
   font: var(--nd-weight-bold) var(--nd-text-7) / var(--nd-leading-tight) var(--nd-font-display);
-  font-variant-numeric: tabular-nums lining-nums;
   /* A long amount (a multi-room JPY total) wraps as a last resort rather than scrolling the page sideways. */
   overflow-wrap: anywhere;
 }
@@ -188,20 +173,11 @@
   justify-items: start;
 }
 
-[data-slot="payment-page"] [data-part="change-panel"][hidden] {
-  display: none;
-}
-
-[data-slot="payment-page"] [data-slot="button"][data-part="change-toggle"] {
+[data-slot="payment-page"] [data-slot="button"][data-part="change-toggle"]:not(:focus-visible) {
   box-shadow: none;
 }
 
-[data-slot="payment-page"] [data-slot="button"][data-part="change-toggle"]:focus-visible {
-  box-shadow: var(--nd-shadow-focus);
-}
-
-[data-slot="payment-page"] [data-part="change-toggle"],
-[data-slot="payment-page"] a[data-part="action"] {
+[data-slot="payment-page"] :is([data-part="change-toggle"], a[data-part="action"]) {
   padding: 0;
   background: none;
   color: var(--nd-ink);
@@ -234,9 +210,6 @@
   border-radius: var(--nd-radius-pill);
   background: var(--nd-brass-plate);
   color: var(--nd-ink);
-  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
-  letter-spacing: var(--nd-tracking-label);
-  text-transform: uppercase;
 }
 
 /* The mock's `.d-foot`: a double rule over the total and the Pay control. */
@@ -257,13 +230,10 @@
   letter-spacing: normal;
 }
 
-[data-slot="payment-page"] [data-part="pay"][data-disabled] {
-  cursor: default;
-}
-
 /* Struck while inactive; at full strength when focused, so the focus ring is not faded with it. */
 [data-slot="payment-page"] [data-part="pay"][data-disabled]:not(:focus-visible) {
   opacity: var(--nd-opacity-struck);
+  cursor: default;
 }
 
 [data-slot="payment-page"] [data-part="pay-note"] {
@@ -305,7 +275,7 @@
   [data-slot="payment-page"] [data-part="foot"] {
     position: sticky;
     bottom: 0;
-    z-index: var(--nd-z-bar);
+    /* No z-index: the bar is last in the page, so it already paints over the sheet. */
     /* The hold and the total share a row when they fit and stack when they do not. */
     display: flex;
     flex-wrap: wrap;
