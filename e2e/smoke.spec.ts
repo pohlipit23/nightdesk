@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 const pages = [
-  { path: "/", h1: "Front desk" },
+  { path: "/", h1: "Night Desk Search hotels" },
   { path: "/results", h1: "Results" },
   { path: "/hotel/abc", h1: "Hotel" },
   { path: "/ledger/s1", h1: "Ledger" },
