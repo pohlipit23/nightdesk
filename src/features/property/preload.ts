@@ -46,7 +46,10 @@ function start(kind: PreloadKind, key: string, clock: Clock, request: (signal: A
   const id = entryKey(kind, key);
   const existing = entries.get(id);
   if (existing && isFresh(existing)) return; // one request per kind while one is waiting for its claim
-  if (existing) drop(id, existing);
+  if (existing) {
+    drop(id, existing);
+    existing.controller.abort();
+  }
   const controller = new AbortController();
   const promise = request(controller.signal);
   // Marks the promise handled: an entry nobody claims must not report an unhandled rejection. The
@@ -85,21 +88,23 @@ export function preloadProperty(
 /**
  * Takes the preloaded promise of one kind, once. Returns null when nothing was preloaded for that key,
  * when it was already claimed, or when it waited longer than PRELOAD_TTL_MS. `key` is the property id
- * for content and images, and `roomsKey(...)` for rooms.
+ * for content and images, and `roomsKey(...)` for rooms. The claimer's `signal` takes the request over:
+ * when it aborts (the guest left), so does the preloaded request.
  */
-export function claimPreloaded(kind: "content", key: string): Promise<PropertyContent> | null;
-export function claimPreloaded(kind: "images", key: string): Promise<ImagesResponse> | null;
-export function claimPreloaded(kind: "rooms", key: string): Promise<RoomsResponse> | null;
-export function claimPreloaded(kind: PreloadKind, key: string): Promise<unknown> | null;
-export function claimPreloaded(kind: PreloadKind, key: string): Promise<unknown> | null {
+export function claimPreloaded(kind: "content", key: string, signal?: AbortSignal): Promise<PropertyContent> | null;
+export function claimPreloaded(kind: "images", key: string, signal?: AbortSignal): Promise<ImagesResponse> | null;
+export function claimPreloaded(kind: "rooms", key: string, signal?: AbortSignal): Promise<RoomsResponse> | null;
+export function claimPreloaded(kind: PreloadKind, key: string, signal?: AbortSignal): Promise<unknown> | null;
+export function claimPreloaded(kind: PreloadKind, key: string, signal?: AbortSignal): Promise<unknown> | null {
   const id = entryKey(kind, key);
   const entry = entries.get(id);
   if (!entry) return null;
   drop(id, entry);
-  if (!isFresh(entry)) {
+  if (!isFresh(entry) || signal?.aborted) {
     entry.controller.abort();
     return null;
   }
+  signal?.addEventListener("abort", () => entry.controller.abort(signal.reason), { once: true });
   return entry.promise;
 }
 

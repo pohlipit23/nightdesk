@@ -1,6 +1,6 @@
 // The hotel's content and its image pages for the room door. Both requests start together on mount
 // (R05.1.1), each from its preloaded promise when the door signal started one, else from the API.
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { ApiError } from "../../../shared/errors";
 import type { ImagesResponse, PropertyContent, PropertyImage } from "../../../shared/schemas/property";
 import { ApiClientError } from "../../lib/api/client";
@@ -30,6 +30,13 @@ export interface PropertyData {
     loadNext(): void;
     /** Removes an image that failed to load (R05.2.6). */
     markFailed(id: string): void;
+    /**
+     * The API error of the last image page request that failed, null otherwise. A failed photograph is
+     * dropped silently; the page shows this only for the shared states (rate limit, session).
+     */
+    error: ApiError | null;
+    /** Requests the page that failed again (page 1 included); does nothing when none failed. */
+    retry(): void;
   };
 }
 
@@ -43,10 +50,11 @@ interface LoadEntry<T> {
 }
 
 /**
- * Runs `start` once per `key` and reports the result to `onSettled` with that key. StrictMode replays
- * effects on mount; the replay reuses the running load instead of sending a second request, which is
- * what "one offers request per load" needs (R05.1.2). The request is aborted once no mounted effect
- * uses it any more (key change or unmount). A null key starts nothing.
+ * Runs `start` once per `key` and reports the result to `onSettled` with that key, only while that key is
+ * the committed one. StrictMode replays effects on mount; the replay reuses the running load instead of
+ * sending a second request, which is what "one offers request per load" needs (R05.1.2). The request is
+ * aborted, and forgotten, once no mounted effect uses it any more (key change or unmount). A null key
+ * starts nothing.
  */
 export function useLoad<T>(
   key: string | null,
@@ -54,12 +62,18 @@ export function useLoad<T>(
   onSettled: (key: string, result: LoadResult<T>) => void,
 ): void {
   const entryRef = useRef<LoadEntry<T> | null>(null);
+  // The key of the last commit, set before any promise callback can run, so a late answer for a key the
+  // page has left never reaches the newer render's handler.
+  const committed = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    committed.current = key;
+  }, [key]);
   const startLoad = useEffectEvent(start);
   const settle = useEffectEvent(onSettled);
   useEffect(() => {
     if (key === null) return;
     let entry = entryRef.current;
-    if (entry === null || entry.key !== key) {
+    if (entry === null || entry.key !== key || entry.controller.signal.aborted) {
       const controller = new AbortController();
       entry = { key, controller, users: 0, promise: startLoad(controller.signal) };
       entryRef.current = entry;
@@ -67,23 +81,76 @@ export function useLoad<T>(
     const current = entry;
     current.users += 1;
     let active = true;
+    const deliver = (result: LoadResult<T>) => {
+      if (active && committed.current === key && !current.controller.signal.aborted) settle(key, result);
+    };
     current.promise.then(
-      (value) => {
-        if (active) settle(key, { ok: true, value });
-      },
-      (error: unknown) => {
-        if (active && !current.controller.signal.aborted) settle(key, { ok: false, error });
-      },
+      (value) => deliver({ ok: true, value }),
+      (error: unknown) => deliver({ ok: false, error }),
     );
     return () => {
       active = false;
       current.users -= 1;
       // Deferred: a StrictMode replay re-attaches synchronously, a real unmount or key change does not.
       setTimeout(() => {
-        if (current.users === 0) current.controller.abort();
+        if (current.users > 0) return;
+        current.controller.abort();
+        if (entryRef.current === current) entryRef.current = null;
       }, 0);
     };
   }, [key]);
+}
+
+/**
+ * A number that changes whenever `identity` changes, also on a return to an earlier identity (A to B to
+ * A), so state kept for one visit is never shown on the next.
+ */
+export function useVisit(identity: string): number {
+  const [visit, setVisit] = useState({ identity, n: 0 });
+  if (visit.identity !== identity) {
+    // Adjusting state while rendering, as React documents for a changed prop: no extra commit.
+    setVisit({ identity, n: visit.n + 1 });
+    return visit.n + 1;
+  }
+  return visit.n;
+}
+
+/**
+ * Promises that wait for a load key to settle. `release(key)` settles them when the load does. After
+ * each commit, every waiter for a key other than the current one is released too (that load was
+ * superseded or never started), and the current key's once `settled` is true. All are released on
+ * unmount, so no button stays busy.
+ */
+export function useWaiters(
+  currentKey: string | null,
+  settled: boolean,
+): { waitFor(key: string): Promise<void>; release(key: string): void } {
+  const waiters = useRef(new Map<string, (() => void)[]>());
+  const release = useCallback((key: string) => {
+    const list = waiters.current.get(key) ?? [];
+    waiters.current.delete(key);
+    for (const resolve of list) resolve();
+  }, []);
+  useEffect(() => {
+    for (const key of [...waiters.current.keys()]) {
+      if (key !== currentKey || settled) release(key);
+    }
+  }, [currentKey, settled, release]);
+  useEffect(() => {
+    const pending = waiters.current;
+    return () => {
+      for (const list of pending.values()) for (const resolve of list) resolve();
+      pending.clear();
+    };
+  }, []);
+  const waitFor = useCallback(
+    (key: string) =>
+      new Promise<void>((resolve) => {
+        waiters.current.set(key, [...(waiters.current.get(key) ?? []), resolve]);
+      }),
+    [],
+  );
+  return { waitFor, release };
 }
 
 /** The API error behind a failure, when it is one. */
@@ -106,16 +173,27 @@ interface ContentLoad {
 }
 
 interface ImagePages {
-  /** The property these pages belong to. */
-  propertyId: string;
+  /** The visit these pages belong to. */
+  visitKey: string;
   list: PropertyImage[];
   /** The last page that answered. 0 until page 1 has. */
   page: number;
   hasMore: boolean;
   loadingNext: boolean;
+  error: ApiError | null;
+  /** The page whose request failed last, or null. */
+  failedPage: number | null;
 }
 
-const firstPages = (propertyId: string): ImagePages => ({ propertyId, list: [], page: 0, hasMore: false, loadingNext: false });
+const firstPages = (visitKey: string): ImagePages => ({
+  visitKey,
+  list: [],
+  page: 0,
+  hasMore: false,
+  loadingNext: false,
+  error: null,
+  failedPage: null,
+});
 
 function appendPage(pages: ImagePages, response: ImagesResponse, page: number): ImagePages {
   const seen = new Set(pages.list.map((image) => image.id));
@@ -124,112 +202,135 @@ function appendPage(pages: ImagePages, response: ImagesResponse, page: number): 
     seen.add(image.id);
     return true;
   });
-  return { ...pages, list: [...pages.list, ...added], page, hasMore: response.hasMore, loadingNext: false };
+  return { ...pages, list: [...pages.list, ...added], page, hasMore: response.hasMore, loadingNext: false, error: null, failedPage: null };
 }
+
+// A page the Worker answered with no images (all filtered) but more to come is passed over at once, up
+// to this many in a row, so an empty gallery still reaches later photographs.
+const MAX_EMPTY_PAGES_IN_A_ROW = 3;
 
 export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }): PropertyData {
   const api = deps?.api ?? defaultPropertyApi;
+  const visit = useVisit(propertyId);
+  const visitKey = JSON.stringify([propertyId, visit]);
 
   // Content. Each attempt is its own load key; a retry is the next attempt and never claims a preload.
-  const [attempt, setAttempt] = useState({ propertyId, n: 0 });
-  const n = attempt.propertyId === propertyId ? attempt.n : 0;
-  const contentKey = JSON.stringify([propertyId, n]);
+  const [attempt, setAttempt] = useState({ visitKey, n: 0 });
+  const n = attempt.visitKey === visitKey ? attempt.n : 0;
+  const contentKey = JSON.stringify([propertyId, visit, n]);
   const [content, setContent] = useState<ContentLoad | null>(null);
-  const waiters = useRef(new Map<string, (() => void)[]>());
-
-  const resolveWaiters = useCallback((key: string) => {
-    const list = waiters.current.get(key);
-    waiters.current.delete(key);
-    for (const resolve of list ?? []) resolve();
-  }, []);
+  const current = content !== null && content.key === contentKey ? content : null;
+  const { waitFor, release } = useWaiters(contentKey, current !== null);
 
   useLoad(
     contentKey,
-    (signal) => (n === 0 ? claimPreloaded("content", propertyId) : null) ?? api.getProperty(propertyId, signal),
+    (signal) => (n === 0 ? claimPreloaded("content", propertyId, signal) : null) ?? api.getProperty(propertyId, signal),
     (key, result) => {
       setContent(
         result.ok
           ? { key, status: "ready", data: result.value, error: null }
           : { key, status: contentStatusOf(result.error), data: null, error: apiErrorOf(result.error) },
       );
-      resolveWaiters(key);
+      release(key);
     },
   );
 
-  // A retry superseded by another key, or the unmount, still settles its Promise.
-  useEffect(() => () => resolveWaiters(contentKey), [contentKey, resolveWaiters]);
-
   const retry = useCallback((): Promise<void> => {
-    const next = { propertyId, n: n + 1 };
-    const key = JSON.stringify([propertyId, next.n]);
-    return new Promise<void>((resolve) => {
-      waiters.current.set(key, [...(waiters.current.get(key) ?? []), resolve]);
-      setAttempt(next);
-    });
-  }, [propertyId, n]);
-
-  const current = content !== null && content.key === contentKey ? content : null;
+    const next = n + 1;
+    const settled = waitFor(JSON.stringify([propertyId, visit, next]));
+    setAttempt({ visitKey, n: next });
+    return settled;
+  }, [n, propertyId, visit, visitKey, waitFor]);
 
   // Images. Page 1 through the load (claim or fetch); later pages on demand, one at a time.
-  const [pages, setPages] = useState<ImagePages>(() => firstPages(propertyId));
-  const [failed, setFailed] = useState<{ propertyId: string; ids: ReadonlySet<string> }>({ propertyId, ids: new Set() });
-  const pagesNow = pages.propertyId === propertyId ? pages : firstPages(propertyId);
-  const nextRef = useRef<{ propertyId: string; page: number } | null>(null);
+  const [imagesAttempt, setImagesAttempt] = useState({ visitKey, n: 0 });
+  const imagesN = imagesAttempt.visitKey === visitKey ? imagesAttempt.n : 0;
+  const [pages, setPages] = useState<ImagePages>(() => firstPages(visitKey));
+  const [failed, setFailed] = useState<{ visitKey: string; ids: ReadonlySet<string> }>({ visitKey, ids: new Set() });
+  const pagesNow = pages.visitKey === visitKey ? pages : firstPages(visitKey);
+  const nextRef = useRef<{ visitKey: string; page: number; controller: AbortController } | null>(null);
+
+  const fetchPage = useCallback(
+    (first: number, emptyBefore: number) => {
+      const go = (page: number, emptyInARow: number) => {
+        nextRef.current?.controller.abort();
+        const request = { visitKey, page, controller: new AbortController() };
+        nextRef.current = request;
+        setPages((prev) => (prev.visitKey === visitKey ? { ...prev, loadingNext: true } : prev));
+        api.getPropertyImages(propertyId, page, request.controller.signal).then(
+          (response) => {
+            if (nextRef.current !== request) return;
+            nextRef.current = null;
+            setPages((prev) => (prev.visitKey === visitKey && prev.page === page - 1 ? appendPage(prev, response, page) : prev));
+            if (response.images.length === 0 && response.hasMore && emptyInARow + 1 < MAX_EMPTY_PAGES_IN_A_ROW) {
+              go(page + 1, emptyInARow + 1);
+            }
+          },
+          (error: unknown) => {
+            if (nextRef.current !== request) return;
+            nextRef.current = null;
+            // Keep `hasMore`: a later loadNext or retry tries the same page again.
+            setPages((prev) =>
+              prev.visitKey === visitKey ? { ...prev, loadingNext: false, error: apiErrorOf(error), failedPage: page } : prev,
+            );
+          },
+        );
+      };
+      go(first, emptyBefore);
+    },
+    [api, propertyId, visitKey],
+  );
 
   useLoad(
-    JSON.stringify([propertyId, "images"]),
-    (signal) => claimPreloaded("images", propertyId) ?? api.getPropertyImages(propertyId, 1, signal),
+    JSON.stringify([propertyId, visit, "images", imagesN]),
+    (signal) => (imagesN === 0 ? claimPreloaded("images", propertyId, signal) : null) ?? api.getPropertyImages(propertyId, 1, signal),
     (_key, result) => {
-      // A first page that fails leaves an empty gallery: the placeholder, no error message (R05.2.6).
-      setPages(result.ok ? appendPage(firstPages(propertyId), result.value, 1) : firstPages(propertyId));
+      if (result.ok) {
+        setPages(appendPage(firstPages(visitKey), result.value, 1));
+        if (result.value.images.length === 0 && result.value.hasMore) fetchPage(2, 1);
+      } else {
+        // An empty gallery shows the placeholder (R05.2.6); the error is there for the shared states.
+        setPages({ ...firstPages(visitKey), error: apiErrorOf(result.error), failedPage: 1 });
+      }
     },
+  );
+
+  // Later pages belong to their visit: leaving it (or unmounting) aborts the one in flight.
+  useEffect(
+    () => () => {
+      nextRef.current?.controller.abort();
+      nextRef.current = null;
+    },
+    [visitKey],
   );
 
   const loadNext = useCallback(() => {
     if (!pagesNow.hasMore || pagesNow.loadingNext || pagesNow.page === 0) return;
-    const page = pagesNow.page + 1;
-    if (nextRef.current?.propertyId === propertyId && nextRef.current.page === page) return;
-    const request = { propertyId, page };
-    nextRef.current = request;
-    setPages((prev) => (prev.propertyId === propertyId ? { ...prev, loadingNext: true } : prev));
-    api.getPropertyImages(propertyId, page).then(
-      (response) => {
-        if (nextRef.current !== request) return;
-        nextRef.current = null;
-        setPages((prev) => (prev.propertyId === propertyId && prev.page === page - 1 ? appendPage(prev, response, page) : prev));
-      },
-      () => {
-        if (nextRef.current !== request) return;
-        nextRef.current = null;
-        // Keep `hasMore`: a later loadNext tries the same page again. No error message for photographs.
-        setPages((prev) => (prev.propertyId === propertyId ? { ...prev, loadingNext: false } : prev));
-      },
-    );
-  }, [api, propertyId, pagesNow.hasMore, pagesNow.loadingNext, pagesNow.page]);
+    fetchPage(pagesNow.page + 1, 0);
+  }, [fetchPage, pagesNow.hasMore, pagesNow.loadingNext, pagesNow.page]);
 
-  // A page answer for a property the hook has left is ignored (above); forget the guard on unmount.
-  useEffect(
-    () => () => {
-      nextRef.current = null;
-    },
-    [propertyId],
-  );
+  const retryImages = useCallback(() => {
+    if (pagesNow.failedPage === 1) setImagesAttempt({ visitKey, n: imagesN + 1 });
+    else if (pagesNow.failedPage !== null && !pagesNow.loadingNext) fetchPage(pagesNow.failedPage, 0);
+  }, [fetchPage, imagesN, pagesNow.failedPage, pagesNow.loadingNext, visitKey]);
+
+  const failedIds = failed.visitKey === visitKey ? failed.ids : null;
+  const list = failedIds && failedIds.size > 0 ? pagesNow.list.filter((image) => !failedIds.has(image.id)) : pagesNow.list;
 
   const markFailed = useCallback(
     (id: string) => {
       setFailed((prev) => {
-        const ids = prev.propertyId === propertyId ? prev.ids : new Set<string>();
+        const ids = prev.visitKey === visitKey ? prev.ids : new Set<string>();
         if (ids.has(id)) return prev;
         const next = new Set(ids);
         next.add(id);
-        return { propertyId, ids: next };
+        return { visitKey, ids: next };
       });
+      // With every loaded photograph gone, nothing on screen can ask for the next page: ask now.
+      if (list.every((image) => image.id === id)) loadNext();
     },
-    [propertyId],
+    [visitKey, list, loadNext],
   );
-
-  const failedIds = failed.propertyId === propertyId ? failed.ids : null;
-  const list = failedIds && failedIds.size > 0 ? pagesNow.list.filter((image) => !failedIds.has(image.id)) : pagesNow.list;
 
   return {
     content: {
@@ -238,6 +339,14 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
       error: current?.error ?? null,
       retry,
     },
-    images: { list, hasMore: pagesNow.hasMore, loadingNext: pagesNow.loadingNext, loadNext, markFailed },
+    images: {
+      list,
+      hasMore: pagesNow.hasMore,
+      loadingNext: pagesNow.loadingNext,
+      loadNext,
+      markFailed,
+      error: pagesNow.error,
+      retry: retryImages,
+    },
   };
 }

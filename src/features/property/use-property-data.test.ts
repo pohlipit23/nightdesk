@@ -207,7 +207,7 @@ describe("usePropertyData: images", () => {
     act(() => result.current.images.loadNext());
     act(() => result.current.images.loadNext());
     expect(api.getPropertyImages).toHaveBeenCalledTimes(2);
-    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 2);
+    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 2, expect.any(AbortSignal));
     expect(result.current.images.loadingNext).toBe(true);
 
     await act(async () => images[1]?.resolve(imagePage(["b", "c"], true)));
@@ -215,7 +215,7 @@ describe("usePropertyData: images", () => {
 
     act(() => result.current.images.loadNext());
     await act(async () => images[2]?.resolve(imagePage(["d"], false)));
-    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 3);
+    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 3, expect.any(AbortSignal));
     expect(result.current.images.list.map((i) => i.id)).toEqual(["a", "b", "c", "d"]);
     expect(result.current.images.hasMore).toBe(false);
 
@@ -250,7 +250,7 @@ describe("usePropertyData: images", () => {
     expect(result.current.images).toMatchObject({ hasMore: true, loadingNext: false });
     act(() => result.current.images.loadNext());
     expect(api.getPropertyImages).toHaveBeenCalledTimes(3);
-    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 2);
+    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 2, expect.any(AbortSignal));
   });
 
   it("starts again for another property", async () => {
@@ -265,5 +265,76 @@ describe("usePropertyData: images", () => {
     expect(result.current.images.list).toEqual([]);
     expect(api.getProperty).toHaveBeenLastCalledWith("p2", expect.any(AbortSignal));
     await waitFor(() => expect(api.getPropertyImages).toHaveBeenLastCalledWith("p2", 1, expect.any(AbortSignal)));
+  });
+
+  it("shows nothing of an earlier visit on a return to the same property", async () => {
+    const { api, images, content: calls } = controlledApi();
+    const { result, rerender } = renderHook(({ id }) => usePropertyData(id, { api }), { initialProps: { id: "p1" } });
+    await act(async () => {
+      calls[0]?.reject(apiError("not_found"));
+      images[0]?.resolve(imagePage(["a", "b"], true));
+    });
+    act(() => result.current.images.markFailed("a"));
+    rerender({ id: "p2" });
+    rerender({ id: "p1" });
+    expect(result.current.content.status).toBe("loading");
+    expect(result.current.images.list).toEqual([]);
+    const last = images.length - 1;
+    await act(async () => images[last]?.resolve(imagePage(["a", "b"], false)));
+    // The photograph that failed on the first visit is tried again.
+    expect(result.current.images.list.map((i) => i.id)).toEqual(["a", "b"]);
+  });
+
+  it("exposes a rate limited first page and retries it", async () => {
+    const { api, images } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.reject(apiError("rate_limited", 5)));
+    expect(result.current.images.list).toEqual([]);
+    expect(result.current.images.error).toMatchObject({ code: "rate_limited", retryAfter: 5 });
+    act(() => result.current.images.retry());
+    expect(api.getPropertyImages).toHaveBeenCalledTimes(2);
+    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 1, expect.any(AbortSignal));
+    await act(async () => images[1]?.resolve(imagePage(["a"], false)));
+    expect(result.current.images.error).toBeNull();
+    expect(result.current.images.list.map((i) => i.id)).toEqual(["a"]);
+  });
+
+  it("retries a failed later page", async () => {
+    const { api, images } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.resolve(imagePage(["a"], true)));
+    act(() => result.current.images.loadNext());
+    await act(async () => images[1]?.reject(apiError("rate_limited", 3)));
+    expect(result.current.images.error?.code).toBe("rate_limited");
+    act(() => result.current.images.retry());
+    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 2, expect.any(AbortSignal));
+  });
+
+  it("passes over pages the Worker answered empty, so an empty gallery still reaches later photographs", async () => {
+    const { api, images } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.resolve(imagePage([], true)));
+    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 2, expect.any(AbortSignal));
+    await act(async () => images[1]?.resolve(imagePage(["c"], false)));
+    expect(result.current.images.list.map((i) => i.id)).toEqual(["c"]);
+  });
+
+  it("asks for the next page when every loaded photograph has failed", async () => {
+    const { api, images } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.resolve(imagePage(["a"], true)));
+    act(() => result.current.images.markFailed("a"));
+    expect(api.getPropertyImages).toHaveBeenCalledTimes(2);
+    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 2, expect.any(AbortSignal));
+  });
+
+  it("aborts a later page on unmount", async () => {
+    const { api, images } = controlledApi();
+    const { result, unmount } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.resolve(imagePage(["a"], true)));
+    act(() => result.current.images.loadNext());
+    const signal = api.getPropertyImages.mock.calls[1]?.[2];
+    unmount();
+    expect(signal?.aborted).toBe(true);
   });
 });

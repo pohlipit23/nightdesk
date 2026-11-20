@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
+import { PlacesQuerySchema } from "../../../shared/schemas/place";
 import type { PlacesResponse } from "../../../shared/schemas/place";
+import { SearchRequestShape } from "../../../shared/schemas/search";
 import type { HotelSummary, SearchPage } from "../../../shared/schemas/search";
 import { ApiClientError } from "../../lib/api/client";
 import {
   POLL_INTERVAL_MS,
   PROPERTY_SEARCH_TIMEOUT_MS,
   SEARCH_STRATEGY,
+  clip,
   runPropertySearch,
   sameName,
 } from "./property-search";
@@ -178,8 +181,54 @@ describe("runPropertySearch", () => {
     const p = port([page({ results: [hotel("nd-h-1001")] })], { places: [{ id: "x", name: long, locationType: "place_id" }] });
     const { clock, wait } = steppingClock();
     await runPropertySearch(input({ location: null, hotelName: long }), p, clock, wait);
-    expect(Array.from(p.places.mock.calls[0]?.[0] ?? "").length).toBeLessThanOrEqual(80);
-    expect(Array.from(p.search.mock.calls[0]?.[0].filter?.name ?? "").length).toBeLessThanOrEqual(80);
+    const q = p.places.mock.calls[0]?.[0] ?? "";
+    expect(PlacesQuerySchema.safeParse({ q }).success).toBe(true);
+    expect(SearchRequestShape.safeParse(p.search.mock.calls[0]?.[0]).success).toBe(true);
+  });
+
+  it("clips by UTF-16 units, as the schemas count, without splitting a surrogate pair", async () => {
+    const long = "\u{1F3E8}".repeat(41); // 82 units
+    const p = port([page({ results: [hotel("nd-h-1001")] })], { places: [{ id: "x", name: long, locationType: "place_id" }] });
+    const { clock, wait } = steppingClock();
+    await runPropertySearch(input({ location: null, hotelName: long }), p, clock, wait);
+    const q = p.places.mock.calls[0]?.[0] ?? "";
+    expect(q.length).toBe(80);
+    expect(PlacesQuerySchema.safeParse({ q }).success).toBe(true);
+    expect(SearchRequestShape.safeParse(p.search.mock.calls[0]?.[0]).success).toBe(true);
+    expect(clip("a\u{1F3E8}", 2)).toBe("a");
+  });
+
+  it("paces every request after the first, result pages included, inside the search quota", async () => {
+    expect(POLL_INTERVAL_MS).toBeGreaterThanOrEqual(2_000);
+    const p = port([
+      page({ progress: 0.5 }),
+      page({ results: [hotel("a")], hasMore: true }),
+      page({ page: 2, results: [hotel("nd-h-1001")] }),
+    ]);
+    const { clock, wait } = steppingClock();
+    await runPropertySearch(input(), p, clock, wait);
+    expect(p.search).toHaveBeenCalledTimes(3);
+    expect(wait).toHaveBeenCalledTimes(2);
+  });
+
+  it("ends a request still in flight at 45 s with not_found", async () => {
+    vi.useFakeTimers();
+    try {
+      let seen: AbortSignal | undefined;
+      const p: SearchPort = {
+        search: (_req, signal) => {
+          seen = signal;
+          return new Promise((_resolve, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+        },
+        places: () => Promise.resolve({ places: [] }),
+      };
+      const pending = runPropertySearch(input(), p, { now: () => 0 });
+      await vi.advanceTimersByTimeAsync(PROPERTY_SEARCH_TIMEOUT_MS);
+      await expect(pending).resolves.toEqual({ kind: "not_found" });
+      expect(seen?.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("rejects with the abort reason when the signal aborts", async () => {
@@ -223,5 +272,10 @@ describe("sameName", () => {
     expect(sameName("Hôtel  Alder", "hotel alder")).toBe(true);
     expect(sameName(" Café Crème ", "CAFE CREME")).toBe(true);
     expect(sameName("Alder", "Alder Quay")).toBe(false);
+  });
+
+  it("keeps the marks of other scripts, which can be letters", () => {
+    expect(sameName("ललित", "ललिता")).toBe(false);
+    expect(sameName("ललित", "ललित")).toBe(true);
   });
 });

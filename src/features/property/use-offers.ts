@@ -10,7 +10,7 @@ import type { SearchState } from "../../lib/handoff/search-url";
 import { checkingRooms } from "./copy";
 import { claimPreloaded, roomsKey } from "./preload";
 import type { Clock, DeriveOffers, OfferView, PropertyApi, RoomGroup, RunPropertySearch, SearchContext, SearchPort } from "./types";
-import { apiErrorOf, defaultPropertyApi, useLoad } from "./use-property-data";
+import { apiErrorOf, defaultPropertyApi, useLoad, useVisit, useWaiters } from "./use-property-data";
 
 export type OffersStatus =
   | "no_context"
@@ -103,92 +103,95 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
   const api = deps.api ?? defaultPropertyApi;
   const clock = deps.clock ?? systemClock;
 
-  // The context in force: the page's, unless this hook's own search found a newer one over it. Once the
-  // page passes that newer one back (onContext), both agree and the load key does not change.
+  // The context in force: the page's, unless this hook's own search found a newer one over it. The
+  // override retires as soon as the page passes that context back (onContext), so any later context the
+  // page gives (a history step, say) is authoritative again.
   const [own, setOwn] = useState<{ ctx: SearchContext; scope: string } | null>(null);
   const propKey = context ? contextKeyOf(context) : null;
   const scope = JSON.stringify([propertyId, propKey]);
-  const ownApplies = own !== null && (own.scope === scope || propKey === contextKeyOf(own.ctx));
+  if (own !== null && propKey === contextKeyOf(own.ctx)) setOwn(null);
+  const ownApplies = own !== null && own.scope === scope && propKey !== contextKeyOf(own.ctx);
   const ctx = own !== null && ownApplies ? own.ctx : context;
   const ctxKey = ctx ? contextKeyOf(ctx) : null;
 
-  // One load per (property, context, attempt). reload() is the next attempt.
+  // A search phase belongs to the scope it started in; leaving that scope ends it.
+  const [phase, setPhase] = useState<SearchPhase | null>(null);
+  if (phase !== null && phase.scope !== scope) setPhase(null);
+  const phaseNow = phase !== null && phase.scope === scope ? phase : null;
+
+  // One load per (property, context, visit, attempt). A visit is one stretch of the same context, so a
+  // context that goes away and comes back loads afresh; reload() is the next attempt.
   const base = JSON.stringify([propertyId, ctxKey]);
-  const [attempt, setAttempt] = useState({ base, n: 0 });
-  const n = attempt.base === base ? attempt.n : 0;
-  const loadKey = ctx ? JSON.stringify([propertyId, ctxKey, n]) : null;
+  const visit = useVisit(base);
+  const visitBase = JSON.stringify([base, visit]);
+  const [attempt, setAttempt] = useState({ visitBase, n: 0 });
+  const n = attempt.visitBase === visitBase ? attempt.n : 0;
+  const loadKey = ctx ? JSON.stringify([propertyId, ctxKey, visit, n]) : null;
 
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [phase, setPhase] = useState<SearchPhase | null>(null);
-  const saw410 = useRef(new Set<string>());
-  const waiters = useRef(new Map<string, (() => void)[]>());
+  const current = loaded !== null && loaded.key === loadKey ? loaded : null;
+  const { waitFor, release } = useWaiters(loadKey, current !== null);
+
+  // Contexts known dead: a 410 from rooms or reserve, or the lifetime timer. Keyed by the search, so no
+  // reload of it can make its offers Selectable again; only a new search can.
+  const deadContexts = useRef(new Set<string>());
   const searchControl = useRef<AbortController | null>(null);
   const mounted = useRef(false);
 
-  const addWaiter = useCallback((key: string, resolve: () => void) => {
-    waiters.current.set(key, [...(waiters.current.get(key) ?? []), resolve]);
-  }, []);
-  const resolveWaiters = useCallback((key: string) => {
-    const list = waiters.current.get(key);
-    waiters.current.delete(key);
-    for (const resolve of list ?? []) resolve();
-  }, []);
-
   useEffect(() => {
     mounted.current = true;
-    const pending = waiters.current;
     return () => {
       mounted.current = false;
       searchControl.current?.abort();
-      for (const key of [...pending.keys()]) {
-        const list = pending.get(key) ?? [];
-        pending.delete(key);
-        for (const resolve of list) resolve();
-      }
     };
   }, []);
 
-  // A load superseded by another key still settles the Promise waiting on it.
-  useEffect(() => {
-    if (loadKey === null) return;
-    return () => resolveWaiters(loadKey);
-  }, [loadKey, resolveWaiters]);
+  // A search started for one property or context is abandoned when the page moves on.
+  useEffect(() => () => searchControl.current?.abort(), [scope]);
 
   const loadCtx = ctx;
   useLoad<LoadOutcome>(
     loadKey,
     (signal) => {
       if (loadCtx === null) return Promise.resolve({ kind: "expired_at_start" });
+      const dead = deadContexts.current.has(contextKeyOf(loadCtx));
       // Offers past the lifetime are Expired without a request (R05.7.1).
-      if (isExpired(clock.now(), loadCtx.startedAt, false)) return Promise.resolve({ kind: "expired_at_start" });
-      const claimed = n === 0 ? claimPreloaded("rooms", roomsKey(loadCtx.searchId, propertyId, loadCtx.currency)) : null;
+      if (dead || isExpired(clock.now(), loadCtx.startedAt, false)) return Promise.resolve({ kind: "expired_at_start" });
+      const claimed = n === 0 ? claimPreloaded("rooms", roomsKey(loadCtx.searchId, propertyId, loadCtx.currency), signal) : null;
       const request = claimed ?? api.getRooms(loadCtx.searchId, propertyId, loadCtx.currency, signal);
       return request.then((rooms) => ({ kind: "rooms", rooms }));
     },
     (key, result) => {
-      if (result.ok && result.value.kind === "rooms" && loadCtx !== null) {
+      if (loadCtx === null) return;
+      const deadKey = contextKeyOf(loadCtx);
+      let next: Loaded;
+      if (result.ok && result.value.kind === "rooms") {
         const { rooms } = result.value;
         const now = clock.now();
-        const expired = isExpired(now, loadCtx.startedAt, saw410.current.has(key));
+        const expired = isExpired(now, loadCtx.startedAt, deadContexts.current.has(deadKey));
         const { views, groups } = derive(rooms, now, expired);
-        const status = expired ? "expired" : rooms.offers.length === 0 ? "empty" : "ready";
-        setLoaded({ key, status, rooms, views, groups, error: null });
+        let status: Loaded["status"] = rooms.offers.length === 0 ? "empty" : "ready";
+        if (expired) status = "expired";
+        next = { key, status, rooms, views, groups, error: null };
       } else if (result.ok) {
-        setLoaded(failedLoad(key, "expired", null));
+        next = failedLoad(key, "expired", null);
       } else {
         const error = apiErrorOf(result.error);
-        if (error?.code === "search_expired") setLoaded(failedLoad(key, "expired", null));
-        else if (error?.code === "rate_limited") setLoaded(failedLoad(key, "limited", error));
-        else setLoaded(failedLoad(key, "failed", error));
+        if (error?.code === "search_expired") next = failedLoad(key, "expired", null);
+        else if (error?.code === "rate_limited") next = failedLoad(key, "limited", error);
+        else next = failedLoad(key, "failed", error);
       }
-      resolveWaiters(key);
+      if (next.status === "expired") deadContexts.current.add(deadKey);
+      setLoaded(next);
+      release(key);
     },
   );
 
   // Marks a ready load Expired: every key not Selectable (R05.7.2). A load still in flight is caught at
-  // its settle, which checks the clock and `saw410` again.
+  // its settle through `deadContexts`.
   const expireLoad = useCallback(
-    (key: string) => {
+    (key: string, deadKey: string) => {
+      deadContexts.current.add(deadKey);
       const now = clock.now();
       setLoaded((prev) => {
         if (prev === null || prev.key !== key || prev.rooms === null || prev.status !== "ready") return prev;
@@ -199,105 +202,100 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
     [clock, derive],
   );
 
-  // One expiry timer per load, at the end of the Search_Lifetime, without a request (R05.7.1).
+  // One expiry timer per load, at the end of the Search_Lifetime, without a request (R05.7.1). Its
+  // firing is latched on the context, so a load that settles after it is Expired too.
   const msLeft = useEffectEvent((startedAt: number) => msUntilExpiry(clock.now(), startedAt));
-  const onLifetimeOver = useEffectEvent((key: string) => expireLoad(key));
+  const onLifetimeOver = useEffectEvent((key: string, deadKey: string) => expireLoad(key, deadKey));
   const startedAt = ctx?.startedAt ?? null;
   useEffect(() => {
-    if (loadKey === null || startedAt === null) return;
+    if (loadKey === null || ctxKey === null || startedAt === null) return;
     const ms = Math.min(MAX_TIMER_MS, Math.max(0, msLeft(startedAt)));
-    const timer = setTimeout(() => onLifetimeOver(loadKey), ms);
+    const timer = setTimeout(() => onLifetimeOver(loadKey, ctxKey), ms);
     return () => clearTimeout(timer);
-  }, [loadKey, startedAt]);
+  }, [loadKey, ctxKey, startedAt]);
 
   const expireNow = useCallback(() => {
-    if (loadKey === null) return;
-    saw410.current.add(loadKey);
-    expireLoad(loadKey);
-  }, [loadKey, expireLoad]);
+    if (loadKey === null || ctxKey === null) return;
+    expireLoad(loadKey, ctxKey);
+  }, [loadKey, ctxKey, expireLoad]);
 
-  const searchAgain = useCallback(
-    async (input: SearchAgainInput): Promise<void> => {
-      searchControl.current?.abort();
-      const controller = new AbortController();
-      searchControl.current = controller;
-      const startScope = scope;
-      const merged: Partial<SearchState> = { ...(ctx?.state ?? {}), ...(input.state ?? {}) };
-      const { checkIn, checkOut, rooms } = merged;
-      if (checkIn === undefined || checkOut === undefined || rooms === undefined) {
-        // The page only searches with dates and a party; without them there is nothing to search.
-        setPhase({ scope: startScope, status: "failed", error: null, input });
-        return;
-      }
-      const currency = merged.currency ?? ctx?.currency ?? DEFAULT_CURRENCY;
-      setPhase({ scope: startScope, status: "searching", error: null, input });
-      let result: Awaited<ReturnType<RunPropertySearch>>;
-      try {
-        result = await runSearch(
-          {
-            propertyId,
-            hotelName: input.hotelName,
-            location: merged.location ?? null,
-            checkIn,
-            checkOut,
-            rooms,
-            currency,
-            signal: controller.signal,
-          },
-          search,
-          clock,
-        );
-      } catch (error) {
-        if (controller.signal.aborted || !mounted.current) return;
-        const apiError = apiErrorOf(error);
-        setPhase({ scope: startScope, status: apiError?.code === "rate_limited" ? "limited" : "failed", error: apiError, input });
-        return;
-      }
+  const searchAgain = async (input: SearchAgainInput): Promise<void> => {
+    searchControl.current?.abort();
+    const controller = new AbortController();
+    searchControl.current = controller;
+    const startScope = scope;
+    const merged: Partial<SearchState> = { ...(ctx?.state ?? {}), ...(input.state ?? {}) };
+    const { checkIn, checkOut, rooms } = merged;
+    if (checkIn === undefined || checkOut === undefined || rooms === undefined) {
+      // The page only searches with dates and a party; without them there is nothing to search.
+      setPhase({ scope: startScope, status: "failed", error: null, input });
+      return;
+    }
+    const currency = merged.currency ?? ctx?.currency ?? DEFAULT_CURRENCY;
+    setPhase({ scope: startScope, status: "searching", error: null, input });
+    let result: Awaited<ReturnType<RunPropertySearch>>;
+    try {
+      result = await runSearch(
+        {
+          propertyId,
+          hotelName: input.hotelName,
+          location: merged.location ?? null,
+          checkIn,
+          checkOut,
+          rooms,
+          currency,
+          signal: controller.signal,
+        },
+        search,
+        clock,
+      );
+    } catch (error) {
       if (controller.signal.aborted || !mounted.current) return;
-      if (result.kind !== "found") {
-        // Completed without this property: the empty state of R05.3.6 (R05.7.4).
-        setPhase({ scope: startScope, status: result.kind === "not_found" ? "empty" : "unsearchable", error: null, input });
-        return;
-      }
-      const state: SearchState = { ...merged, location: result.location, checkIn, checkOut, rooms };
-      const next: SearchContext = { state, currency, searchId: result.searchId, startedAt: result.startedAt };
-      const settled = new Promise<void>((resolve) => addWaiter(JSON.stringify([propertyId, contextKeyOf(next), 0]), resolve));
-      setOwn({ ctx: next, scope: startScope });
-      setPhase(null);
-      onContext(next);
-      await settled;
-    },
-    [scope, ctx, propertyId, runSearch, search, clock, onContext, addWaiter],
-  );
-
-  const phaseNow = phase !== null && phase.scope === scope ? phase : null;
+      const apiError = apiErrorOf(error);
+      setPhase({ scope: startScope, status: apiError?.code === "rate_limited" ? "limited" : "failed", error: apiError, input });
+      return;
+    }
+    if (controller.signal.aborted || !mounted.current) return;
+    if (result.kind !== "found") {
+      // Completed without this property: the empty state of R05.3.6 (R05.7.4).
+      setPhase({ scope: startScope, status: result.kind === "not_found" ? "empty" : "unsearchable", error: null, input });
+      return;
+    }
+    const state: SearchState = { ...merged, location: result.location, checkIn, checkOut, rooms };
+    const next: SearchContext = { state, currency, searchId: result.searchId, startedAt: result.startedAt };
+    // The new context is a new visit (useVisit), on its first attempt.
+    const settled = waitFor(JSON.stringify([propertyId, contextKeyOf(next), visit + 1, 0]));
+    setOwn({ ctx: next, scope: startScope });
+    setPhase(null);
+    onContext(next);
+    await settled;
+  };
 
   const reload = (): Promise<void> => {
     if (phaseNow !== null && (phaseNow.status === "failed" || phaseNow.status === "limited")) return searchAgain(phaseNow.input);
     if (ctxKey === null) return Promise.resolve();
     const next = n + 1;
-    return new Promise<void>((resolve) => {
-      addWaiter(JSON.stringify([propertyId, ctxKey, next]), resolve);
-      setAttempt({ base, n: next });
-    });
+    const settled = waitFor(JSON.stringify([propertyId, ctxKey, visit, next]));
+    setAttempt({ visitBase, n: next });
+    return settled;
   };
 
   let status: OffersStatus;
-  let current: Loaded | null = null;
+  let shown: Loaded | null = null;
   if (phaseNow !== null) status = phaseNow.status;
   else if (ctx === null) status = "no_context";
-  else if (loaded === null || loaded.key !== loadKey) status = "loading";
+  else if (current === null) status = "loading";
   else {
-    current = loaded;
-    status = loaded.status;
+    shown = current;
+    status = current.status;
   }
 
   return {
     status,
-    views: current?.views ?? NO_VIEWS,
-    groups: current?.groups ?? NO_GROUPS,
-    boardLabels: current?.rooms?.boardLabels ?? NO_LABELS,
-    error: phaseNow?.error ?? current?.error ?? null,
+    views: shown?.views ?? NO_VIEWS,
+    groups: shown?.groups ?? NO_GROUPS,
+    boardLabels: shown?.rooms?.boardLabels ?? NO_LABELS,
+    error: phaseNow?.error ?? shown?.error ?? null,
     context: ctx,
     liveText: status === "loading" || status === "searching" ? checkingRooms : "",
     reload,
@@ -305,3 +303,4 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
     searchAgain,
   };
 }
+

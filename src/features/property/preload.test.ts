@@ -145,12 +145,32 @@ describe("expiry of unclaimed entries", () => {
     expect(roomsSignal?.aborted).toBe(false);
   });
 
-  it("starts a fresh request after a stale entry", () => {
-    const { api } = stubApi();
+  it("aborts a claimed request when the claimer's signal aborts", () => {
+    const { api, signals } = stubApi();
+    preloadProperty({ propertyId: "p1" }, api, manualClock());
+    const claimer = new AbortController();
+    expect(claimPreloaded("content", "p1", claimer.signal)).not.toBeNull();
+    expect(signals[0]?.aborted).toBe(false);
+    claimer.abort();
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it("gives nothing to a claimer whose signal has already aborted", () => {
+    const { api, signals } = stubApi();
+    preloadProperty({ propertyId: "p1" }, api, manualClock());
+    const claimer = new AbortController();
+    claimer.abort();
+    expect(claimPreloaded("content", "p1", claimer.signal)).toBeNull();
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it("starts a fresh request after a stale entry, and aborts the stale one", () => {
+    const { api, signals } = stubApi();
     const clock = manualClock();
     preloadProperty({ propertyId: "p1" }, api, clock);
     clock.advance(PRELOAD_TTL_MS + 1);
     preloadProperty({ propertyId: "p1" }, api, clock);
+    expect(signals[0]?.aborted).toBe(true);
     expect(api.getProperty).toHaveBeenCalledTimes(2);
     expect(claimPreloaded("content", "p1")).not.toBeNull();
   });

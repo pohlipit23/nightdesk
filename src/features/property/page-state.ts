@@ -61,6 +61,7 @@ export function pageReducer(state: PageState, event: PageEvent): PageState {
       // Keep a selection only while it is still Selectable; never make one.
       const selectedOfferId =
         state.selectedOfferId !== null && event.selectableIds.has(state.selectedOfferId) ? state.selectedOfferId : null;
+      if (tab === state.tab && selectedOfferId === state.selectedOfferId && event.selectableIds === state.selectableIds) return state;
       return { ...state, tab, selectedOfferId, selectableIds: event.selectableIds };
     }
     case "tab":

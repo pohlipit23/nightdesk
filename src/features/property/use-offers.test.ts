@@ -489,4 +489,123 @@ describe("useOffers: search again", () => {
     await searching;
     expect(onContext).not.toHaveBeenCalled();
   });
+
+  it("abandons a running search when the property changes", async () => {
+    const { deps, runSearch, onContext } = setup();
+    const pending = deferred<PropertySearchResult>();
+    runSearch.mockReturnValueOnce(pending.promise);
+    const { result, rerender } = renderHook(({ id }) => useOffers(id, context(), deps), { initialProps: { id: "p1" } });
+    let searching!: Promise<void>;
+    act(() => {
+      searching = result.current.searchAgain({ hotelName: "Alder" });
+    });
+    const signal = runSearch.mock.calls[0]?.[0].signal;
+    rerender({ id: "p2" });
+    expect(signal?.aborted).toBe(true);
+    expect(result.current.status).toBe("loading");
+    await act(async () => {
+      pending.resolve(found("late"));
+      await searching;
+    });
+    expect(onContext).not.toHaveBeenCalled();
+  });
+
+  it("lets a later context from the page win once it has taken the found one", async () => {
+    const { api, rooms, deps, runSearch, onContext } = setup();
+    runSearch.mockResolvedValueOnce(found("sid.new"));
+    const original = context();
+    const { result, rerender } = renderHook(({ c }) => useOffers("p1", c, deps), { initialProps: { c: original } });
+    await act(async () => rooms[0]?.reject(apiError("search_expired")));
+    await act(async () => {
+      void result.current.searchAgain({ hotelName: "Alder" });
+    });
+    const next = onContext.mock.calls[0]?.[0] as SearchContext;
+    rerender({ c: next });
+    await act(async () => rooms[1]?.resolve(roomsOf(offer("z"))));
+    expect(result.current.context).toBe(next);
+    // A history step gives the original context back: it is followed.
+    await act(async () => rerender({ c: original }));
+    expect(result.current.context).toBe(original);
+    expect(api.getRooms).toHaveBeenCalledTimes(2);
+    expect(result.current.status).toBe("expired");
+  });
+
+  it("forgets a search outcome when the page leaves its scope and comes back", async () => {
+    const { api, rooms, deps, runSearch } = setup();
+    runSearch.mockResolvedValueOnce({ kind: "not_found" });
+    const { result, rerender } = renderHook(({ id }) => useOffers(id, context(), deps), { initialProps: { id: "p1" } });
+    await act(async () => {
+      await result.current.searchAgain({ hotelName: "Alder" });
+    });
+    expect(result.current.status).toBe("empty");
+    rerender({ id: "p2" });
+    rerender({ id: "p1" });
+    expect(result.current.status).toBe("loading");
+    const last = rooms.length - 1;
+    await act(async () => rooms[last]?.resolve(roomsOf(offer("a"))));
+    expect(result.current.status).toBe("ready");
+    expect(api.getRooms).toHaveBeenLastCalledWith("sid.a-_~", "p1", "EUR", expect.any(AbortSignal));
+  });
+});
+
+describe("useOffers: a context that is gone", () => {
+  it("does not make offers selectable again by a reload after a 410 from reserve", async () => {
+    const { api, rooms, deps } = setup();
+    const { result } = renderHook(() => useOffers("p1", context(), deps));
+    await act(async () => rooms[0]?.resolve(roomsOf(offer("a"))));
+    act(() => result.current.expireNow());
+    let reloading!: Promise<void>;
+    act(() => {
+      reloading = result.current.reload();
+    });
+    await act(async () => {
+      await reloading;
+    });
+    expect(api.getRooms).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe("expired");
+  });
+
+  it("does not make offers selectable again by a reload after a 410 from rooms", async () => {
+    const { api, rooms, deps } = setup();
+    const { result } = renderHook(() => useOffers("p1", context(), deps));
+    await act(async () => rooms[0]?.reject(apiError("search_expired")));
+    let reloading!: Promise<void>;
+    act(() => {
+      reloading = result.current.reload();
+    });
+    await act(async () => {
+      await reloading;
+    });
+    expect(api.getRooms).toHaveBeenCalledTimes(1);
+    expect(result.current.status).toBe("expired");
+  });
+
+  it("keeps the lifetime timer's verdict for a load that settles after it", async () => {
+    // A start time in the future (clock skew) counts as now for the timer.
+    const msUntilExpiry = (n: number, start: number) => Math.max(0, Math.min(start, n) + LIFETIME - n);
+    const { rooms, deps } = setup({ msUntilExpiry });
+    const { result } = renderHook(() => useOffers("p1", context({ startedAt: T0 + 60_000 }), deps));
+    now = T0 + LIFETIME;
+    act(() => vi.advanceTimersByTime(LIFETIME));
+    await act(async () => rooms[0]?.resolve(roomsOf(offer("a"))));
+    expect(result.current.status).toBe("expired");
+    expect(result.current.views[0]?.selectable).toBe(false);
+  });
+
+  it("loads afresh when the context goes away and comes back", async () => {
+    const { api, rooms, deps } = setup();
+    const ctx = context();
+    const { result, rerender } = renderHook(({ c }) => useOffers("p1", c, deps), { initialProps: { c: ctx as SearchContext | null } });
+    await act(async () => rooms[0]?.resolve(roomsOf(offer("a"))));
+    rerender({ c: null });
+    expect(result.current.status).toBe("no_context");
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    rerender({ c: ctx });
+    expect(result.current.status).toBe("loading");
+    expect(api.getRooms).toHaveBeenCalledTimes(2);
+    await act(async () => rooms[1]?.resolve(roomsOf(offer("b"))));
+    expect(result.current.views.map((v) => v.offer.id)).toEqual(["b"]);
+  });
 });

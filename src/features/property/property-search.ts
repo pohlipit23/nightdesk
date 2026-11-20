@@ -13,8 +13,11 @@ export const SEARCH_STRATEGY: SearchStrategy = "destination";
 
 /** The search gives up after this long with `not_found`, the same limit as the hall's search timeout. */
 export const PROPERTY_SEARCH_TIMEOUT_MS = 45_000;
-/** The pause between two polls of the same request while `progress < 1`. */
-export const POLL_INTERVAL_MS = 1_000;
+/**
+ * The pause before every search request after the first. The Worker allows 6 search requests per 10 s
+ * per session (`RL_SEARCH` in wrangler.jsonc); one per 2 s stays under it.
+ */
+export const POLL_INTERVAL_MS = 2_000;
 /** `filter.name` limit of `SearchRequestShape`. */
 const NAME_FILTER_MAX = 80;
 /** `PlacesQuerySchema` limits. */
@@ -41,15 +44,29 @@ export const waitFor: Wait = (ms, signal) =>
     signal.addEventListener("abort", onAbort, { once: true });
   });
 
-/** Case, accents and spacing ignored: "Hôtel  Alder" equals "hotel alder". */
+/**
+ * Case, accents on Latin letters and spacing ignored: "Hôtel  Alder" equals "hotel alder". Marks of other
+ * scripts are kept, since there they can be letters of their own (a Devanagari vowel sign).
+ */
 export function sameName(a: string, b: string): boolean {
-  const fold = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
+  const fold = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+      .normalize("NFC")
+      .toLowerCase()
+      .trim()
+      .replace(/\s+/g, " ");
   return fold(a) === fold(b);
 }
 
-/** At most `max` code points, never splitting a surrogate pair. */
-function clip(text: string, max: number): string {
-  return Array.from(text).slice(0, max).join("");
+/**
+ * At most `max` UTF-16 code units (what the shared schemas count), never ending on half a surrogate pair.
+ */
+export function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
 }
 
 function containsProperty(page: SearchPage, propertyId: string): boolean {
@@ -58,35 +75,41 @@ function containsProperty(page: SearchPage, propertyId: string): boolean {
 
 type Found = { kind: "found"; searchId: string; startedAt: number };
 
+/** One run: the ports, the run's own signal (caller abort or time limit) and its deadline by the clock. */
+interface Run {
+  port: SearchPort;
+  clock: Clock;
+  wait: Wait;
+  signal: AbortSignal;
+  deadline: number;
+}
+
 /**
  * Polls one search the way the partner-proxy contract asks: the same request again while `progress < 1`,
- * then the next result page while `hasMore`. Stops at the first page that holds the property, and gives
- * `not_found` when the search completes without it or the time limit passes.
+ * then the next result page while `hasMore`, one request per POLL_INTERVAL_MS so the session stays
+ * inside the Worker's search quota. Stops at the first page that holds the property, and gives
+ * `not_found` when the search completes without it or the deadline passes.
  */
-async function pollFor(
-  request: SearchRequest,
-  propertyId: string,
-  port: SearchPort,
-  clock: Clock,
-  signal: AbortSignal,
-  wait: Wait,
-): Promise<Found | { kind: "not_found" }> {
-  const startedAt = clock.now();
-  const deadline = startedAt + PROPERTY_SEARCH_TIMEOUT_MS;
+async function pollFor(request: SearchRequest, propertyId: string, run: Run): Promise<Found | { kind: "not_found" }> {
+  const { port, clock, wait, signal, deadline } = run;
   let page = 1;
+  let startedAt: number | null = null;
   for (;;) {
     signal.throwIfAborted();
+    if (startedAt !== null) {
+      if (clock.now() + POLL_INTERVAL_MS >= deadline) return { kind: "not_found" };
+      await wait(POLL_INTERVAL_MS, signal);
+    }
     if (clock.now() >= deadline) return { kind: "not_found" };
+    startedAt ??= clock.now();
     const answer = await port.search(page === 1 ? request : { ...request, page }, signal);
     signal.throwIfAborted();
+    if (clock.now() > deadline) return { kind: "not_found" };
     if (containsProperty(answer, propertyId)) return { kind: "found", searchId: answer.searchId, startedAt };
     if (answer.progress >= 1) {
       if (!answer.hasMore) return { kind: "not_found" };
       page += 1;
-      continue;
     }
-    if (clock.now() + POLL_INTERVAL_MS >= deadline) return { kind: "not_found" };
-    await wait(POLL_INTERVAL_MS, signal);
   }
 }
 
@@ -100,24 +123,28 @@ function baseRequest(input: PropertySearchInput, location: SearchRequest["locati
   };
 }
 
-async function byPropertyId(input: PropertySearchInput, port: SearchPort, clock: Clock, wait: Wait): Promise<PropertySearchResult> {
+type Strategy = (input: PropertySearchInput, run: Run) => Promise<PropertySearchResult>;
+
+async function byPropertyId(input: PropertySearchInput, run: Run): Promise<PropertySearchResult> {
   // Turns itself on only if the shared schema ever admits "property_id" again (owner decision, OQ1).
   const type = LocationTypeSchema.safeParse("property_id");
   if (!type.success) return { kind: "unsearchable" };
   const location = { id: input.propertyId, type: type.data };
-  const result = await pollFor(baseRequest(input, location), input.propertyId, port, clock, input.signal, wait);
+  const result = await pollFor(baseRequest(input, location), input.propertyId, run);
   return result.kind === "found" ? { ...result, location: { ...location, name: input.hotelName } } : result;
 }
 
-async function byDestination(input: PropertySearchInput, port: SearchPort, clock: Clock, wait: Wait): Promise<PropertySearchResult> {
+async function byDestination(input: PropertySearchInput, run: Run): Promise<PropertySearchResult> {
   const name = input.hotelName.trim();
   let location: SearchState["location"] | null = input.location;
   if (location === null) {
-    // No destination to re-run (a shared link): look the hotel up as a place of its own.
+    // No destination to re-run (a shared link): look the hotel up as a place of its own. The places
+    // endpoint returns destinations only, so this finds a hotel only when a place carries its exact name;
+    // otherwise the page says it cannot be searched on its own (R05.8.4, OQ1).
     const q = clip(name, PLACES_QUERY_MAX).trim();
-    if (Array.from(q).length < PLACES_QUERY_MIN) return { kind: "unsearchable" };
-    const { places } = await port.places(q, input.signal);
-    input.signal.throwIfAborted();
+    if (q.length < PLACES_QUERY_MIN) return { kind: "unsearchable" };
+    const { places } = await run.port.places(q, run.signal);
+    run.signal.throwIfAborted();
     const place = places.find((p) => sameName(p.name, name));
     if (!place) return { kind: "unsearchable" };
     location = { id: place.id, type: place.locationType, name: place.name };
@@ -125,15 +152,23 @@ async function byDestination(input: PropertySearchInput, port: SearchPort, clock
   const request = baseRequest(input, { id: location.id, type: location.type });
   const filterName = clip(name, NAME_FILTER_MAX).trim();
   if (filterName !== "") request.filter = { name: filterName };
-  const result = await pollFor(request, input.propertyId, port, clock, input.signal, wait);
+  const result = await pollFor(request, input.propertyId, run);
   return result.kind === "found" ? { ...result, location } : result;
 }
 
+const STRATEGIES: Readonly<Record<SearchStrategy, Strategy>> = {
+  "property-id": byPropertyId,
+  destination: byDestination,
+};
+
+const TIMED_OUT = Symbol("property search timed out");
+
 /**
  * Searches the same dates, party and currency for this property alone. Resolves `found` with the new
- * `searchId`, its start time (the injected clock at the first request) and the location searched;
- * `not_found` when the search completes without the property or gives up after 45 s; `unsearchable`
- * when no strategy can search it. Rejects with the signal's reason on abort, and passes API errors on.
+ * `searchId`, its start time (the injected clock at the first search request) and the location searched;
+ * `not_found` when the search completes without the property or when 45 s pass (lookup and polls
+ * together, a request in flight included); `unsearchable` when no strategy can search it. Rejects with
+ * the signal's reason on abort, and passes API errors on.
  */
 export async function runPropertySearch(
   input: PropertySearchInput,
@@ -142,5 +177,19 @@ export async function runPropertySearch(
   wait: Wait = waitFor,
 ): Promise<PropertySearchResult> {
   input.signal.throwIfAborted();
-  return SEARCH_STRATEGY === "property-id" ? byPropertyId(input, port, clock, wait) : byDestination(input, port, clock, wait);
+  const controller = new AbortController();
+  const onAbort = () => controller.abort(input.signal.reason);
+  input.signal.addEventListener("abort", onAbort, { once: true });
+  // The clock bounds the run between requests; this timer also ends a request still in flight.
+  const timer = setTimeout(() => controller.abort(TIMED_OUT), PROPERTY_SEARCH_TIMEOUT_MS);
+  const run: Run = { port, clock, wait, signal: controller.signal, deadline: clock.now() + PROPERTY_SEARCH_TIMEOUT_MS };
+  try {
+    return await STRATEGIES[SEARCH_STRATEGY](input, run);
+  } catch (error) {
+    if (!input.signal.aborted && controller.signal.reason === TIMED_OUT) return { kind: "not_found" };
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    input.signal.removeEventListener("abort", onAbort);
+  }
 }
