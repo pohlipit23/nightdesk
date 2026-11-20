@@ -1,0 +1,101 @@
+// Server-sent events parser for the search stream (R04.6.1, Requirements 6.10 and 6.11). Bytes in, checked
+// frames out. One TextDecoder in stream mode, so a multi-byte character split across reads decodes once.
+// Lines end at \r\n, \n or \r, including a \r at the end of one read and the \n at the start of the next.
+// Comment lines (leading ":") are ignored; `data` lines are joined with "\n", parsed as JSON and checked with
+// StreamFrameSchema. A frame that fails is skipped and parsing goes on. An unfinished event at the end of
+// the body is dropped, as the SSE standard says.
+import { StreamFrameSchema } from "../../../shared/schemas/search";
+import type { StreamFrame } from "../../../shared/schemas/search";
+
+export interface SseParser {
+  /** Feeds one read of the body; returns the frames it completed, in order. */
+  push(chunk: Uint8Array): StreamFrame[];
+  /** The body ended; returns any frame completed by the decoder's last characters. */
+  end(): StreamFrame[];
+}
+
+export function createSseParser(): SseParser {
+  const decoder = new TextDecoder("utf-8");
+  let line = "";
+  let data: string[] = [];
+  // The previous read ended in \r: a \n at the start of the next read belongs to that line end.
+  let afterCr = false;
+
+  function dispatch(out: StreamFrame[]): void {
+    if (data.length === 0) return;
+    const text = data.join("\n");
+    data = [];
+    let json: unknown;
+    try {
+      json = JSON.parse(text);
+    } catch {
+      return;
+    }
+    const frame = StreamFrameSchema.safeParse(json);
+    if (frame.success) out.push(frame.data);
+  }
+
+  function endLine(out: StreamFrame[]): void {
+    const current = line;
+    line = "";
+    if (current === "") {
+      dispatch(out);
+      return;
+    }
+    if (current.startsWith(":")) return;
+    const colon = current.indexOf(":");
+    const field = colon === -1 ? current : current.slice(0, colon);
+    let value = colon === -1 ? "" : current.slice(colon + 1);
+    if (value.startsWith(" ")) value = value.slice(1);
+    // `event`, `id` and `retry` carry nothing the client needs: the frame's own `type` names it.
+    if (field === "data") data.push(value);
+  }
+
+  function feed(text: string): StreamFrame[] {
+    const out: StreamFrame[] = [];
+    let start = 0;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text.charCodeAt(i);
+      if (ch === 10 /* \n */) {
+        if (afterCr && i === start && line === "") {
+          // The \n of a \r\n split across reads (or right after a \r line end).
+          afterCr = false;
+          start = i + 1;
+          continue;
+        }
+        line += text.slice(start, i);
+        start = i + 1;
+        afterCr = false;
+        endLine(out);
+      } else if (ch === 13 /* \r */) {
+        line += text.slice(start, i);
+        start = i + 1;
+        endLine(out);
+        if (text.charCodeAt(i + 1) === 10) {
+          i += 1;
+          start = i + 1;
+          afterCr = false;
+        } else {
+          afterCr = true;
+        }
+      } else if (afterCr) {
+        afterCr = false;
+      }
+    }
+    line += text.slice(start);
+    return out;
+  }
+
+  return {
+    push(chunk) {
+      return feed(decoder.decode(chunk, { stream: true }));
+    },
+    end() {
+      const out = feed(decoder.decode());
+      line = "";
+      data = [];
+      afterCr = false;
+      return out;
+    },
+  };
+}

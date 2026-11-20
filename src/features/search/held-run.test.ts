@@ -1,0 +1,104 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import type { HotelSummary } from "../../../shared/schemas/search";
+import { SEARCH_LIFETIME_MS } from "../../../shared/search-lifetime";
+import { createHeldStore, holdRun, takeHeldRun } from "./held-run";
+import { initialRun } from "./search-run";
+import type { HeldRun, SearchRun } from "./types";
+
+const hotel = (id: string): HotelSummary => ({
+  id,
+  name: id,
+  stars: null,
+  address: null,
+  coordinates: null,
+  thumbnail: null,
+  guestRating: null,
+  nights: 1,
+  total: { amount: 100, currency: "USD" },
+  tax: null,
+  freeCancellationDeadline: null,
+});
+
+const T0 = Date.UTC(2026, 10, 20, 20);
+
+function held(key: string, over: Partial<SearchRun> = {}, currentDoor = 0): HeldRun {
+  return { key, currentDoor, shown: 20, run: { ...initialRun(), status: "complete", startedAt: T0, searchId: "s", ...over } };
+}
+
+describe("held runs", () => {
+  it("returns none for an unknown key, fresh within the lifetime, and expired past it", () => {
+    const store = createHeldStore();
+    expect(takeHeldRun(store, "k", T0)).toEqual({ kind: "none" });
+    holdRun(store, held("k"));
+    expect(takeHeldRun(store, "k", T0 + SEARCH_LIFETIME_MS).kind).toBe("fresh");
+    expect(takeHeldRun(store, "k", T0 + SEARCH_LIFETIME_MS + 1)).toEqual({ kind: "expired" });
+    // An expired entry is removed when taken.
+    expect(takeHeldRun(store, "k", T0)).toEqual({ kind: "none" });
+  });
+
+  it("keeps a fresh entry, so the hall can be found again", () => {
+    const store = createHeldStore();
+    holdRun(store, held("k"));
+    expect(takeHeldRun(store, "k", T0).kind).toBe("fresh");
+    expect(takeHeldRun(store, "k", T0).kind).toBe("fresh");
+  });
+
+  it("replaces a run under the same key and drops the oldest past the limit", () => {
+    const store = createHeldStore(2);
+    holdRun(store, held("a", {}, 1));
+    holdRun(store, held("b"));
+    holdRun(store, held("a", {}, 4));
+    holdRun(store, held("c"));
+    expect(takeHeldRun(store, "b", T0)).toEqual({ kind: "none" });
+    expect(takeHeldRun(store, "a", T0)).toMatchObject({ kind: "fresh", held: { currentDoor: 4 } });
+    expect(takeHeldRun(store, "c", T0).kind).toBe("fresh");
+  });
+
+  it("is not changed by later edits to the run it was given", () => {
+    const store = createHeldStore();
+    const h = held("k", { hotels: [hotel("a")] });
+    holdRun(store, h);
+    h.run.hotels.push(hotel("b"));
+    const taken = takeHeldRun(store, "k", T0);
+    expect(taken.kind === "fresh" && taken.held.run.hotels.map((x) => x.id)).toEqual(["a"]);
+  });
+});
+
+describe("properties", () => {
+  // Feature: front-desk-search, Property P04.12: Hold and restore is lossless
+  it("P04.12: hold then take is lossless within the lifetime, expired past it, none for another key", () => {
+    fc.assert(
+      fc.property(
+        fc.uniqueArray(fc.string({ minLength: 1, maxLength: 5 }), { maxLength: 30 }),
+        fc.string({ minLength: 1, maxLength: 12 }),
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        fc.boolean(),
+        fc.nat({ max: 40 }),
+        fc.integer({ min: -1000, max: SEARCH_LIFETIME_MS + 1000 }),
+        fc.constantFrom<SearchRun["status"]>("complete", "stopped", "empty", "error", "timed_out"),
+        (ids, searchId, progress, hasMore, door, age, status) => {
+          const store = createHeldStore();
+          const run: SearchRun = { ...initialRun(), status, searchId, startedAt: T0, progress, hasMore, hotels: ids.map(hotel), lit: ids.length };
+          holdRun(store, { key: "k", run, currentDoor: door, shown: 40 });
+          expect(takeHeldRun(store, "other", T0 + age)).toEqual({ kind: "none" });
+          const taken = takeHeldRun(store, "k", T0 + age);
+          if (age > SEARCH_LIFETIME_MS) {
+            expect(taken).toEqual({ kind: "expired" });
+            return;
+          }
+          expect(taken.kind).toBe("fresh");
+          if (taken.kind !== "fresh") return;
+          expect(taken.held.run.hotels.map((h) => h.id)).toEqual(ids);
+          expect(taken.held.run.searchId).toBe(searchId);
+          expect(taken.held.run.progress).toBe(progress);
+          expect(taken.held.run.hasMore).toBe(hasMore);
+          expect(taken.held.run.startedAt).toBe(T0);
+          expect(taken.held.currentDoor).toBe(door);
+          expect(taken.held.shown).toBe(40);
+        },
+      ),
+      { numRuns: 200 },
+    );
+  });
+});

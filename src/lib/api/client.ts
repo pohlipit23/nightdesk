@@ -11,6 +11,17 @@ export class ApiClientError extends Error {
   }
 }
 
+/**
+ * A raw response could not be used and carried no ApiError body (a proxy error page, a gateway HTML body).
+ * For the search stream this means "fall back to polling" (R04.6.2). Re-exported from `search.ts`.
+ */
+export class StreamUnavailableError extends Error {
+  constructor(message = "stream_unavailable") {
+    super(message);
+    this.name = "StreamUnavailableError";
+  }
+}
+
 export interface ApiDeps {
   fetchImpl: typeof fetch;
   getToken: (siteKey: string) => Promise<string>;
@@ -72,20 +83,42 @@ export function createApiClient(overrides: Partial<ApiDeps> = {}) {
     return inflight;
   }
 
-  async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  // One request with the session retry: 401 session_required -> ensureSession -> resend once.
+  async function sendWithSession(path: string, init?: RequestInit): Promise<Response> {
     const send = () => deps.fetchImpl(path, { ...init, credentials: "same-origin" });
-    let res = await send();
+    const res = await send();
     if (res.status === 401 && (await readErrorBody(res))?.code === "session_required") {
       await ensureSession();
-      res = await send();
+      return send();
     }
+    return res;
+  }
+
+  async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+    const res = await sendWithSession(path, init);
     if (!res.ok) throw new ApiClientError(await parseError(res), res.status);
     return res.status === 204 ? (undefined as T) : ((await res.json()) as T);
   }
 
-  return { apiFetch, ensureSession };
+  /**
+   * The raw Response, for a body read as a stream (the search stream). Same session retry as apiFetch.
+   * A non-ok response throws ApiClientError when it carries an ApiError body, else StreamUnavailableError.
+   * Network errors from fetch propagate unchanged.
+   */
+  async function apiFetchResponse(path: string, init?: RequestInit): Promise<Response> {
+    const res = await sendWithSession(path, init);
+    if (res.ok) return res;
+    const body = await readErrorBody(res);
+    if (body) throw new ApiClientError(body, res.status);
+    throw new StreamUnavailableError(`http_${res.status}`);
+  }
+
+  return { apiFetch, apiFetchResponse, ensureSession };
 }
+
+export type ApiClient = ReturnType<typeof createApiClient>;
 
 const client = createApiClient();
 export const apiFetch = client.apiFetch;
+export const apiFetchResponse = client.apiFetchResponse;
 export const ensureSession = client.ensureSession;
