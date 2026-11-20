@@ -1,0 +1,257 @@
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import { useState } from "react";
+import { createMemoryRouter, RouterProvider } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { sampleStayView, SAMPLE_STAY_ID } from "../../../shared/testing/stay-view";
+import type { StayView } from "../../../shared/schemas/stay";
+import { viewOf } from "../../theme/fright";
+import type { FrightView } from "../../theme/fright";
+import { FRIGHT_LEVELS } from "../../theme/tokens";
+import PaymentPage from "./payment-page";
+import type { PaymentPageProps } from "./payment-page";
+import type { PaymentProvider } from "./payment-provider";
+
+// The page reads the level through useFrightView only; each case sets the view the dial would give.
+const fright = vi.hoisted(() => ({ view: null as FrightView | null }));
+vi.mock("../../theme/fright", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../theme/fright")>();
+  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("dusk", false) };
+});
+
+const NOW = Date.parse("2026-11-20T12:00:00.000Z");
+const PAY_NAME = "Pay the ferryman, pay USD\u00a0486 and book";
+
+function readyView(over: Partial<StayView> = {}): StayView {
+  return sampleStayView({
+    state: "ready_for_payment",
+    expiresAt: "2026-11-20T12:25:00.000Z",
+    dueAtHotel: ["City tax, USD 4 per guest per night", "Payable at the hotel in USD by: Credit card, Cash"],
+    travelers: [
+      { room: 0, type: "adult", values: { first_name: "Ada", last_name: "Thornfield" } },
+      { room: 0, type: "adult", values: { first_name: "Edmund", last_name: "Thornfield" } },
+    ],
+    contact: { values: { email: "ada.thornfield@example.com" } },
+    ...over,
+  });
+}
+
+function show(props: Partial<PaymentPageProps> = {}, view = readyView()) {
+  const router = createMemoryRouter(
+    [
+      { path: "/payment/:stayId", element: <PaymentPage now={() => NOW} {...props} view={view} /> },
+      { path: "/hotel/:id", element: <h1>Hotel page</h1> },
+    ],
+    { initialEntries: [`/payment/${SAMPLE_STAY_ID}`] },
+  );
+  render(<RouterProvider router={router} />);
+  return router;
+}
+
+async function seriousViolations(): Promise<string[]> {
+  // Contrast needs real layout; the browser run (e2e and the visual check) covers it.
+  const result = await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } });
+  return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
+}
+
+afterEach(() => {
+  fright.view = null;
+});
+
+describe("PaymentPage", () => {
+  it("shows every item R06.8.1 lists for a stay in ready_for_payment", () => {
+    show();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Pay the ferryman Payment");
+    expect(screen.getByText("The Lantern Rooms")).toBeInTheDocument();
+    expect(screen.getByText("10 Dec 2026 to 12 Dec 2026, 2 nights")).toBeInTheDocument();
+    expect(screen.getByText("1 room, 2 adults")).toBeInTheDocument();
+    expect(screen.getByText("Room 1").nextElementSibling).toHaveTextContent("Garden Twin, Room only");
+    expect(screen.getAllByText("USD 486").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("USD 243 average per night, 2 nights")).toBeInTheDocument();
+    // The closet, open on this page, with the due-at-hotel lines.
+    const closet = screen.getByRole("button", { name: "Skeletons in the closet Taxes and fees" });
+    expect(closet).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("City tax, USD 4 per guest per night")).toBeVisible();
+    // The curse clause as a heading in this page's outline.
+    expect(screen.getByRole("heading", { level: 2, name: /^The curse clause/ })).toBeInTheDocument();
+    expect(screen.getByText("Free to cancel until 8 Dec 2026, 18:00 UTC")).toBeInTheDocument();
+    expect(screen.getByText("Lead guest").nextElementSibling).toHaveTextContent("Ada Thornfield");
+    expect(screen.getByText("Contact email").nextElementSibling).toHaveTextContent("ada.thornfield@example.com");
+  });
+
+  it("moves focus to the heading and names the document on load", () => {
+    show();
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    expect(document.title).toBe("Payment - Night Desk");
+  });
+
+  it("says the hotel fees could not be loaded when dueAtHotel is null, never None reported", () => {
+    show({}, readyView({ dueAtHotel: null }));
+    expect(screen.getByText("Hotel fees could not be loaded. Ask the hotel before you travel.")).toBeVisible();
+    expect(screen.queryByText("None reported")).not.toBeInTheDocument();
+  });
+
+  it("says None reported when the hotel fees were read and there are none", () => {
+    show({}, readyView({ dueAtHotel: [] }));
+    expect(screen.getByText("None reported")).toBeVisible();
+  });
+
+  it("says plainly when the hotel name could not be loaded", () => {
+    show({}, readyView({ hotel: { id: "nd-h-1001", name: null } }));
+    expect(screen.getByText("Hotel name could not be loaded")).toBeInTheDocument();
+  });
+
+  it("shows the hold as a clock time, with minutes only in its last five (R06.8.2)", () => {
+    show({ now: () => NOW });
+    expect(screen.getByText(/^Held until \d\d:\d\d$/)).toBeInTheDocument();
+  });
+
+  it("counts the minutes in the last five", () => {
+    show({ now: () => Date.parse("2026-11-20T12:21:30.000Z") });
+    expect(screen.getByText(/^Held until \d\d:\d\d, 4 minutes left$/)).toBeInTheDocument();
+  });
+
+  it("renders the Pay control with its name, agent attribute and aria-disabled; a press calls nothing (R06.8.3, R06.8.4)", async () => {
+    const begin = vi.fn(async () => ({ kind: "unavailable" as const }));
+    const provider: PaymentProvider = { id: "spy", isAvailable: () => false, begin };
+    show({ provider });
+    const pay = screen.getByRole("button", { name: PAY_NAME });
+    expect(pay).toHaveTextContent("Pay the ferryman");
+    expect(pay).toHaveAttribute("data-agent-confirm", "Charges the card and books the room");
+    expect(pay).toHaveAttribute("aria-disabled", "true");
+    expect(pay).toHaveAccessibleDescription(/Card payment opens in the next release/);
+    await userEvent.click(pay);
+    expect(begin).not.toHaveBeenCalled();
+  });
+
+  it("with an available provider, a press begins payment once and hands its start to the checkout handoff", async () => {
+    const start = { kind: "redirect" as const, url: "https://pay.example.test/checkout" };
+    const begin = vi.fn(async () => start);
+    const handoff = vi.fn(() => true);
+    show({ provider: { id: "test", isAvailable: () => true, begin }, handoff });
+    const pay = screen.getByRole("button", { name: PAY_NAME });
+    expect(pay).not.toHaveAttribute("aria-disabled");
+    await userEvent.click(pay);
+    await vi.waitFor(() => expect(handoff).toHaveBeenCalledWith(start));
+    expect(begin).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["the provider cannot start", () => Promise.reject(new Error("down")), () => true],
+    ["the start cannot be followed", async () => ({ kind: "unavailable" as const }), () => false],
+  ])("says so when %s, and the guest can press again", async (_, begin, handoff) => {
+    const beginSpy = vi.fn(begin);
+    show({ provider: { id: "test", isAvailable: () => true, begin: beginSpy }, handoff });
+    const pay = screen.getByRole("button", { name: PAY_NAME });
+    await userEvent.click(pay);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Payment could not start. Nothing was charged. Try again.");
+    expect(pay).toHaveAccessibleDescription("Payment could not start. Nothing was charged. Try again.");
+    await userEvent.click(pay);
+    expect(beginSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("never follows a start that arrives after the hold lapsed", async () => {
+    let clock = NOW;
+    let resolve: (s: { kind: "redirect"; url: string }) => void = () => {};
+    const begin = () => new Promise<{ kind: "redirect"; url: string }>((r) => (resolve = r));
+    const handoff = vi.fn(() => true);
+    show({ provider: { id: "test", isAvailable: () => true, begin }, handoff, now: () => clock });
+    await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+    clock = Date.parse("2026-11-20T12:25:00.000Z");
+    resolve({ kind: "redirect", url: "https://pay.example.test/checkout" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(handoff).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing when pressed after the deadline, before the lapse timer has fired", async () => {
+    const begin = vi.fn(async () => ({ kind: "redirect" as const, url: "https://pay.example.test/checkout" }));
+    show({ provider: { id: "test", isAvailable: () => true, begin }, now: () => Date.parse("2026-11-20T12:26:00.000Z") });
+    await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+    expect(begin).not.toHaveBeenCalled();
+  });
+
+  it("never follows a start once a price change came to wait while it was pending", async () => {
+    let resolve: (s: { kind: "redirect"; url: string }) => void = () => {};
+    const begin = () => new Promise<{ kind: "redirect"; url: string }>((r) => (resolve = r));
+    const handoff = vi.fn(() => true);
+    const props = { provider: { id: "test", isAvailable: () => true, begin }, handoff, now: () => NOW };
+    const view = readyView();
+    let setBlocked: (b: boolean) => void = () => {};
+    function Harness() {
+      const [blocked, set] = useState(false);
+      setBlocked = set;
+      return <PaymentPage {...props} view={view} blocked={blocked} />;
+    }
+    render(<RouterProvider router={createMemoryRouter([{ path: "/", element: <Harness /> }])} />);
+    await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+    act(() => setBlocked(true));
+    // Same page, still mounted: only the waiting price change stops the start.
+    expect(screen.getByRole("button", { name: PAY_NAME })).toHaveAttribute("aria-disabled", "true");
+    resolve({ kind: "redirect", url: "https://pay.example.test/checkout" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(handoff).not.toHaveBeenCalled();
+  });
+
+  it("shows the minutes from the moment the last five begin", async () => {
+    vi.useFakeTimers();
+    try {
+      let clock = Date.parse("2026-11-20T12:20:00.000Z"); // exactly 5:00 left
+      show({ now: () => clock });
+      expect(screen.getByText(/^Held until \d\d:\d\d$/)).toBeInTheDocument();
+      clock += 1;
+      await act(async () => vi.advanceTimersByTime(1));
+      expect(screen.getByText(/^Held until \d\d:\d\d, 5 minutes left$/)).toBeInTheDocument();
+      clock += 60_000;
+      await act(async () => vi.advanceTimersByTime(60_000));
+      expect(screen.getByText(/^Held until \d\d:\d\d, 4 minutes left$/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("uses the factory's noop provider by default", () => {
+    show();
+    expect(screen.getByRole("button", { name: PAY_NAME })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("holds Pay with the reason while a price change waits", () => {
+    show({ blocked: true });
+    expect(screen.getByRole("button", { name: PAY_NAME })).toHaveAccessibleDescription("Accept the new price or choose another room first");
+  });
+
+  it("renders nothing for an empty judge notice (R06.8.6)", () => {
+    show();
+    const fare = screen.getByRole("heading", { name: "The fare What this stay costs" }).parentElement as HTMLElement;
+    expect(fare.querySelector('[data-part="judge-notice"]')).toBeNull();
+  });
+
+  it("shows a non-empty judge notice above the Pay control", () => {
+    show({ judgeNotice: "Use the test card 4242 4242 4242 4242." });
+    const slip = screen.getByText("Use the test card 4242 4242 4242 4242.");
+    const pay = screen.getByRole("button", { name: PAY_NAME });
+    expect(slip.compareDocumentPosition(pay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("explains locked details and starts again with this hotel (R06.8.7)", async () => {
+    const router = show();
+    const toggle = screen.getByRole("button", { name: "Change guest details" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const panel = document.getElementById(toggle.getAttribute("aria-controls") ?? "") as HTMLElement;
+    expect(within(panel).getByText(/Guest details are locked once the price has been checked\./)).toBeVisible();
+    await userEvent.click(within(panel).getByRole("button", { name: "Start again with this hotel" }));
+    expect(router.state.location.pathname).toBe("/hotel/nd-h-1001");
+    expect(router.state.location.search).not.toContain("nd-search");
+  });
+
+  it.each(FRIGHT_LEVELS)("has no serious or critical axe violations at %s", async (level) => {
+    fright.view = viewOf(level, false);
+    show();
+    const root = document.querySelector('[data-slot="payment-page"]');
+    expect(root).toHaveAttribute("data-presentation", level === "lights-on" ? "plain" : "full");
+    expect(await seriousViolations()).toEqual([]);
+  });
+});
