@@ -1,0 +1,224 @@
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FrightView } from "../../theme/fright";
+
+const state = vi.hoisted(() => ({ view: { presentation: "full", scenery: "still", motion: "full" } as FrightView }));
+vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
+
+import { useWalkInGate, WalkIn, walkOut } from "./walk-in";
+import { WALK_IN_MAX_MS } from "./walk-timing";
+
+class FakeAnimation {
+  finished: Promise<FakeAnimation>;
+  resolve!: () => void;
+  reject!: (e: unknown) => void;
+  cancelled = false;
+  constructor(
+    public target: Element,
+    public keyframes: Keyframe[],
+    public options: KeyframeAnimationOptions,
+  ) {
+    this.finished = new Promise((resolve, reject) => {
+      this.resolve = () => resolve(this);
+      this.reject = reject;
+    });
+    // Browsers mark a cancelled animation's finished promise as handled.
+    this.finished.catch(() => undefined);
+  }
+  cancel() {
+    this.cancelled = true;
+    this.reject(new Error("AbortError"));
+  }
+}
+
+let animations: FakeAnimation[] = [];
+const partOf = (a: FakeAnimation) => a.target.getAttribute("data-part") ?? a.target.getAttribute("data-slot");
+
+beforeEach(() => {
+  animations = [];
+  state.view = { presentation: "full", scenery: "still", motion: "full" };
+  Element.prototype.animate = function (this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
+    const a = new FakeAnimation(this, keyframes as Keyframe[], options as KeyframeAnimationOptions);
+    animations.push(a);
+    return a as unknown as Animation;
+  };
+  document.documentElement.style.setProperty("--nd-dur-walk", "1s");
+  document.documentElement.style.setProperty("--nd-motion-travel", "1");
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  document.documentElement.style.removeProperty("--nd-dur-walk");
+  document.documentElement.style.removeProperty("--nd-motion-travel");
+  // @ts-expect-error restore jsdom's missing API
+  delete Element.prototype.animate;
+});
+
+function Door({ onDone }: { onDone: () => void }) {
+  return (
+    <article data-slot="room-door" data-walk="idle">
+      <h1 tabIndex={-1}>Alder Quay Hotel</h1>
+      <button type="button">Back to the hall</button>
+      <WalkIn hotelName="Alder Quay Hotel" doorIndex={1} onDone={onDone} />
+    </article>
+  );
+}
+
+const flush = () => act(async () => undefined);
+
+describe("WalkIn", () => {
+  it("draws an aria-hidden copy of the door over an inert page, then focuses the h1", async () => {
+    const onDone = vi.fn();
+    render(<Door onDone={onDone} />);
+    const page = document.querySelector<HTMLElement>('[data-slot="room-door"]')!;
+    const overlay = document.querySelector('[data-slot="walk-in"]')!;
+    expect(overlay).toHaveAttribute("aria-hidden", "true");
+    expect(overlay).toHaveAttribute("data-side", "right");
+    expect(overlay).toHaveTextContent("Alder Quay Hotel");
+    expect(page.contains(overlay)).toBe(false);
+    expect(page.inert).toBe(true);
+    expect(page).toHaveAttribute("data-walk", "in");
+
+    const turn = animations.find((a) => partOf(a) === "wall")!;
+    expect(turn.options.duration).toBe(1000);
+    await act(async () => turn.resolve());
+    expect(overlay).toHaveAttribute("data-phase", "push");
+    const pushes = animations.filter((a) => a !== turn);
+    expect(pushes.map(partOf).sort()).toEqual(["door", "room-door", "walk-in", "wall"]);
+    for (const a of pushes) expect(a.options.duration).toBe(600);
+    expect(page.inert).toBe(true);
+    expect(onDone).not.toHaveBeenCalled();
+
+    await act(async () => pushes.find((a) => partOf(a) === "walk-in")!.resolve());
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(page.inert).toBe(false);
+    expect(page).toHaveAttribute("data-walk", "idle");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    expect(document.querySelector('[data-slot="walk-in"]')).toBeNull();
+  });
+
+  it("animates transform and opacity only", async () => {
+    render(<Door onDone={() => undefined} />);
+    await act(async () => animations[0]!.resolve());
+    const props = new Set(animations.flatMap((a) => a.keyframes.flatMap((k) => Object.keys(k))));
+    expect([...props].sort()).toEqual(["opacity", "transform"]);
+  });
+
+  it("ends at 1.6 s whatever happens, and only once", async () => {
+    const onDone = vi.fn();
+    render(<Door onDone={onDone} />);
+    act(() => vi.advanceTimersByTime(WALK_IN_MAX_MS - 1));
+    expect(onDone).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(document.querySelector<HTMLElement>('[data-slot="room-door"]')!.inert).toBe(false);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    await act(async () => animations[0]!.resolve());
+    act(() => vi.advanceTimersByTime(WALK_IN_MAX_MS));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(animations.every((a) => a.cancelled)).toBe(true);
+  });
+
+  it("is a cut when the walk duration is zero", async () => {
+    document.documentElement.style.setProperty("--nd-dur-walk", "0s");
+    const onDone = vi.fn();
+    render(<Door onDone={onDone} />);
+    await flush();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(animations).toHaveLength(0);
+    expect(document.querySelector('[data-slot="walk-in"]')).toBeNull();
+  });
+
+  it("stops without reporting done when the page leaves mid-walk", () => {
+    const onDone = vi.fn();
+    const { unmount } = render(<Door onDone={onDone} />);
+    unmount();
+    act(() => vi.advanceTimersByTime(WALK_IN_MAX_MS * 2));
+    expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
+const nav = { v: 1, searchId: "s.1", searchStartedAt: 1, hotelName: "Alder Quay Hotel", doorIndex: 0 };
+
+function Gate() {
+  const location = useLocation();
+  const { walking } = useWalkInGate(location.state);
+  return <p>{walking ? "walking" : "cut"}</p>;
+}
+
+function Hall() {
+  const navigate = useNavigate();
+  return (
+    <button type="button" onClick={() => navigate("/hotel/1", { state: nav })}>
+      Open the door
+    </button>
+  );
+}
+
+function app(initial: { pathname: string; state?: unknown }) {
+  return (
+    <MemoryRouter initialEntries={[initial]}>
+      <Routes>
+        <Route path="/results" element={<Hall />} />
+        <Route path="/hotel/:id" element={<Gate />} />
+      </Routes>
+    </MemoryRouter>
+  );
+}
+
+describe("useWalkInGate", () => {
+  beforeEach(() => vi.useRealTimers());
+
+  it("walks in after a PUSH from the hall with full motion", async () => {
+    render(app({ pathname: "/results" }));
+    await userEvent.click(screen.getByRole("button", { name: "Open the door" }));
+    expect(screen.getByText("walking")).toBeInTheDocument();
+  });
+
+  it("cuts under reduced motion", async () => {
+    state.view = { presentation: "full", scenery: "still", motion: "reduced" };
+    render(app({ pathname: "/results" }));
+    await userEvent.click(screen.getByRole("button", { name: "Open the door" }));
+    expect(screen.getByText("cut")).toBeInTheDocument();
+  });
+
+  it("cuts on a load or reload of the hotel entry (POP), even with a navigation state", () => {
+    render(app({ pathname: "/hotel/1", state: nav }));
+    expect(screen.getByText("cut")).toBeInTheDocument();
+  });
+});
+
+describe("walkOut", () => {
+  it("shrinks and fades the page over the push, then goes", async () => {
+    const page = document.createElement("article");
+    const go = vi.fn();
+    const done = walkOut(page, go);
+    expect(page.inert).toBe(true);
+    expect(go).not.toHaveBeenCalled();
+    const out = animations[0]!;
+    expect(out.options.duration).toBe(600);
+    expect(Object.keys(out.keyframes[1]!).sort()).toEqual(["opacity", "transform"]);
+    out.resolve();
+    await done;
+    expect(go).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes at once when motion is cut", async () => {
+    document.documentElement.style.setProperty("--nd-dur-walk", "0s");
+    const go = vi.fn();
+    await walkOut(document.createElement("article"), go);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(animations).toHaveLength(0);
+  });
+
+  it("goes by the cap if the animation never ends", async () => {
+    const go = vi.fn();
+    const done = walkOut(document.createElement("article"), go);
+    vi.advanceTimersByTime(WALK_IN_MAX_MS);
+    await done;
+    expect(go).toHaveBeenCalledTimes(1);
+  });
+});

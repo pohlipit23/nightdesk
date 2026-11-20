@@ -1,0 +1,123 @@
+/* The Walk_In overlay: the door seen from the hall, drawn over the page while the view turns to it and
+   pushes through (the mockup's .h-hall turn and push). Scenery: aria-hidden, never interactive. Only
+   transform and opacity move, from walk-in.tsx. The scene's sizes are viewport geometry, like the hall's. */
+
+[data-slot="walk-in"] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--nd-z-scene);
+  overflow: hidden;
+  background: var(--nd-ground);
+  perspective: 700px;
+  pointer-events: none;
+}
+
+[data-slot="walk-in"] [data-part="wall"] {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 42%;
+  background:
+    radial-gradient(ellipse 46% 40% at 50% 8%, color-mix(in srgb, var(--nd-lamp) 26%, transparent), transparent 72%),
+    linear-gradient(transparent 88%, var(--nd-ground-sunken) 88% 89%, var(--nd-line) 89% 90%, var(--nd-ground-raised) 90%),
+    radial-gradient(ellipse 80% 70% at 50% 50%, transparent 30%, color-mix(in srgb, var(--nd-shade) 78%, transparent)),
+    linear-gradient(color-mix(in srgb, var(--nd-shade) 38%, transparent), color-mix(in srgb, var(--nd-shade) 38%, transparent)),
+    var(--nd-damask-pattern) 0 0 / var(--nd-damask-tile),
+    var(--nd-damask);
+}
+
+[data-slot="walk-in"] [data-part="frame"] {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 50%;
+  inline-size: min(58vw, 50dvh);
+  block-size: 84dvh;
+  translate: -50% 0;
+  border: var(--nd-space-3) solid var(--nd-ground-raised);
+  border-block-end: 0;
+  box-shadow: 0 0 0 var(--nd-focus-width) var(--nd-line);
+  perspective: 1200px;
+}
+
+/* The lamplit room behind the door, seen through the gap while it stands ajar. */
+[data-slot="walk-in"] [data-part="spill"] {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 70% 60% at 88% 46%, var(--nd-lamp-core), color-mix(in srgb, var(--nd-lamp) 70%, transparent) 45%, transparent 90%),
+    var(--nd-wood-deep);
+}
+
+[data-slot="walk-in"][data-side="right"] [data-part="spill"] {
+  background:
+    radial-gradient(ellipse 70% 60% at 12% 46%, var(--nd-lamp-core), color-mix(in srgb, var(--nd-lamp) 70%, transparent) 45%, transparent 90%),
+    var(--nd-wood-deep);
+}
+
+[data-slot="walk-in"] [data-part="door"] {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 50%;
+  transform: rotateY(18deg);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--nd-shade) 50%, transparent), transparent 12% 88%, color-mix(in srgb, var(--nd-shade) 50%, transparent)),
+    linear-gradient(var(--nd-wood), var(--nd-wood-deep));
+  box-shadow: var(--nd-shadow-panel);
+}
+
+[data-slot="walk-in"][data-side="right"] [data-part="door"] {
+  transform-origin: 100% 50%;
+  transform: rotateY(-18deg);
+}
+
+/* Panel moulding on the leaf. */
+[data-slot="walk-in"] [data-part="door"]::before {
+  content: "";
+  position: absolute;
+  inset: 16% 13% 11%;
+  box-shadow:
+    inset 0 0 0 var(--nd-focus-width) var(--nd-ground-sunken),
+    inset 0 0 0 var(--nd-space-2) var(--nd-line),
+    inset 0 0 var(--nd-space-6) color-mix(in srgb, var(--nd-shade) 60%, transparent);
+}
+
+/* The brass plate with the hotel's name, from the navigation state. */
+[data-slot="walk-in"] [data-part="sign"] {
+  position: absolute;
+  inset-block-start: 5%;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  max-inline-size: 80%;
+  padding: var(--nd-space-2) var(--nd-space-3);
+  background: var(--nd-brass-plate);
+  color: var(--nd-ink);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  text-align: center;
+  overflow-wrap: anywhere;
+  border-radius: var(--nd-radius-1);
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-1);
+}
+
+[data-slot="walk-in"] [data-part="knob"] {
+  position: absolute;
+  inset-block-start: 52%;
+  inset-inline-end: 7%;
+  inline-size: var(--nd-space-5);
+  block-size: var(--nd-space-5);
+  border-radius: var(--nd-radius-pill);
+  background: var(--nd-brass-stud);
+  box-shadow: var(--nd-shadow-1);
+}
+
+[data-slot="walk-in"][data-side="right"] [data-part="knob"] {
+  inset-inline-end: auto;
+  inset-inline-start: 7%;
+}
+
+/* The page grows in from where the door was. */
+[data-walk="in"],
+[data-walk="out"] {
+  transform-origin: 50% 40%;
+}

@@ -1,0 +1,291 @@
+/* The room door: the top strip (the mockup's .r-top) and the house panel (its "Nailed to the door" notice).
+   The page grid and the wood ground are door.css (closing integration). */
+
+/* ---- Top strip ---- */
+
+[data-slot="door-top"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nd-space-2) var(--nd-space-4);
+  padding: var(--nd-space-3) var(--nd-space-4);
+  background: var(--nd-ground-sunken);
+  border-block-end: var(--nd-focus-width) solid var(--nd-brass-dim);
+  color: var(--nd-bone);
+}
+
+[data-slot="door-top"] [data-part="title"] {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+[data-slot="door-top"] h1 {
+  margin: 0;
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-6);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-tight);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+/* The h1 takes focus after the walk-in (R05.9.2) so reading starts there. It is not a control, so it
+   shows no ring (the mockup's .r-name:focus). */
+[data-slot="door-top"] h1:focus {
+  outline: none;
+}
+
+[data-slot="door-top"] [data-part="facts"] {
+  margin: 0;
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  line-height: var(--nd-leading-snug);
+  color: var(--nd-bone-dim);
+}
+
+/* "Back to the hall": the mockup's .h-btn, a dark button with a brass rule, not a brass plate. */
+[data-slot="door-top"] [data-slot="button"][data-part="back"] {
+  border: var(--nd-focus-width) solid var(--nd-brass);
+  background: var(--nd-ground-raised);
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-semibold);
+  letter-spacing: normal;
+}
+
+[data-slot="door-top"] [data-slot="button"][data-part="back"]:is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
+}
+
+/* ---- House panel ---- */
+
+[data-slot="house-panel"] {
+  display: grid;
+  align-content: start;
+  gap: var(--nd-space-3);
+  min-width: 0;
+  color: var(--nd-bone);
+}
+
+[data-slot="house-panel"] > [data-slot="costume-heading"] {
+  flex-direction: column;
+  align-items: start;
+  gap: 0;
+}
+
+[data-slot="house-panel"] > [data-slot="costume-heading"] [data-slot="costume-name"] {
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+  color: var(--nd-brass-bright);
+}
+
+[data-slot="house-panel"] > [data-slot="costume-heading"] [data-slot="costume-plain"] {
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-regular);
+  color: var(--nd-bone-dim);
+}
+
+/* The parchment notice nailed to the door. */
+[data-slot="house-panel"] [data-part="notice"] {
+  display: grid;
+  gap: var(--nd-space-3);
+  padding: var(--nd-space-4);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-3);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-body);
+}
+
+[data-slot="house-panel"] [data-part="notice"] > section {
+  display: grid;
+  gap: var(--nd-space-1);
+}
+
+[data-slot="house-panel"] [data-part="notice"] p {
+  margin: 0;
+  max-width: var(--nd-measure);
+}
+
+[data-slot="house-panel"] [data-part="section-heading"] {
+  margin: 0;
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="house-panel"] [data-part="notice"] ul {
+  display: grid;
+  gap: var(--nd-space-1);
+  margin: 0;
+  padding-inline-start: var(--nd-space-5);
+  list-style: disc;
+}
+
+[data-slot="house-panel"] [data-part="notice"][data-kind="failed"] {
+  justify-items: start;
+}
+
+@media (width < 48rem) {
+  [data-slot="door-top"] {
+    padding: var(--nd-space-2) var(--nd-space-3);
+  }
+
+  [data-slot="door-top"] h1 {
+    font-size: var(--nd-text-5);
+  }
+
+  [data-slot="door-top"] [data-part="title"] {
+    flex-basis: 100%;
+  }
+}
+
+/* ---- Check rates (R05.8): a compact form on the door, built from the themed wrappers ---- */
+
+[data-slot="check-rates"] {
+  display: grid;
+  align-content: start;
+  gap: var(--nd-space-4);
+  min-width: 0;
+  color: var(--nd-bone);
+}
+
+[data-slot="check-rates"] > h2 {
+  margin: 0;
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+  color: var(--nd-brass-bright);
+}
+
+[data-slot="check-rates"] [data-part="stay-dates"] {
+  display: grid;
+  gap: var(--nd-space-2);
+}
+
+[data-slot="check-rates"] [data-part="stay-dates"] > [data-part="label"] {
+  color: var(--nd-brass-bright);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-medium);
+  letter-spacing: var(--nd-tracking-label);
+  line-height: var(--nd-leading-snug);
+}
+
+[data-slot="check-rates"] [data-part="dates"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--nd-space-2);
+}
+
+[data-slot="check-rates"] :is([data-part="nights"], [data-part="reason"]) {
+  margin: 0;
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  color: var(--nd-bone-dim);
+}
+
+[data-slot="check-rates"] [data-part="field-error"] {
+  margin: 0;
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-semibold);
+  color: var(--nd-ember);
+}
+
+[data-slot="check-rates"] fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+[data-slot="check-rates"] [data-part="rooms"] {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  align-items: start;
+  gap: var(--nd-space-3) var(--nd-space-4);
+}
+
+[data-slot="check-rates"] [data-part="rooms"] > [data-part="count-field"] {
+  grid-column: 1 / -1;
+  max-inline-size: 16rem;
+}
+
+[data-slot="check-rates"] [data-part="rooms"] > legend {
+  margin-block-end: var(--nd-space-2);
+  padding: 0;
+}
+
+[data-slot="check-rates"] [data-part="room"] {
+  display: grid;
+  align-content: start;
+  gap: var(--nd-space-3);
+  padding: var(--nd-space-3);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-veil);
+  box-shadow: var(--nd-shadow-keyline);
+}
+
+[data-slot="check-rates"] [data-part="room"] > legend {
+  float: inline-start;
+  inline-size: 100%;
+  padding: 0;
+  font-size: var(--nd-text-1);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="check-rates"] [data-part="count-field"] {
+  display: grid;
+  gap: var(--nd-space-1);
+}
+
+[data-slot="check-rates"] [data-part="count-field"] [data-slot="field-label"] {
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-regular);
+  letter-spacing: normal;
+  color: var(--nd-bone);
+}
+
+[data-slot="check-rates"] [data-part="stepper"] {
+  display: grid;
+  grid-template-columns: var(--nd-target-min) minmax(0, 1fr) var(--nd-target-min);
+}
+
+[data-slot="check-rates"] [data-part="stepper"] :is([data-slot="number-input-increment"], [data-slot="number-input-decrement"]) {
+  padding: 0;
+  border-radius: var(--nd-radius-pill);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-4);
+  font-weight: var(--nd-weight-semibold);
+}
+
+[data-slot="check-rates"] [data-slot="number-input-control"] {
+  text-align: center;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+[data-slot="check-rates"] [data-part="submit"] {
+  display: grid;
+  justify-items: start;
+  gap: var(--nd-space-2);
+}
+
+[data-slot="check-rates"] [data-part="submit"] [data-slot="button"] {
+  min-inline-size: 12rem;
+}
