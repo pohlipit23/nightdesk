@@ -1,0 +1,70 @@
+// Typed calls for the room door: property content, image pages and the offers of one search.
+// Every body is unwrapped from `{ data }` and checked against the shared schema; a body that does not
+// match throws `ApiClientError` with code `partner_contract`, so a feature never renders an unchecked shape.
+import type { z } from "zod";
+import { RoomsResponseSchema } from "../../../shared/schemas/offer";
+import type { RoomsResponse } from "../../../shared/schemas/offer";
+import { ImagesResponseSchema, PropertyContentSchema } from "../../../shared/schemas/property";
+import type { ImagesResponse, PropertyContent } from "../../../shared/schemas/property";
+import { ApiClientError, apiFetch as defaultApiFetch } from "./client";
+
+type ApiFetch = <T>(path: string, init?: RequestInit) => Promise<T>;
+
+// The status the Worker gives `partner_contract`. The response itself was a 2xx; its body was wrong.
+const CONTRACT_STATUS = 502;
+
+function invalid(code: "invalid_request" | "partner_contract", message: string, status: number): ApiClientError {
+  return new ApiClientError({ code, message, correlationId: "client" }, status);
+}
+
+// One path segment, URL-encoded. "." and ".." are refused: no encoding keeps a URL parser from reading
+// them (or "%2E") as a dot segment, which would change the route.
+function segment(value: string): string {
+  if (value === "" || value === "." || value === "..") throw invalid("invalid_request", "Invalid path segment.", 400);
+  return encodeURIComponent(value);
+}
+
+function parseData<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
+  const data = typeof body === "object" && body !== null ? (body as { data?: unknown }).data : undefined;
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) throw invalid("partner_contract", "The response did not match the contract.", CONTRACT_STATUS);
+  return parsed.data;
+}
+
+function get(signal: AbortSignal | undefined): RequestInit {
+  return signal === undefined ? { method: "GET" } : { method: "GET", signal };
+}
+
+/** The calls bound to one `apiFetch`, so tests can inject a client built with their own `fetchImpl`. */
+export function createPropertyApi(apiFetch: ApiFetch) {
+  return {
+    /** `GET /api/properties/:id`. */
+    async getProperty(id: string, signal?: AbortSignal): Promise<PropertyContent> {
+      const body = await apiFetch<unknown>(`/api/properties/${segment(id)}`, get(signal));
+      return parseData(PropertyContentSchema, body);
+    },
+
+    /** `GET /api/properties/:id/images?page=`, with the Worker's default page size. `page` counts from 1. */
+    async getPropertyImages(id: string, page: number, signal?: AbortSignal): Promise<ImagesResponse> {
+      const query = new URLSearchParams({ page: String(page) });
+      const body = await apiFetch<unknown>(`/api/properties/${segment(id)}/images?${query.toString()}`, get(signal));
+      return parseData(ImagesResponseSchema, body);
+    },
+
+    /**
+     * `GET /api/search/:searchId/rooms?propertyId=&currency=`. The `searchId` is sent exactly as given
+     * (session bound); `currency` is the currency of the search that produced it.
+     */
+    async getRooms(searchId: string, propertyId: string, currency: string, signal?: AbortSignal): Promise<RoomsResponse> {
+      const query = new URLSearchParams({ propertyId, currency });
+      const body = await apiFetch<unknown>(`/api/search/${segment(searchId)}/rooms?${query.toString()}`, get(signal));
+      return parseData(RoomsResponseSchema, body);
+    },
+  };
+}
+
+const api = createPropertyApi(defaultApiFetch);
+
+export const getProperty = api.getProperty;
+export const getPropertyImages = api.getPropertyImages;
+export const getRooms = api.getRooms;
