@@ -43,7 +43,8 @@ export function SearchDoor(props: SearchDoorProps) {
     const section = sectionRef.current;
     if (!section || !walk) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || popupOpen(section, event)) return;
+      // A held key repeats: the repeat that follows a popup closing must not also close the door.
+      if (event.key !== "Escape" || event.repeat || popupOpen(section, event)) return;
       event.preventDefault();
       walk();
     };

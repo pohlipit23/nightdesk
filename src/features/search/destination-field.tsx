@@ -1,6 +1,6 @@
 // Destination (Requirement 1): a Combobox fed by the debounced places lookup, with the typed text raked
 // above it. The places response has no hotel rows, so only the "Places" group is ever shown (R04.1.3).
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Place } from "../../../shared/schemas/place";
 import { Button } from "../../components/button";
 import {
@@ -15,6 +15,7 @@ import {
   ComboboxList,
   ComboboxStatus,
 } from "../../components/combobox";
+import { placeKey } from "../../lib/api/places";
 import { useFrightView } from "../../theme/fright";
 import { mark } from "../../theme/tokens";
 import { doorCopy } from "./copy";
@@ -22,7 +23,7 @@ import { CostumeLabel } from "./costume-label";
 import type { FormDraft } from "./form-draft";
 import { SearchEcho } from "./search-echo";
 import { canLookUp, usePlaces } from "./use-places";
-import type { PlacesDeps } from "./use-places";
+import type { PlacesDeps, PlacesStatus } from "./use-places";
 import { useWide } from "./use-wide";
 
 const copy = doorCopy.destination;
@@ -41,17 +42,24 @@ export interface DestinationFieldProps {
 
 type PlaceItem = { value: string; label: string };
 
+/** What the list announces for each lookup status. */
+const STATUS_TEXT: Readonly<Record<PlacesStatus, string>> = { idle: "", loading: copy.loading, error: copy.error };
+
 export function DestinationField({ text, location, onChange, placesDeps }: DestinationFieldProps) {
   const { presentation } = useFrightView();
   const wide = useWide();
   // The text the lookup runs on: only what the guest typed, never the label written in by a selection.
   const [lookup, setLookup] = useState(location ? "" : text);
   const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
   const places = usePlaces(lookup, placesDeps);
   const listable = canLookUp(lookup);
-  const rows: PlaceItem[] = places.places.map((p) => ({ value: p.id, label: p.name }));
+  // Only the answer for the current text can be chosen: rows of an older text never stay selectable.
+  const rows: PlaceItem[] = places.answered ? places.places.map((p) => ({ value: placeKey(p), label: p.name })) : [];
   const items = rows.length > 0 ? [{ type: "group" as const, label: copy.placesGroup, items: rows }] : [];
-  const byId = (id: string): Place | undefined => places.places.find((p) => p.id === id);
+  const byKey = (key: string): Place | undefined => places.places.find((p) => placeKey(p) === key);
+  const chosenKey = location ? placeKey({ id: location.id, locationType: location.type }) : null;
+  const statusText = STATUS_TEXT[places.status];
 
   return (
     <div data-part="where">
@@ -63,8 +71,8 @@ export function DestinationField({ text, location, onChange, placesDeps }: Desti
         filter={false}
         allowCustomValue
         status={places.status}
-        value={location?.id ?? null}
-        itemToLabel={(id) => (location && id === location.id ? location.name : (byId(id)?.name ?? id))}
+        value={chosenKey}
+        itemToLabel={(key) => (location && key === chosenKey ? location.name : (byKey(key)?.name ?? key))}
         query={text}
         open={open && listable}
         onOpenChange={(next) => setOpen(next)}
@@ -77,15 +85,17 @@ export function DestinationField({ text, location, onChange, placesDeps }: Desti
             onChange({ text: query });
           }
         }}
-        onValueChange={(id, details) => {
-          if (id === null) {
+        onValueChange={(key, details) => {
+          if (key === null) {
             if (details.reason !== "item-press") onChange({ location: null });
             return;
           }
           if (details.reason !== "item-press") return;
-          const place = byId(id);
+          const place = byKey(key);
           if (!place) return;
           onChange({ text: place.name, location: { id: place.id, type: place.locationType, name: place.name } });
+          // The choice ends the lookup: its timer and request stop, and no later error can show for it.
+          setLookup("");
           setOpen(false);
         }}
       >
@@ -94,9 +104,9 @@ export function DestinationField({ text, location, onChange, placesDeps }: Desti
           label={<ComboboxLabel>{copy.label}</ComboboxLabel>}
           after={presentation === "full" ? <span data-part="helper">. {copy.helper}</span> : null}
         />
-        <ComboboxInput autoComplete="off" spellCheck={false} aria-describedby={places.status === "error" ? "destination-error" : undefined} />
+        <ComboboxInput ref={input} autoComplete="off" spellCheck={false} aria-describedby={places.status === "error" ? "destination-error" : undefined} />
         <ComboboxContent>
-          <ComboboxStatus>{() => (places.status === "error" ? copy.error : places.status === "loading" ? copy.loading : "")}</ComboboxStatus>
+          <ComboboxStatus>{() => statusText}</ComboboxStatus>
           <ComboboxEmpty>{(state) => (state.empty && places.answered ? copy.empty : null)}</ComboboxEmpty>
           <ComboboxList>
             {(state) =>
@@ -119,7 +129,16 @@ export function DestinationField({ text, location, onChange, placesDeps }: Desti
       {places.status === "error" && (
         <p data-part="field-error" id="destination-error">
           <span>{copy.error}</span>
-          <Button onClick={() => places.retry()}>{copy.retry}</Button>
+          <Button
+            onClick={() => {
+              // The button leaves with the error, so focus goes back to the field, with its list open.
+              input.current?.focus();
+              setOpen(true);
+              places.retry();
+            }}
+          >
+            {copy.retry}
+          </Button>
         </p>
       )}
     </div>

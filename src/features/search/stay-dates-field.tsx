@@ -2,6 +2,7 @@
 // type, and each chosen day and month raked above its input (R04.2.6).
 import { useEffect } from "react";
 import type { Ref } from "react";
+import { MAX_NIGHTS } from "../../../shared/search-request-rules";
 import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "../../components/date-picker";
 import { mark } from "../../theme/tokens";
 import { doorCopy, nightsText, stayDatesError } from "./copy";
@@ -16,7 +17,7 @@ const copy = doorCopy.stayDates;
 const ECHO = Number.parseFloat(mark["--nd-mark-1"]);
 /** A stay of 1 to 30 nights: the Date Picker counts both ends (R04.2.2). */
 export const MIN_RANGE_DAYS = 2;
-export const MAX_RANGE_DAYS = 31;
+export const MAX_RANGE_DAYS = MAX_NIGHTS + 1;
 
 export interface StayDatesFieldProps {
   range: [string, string] | null;

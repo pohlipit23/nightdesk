@@ -52,7 +52,7 @@ export function SearchForm(props: SearchFormProps) {
   const result = toState(draft, props.today);
   const blocked = !result.ok;
   const reasons = result.ok ? [] : result.reasons;
-  const datesBroken = draft.rangeInvalid || reasons.some((r) => r.startsWith(`${doorCopy.stayDates.label} -`));
+  const datesBroken = !result.ok && result.datesInvalid;
 
   const inPlace = props.mode === "in-place";
   const applyFilters = inPlace

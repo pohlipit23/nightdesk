@@ -13,9 +13,8 @@ const state = vi.hoisted(() => ({
   calls: [] as string[],
 }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
-vi.mock("../../lib/api/places", () => ({
-  MIN_PLACES_QUERY: 3,
-  MAX_PLACES: 8,
+vi.mock("../../lib/api/places", async (original) => ({
+  ...(await original<typeof import("../../lib/api/places")>()),
   fetchPlaces: async (q: string) => {
     state.calls.push(q);
     if (state.fail) throw new Error("offline");
@@ -248,6 +247,16 @@ describe("SearchDoor at /", () => {
 });
 
 describe("SearchPage", () => {
+  it("gives each history entry of / its own door", async () => {
+    const router = createMemoryRouter([{ path: "/", element: <SearchPage /> }], { initialEntries: ["/?loc=nd-place-brindle&lt=place_id&ln=Brindle+Bay"] });
+    render(<RouterProvider router={router} />);
+    expect(destination()).toHaveValue(BRINDLE.name);
+    await act(() => router.navigate("/?loc=nd-place-oakhurst&lt=place_id&ln=Oakhurst"));
+    expect(destination()).toHaveValue(OAKHURST.name);
+    await act(() => router.navigate(-1));
+    expect(destination()).toHaveValue(BRINDLE.name);
+  });
+
   it("prefills from its query, names the invalid details and titles the page", async () => {
     const router = createMemoryRouter([{ path: "/", element: <SearchPage /> }], {
       initialEntries: [{ pathname: "/", search: "?loc=nd-place-brindle&lt=place_id&ln=Brindle+Bay&rooms=1_2", state: { invalid: ["in", "out", "rooms", "nope"] } }],
@@ -381,6 +390,18 @@ describe("SearchDoor in place", () => {
     expect(spies.onSortOrFilterChange).toHaveBeenCalledTimes(1);
   });
 
+  it("refuses a price out of range on Enter and keeps the last ceiling in force", async () => {
+    const user = userEvent.setup();
+    const spies = openInPlace();
+    const price = screen.getByRole("textbox", { name: doorCopy.priceMax.label });
+    await user.type(price, "0{Enter}");
+    expect(screen.getByText("Maximum total price - enter a whole number from 1 to 999,999.")).toBeInTheDocument();
+    expect(price).toHaveAttribute("aria-invalid", "true");
+    await user.tab();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(spies.onSortOrFilterChange).not.toHaveBeenCalled();
+  });
+
   it("clears every filter and keeps the sort", async () => {
     const user = userEvent.setup();
     const spies = openInPlace();
@@ -388,5 +409,6 @@ describe("SearchDoor in place", () => {
     await user.click(screen.getByRole("button", { name: doorCopy.clearFilters }));
     expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith(CURRENT);
     expect(screen.queryByRole("button", { name: doorCopy.clearFilters })).toBeNull();
+    expect(screen.getByRole("combobox", { name: doorCopy.sort.label })).toHaveFocus();
   });
 });

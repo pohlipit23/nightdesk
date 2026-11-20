@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fetchPlaces, MAX_PLACES } from "./places";
+import { fetchPlaces, MAX_PLACES, placesQuery } from "./places";
 
 const place = (id: string, name = `Place ${id}`) => ({ id, name, locationType: "place_id" });
 
@@ -25,6 +25,17 @@ describe("fetchPlaces", () => {
     expect(places).toHaveLength(MAX_PLACES);
     expect(places[0]).toEqual(place("a"));
     expect(places.map((p) => p.id)).toEqual(["a", "p0", "p1", "p2", "p3", "p4", "p5", "p6"]);
+  });
+
+  it("keeps a city code and an airport code that share an id", async () => {
+    const rows = [place("LON"), { id: "LON", name: "London airports", locationType: "airport_code" }, place("LON", "Again")];
+    const places = await fetchPlaces("Lon", new AbortController().signal, fetcher({ data: { places: rows } }));
+    expect(places.map((p) => `${p.locationType}:${p.id}`)).toEqual(["place_id:LON", "airport_code:LON"]);
+  });
+
+  it("caps the query at 80 UTF-16 code units without splitting a pair", () => {
+    expect(placesQuery(`${"x".repeat(79)}😀`)).toBe("x".repeat(79));
+    expect(placesQuery(`${"x".repeat(78)}😀y`)).toBe(`${"x".repeat(78)}😀`);
   });
 
   it("caps the query at 80 characters", async () => {

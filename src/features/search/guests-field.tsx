@@ -4,6 +4,7 @@ import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from "../../comp
 import { NumberInput, NumberInputControl, NumberInputDecrement, NumberInputGroup, NumberInputIncrement } from "../../components/number-input";
 import { MAX_ADULTS, MAX_CHILD_AGE, MAX_CHILDREN, MAX_ROOMS } from "../../../shared/search-request-rules";
 import { useFrightView } from "../../theme/fright";
+import { MAX_TALLY_MARKS } from "../../components/raked-strokes";
 import { mark } from "../../theme/tokens";
 import { adultsLabel, ageError, ageLabel, childrenLabel, doorCopy, roomLegend } from "./copy";
 import { CostumeLabel } from "./costume-label";
@@ -54,8 +55,12 @@ function GuestsCell({ draft }: Pick<GuestsFieldProps, "draft">) {
   const { presentation } = useFrightView();
   return (
     <div data-part="cell" data-field="guests">
-      {/* "One mark each" explains the tally, so it is shown only where the tally is drawn. */}
-      <CostumeLabel costume={copy.costume} label={<span>{presentation === "full" ? copy.small : copy.legend}</span>} />
+      {/* "One mark each" explains the tally, so it is shown only where marks are drawn (Tally writes a
+          party over 20 as a number). */}
+      <CostumeLabel
+        costume={copy.costume}
+        label={<span>{presentation === "full" && guests <= MAX_TALLY_MARKS ? copy.small : copy.legend}</span>}
+      />
       <div data-part="value">
         <SearchEcho kind="tally" count={guests} height={ECHO} />
         <p data-part="summary" id="party-summary">

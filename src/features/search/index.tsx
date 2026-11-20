@@ -26,11 +26,16 @@ function prefill(search: string): Partial<SearchState> {
   return decoded.ok ? decoded.state : decoded.partial;
 }
 
+/** One history entry of `/`: its prefill and notice are read once, then the door owns its draft. */
+function SearchEntry({ search, state }: { search: string; state: unknown }) {
+  const [initial] = useState(() => prefill(search));
+  const [invalid] = useState(() => readInvalid(state));
+  return <SearchDoor mode="page" initial={initial} invalid={invalid} />;
+}
+
 export default function SearchPage() {
   const location = useLocation();
   useRouteAnnouncer(doorCopy.routeName);
-  // Read once per visit: the door owns its draft after that.
-  const [initial] = useState(() => prefill(location.search));
-  const [invalid] = useState(() => readInvalid(location.state));
-  return <SearchDoor mode="page" initial={initial} invalid={invalid} />;
+  // React Router keeps this component between two `/` entries; a new entry gets a new door and draft.
+  return <SearchEntry key={location.key} search={location.search} state={location.state} />;
 }

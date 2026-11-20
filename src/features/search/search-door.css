@@ -197,7 +197,7 @@
   min-block-size: calc(var(--nd-target-min) + var(--nd-space-5));
 }
 
-[data-slot="search-door"] [data-part="value"] p {
+[data-slot="search-door"] [data-part="value"] :is(p, [data-part="caption"]) {
   margin: 0;
   color: var(--nd-bone-dim);
   font-size: var(--nd-text-1);
@@ -235,7 +235,8 @@
 [data-slot="search-door"] [data-field="sort"] [data-slot="select-trigger"] {
   inline-size: 100%;
   min-inline-size: 0;
-  background: var(--nd-veil);
+  /* Colour only: the shared invalid state draws its ember rule as a background image. */
+  background-color: var(--nd-veil);
   font-size: var(--nd-text-2);
   text-align: center;
 }
@@ -347,7 +348,7 @@
 [data-slot="search-door"] [data-part="stepper"] [data-slot="number-input-control"] {
   inline-size: 100%;
   min-inline-size: 0;
-  background: var(--nd-veil);
+  background-color: var(--nd-veil);
   font-size: var(--nd-text-4);
   text-align: center;
 }
@@ -462,13 +463,13 @@
   letter-spacing: 0;
 }
 
-[data-slot="search-door"] [data-part="go"] [data-slot="button"]:not([data-variant="primary"]) {
+[data-slot="search-door"] [data-part="go"] [data-slot="button"]:not([data-variant="primary"], [data-disabled]) {
   background: var(--nd-ground-raised);
   color: var(--nd-bone);
   box-shadow: inset 0 0 0 1px var(--nd-brass);
 }
 
-[data-slot="search-door"] [data-part="go"] [data-slot="button"]:not([data-variant="primary"]):focus-visible {
+[data-slot="search-door"] [data-part="go"] [data-slot="button"]:not([data-variant="primary"], [data-disabled]):focus-visible {
   box-shadow: var(--nd-shadow-focus), inset 0 0 0 1px var(--nd-brass);
 }
 
@@ -664,7 +665,8 @@
   /* Each date's echo sits over its own input; two echoes side by side do not fit a phone. */
   [data-slot="search-door"] [data-part="picker"] {
     grid-template-columns: minmax(0, 1fr) var(--nd-target-min);
-    grid-template-areas: "echo-in ." "in trigger" "echo-out ." "out .";
+    /* The trigger follows Check-out in the tab order, so it sits beside Check-out. */
+    grid-template-areas: "echo-in ." "in ." "echo-out ." "out trigger";
     column-gap: var(--nd-space-2);
   }
 
@@ -733,5 +735,11 @@
 
   [data-slot="search-door"] [data-slot="date-picker-content"] > div:first-child {
     grid-column: auto;
+  }
+
+  /* One month fits a 320 px screen: seven 44 px days and a small gutter. */
+  [data-slot="search-door"] [data-slot="date-picker-content"] {
+    max-inline-size: 100vw;
+    padding: var(--nd-space-1);
   }
 }

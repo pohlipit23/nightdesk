@@ -26,7 +26,7 @@ export interface PlacesLookup {
   places: Place[];
   /** `loading` from the first keystroke until the answer for the current text arrives. */
   status: PlacesStatus;
-  /** True when `places` is the answer for the current text. */
+  /** True when `places` is the answer for the current text, so its rows may be chosen. */
   answered: boolean;
   /** Repeats the lookup at once with the current text ("Try again"). */
   retry: () => void;
@@ -37,14 +37,22 @@ export const canLookUp = (text: string): boolean => Array.from(text.trim()).leng
 
 interface Answers {
   places: Place[];
-  /** The text `places` answers. */
-  answered: string | null;
-  /** The text whose lookup failed last. */
-  failed: string | null;
+  /** The lookup generation `places` answers. */
+  answered: number;
+  /** The lookup generation whose request failed last. */
+  failed: number;
 }
 
 export function usePlaces(text: string, deps: PlacesDeps = realDeps): PlacesLookup {
-  const [answers, setAnswers] = useState<Answers>({ places: [], answered: null, failed: null });
+  // Each change of text is a new lookup generation, so an answer for an earlier visit of the same text
+  // never counts as the answer for this one. Adjusted during render, as React advises for derived state.
+  const [current, setCurrent] = useState({ text, generation: 0 });
+  let generation = current.generation;
+  if (current.text !== text) {
+    generation = current.generation + 1;
+    setCurrent({ text, generation });
+  }
+  const [answers, setAnswers] = useState<Answers>({ places: [], answered: -1, failed: -1 });
   const inflight = useRef<AbortController | null>(null);
   const timer = useRef<{ id: unknown } | null>(null);
 
@@ -58,21 +66,21 @@ export function usePlaces(text: string, deps: PlacesDeps = realDeps): PlacesLook
   }, [deps]);
 
   const run = useCallback(
-    (q: string) => {
+    (q: string, gen: number) => {
       cancel();
       const controller = new AbortController();
       inflight.current = controller;
-      setAnswers((a) => (a.failed === null ? a : { ...a, failed: null }));
+      setAnswers((a) => (a.failed === gen ? { ...a, failed: -1 } : a));
       deps.fetchPlaces(q, controller.signal).then(
         (places) => {
           if (controller.signal.aborted) return;
           inflight.current = null;
-          setAnswers({ places, answered: q, failed: null });
+          setAnswers({ places, answered: gen, failed: -1 });
         },
         () => {
           if (controller.signal.aborted) return;
           inflight.current = null;
-          setAnswers((a) => ({ ...a, failed: q }));
+          setAnswers((a) => ({ ...a, failed: gen }));
         },
       );
     },
@@ -86,18 +94,18 @@ export function usePlaces(text: string, deps: PlacesDeps = realDeps): PlacesLook
     timer.current = handle;
     handle.id = deps.setTimer(() => {
       if (timer.current === handle) timer.current = null;
-      run(text);
+      run(text, generation);
     }, PLACES_QUIET_MS);
-  }, [text, cancel, run, deps]);
+  }, [text, generation, cancel, run, deps]);
 
   useEffect(() => cancel, [cancel]);
 
   const retry = useCallback(() => {
-    if (canLookUp(text)) run(text);
-  }, [run, text]);
+    if (canLookUp(text)) run(text, generation);
+  }, [run, text, generation]);
 
   if (!canLookUp(text)) return { places: [], status: "idle", answered: false, retry };
-  if (answers.failed === text) return { places: answers.places, status: "error", answered: false, retry };
-  if (answers.answered === text) return { places: answers.places, status: "idle", answered: true, retry };
+  if (answers.failed === generation) return { places: answers.places, status: "error", answered: false, retry };
+  if (answers.answered === generation) return { places: answers.places, status: "idle", answered: true, retry };
   return { places: answers.places, status: "loading", answered: false, retry };
 }

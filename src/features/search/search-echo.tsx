@@ -37,11 +37,24 @@ function useRoom<T extends HTMLElement>() {
   return [ref, room] as const;
 }
 
+/**
+ * The scale that keeps a drawing at the smallest mark inside `room` px, or 1 when it fits. Only a long word
+ * on a phone needs it ("BRINDLE BAY" in 374 px); the mock scales its word to fit the same way.
+ */
+export function fitScale(height: number, boxWidth: number, room: number): number {
+  if (!(room > 0) || !(boxWidth > 0)) return 1;
+  const width = (boxWidth * height) / CELL_H;
+  return width > room ? room / width : 1;
+}
+
 function TextEcho({ text, height, chosen }: { text: string; height: number; chosen?: boolean }) {
   const [ref, room] = useRoom<HTMLSpanElement>();
+  const box = rakedBox(text).width;
+  const h = fitHeight(height, box, room);
+  const scale = fitScale(h, box, room);
   return (
-    <span ref={ref} data-part="echo" aria-hidden="true">
-      <RakedText text={text} height={fitHeight(height, rakedBox(text).width, room)} chosen={chosen} />
+    <span ref={ref} data-part="echo" aria-hidden="true" style={scale < 1 ? { scale: String(scale), transformOrigin: "0 50%" } : undefined}>
+      <RakedText text={text} height={h} chosen={chosen} />
     </span>
   );
 }

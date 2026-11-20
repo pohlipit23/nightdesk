@@ -1,12 +1,12 @@
 // Sort and filters on the search door (Requirement 8): Maximum total price with its raked echo, Stars,
 // Hotel name contains, Sort by, and Clear filters while any filter is set. In place, a sort or Stars change
 // applies at once, and a price or name value applies after 400 ms unchanged or on Enter (R04.8.3).
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { DEFAULT_CURRENCY } from "../../../shared/currency";
 import { Button } from "../../components/button";
 import { Checkbox, CheckboxGroup, CheckboxIndicator } from "../../components/checkbox";
-import { Field, FieldError, FieldLabel } from "../../components/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/field";
 import { Input } from "../../components/input";
 import { NumberInput, NumberInputControl } from "../../components/number-input";
 import { Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "../../components/select";
@@ -15,7 +15,7 @@ import type { SortValue } from "../../lib/handoff/search-url";
 import { mark } from "../../theme/tokens";
 import { doorCopy, nameFilterError, priceCaption, priceMaxError, SORT_OPTIONS, starsOptionLabel } from "./copy";
 import { CostumeLabel } from "./costume-label";
-import { clearFilters, hasFilters } from "./form-draft";
+import { clearFilters, hasFilters, nameValid, priceValid } from "./form-draft";
 import type { FormDraft } from "./form-draft";
 import { SearchEcho } from "./search-echo";
 
@@ -31,8 +31,11 @@ export interface SortAndFiltersProps {
   onApply?: (d: FormDraft) => void;
 }
 
-const priceValid = (n: number | null) => n === null || (Number.isInteger(n) && n >= 1 && n <= MAX_PRICE_FILTER);
-const nameValid = (s: string) => Array.from(s.trim()).length <= MAX_HOTEL_NAME_FILTER;
+/** The typed price text: empty (no filter) or a whole number in range. Anything else is refused (R04.8.12). */
+const priceTextValid = (text: string): boolean => {
+  const t = text.trim();
+  return t === "" || (/^\d{1,7}$/.test(t) && priceValid(Number(t)));
+};
 
 /** "3 stars" split for the cell: the number large, the noun small. */
 function starsParts(stars: number): [string, string] {
@@ -43,6 +46,13 @@ function starsParts(stars: number): [string, string] {
 
 export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sortCell = useRef<HTMLDivElement>(null);
+  // The price as typed. The Number Input clamps a typed value into range when it commits, so the text is
+  // checked first: an out-of-range entry shows the error and keeps the last valid ceiling in force.
+  const priceText = useRef("");
+  const [priceRefused, setPriceRefused] = useState(false);
+  // An input method editor is composing the name: the draft follows, but nothing applies until it ends.
+  const composing = useRef(false);
   const stopTimer = () => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
@@ -68,13 +78,22 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
     else applySoon(next);
   };
   const onEnter = (event: KeyboardEvent) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     event.preventDefault();
     applyNow(draft);
   };
+  const onPriceEnter = (event: KeyboardEvent) => {
+    if (event.key !== "Enter") return;
+    if (!priceTextValid(priceText.current)) {
+      event.preventDefault();
+      setPriceRefused(true);
+      return;
+    }
+    onEnter(event);
+  };
 
   const currency = draft.currency ?? DEFAULT_CURRENCY;
-  const priceOk = priceValid(draft.priceMax);
+  const priceOk = priceValid(draft.priceMax) && !priceRefused;
   const nameOk = nameValid(draft.name);
 
   return (
@@ -88,7 +107,7 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
                 <SearchEcho kind="text" text={String(draft.priceMax)} height={ECHO} chosen />
               )}
             </span>
-            <p data-part="caption">{priceCaption(currency)}</p>
+            <FieldDescription data-part="caption">{priceCaption(currency)}</FieldDescription>
           </div>
           <NumberInput
             value={draft.priceMax}
@@ -96,9 +115,21 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
             max={MAX_PRICE_FILTER}
             step={1}
             format={{ useGrouping: false, maximumFractionDigits: 0 }}
-            onValueChange={(v) => change((d) => ({ ...d, priceMax: v }), "soon")}
+            onValueChange={(v, details) => {
+              if (details.reason === "input-commit" && !priceTextValid(priceText.current)) {
+                setPriceRefused(true);
+                return;
+              }
+              setPriceRefused(false);
+              if (v !== draft.priceMax) change((d) => ({ ...d, priceMax: v }), "soon");
+            }}
           >
-            <NumberInputControl onKeyDown={onEnter} />
+            <NumberInputControl
+              onInput={(event) => {
+                priceText.current = event.currentTarget.value;
+              }}
+              onKeyDown={onPriceEnter}
+            />
           </NumberInput>
           {!priceOk && <FieldError match>{priceMaxError}</FieldError>}
         </Field>
@@ -147,6 +178,16 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
             autoComplete="off"
             onChange={(event) => {
               const name = event.currentTarget.value;
+              if (composing.current) onDraft((d) => ({ ...d, name }));
+              else change((d) => ({ ...d, name }), "soon");
+            }}
+            onCompositionStart={() => {
+              composing.current = true;
+              stopTimer();
+            }}
+            onCompositionEnd={(event) => {
+              composing.current = false;
+              const name = event.currentTarget.value;
               change((d) => ({ ...d, name }), "soon");
             }}
             onKeyDown={onEnter}
@@ -155,7 +196,7 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
         </Field>
       </div>
 
-      <div data-part="cell" data-field="sort">
+      <div data-part="cell" data-field="sort" ref={sortCell}>
         <Select<SortValue>
           value={draft.sort}
           items={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
@@ -179,7 +220,16 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
 
       {hasFilters(draft) && (
         <div data-part="clear">
-          <Button onClick={() => change(clearFilters, "now")}>{doorCopy.clearFilters}</Button>
+          <Button
+            onClick={() => {
+              // The button leaves once nothing is filtered, so focus moves to Sort by, the next control.
+              sortCell.current?.querySelector<HTMLElement>('[data-slot="select-trigger"]')?.focus();
+              setPriceRefused(false);
+              change(clearFilters, "now");
+            }}
+          >
+            {doorCopy.clearFilters}
+          </Button>
         </div>
       )}
     </>

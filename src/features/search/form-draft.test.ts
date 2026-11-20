@@ -98,19 +98,19 @@ describe("room edits", () => {
 describe("toState", () => {
   it("lists every reason in field order while nothing is chosen", () => {
     const result = toState(draftFrom({}), TODAY);
-    expect(result).toEqual({ ok: false, reasons: [doorCopy.reasons.chooseDestination, doorCopy.reasons.chooseDates] });
+    expect(result).toEqual({ ok: false, reasons: [doorCopy.reasons.chooseDestination, doorCopy.reasons.chooseDates], datesInvalid: false });
   });
 
   it("names the stay rule when the picker holds a date it refuses", () => {
     const result = toState(ready({ range: null, rangeInvalid: true }), TODAY);
-    expect(result).toEqual({ ok: false, reasons: [stayDatesError(lastCheckInText(TODAY))] });
+    expect(result).toEqual({ ok: false, reasons: [stayDatesError(lastCheckInText(TODAY))], datesInvalid: true });
     expect(lastCheckInText(TODAY)).toBe("20 Nov 2027");
   });
 
   it("asks for each missing child age", () => {
     const d = setChildren(setRoomCount(ready(), 2), 1, 2);
     const result = toState(setAge(d, 1, 0, 7), TODAY);
-    expect(result).toEqual({ ok: false, reasons: [enterAgeReason(2, 2)] });
+    expect(result).toEqual({ ok: false, reasons: [enterAgeReason(2, 2)], datesInvalid: false });
   });
 
   it("builds a normalized state with only the filters that are set", () => {
@@ -127,6 +127,21 @@ describe("toState", () => {
         filter: { stars: [4, 5], name: "Inn" },
       },
     });
+  });
+
+  it("blocks while the picker holds refused text, even with an earlier range still held", () => {
+    expect(toState(ready({ rangeInvalid: true }), TODAY)).toMatchObject({ ok: false, datesInvalid: true });
+  });
+
+  it("keeps check-out within the picker's year: day 365 is allowed, day 366 is not", () => {
+    expect(toState(ready({ range: [addDays(TODAY, 363), addDays(TODAY, 365)] }), TODAY).ok).toBe(true);
+    expect(toState(ready({ range: [addDays(TODAY, 364), addDays(TODAY, 366)] }), TODAY)).toMatchObject({ ok: false, datesInvalid: true });
+  });
+
+  it("refuses a room whose ages do not match its children", () => {
+    const d = ready();
+    const broken = { ...d, rooms: [{ adults: 2, children: 1, ages: [] }] };
+    expect(toState(broken, TODAY).ok).toBe(false);
   });
 
   it("refuses a past check-in and a stay over 30 nights", () => {
@@ -281,6 +296,8 @@ describe("properties", () => {
         const reference =
           chosen &&
           range !== null &&
+          !rangeInvalid &&
+          range[1] <= addDays(today, 365) &&
           agesOk &&
           validateSearchRequest(
             { checkIn: range[0], checkOut: range[1], rooms: rooms.map((r) => ({ adults: r.adults, children: r.ages as number[] })) },

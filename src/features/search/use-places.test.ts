@@ -71,6 +71,20 @@ describe("usePlaces", () => {
     expect(result.current.places).toEqual([SALTMERE]);
   });
 
+  it("does not count an answer for an earlier visit of the same text as current", async () => {
+    const h = harness();
+    const { result, rerender } = renderHook(({ text }) => usePlaces(text, h.deps), { initialProps: { text: "Bri" } });
+    h.flush();
+    await act(async () => h.calls[0]?.resolve([BRINDLE]));
+    expect(result.current.answered).toBe(true);
+    rerender({ text: "Sal" });
+    rerender({ text: "Bri" });
+    expect(result.current).toMatchObject({ status: "loading", answered: false });
+    h.flush();
+    await act(async () => h.calls[1]?.resolve([SALTMERE]));
+    expect(result.current).toMatchObject({ places: [SALTMERE], status: "idle", answered: true });
+  });
+
   it("aborts an unfinished request when the text falls under 3 characters", () => {
     const h = harness();
     const { result, rerender } = renderHook(({ text }) => usePlaces(text, h.deps), { initialProps: { text: "Bri" } });

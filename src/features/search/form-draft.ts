@@ -13,6 +13,7 @@ import { MAX_HOTEL_NAME_FILTER, MAX_PRICE_FILTER, normalizeSearchState } from ".
 import type { SearchState, SortValue } from "../../lib/handoff/search-url";
 import {
   adultsLabel,
+  childrenLabel,
   doorCopy,
   enterAgeReason,
   nameFilterError,
@@ -158,58 +159,83 @@ export function lastCheckInText(todayIso: string): string {
   return short === "" ? last : `${short} ${last.slice(0, 4)}`;
 }
 
-/** The trimmed name filter, or the error when it is too long. */
-function nameFilter(name: string): { ok: true; value: string } | { ok: false } {
-  const trimmed = name.trim();
-  return Array.from(trimmed).length > MAX_HOTEL_NAME_FILTER ? { ok: false } : { ok: true, value: trimmed };
+/** A price ceiling the filter accepts: empty (no filter) or a whole number from 1 to 999,999 (R04.8.2). */
+export const priceValid = (n: number | null): boolean => n === null || isWhole(n, 1, MAX_PRICE_FILTER);
+/** A name filter the filter accepts: at most 60 characters once trimmed (R04.8.2). */
+export const nameValid = (name: string): boolean => Array.from(name.trim()).length <= MAX_HOTEL_NAME_FILTER;
+
+/** The sort and filter part of a search, from the draft; null while a filter value is not valid. */
+function sortAndFilter(d: FormDraft): Pick<SearchState, "sort" | "filter"> | null {
+  if (!priceValid(d.priceMax) || !nameValid(d.name)) return null;
+  const out: Pick<SearchState, "sort" | "filter"> = {};
+  if (d.sort !== "recommended") out.sort = d.sort;
+  // Empty parts are dropped by normalizeSearchState.
+  out.filter = { stars: [...d.stars], name: d.name };
+  if (d.priceMax !== null) out.filter.priceMax = d.priceMax;
+  return out;
 }
+
+/** Why the dates stop Knock, or null when they are fine (R04.2.5). */
+function datesReason(d: FormDraft, todayIso: string): string | null {
+  const rule = stayDatesError(lastCheckInText(todayIso));
+  // Text the picker refuses blocks Knock even while an earlier valid range is still held.
+  if (d.rangeInvalid) return rule;
+  if (d.range === null) return doorCopy.reasons.chooseDates;
+  const [checkIn, checkOut] = d.range;
+  const dates = validateSearchRequest({ checkIn, checkOut, rooms: [{ adults: 1, children: [] }] }, todayIso);
+  // The picker's max: check-out at most today plus 365 days, inclusive (R04.2.2).
+  if (!dates.ok || checkOut > addDays(todayIso, BOOKING_HORIZON_DAYS)) return rule;
+  return null;
+}
+
+export type DraftResult =
+  | { ok: true; state: SearchState }
+  | {
+      ok: false;
+      reasons: string[];
+      /** True when the dates break the stay rule (not merely missing): the Field error shows. */
+      datesInvalid: boolean;
+    };
 
 /**
  * The search the draft describes, or the reasons Knock is disabled, in field order (R04.4.1). `ok` exactly
- * when a place is chosen, the dates pass the shared rules for the guest's local today, and every room count
- * and child age is a whole number in range (P04.17).
+ * when a place is chosen, the dates pass the shared rules for the guest's local today and the picker's
+ * one-year limit, and every room count and child age is a whole number in range (P04.17).
  */
-export function toState(
-  d: FormDraft,
-  todayIso: string,
-): { ok: true; state: SearchState } | { ok: false; reasons: string[] } {
+export function toState(d: FormDraft, todayIso: string): DraftResult {
   const reasons: string[] = [];
   if (d.location === null) reasons.push(doorCopy.reasons.chooseDestination);
 
-  if (d.range === null) {
-    reasons.push(d.rangeInvalid ? stayDatesError(lastCheckInText(todayIso)) : doorCopy.reasons.chooseDates);
-  } else {
-    const [checkIn, checkOut] = d.range;
-    const dates = validateSearchRequest({ checkIn, checkOut, rooms: [{ adults: 1, children: [] }] }, todayIso);
-    if (!dates.ok) reasons.push(stayDatesError(lastCheckInText(todayIso)));
-  }
+  const dates = datesReason(d, todayIso);
+  if (dates !== null) reasons.push(dates);
 
   if (!isWhole(d.rooms.length, 1, MAX_ROOMS)) reasons.push(rangeError(doorCopy.guests.rooms, 1, MAX_ROOMS));
   d.rooms.forEach((room, r) => {
     if (!isWhole(room.adults, 1, MAX_ADULTS)) reasons.push(rangeError(adultsLabel(r + 1), 1, MAX_ADULTS));
+    // One age per declared child, so a search never drops a child the guest counted.
+    if (!isWhole(room.children, 0, MAX_CHILDREN) || room.ages.length !== room.children) {
+      reasons.push(rangeError(childrenLabel(r + 1), 0, MAX_CHILDREN));
+    }
     room.ages.forEach((age, c) => {
       if (!isWhole(age, 0, MAX_CHILD_AGE)) reasons.push(enterAgeReason(c + 1, r + 1));
     });
   });
 
-  if (d.priceMax !== null && !isWhole(d.priceMax, 1, MAX_PRICE_FILTER)) reasons.push(priceMaxError);
-  const name = nameFilter(d.name);
-  if (!name.ok) reasons.push(nameFilterError);
+  if (!priceValid(d.priceMax)) reasons.push(priceMaxError);
+  if (!nameValid(d.name)) reasons.push(nameFilterError);
 
-  if (reasons.length > 0 || d.location === null || d.range === null || !name.ok) return { ok: false, reasons };
+  const filters = sortAndFilter(d);
+  if (reasons.length > 0 || d.location === null || d.range === null || filters === null) {
+    return { ok: false, reasons, datesInvalid: dates !== null && dates !== doorCopy.reasons.chooseDates };
+  }
 
-  const filter: NonNullable<SearchState["filter"]> = {};
-  if (d.stars.length > 0) filter.stars = [...d.stars];
-  if (d.priceMax !== null) filter.priceMax = d.priceMax;
-  if (name.value !== "") filter.name = name.value;
   const state: SearchState = {
     location: { ...d.location },
     checkIn: d.range[0],
     checkOut: d.range[1],
     rooms: d.rooms.map((room) => ({ adults: room.adults as number, children: room.ages as number[] })),
+    ...filters,
   };
-  if (d.sort !== "recommended") state.sort = d.sort;
-  if (Object.keys(filter).length > 0) state.filter = filter;
   if (d.currency !== undefined) state.currency = d.currency;
   return { ok: true, state: normalizeSearchState(state) };
 }
@@ -219,21 +245,13 @@ export function toState(
  * or null while a filter value is not valid (R04.8.12: the last valid filter stays in force).
  */
 export function withSortAndFilters(base: SearchState, d: FormDraft): SearchState | null {
-  if (d.priceMax !== null && !isWhole(d.priceMax, 1, MAX_PRICE_FILTER)) return null;
-  const name = nameFilter(d.name);
-  if (!name.ok) return null;
-  const filter: NonNullable<SearchState["filter"]> = {};
-  if (d.stars.length > 0) filter.stars = [...d.stars];
-  if (d.priceMax !== null) filter.priceMax = d.priceMax;
-  if (name.value !== "") filter.name = name.value;
+  const filters = sortAndFilter(d);
+  if (filters === null) return null;
   const next: SearchState = { ...base };
   delete next.sort;
   delete next.filter;
-  if (d.sort !== "recommended") next.sort = d.sort;
-  if (Object.keys(filter).length > 0) next.filter = filter;
-  return normalizeSearchState(next);
+  return normalizeSearchState({ ...next, ...filters });
 }
-
 /** True while any filter is set (Clear filters shows, R04.8.6). */
 export function hasFilters(d: Pick<FormDraft, "stars" | "priceMax" | "name">): boolean {
   return d.stars.length > 0 || d.priceMax !== null || d.name.trim() !== "";

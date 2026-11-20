@@ -15,20 +15,36 @@ const PlacesEnvelopeSchema = z.object({ data: PlacesResponseSchema });
 type Fetcher = <T>(path: string, init?: RequestInit) => Promise<T>;
 
 /**
+ * The trimmed query cut to the Worker's limit. The Worker counts UTF-16 code units (zod `max`), so this
+ * does too, without splitting a surrogate pair.
+ */
+export function placesQuery(q: string): string {
+  const trimmed = q.trim();
+  if (trimmed.length <= MAX_PLACES_QUERY) return trimmed;
+  const cut = trimmed.slice(0, MAX_PLACES_QUERY);
+  const last = cut.charCodeAt(cut.length - 1);
+  return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
+}
+
+/** The identity of a place: a city code and an airport code may share an id, so the type is part of it. */
+export const placeKey = (place: Pick<Place, "id" | "locationType">): string => `${place.locationType}:${place.id}`;
+
+/**
  * The places matching `q`, in the order the response gave them. Rows with a blank id or name are dropped
- * (they could not be chosen or shown), a repeated id keeps its first row, and at most MAX_PLACES are kept.
- * Rejects with the ApiClientError of a failed request, or an Error for a body that is not a places list.
+ * (they could not be chosen or shown), a repeated place keeps its first row, and at most MAX_PLACES are
+ * kept. Rejects with the ApiClientError of a failed request, or an Error for a body that is not a list.
  */
 export async function fetchPlaces(q: string, signal: AbortSignal, get: Fetcher = apiFetch): Promise<Place[]> {
-  const query = Array.from(q.trim()).slice(0, MAX_PLACES_QUERY).join("");
+  const query = placesQuery(q);
   const body = await get<unknown>(`/api/places?q=${encodeURIComponent(query)}`, { signal });
   const parsed = PlacesEnvelopeSchema.safeParse(body);
   if (!parsed.success) throw new Error("The places response was not a list of places.");
   const seen = new Set<string>();
   const places: Place[] = [];
   for (const place of parsed.data.data.places) {
-    if (place.id.trim() === "" || place.name.trim() === "" || seen.has(place.id)) continue;
-    seen.add(place.id);
+    const key = placeKey(place);
+    if (place.id.trim() === "" || place.name.trim() === "" || seen.has(key)) continue;
+    seen.add(key);
     places.push(place);
     if (places.length === MAX_PLACES) break;
   }
