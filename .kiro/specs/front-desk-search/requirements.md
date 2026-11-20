@@ -6,11 +6,11 @@ Front desk search is the first two scenes of the stay in Night Desk: the search 
 
 Source brief: `docs/handoff/04-front-desk-search.md`. Requirement IDs `R04.x.y` and property IDs `P04.x` from the brief are kept. A criterion marked (changed) or (new) in the brief keeps that history in the brief; this document does not repeat the markers.
 
-Out of scope: backend routes (partner-proxy spec), the shared components `RakedText`, `Tally`, the Progress wrapper, the dial and the sound engine (design-system spec), the hotel page, key rack and price breakdown (brief 05, including the walk-in transition, R05.9.1), and a map of results except as the stretch in Requirement 14. Phase 2 features are not built here. Briefs 05 and 06 have no spec yet and are not started by this spec.
+Out of scope: backend routes (partner-proxy spec), the shared components `RakedText`, `Tally`, the Progress wrapper, the dial and the sound engine (design-system spec), the hotel page, key rack and price breakdown (brief 05, including the walk-in transition, R05.9.1), and a map of results except as the stretch in Requirement 14. Phase 2 features are not built here. Briefs 05 and 06 have their own specs (`property-and-key-rack`, `guest-ledger-and-payment-page`) and are not started by this spec.
 
 Reconciliation with the code and specs as they stand on 2026-11-20 (these decisions bind the design):
 
-- Search location types are `place_id`, `city_code` and `airport_code` only. The brief's `property_id` is dropped because partner-proxy R5.16 rejects it. Hotels listed in the Destination suggestions are searched by their place id.
+- Search location types are `place_id`, `city_code` and `airport_code` only. The brief's `property_id` is dropped because partner-proxy R5.16 rejects it (owner rule). Hotels listed in the Destination suggestions are searched by their place id. This spec has no `property_id` path of any kind; the property-limited search of brief 05 (R05.7.3) is the 05 spec's, with its own stopgap.
 - `GET /api/places` returns `{ places }` only, each with `id`, `name` and `locationType`. The brief's two labelled groups ("Places", "Hotels") are therefore built only from the groups the response supports. The grouping rule is in Requirement 1.
 - `searchId` is bound to the session by the Worker. The SPA passes it back exactly as received.
 - `filter.priceMax` is the whole-stay price for all rooms together, in major units of the search currency.
@@ -18,12 +18,18 @@ Reconciliation with the code and specs as they stand on 2026-11-20 (these decisi
 - `SoundCue` in `src/sound/sound-state.ts` currently lists `door-knock`, `key-jingle` and `pen-scratch`. The cue id `ambient-hall` named by the brief and `copy-voice.md` does not exist yet. This spec does not edit the sound engine. The ambient bed is a design-system dependency noted in Open items.
 - The search lifetime of 15 minutes (plan section on offers living minutes, and R05.7.1) has no shared constant yet. This spec adds `SEARCH_LIFETIME_MS` in `shared/` and brief 05 reuses it.
 - `src/features/search/index.tsx` and `src/features/search/results-page.tsx` exist as placeholders and are replaced. Routes are already registered by the foundation spec and are not changed.
+- File names follow the kebab-case rule of `structure.md`. The brief's `hallGeometry.ts`, `doorSignal.ts`, `heldRun.ts`, `searchParams.ts` and `useHotelSearch.ts` are `hall-geometry.ts`, `door-signal.ts`, `held-run.ts`, `search-url.ts` and `use-hotel-search.ts`. Where a criterion below names `hallGeometry.ts`, it means `hall-geometry.ts`.
+- Features do not import from each other, and brief 05 reads the door signal, the URL encoding and the navigation state. Those three modules therefore live in `src/lib/handoff/`, not in `src/features/search/`. This is a deviation from brief 04, which places the door signal and the URL encoding in `features/search`; the structure rule wins (coordinator 2026-11-20).
+- The hand-over to brief 05 is decided (coordinator 2026-11-20): `/hotel/:id?<exact /results query>` with the navigation state `HotelNavState` `{ v: 1, searchId, searchStartedAt, hotelName, doorIndex }`. The `searchId` never goes in a URL. The Door_Signal also carries the search currency so brief 05 can request rooms before its route loads.
+- The installed UI SDK Listbox separates the highlighted option from selection when `activation="manual"` is set, so the Hotel_List is a Listbox, not a list of Buttons (criterion 7.16 does not apply).
+- `RakedText` drops characters it cannot draw (anything other than A to Z, 0 to 9, plus and space, after accents are removed) and reads motion from `useFrightView()`. Both open questions of the brief on `RakedText` are settled by the design-system code.
+- The Date Picker counts both endpoints in `minDays` and `maxDays`, and `Tally` draws at most 20 marks (`MAX_TALLY_MARKS`) and shows the count in type above that. Criteria 2.2 and 3.9 state the resulting values.
 
 Constraints from workspace steering that apply to every requirement below:
 
 - Only `src/lib/api/` calls `fetch`. The SSE reader lives there; features use its typed functions.
 - Features do not import from each other. `src/` never imports from `worker/`. Shared schemas come from `shared/`.
-- Only `RakedText` and `Tally` draw raked marks. No feature draws its own.
+- Only `RakedText` and `Tally` draw raked marks. No feature draws its own. Claw marks on hall doors are Scenery drawn by `ClawMarks` (`src/components/claw-marks.tsx`), a primitive of the same family built only on `raked-drawing.tsx`.
 - Colours, spacing, radii, fonts and durations come from tokens. The 3D geometry numbers are the one exception and live only in `hallGeometry.ts`.
 - Partner text (hotel names, addresses) renders as text, never as HTML.
 - Tests run with `FIXTURE_MODE="true"`, with an injected clock and seeded fast-check runs. No test calls the live partner API.
@@ -85,7 +91,7 @@ Constraints from workspace steering that apply to every requirement below:
 #### Acceptance Criteria
 
 1. THE Search_Door SHALL render the Date Picker with `mode="range"`, the label "Stay dates", `startName="checkin"` and `endName="checkout"`. [R04.2.1]
-2. THE Search_Door SHALL set the Date Picker `min` to today in the guest's local date, `max` to today plus 365 days (inclusive), `minDays` to 1 and `maxDays` to 30. WHEN the guest's local date changes while the Search_Door is open, THE Search_Door SHALL recompute `min` and `max` from the new date within 60 seconds and SHALL keep any chosen dates that are still inside the new range. [R04.2.2]
+2. THE Search_Door SHALL set the Date Picker `min` to today in the guest's local date, `max` to today plus 365 days (inclusive), and `minDays` and `maxDays` so that a stay is 1 to 30 nights. The installed Date Picker counts both endpoints, so the props are `minDays={2}` and `maxDays={31}`. WHEN the guest's local date changes while the Search_Door is open, THE Search_Door SHALL recompute `min` and `max` from the new date within 60 seconds and SHALL keep any chosen dates that are still inside the new range. [R04.2.2]
 3. WHILE the viewport is 768 px wide or more, THE Search_Door SHALL show 2 months side by side, and WHILE the viewport is narrower than 768 px, THE Search_Door SHALL show 1 month. WHEN the viewport width crosses 768 px, THE Search_Door SHALL switch the number of months shown without clearing the chosen dates. [R04.2.3]
 4. WHEN both dates are valid, THE Search_Door SHALL show the night count, equal to the calendar-day difference between check-out and check-in, in plain type next to the field, for example "3 nights" and "1 night". IF either date is missing or invalid, THEN THE Search_Door SHALL show no night count. [R04.2.4]
 5. IF a typed date is unparseable, is outside the allowed range, or gives a stay shorter than 1 night or longer than 30 nights, THEN THE Search_Door SHALL show a Field error that states the allowed range and the allowed stay length, SHALL keep the typed text in the field, and SHALL keep the search Button disabled until both dates are valid. [R04.2.5]
@@ -106,7 +112,7 @@ Constraints from workspace steering that apply to every requirement below:
 6. WHEN the Rooms value is lowered, THE Search_Door SHALL remove the rooms numbered above the new value, including their adult, children and age inputs, and SHALL keep the adults count, children count and child ages of each remaining room unchanged. [R04.3.4]
 7. WHEN the Rooms value is raised, THE Search_Door SHALL add rooms with the defaults of criterion 1 and SHALL keep the values of existing rooms unchanged. [R04.3.4]
 8. WHEN the children count of a room is lowered, THE Search_Door SHALL remove the age inputs of the highest-numbered children and SHALL keep the ages of the remaining children unchanged. [R04.3.2]
-9. WHILE the Fright_Level is not `lights-on`, THE Search_Door SHALL draw the party with `Tally`, one mark per guest across all rooms (adults plus children, from 1 to 40 marks), marked `aria-hidden="true"`, with the summary of criterion 5 in plain type beside the Tally. [R04.3.5]
+9. WHILE the Fright_Level is not `lights-on`, THE Search_Door SHALL draw the party with `Tally`, one mark per guest across all rooms (adults plus children, 1 to 40 guests; above the 20 marks `Tally` can draw, `Tally` shows the count in type), marked `aria-hidden="true"`, with the summary of criterion 5 in plain type beside the Tally. [R04.3.5]
 10. WHILE the Fright_Level is `lights-on`, THE Search_Door SHALL draw no Tally and SHALL show the summary of criterion 5 in plain type. [R04.13.1]
 
 ### Requirement 4: Submit and URL state
@@ -140,7 +146,7 @@ Constraints from workspace steering that apply to every requirement below:
 6. WHEN a search starts, THE Live_Region SHALL announce "Searching for hotels" exactly once. WHEN a search completes, THE Live_Region SHALL announce "N hotels found", where N is the number of hotels, or "No hotels found" if N is 0, exactly once. Between those two announcements THE Live_Region SHALL announce nothing except a Current_Door change (R04.11.9). [R04.5.6]
 7. WHILE the Fright_Level is `lights-on` or Reduced_Motion applies, THE Hall SHALL switch each Lamp on without flicker and SHALL run no ambient flicker animation. [R04.5.7]
 8. WHILE the Fright_Level is not `lights-on` and Reduced_Motion does not apply, THE Hall SHALL flash any single Lamp at most once in any 1000 ms window. [R04.5.7]
-9. THE Hall SHALL take the lit Lamp count from the pure function `litLamps(received, previous)` in `lamps.ts`, which returns a value that is at least `previous`, at most `received`, and at least 0. [R04.5.8]
+9. THE Hall SHALL take the lit Lamp count from the pure function `litLamps(received, previous)` in `lamps.ts`, which, for any `previous` not above `received` (within one search `received` never falls), returns a value that is at least `previous`, at most `received`, and at least 0, and for a `previous` above `received` returns `received`. [R04.5.8]
 10. WHEN a search restarts, THE Hall SHALL put out all Lamps, and THE Hall SHALL NOT put out any Lamp at any other time (R04.8.3, R04.11.13). [R04.5.8]
 11. IF a search ends in an error before it completes, THEN THE Hall SHALL keep the Lamps already lit, light no further Lamp, play no `door-knock` cue, and show an error indication to the guest. THE Live_Region SHALL announce that error exactly once instead of the completion announcement. [R04.5.6]
 
@@ -151,7 +157,7 @@ Constraints from workspace steering that apply to every requirement below:
 #### Acceptance Criteria
 
 1. WHEN a `results` frame arrives on the search stream, THE Search_Stream_Client SHALL read `POST /api/search/stream` with fetch and a stream reader, append each hotel in the frame to the hotels already received in arrival order, and discard any hotel whose `id` matches a hotel already received. [R04.6.1]
-2. IF the stream request fails before the first frame arrives (network error, non-success response, or a response with no readable body), THEN THE Search_Stream_Client SHALL fall back to `POST /api/search` and repeat the same request every 1.5 seconds, measured from the start of one request to the start of the next, while the latest `progress` value is below 1. [R04.6.2]
+2. IF the stream request fails before the first frame arrives (network error, a non-success response without an Api_Error body, or a response with no readable body), THEN THE Search_Stream_Client SHALL fall back to `POST /api/search` and repeat the same request every 1.5 seconds, measured from the start of one request to the start of the next, while the latest `progress` value is below 1. [R04.6.2]
 3. WHEN a fallback response reports `progress` of 1, THE Search_Stream_Client SHALL stop repeating the request and mark the search complete. [R04.6.2]
 4. IF a fallback request fails, THEN THE Search_Stream_Client SHALL end the search with the resulting Api_Error and keep the hotels already received. [R04.6.2]
 5. IF no `done` frame and no `progress` of 1 arrives within 45 seconds of the search start, THEN THE Hall SHALL abort the running request, keep the hotels already shown, and show a notice with a "Search again" action. [R04.6.3]
@@ -161,6 +167,7 @@ Constraints from workspace steering that apply to every requirement below:
 9. WHEN the stream sends a frame of type `error`, THE Search_Stream_Client SHALL end the search with that Api_Error, keep the hotels already received, and not start the fallback. [R04.6.1]
 10. THE SSE_Parser SHALL produce the same sequence of frames from the same bytes however the bytes are split across reads, including splits inside a line, inside a multi-byte character, and between a carriage return and a line feed. [R04.6.1]
 11. THE SSE_Parser SHALL ignore SSE comment lines, and SHALL ignore a frame that is not valid JSON or fails the `StreamFrameSchema` of `shared/schemas/search.ts`, continuing to parse later frames. [R04.6.1]
+12. IF the stream request returns a non-success response with an Api_Error body (for example `rate_limited` or `invalid_request`), THEN THE Search_Stream_Client SHALL end the search with that Api_Error and SHALL NOT fall back to polling, so that the error states of Requirement 9 apply. [R04.6.2]
 
 ### Requirement 7: Results list
 
@@ -262,6 +269,8 @@ Constraints from workspace steering that apply to every requirement below:
 18. WHEN the Hall is first shown for a search, THE Hall SHALL move focus to the `h1` of `/results` once, and SHALL NOT move focus again when further results arrive. [R04.11.17]
 19. WHEN the guest presses a Button, clicks or taps the scene, or presses Arrow Up or Arrow Down, and the Current_Door is to change, THE Hall SHALL start the step down the hall, or apply the new Current_Door at once under reduced motion, within 100 ms of the input. [R04.11.4]
 20. WHEN the first results of a search arrive, THE Hall SHALL make the first Door the Current_Door. [R04.11.3]
+21. WHERE the mock places scratched tallies on the hall walls, THE Hall SHALL draw them only with `Tally`, bound to the number of nights of the stay (1 to `MAX_TALLY_MARKS`), marked `aria-hidden="true"`, with the night count present as plain text in each Hotel_List option label, and SHALL draw no wall tally when the night count is above `MAX_TALLY_MARKS`. (coordinator 2026-11-20)
+22. THE Hall SHALL draw any light at the mouth of the Hall as a fixture visibly different in form from a Lamp, outside the row of Lamps, marked `aria-hidden="true"`, and SHALL NOT count it in the lit Lamp count or in the progress value. (coordinator 2026-11-20)
 
 ### Requirement 12: Opening a door and coming back
 
@@ -270,7 +279,7 @@ Constraints from workspace steering that apply to every requirement below:
 #### Acceptance Criteria
 
 1. THE Hall SHALL route every way of opening a hotel (an option, the "Open the door" Button, a click on the Current_Door, and the side tap target) through one function. [R04.12.1]
-2. WHEN the guest opens a Door, THE Hall SHALL, in this order and without awaiting any network response, animation or sound, (a) emit the Door_Signal with the property id, the search id, the hotel name and the door index, (b) start navigation to `/hotel/:id` with the state of R04.7.4 plus the hotel name and the door index, and (c) hand the picture over to the walk-in transition of brief 05 (R05.9.1). [R04.12.2]
+2. WHEN the guest opens a Door, THE Hall SHALL, in this order and without awaiting any network response, animation or sound, (a) emit the Door_Signal with the property id, the search id, the hotel name, the door index and the search currency, (b) start navigation to `/hotel/:id` with the state of R04.7.4 plus the hotel name and the door index, and (c) hand the picture over to the walk-in transition of brief 05 (R05.9.1). [R04.12.2]
 3. WHEN a Door has been opened, THE Hall SHALL ignore keyboard, pointer and touch input for walking and for opening any Door until `/results` is shown again for the same search or the guest leaves the Hall. [R04.12.3]
 4. WHEN the guest opens a Door, THE Hall SHALL hold the Search_Run (hotels, `searchId`, start time, progress, `hasMore`) and the Current_Door index in memory under the Search_Key, replacing any Held_Run already held under that Search_Key. [R04.12.4]
 5. WHEN `/results` is opened again for the same search and a Held_Run exists whose age is not more than the Search_Lifetime, THE Hall SHALL restore the same hotels in the same order at the same Door without a search request and SHALL move focus to that Door's option in the Hotel_List. [R04.12.4]
@@ -336,9 +345,12 @@ The properties are verified with fast-check in `describe("properties")` blocks c
 - P04.10 (R04.8.5) FOR ALL Search_State values, the search request carries exactly the filter values of the state and carries no `filter` field when the state has none.
 - P04.11 (R04.11.16) FOR ALL lists of Doors and every current Door, `visibleDoors` contains the Current_Door, is contiguous and holds at most `DOORS_BEHIND + 1 + DOORS_AHEAD` Doors.
 - P04.12 (R04.12.4) FOR ALL runs and current Doors, holding and then restoring gives the same hotel ids in the same order and the same Current_Door.
-- P04.13 (R04.6.1, R04.6.7) FOR ALL sequences of valid stream frames, serializing the frames to SSE text, splitting the bytes at any boundaries and parsing yields the original frames in order (round trip).
+- P04.13 (R04.6.1) FOR ALL sequences of valid stream frames, serializing the frames to SSE text, splitting the bytes at any boundaries and parsing yields the original frames in order (round trip).
 - P04.14 (R04.7.2, R04.11.2) FOR ALL Hotel_Summary values, the option label and the Blade_Sign text contain only fields present in the result, and the total in each equals the result's total formatted in its currency.
 - P04.15 (testing rule on raked marks; R04.1.7, R04.2.6, R04.3.5, R04.8.9) FOR ALL values drawn by `RakedText` or `Tally` on the Search_Door, the plain text of the matching control in the DOM equals the value drawn, and the drawing is `aria-hidden`.
+- P04.16 (testing rule on dates; R04.2.4) FOR ALL pairs of dates and every time zone of the injected clock, the night count equals the calendar-day difference between check-out and check-in, with "night" for 1 and "nights" otherwise.
+- P04.17 (testing rule on dates and occupancy; R04.4.1, R04.2.5, R04.3.2) FOR ALL form states, the search Button is enabled if and only if the destination is chosen, the dates pass `validateSearchRequest` for the guest's local today and every child age is a whole number from 0 to 17, and every search request the client builds has check-out after check-in.
+- P04.18 (scenery rule; R04.11.14) FOR ALL door counts, current Doors and Witching Hour creep steps, the figure at the end of the Hall stands beyond the last drawn Door, so that Scenery never covers a Door, a Blade_Sign or a Lamp.
 
 ## Dependencies
 
@@ -351,9 +363,11 @@ The properties are verified with fast-check in `describe("properties")` blocks c
 
 - The cue id `ambient-hall` is named by the brief but is not in `SoundCue`. The design-system spec must add the cue before the Hall plays an ambient bed. This spec adds no ambient sound until it exists.
 - The visible text "Knock" with the accessible name "Search hotels" may fail WCAG 2.5.3 (label in name) for speech input. If a check fails, the plain meaning is shown as small visible text inside the Button.
-- `RakedText` has no motion flag prop. R04.13.2 relies on the component reading motion from tokens and `useFrightView()`. Confirm with the design-system open question before design.
+- Settled 2026-11-20: `RakedText` has no motion flag prop and does not need one; it reads motion from `useFrightView()` (`arrive` only when motion is full), which satisfies R04.13.2.
 - R04.7.10 draws the focus ring on the Current_Door while the Hotel_List has focus. Test it with a keyboard and a screen reader. If it does not hold up, the Hotel_List is shown while it has focus.
-- What `RakedText` does with a space, a hyphen or another character it cannot draw. Until settled, R04.1.7 passes the field text as it is.
+- Settled 2026-11-20: `RakedText` draws spaces and drops a hyphen or any other character it cannot draw, in the drawing only. R04.1.7 passes the field text as it is, and the field keeps every character.
+- The Date Picker reports a range value only when both ends are valid, so the check-in echo of criterion 2.6 may appear only once the check-out is chosen. Check whether the installed SDK exposes the pending start date.
 - The Search_Lifetime of 15 minutes is an assumption. Verify the real value on the developer portal.
 - Which staging destinations reliably return refundable hotels, for the e2e and demo paths.
-- How the Hall stays on screen under the walk-in transition while the route changes. Brief 05 owns the transition; agree the mechanism before building either side.
+- Settled by the 05 spec: the walk-in draws its own copy of the door over the room door page, so the Hall does not stay on screen during the route change and draws nothing after the Door_Signal beyond `data-opening` on the opened leaf.
+- Owner review (coordinator 2026-11-20, mock fidelity): the restored figure eyes at Witching Hour, the raked "COME IN" on the search door, the claw marks on door leaves, the slump by door 6, the wall tallies bound to the nights of the stay and the fixture at the mouth of the Hall. Each is listed in the design under "Scenery plan" and "Deviations from the mock".
