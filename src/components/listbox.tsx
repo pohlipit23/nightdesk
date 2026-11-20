@@ -7,4 +7,6 @@ export {
   ListboxItem,
   ListboxItemIndicator,
   ListboxSeparator,
+  createListboxController,
 } from "@ui-sdk/react/listbox";
+export type { ListboxController, ListHighlightDetails } from "@ui-sdk/react/listbox";

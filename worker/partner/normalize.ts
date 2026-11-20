@@ -1,3 +1,4 @@
+import { currencyExponent } from "../../shared/currency";
 import type { Offer, OfferRoom, RoomsResponse } from "../../shared/schemas/offer";
 import type { Place, PlacesResponse } from "../../shared/schemas/place";
 import type { ImagesResponse, PropertyContent, PropertyImage } from "../../shared/schemas/property";
@@ -15,19 +16,9 @@ import {
   type PartnerSearchData,
 } from "./schemas";
 
-const ZERO_EXPONENT = new Set(["BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "UYI", "VND", "VUV", "XAF", "XOF", "XPF"]);
-const THREE_EXPONENT = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
-
-function exponentFor(currency: string): number {
-  const c = currency.toUpperCase();
-  if (ZERO_EXPONENT.has(c)) return 0;
-  if (THREE_EXPONENT.has(c)) return 3;
-  return 2;
-}
-
 // The only rounding site: the partner sends decimal amounts in major units, rounded half away from zero here.
 export function toMinorUnits(amount: number, currency: string): number {
-  const factor = 10 ** exponentFor(currency);
+  const factor = 10 ** currencyExponent(currency);
   const scaled = Number((Math.abs(amount) * factor).toPrecision(15));
   const rounded = Math.round(scaled);
   return amount < 0 && rounded !== 0 ? -rounded : rounded;
