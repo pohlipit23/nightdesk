@@ -346,6 +346,8 @@ export function createSearchEngine(deps: HotelSearchDeps) {
     },
 
     restart(): Promise<SearchOutcome> {
+      // Knock again replaces the held run of this key, so a later remount cannot restore the old hall.
+      deps.held.entries.delete(snap.key);
       const outcome = expectOutcome(snap.key, clock);
       snap = { ...snap, restored: "no", restoredDoor: null };
       start(false);
@@ -378,7 +380,8 @@ export function createSearchEngine(deps: HotelSearchDeps) {
       set({ moreError: false });
       // Pages need not be full or disjoint, so after the first request the page number moves on from the
       // last page returned, not from the count of unique hotels.
-      const page = Math.max(lastPage + 1, Math.floor(run.hotels.length / PAGE_SIZE) + 1);
+      // The count seeds the first request after a stream; from then on the page cursor leads.
+      const page = lastPage > 0 ? lastPage + 1 : Math.floor(run.hotels.length / PAGE_SIZE) + 1;
       try {
         const result = await deps.fetchSearchPage(toSearchRequest(state, page, PAGE_SIZE), ctrl.signal);
         if (more !== ctrl) return;
