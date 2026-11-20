@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_ADULTS, MAX_CHILD_AGE, MAX_CHILDREN, MAX_ROOMS } from "../../../shared/search-request-rules";
@@ -147,6 +147,19 @@ describe("CheckRatesForm", () => {
     await user.type(adults, "3");
     await user.tab();
     expect(submitButton()).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("commits a count still being typed before it submits", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn(async () => undefined);
+    render(<CheckRatesForm initial={prefill} onSubmit={onSubmit} today={TODAY} />);
+    const adults = screen.getByRole("textbox", { name: adultsLabel(1) });
+    await user.clear(adults);
+    await user.type(adults, "3");
+    // A virtual click that does not move focus out of the field first.
+    await act(async () => submitButton().click());
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit).toHaveBeenCalledWith({ checkIn: "2026-12-14", checkOut: "2026-12-16", rooms: [{ adults: 3, children: [] }] });
   });
 
   it("keeps the rooms and their guests while a refused room count is typed", async () => {

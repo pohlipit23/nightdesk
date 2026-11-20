@@ -8,7 +8,7 @@ const state = vi.hoisted(() => ({ view: { presentation: "full", scenery: "still"
 vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
 
 import { photoCopy } from "./copy";
-import { PhotoDialog } from "./photo-dialog";
+import { PhotoDialog, returnTarget } from "./photo-dialog";
 import type { Photo } from "./types";
 
 const photo: Photo = {
@@ -117,6 +117,16 @@ describe("PhotoDialog", () => {
     expect(dialog.querySelector("img")).toBeNull();
     expect(dialog.querySelector('[data-part="full-empty"]')).toBeInTheDocument();
     expect(screen.getByRole("button", { name: photoCopy.close })).toBeInTheDocument();
+  });
+
+  it("sends focus to the page heading when the opener has gone", () => {
+    document.body.innerHTML = '<article data-slot="room-door"><h1 tabindex="-1">Hotel</h1><div inert><button>x</button></div></article>';
+    const gone = document.createElement("button");
+    expect(returnTarget(gone)).toBe(document.querySelector("h1"));
+    expect(returnTarget(document.querySelector("[inert] button"))).toBe(document.querySelector("h1"));
+    const live = document.body.appendChild(document.createElement("button"));
+    expect(returnTarget(live)).toBe(live);
+    document.body.innerHTML = "";
   });
 
   it("renders nothing while no photograph is chosen", () => {

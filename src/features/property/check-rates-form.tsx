@@ -3,7 +3,7 @@
 // are the front desk's (R04.2, R04.3), validated with `validateSearchRequest` against the guest's local
 // date. The button stays disabled with its reason as text until every value is valid, and its onClick
 // returns the submit Promise.
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "../../components/button";
 import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "../../components/date-picker";
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from "../../components/field";
@@ -204,7 +204,10 @@ function InvalidReport({ invalid, onChange }: { invalid: boolean; onChange: (inv
 }
 
 export function CheckRatesForm({ initial, onSubmit, today }: CheckRatesFormProps & { today?: string }) {
-  const todayIso = useMemo(() => today ?? localTodayIso(), [today]);
+  // Read on every render (cheap), so the bounds follow the guest's date across midnight.
+  const todayIso = today ?? localTodayIso();
+  const [, setTick] = useState(0);
+  const section = useRef<HTMLElement>(null);
   const [range, setRange] = useState<[string, string] | null>(() => rangeFrom(initial, todayIso));
   const [datesInvalid, setDatesInvalid] = useState(false);
   const [rooms, setRooms] = useState<RoomDraft[]>(() => roomsFrom(initial));
@@ -236,15 +239,33 @@ export function CheckRatesForm({ initial, onSubmit, today }: CheckRatesFormProps
       return next;
     });
 
+  // The latest values, for a submit that first commits a field still being typed in.
+  const latest = useRef({ range, datesInvalid, rooms, refused });
+  useEffect(() => {
+    latest.current = { range, datesInvalid, rooms, refused };
+  });
+
   const submit = async () => {
-    // Checked again against the guest's date now, in case the form stayed open past midnight.
-    const now = checkRatesResult(range, datesInvalid, rooms, today ?? localTodayIso(), refused);
-    if (!now.ok) return;
+    // A press that did not move focus (a screen reader's virtual click) leaves typed text uncommitted:
+    // commit it first, so the values sent are the ones on screen.
+    const active = document.activeElement;
+    if (active instanceof HTMLInputElement && section.current?.contains(active)) {
+      active.blur();
+      await new Promise((resolve) => window.setTimeout(resolve, 0));
+    }
+    const v = latest.current;
+    // Checked again against the guest's date now, in case the form stayed open past midnight; the
+    // re-render then shows the reason.
+    const now = checkRatesResult(v.range, v.datesInvalid, v.rooms, today ?? localTodayIso(), v.refused);
+    if (!now.ok) {
+      setTick((n) => n + 1);
+      return;
+    }
     await onSubmit(now.values);
   };
 
   return (
-    <section data-slot="check-rates" aria-labelledby={ids.heading}>
+    <section ref={section} data-slot="check-rates" aria-labelledby={ids.heading}>
       <h2 id={ids.heading}>{checkRatesCopy.heading}</h2>
       <div data-part="stay-dates">
         <span id={ids.dates} data-part="label">

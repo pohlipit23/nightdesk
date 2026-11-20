@@ -29,9 +29,6 @@ const canAnimate = (el: Element | null): el is Element => el !== null && typeof 
 /** The page's start scale while it grows in, and its end scale while it shrinks away. */
 const pageScale = (t: number) => `scale(${1 - 0.3 * t})`;
 
-/** A frame of slack so the push ends before the cap timer, not on it. */
-const FRAME_MS = 20;
-
 /**
  * Pivots the page round the point 40% down the viewport (where the door stood), in the page's own
  * coordinates, so a long page grows out of the door and not out of its own middle.
@@ -79,6 +76,7 @@ export function WalkIn({ hotelName, doorIndex, onDone }: WalkInProps) {
       if (finished) return;
       finished = true;
       window.clearTimeout(cap);
+      window.clearTimeout(phaseTimer);
       // Hide the overlay before its animations are cancelled, so it never flashes back for a frame.
       overlay.current?.style.setProperty("opacity", "0");
       for (const a of running) a.cancel();
@@ -95,64 +93,53 @@ export function WalkIn({ hotelName, doorIndex, onDone }: WalkInProps) {
       });
     stop.current = finish;
     const cap = window.setTimeout(finish, WALK_IN_MAX_MS);
-    const started = performance.now();
+    let phaseTimer = 0;
     const { turnMs, pushMs } = walkPhases(readDurationMs("--nd-dur-walk"));
     const t = travel();
     const s = side === "left" ? -1 : 1;
     // The door hangs on the side it was seen from and swings away from the guest.
     const h = side === "left" ? 1 : -1;
 
-    const push = () => {
-      if (finished) return;
-      try {
-        setPhase("push");
-        // Never longer than what is left before the cap, so a late turn does not cut the push short.
-        const duration = Math.min(pushMs, WALK_IN_MAX_MS - (performance.now() - started) - FRAME_MS);
-        if (duration <= 0 || !canAnimate(overlay.current)) {
-          finish();
-          return;
-        }
+    try {
+      if (turnMs <= 0 || pushMs <= 0 || !canAnimate(wall.current) || !canAnimate(overlay.current)) {
+        cutSoon();
+      } else {
+        // Both phases go on the same timeline at once: the push is the turn's duration late, so it
+        // keeps its full 0.6 of the walk and the whole walk ends on the 1.6 s cap, never after it.
+        running.push(
+          wall.current.animate([{ transform: `rotateY(${90 * t * s}deg)` }, { transform: "rotateY(0deg)" }], {
+            duration: turnMs,
+            easing: readCustomProperty("--nd-ease-walk") || "ease-in-out",
+            fill: "backwards",
+          }),
+        );
         const ease = readCustomProperty("--nd-ease-swing") || "ease-out";
-        const timing: KeyframeAnimationOptions = { duration, easing: ease, fill: "forwards" };
+        // "forwards" only, so the waiting push never overrides the turn on the same element.
+        const timing: KeyframeAnimationOptions = { duration: pushMs, delay: turnMs, easing: ease, fill: "forwards" };
         if (canAnimate(door.current)) {
           running.push(door.current.animate([{ transform: `rotateY(${18 * h}deg)` }, { transform: `rotateY(${100 * t * h}deg)` }], timing));
         }
-        if (canAnimate(wall.current)) {
-          running.push(wall.current.animate([{ transform: "scale(1)" }, { transform: `scale(${1 + 1.4 * t})` }], timing));
-        }
+        running.push(wall.current.animate([{ transform: "scale(1)" }, { transform: `scale(${1 + 1.4 * t})` }], timing));
         const fade = overlay.current.animate([{ opacity: 1 }, { opacity: 0 }], timing);
         running.push(fade);
         if (canAnimate(page)) {
+          // "backwards" holds the page small and clear under the overlay until the push starts.
           running.push(
             page.animate(
               [
                 { transform: pageScale(t), opacity: 0 },
                 { transform: "none", opacity: 1 },
               ],
-              { duration, easing: ease, fill: "backwards" },
+              { ...timing, fill: "backwards" },
             ),
           );
         }
+        phaseTimer = window.setTimeout(() => setPhase("push"), turnMs);
         fade.finished.then(finish, () => undefined);
-      } catch {
-        // An animation the browser refuses (a bad easing value, say) is a cut, not an error.
-        finish();
-      }
-    };
-
-    try {
-      if (turnMs <= 0 || !canAnimate(wall.current)) {
-        cutSoon();
-      } else {
-        const turn = wall.current.animate([{ transform: `rotateY(${90 * t * s}deg)` }, { transform: "rotateY(0deg)" }], {
-          duration: turnMs,
-          easing: readCustomProperty("--nd-ease-walk") || "ease-in-out",
-          fill: "backwards",
-        });
-        running.push(turn);
-        turn.finished.then(push, () => undefined);
       }
     } catch {
+      // An animation the browser refuses (a bad easing value, say) is a cut, not an error.
+      for (const a of running) a.cancel();
       cutSoon();
     }
     return () => {
@@ -160,6 +147,7 @@ export function WalkIn({ hotelName, doorIndex, onDone }: WalkInProps) {
       disposed = true;
       finished = true;
       window.clearTimeout(cap);
+      window.clearTimeout(phaseTimer);
       for (const a of running) a.cancel();
       release();
     };
@@ -233,6 +221,8 @@ export function walkOut(page: HTMLElement | null, go: () => void): Promise<void>
     go();
     return Promise.resolve();
   }
+  // Making the page inert drops focus from Back; it goes back there if the page stays.
+  const from = document.activeElement instanceof HTMLElement && page.contains(document.activeElement) ? document.activeElement : null;
   page.inert = true;
   page.setAttribute("data-walk", "out");
   pivotOnViewport(page);
@@ -245,6 +235,8 @@ export function walkOut(page: HTMLElement | null, go: () => void): Promise<void>
       page.inert = false;
       page.setAttribute("data-walk", "idle");
       page.style.transformOrigin = "";
+      const focus = document.activeElement;
+      if (from?.isConnected && (focus === null || focus === document.body)) from.focus({ preventScroll: true });
     };
     const leave = () => {
       if (settled) return;
@@ -256,7 +248,14 @@ export function walkOut(page: HTMLElement | null, go: () => void): Promise<void>
         resolve();
         return;
       }
-      go();
+      try {
+        go();
+      } catch {
+        // The navigation failed outright: the guest stays on the page, as it was.
+        restore();
+        resolve();
+        return;
+      }
       window.setTimeout(() => {
         if (page.isConnected) restore();
       }, WALK_IN_MAX_MS);

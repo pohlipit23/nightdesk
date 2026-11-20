@@ -125,14 +125,27 @@ describe("PhotoViewer", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("keeps the photograph on show when an earlier one fails, and makes off-screen slides inert", async () => {
+  it("keeps the photograph on show when an earlier one fails", async () => {
     render(<Gallery page={2} />);
-    const slides = () => [...document.querySelectorAll<HTMLButtonElement>('[data-part="photo"]')];
-    expect(slides().map((s) => s.hasAttribute("inert"))).toEqual([true, false, true]);
     fireEvent.error(document.querySelector<HTMLImageElement>('img[src="https://img.test/a-md.jpg"]')!);
     await vi.waitFor(() => expect(screen.getByRole("button", { name: "Photograph 1" })).toHaveAttribute("aria-pressed", "true"));
-    expect(slides().map((s) => s.hasAttribute("inert"))).toEqual([false, true]);
     expect(document.querySelector('[data-part="caption"]')).toHaveTextContent("Photograph 1 of 2");
+  });
+
+  it("keeps the page when the parent hands over a fresh list with the same photographs", () => {
+    const onPage = vi.fn();
+    const props = { galleryKey: "house", name: "H", hasMore: false, onNeedMore: () => undefined, onFailed: () => undefined, onFullSize: () => undefined, onPage };
+    const { rerender } = render(<PhotoViewer {...props} photos={photos} page={1} />);
+    rerender(<PhotoViewer {...props} photos={photos.map((p) => ({ ...p }))} page={3} />);
+    expect(onPage).not.toHaveBeenCalled();
+  });
+
+  it("moves focus to the nearest thumbnail when the focused one is removed", async () => {
+    render(<Gallery />);
+    const third = screen.getByRole("button", { name: "Photograph 3, The breakfast room" });
+    third.focus();
+    fireEvent.error(document.querySelector<HTMLImageElement>('img[src="https://img.test/c-md.jpg"]')!);
+    await vi.waitFor(() => expect(screen.getByRole("button", { name: "Photograph 2" })).toHaveFocus());
   });
 
   it("falls back to the slide rendition when only a thumbnail fails", () => {

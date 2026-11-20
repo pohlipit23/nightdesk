@@ -78,29 +78,40 @@ export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, o
   const current = count === 0 ? 0 : Math.min(Math.max(1, page), count);
   const strip = useRef<HTMLDivElement>(null);
 
-  // Keep the photograph the guest was looking at when the list changes (an earlier one failed and was
-  // removed, or a page was appended); when that one itself was removed, settle on its neighbour.
-  const memory = useRef<{ photos: Photo[]; id: string | null }>({ photos, id: null });
+  // Keep the photograph the guest was looking at when the list itself changes (an earlier one failed and
+  // was removed): reconcile by id only when the ids changed in this gallery and the parent did not pick
+  // a new page in the same render. When the shown one itself was removed, settle on its neighbour.
+  const root = useRef<HTMLDivElement>(null);
+  const memory = useRef<{ ids: string; gallery: string; page: number; id: string | null }>({ ids: "", gallery: galleryKey, page, id: null });
+  const ids = photos.map((p) => p.id).join("\n");
   useEffect(() => {
     const m = memory.current;
-    if (count === 0) {
-      m.photos = photos;
-      return;
-    }
-    if (m.photos !== photos && m.id !== null) {
+    const reconcile = m.id !== null && m.gallery === galleryKey && m.ids !== ids && m.page === page;
+    m.ids = ids;
+    m.gallery = galleryKey;
+    if (count === 0) return;
+    if (reconcile) {
       const at = photos.findIndex((p) => p.id === m.id);
-      m.photos = photos;
       const want = at === -1 ? current : at + 1;
       if (want !== page) {
         onPage(want);
         return;
       }
     }
-    m.photos = photos;
+    m.page = page;
     m.id = photos[current - 1]!.id;
     if (current !== page) onPage(current);
-  }, [photos, count, current, page, onPage]);
+  }, [ids, photos, galleryKey, count, current, page, onPage]);
 
+  // A removed photograph can take the focused thumbnail with it: focus moves to the nearest one left.
+  const focusedThumb = useRef<number | null>(null);
+  useEffect(() => {
+    const at = focusedThumb.current;
+    if (at === null || count === 0) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    root.current?.querySelectorAll<HTMLButtonElement>('[data-part="thumb"]')[Math.min(at, count - 1)]?.focus();
+  }, [ids, count]);
   // The next image page, once per loaded length, when the current photograph is near the end (R05.2.3).
   const askedAt = useRef<number | null>(null);
   useEffect(() => {
@@ -133,8 +144,21 @@ export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, o
   const caption = text(shown.caption);
   const clip = framed ? ({ "--gash-clip": `url(#${gashId})` } as CSSProperties) : undefined;
   return (
-    <div data-slot="photo-viewer" data-frame={frameKind} data-gallery={galleryKey}>
-      <div ref={strip} data-part="thumbs" role="group" aria-label={photoCopy.thumbs}>
+    <div ref={root} data-slot="photo-viewer" data-frame={frameKind} data-gallery={galleryKey}>
+      <div
+        ref={strip}
+        data-part="thumbs"
+        role="group"
+        aria-label={photoCopy.thumbs}
+        onFocus={(event) => {
+          const buttons = [...event.currentTarget.querySelectorAll('[data-part="thumb"]')];
+          const at = buttons.indexOf(event.target);
+          focusedThumb.current = at === -1 ? null : at;
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) focusedThumb.current = null;
+        }}
+      >
         {photos.map((photo, i) => (
           <button
             key={photo.id}
@@ -156,12 +180,11 @@ export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, o
               {photos.map((photo, i) => {
                 const alt = altOf(photo, i, name);
                 return (
+                  // The SDK makes slides out of view inert and hidden from screen readers.
                   <CarouselItem key={photo.id}>
                     <button
                       type="button"
                       data-part="photo"
-                      // Off-screen slides are clipped away; they take no focus and no clicks.
-                      inert={i + 1 !== current}
                       aria-label={fullSizeOf(alt)}
                       onClick={(event) => onFullSize({ ...photo, alt }, event.currentTarget)}
                     >

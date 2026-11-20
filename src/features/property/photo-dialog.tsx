@@ -9,6 +9,15 @@ import type { Photo, PhotoDialogProps } from "./types";
 import "./photos.css";
 
 /**
+ * Where focus goes on close: the opener while it is still there and usable; else (its photograph failed
+ * and was removed, or its slide scrolled away) the page heading, so focus is never dropped on the body.
+ */
+export function returnTarget(opener: HTMLElement | null): HTMLElement | null {
+  if (opener?.isConnected && opener.closest("[inert]") === null) return opener;
+  return document.querySelector<HTMLElement>('[data-slot="room-door"] h1') ?? opener;
+}
+
+/**
  * The large rendition, then the viewer's rendition if the large one fails, then a neutral box. A missing
  * rendition never leaves a broken image in the dialog, and Close stays where it is.
  */
@@ -31,7 +40,7 @@ export function PhotoDialog({ photo, onClose, opener = null }: PhotoDialogProps 
       }}
     >
       <DialogBackdrop />
-      <DialogContent data-part="photo-dialog" closeLabel={photoCopy.close} {...(opener ? { finalFocus: opener } : {})}>
+      <DialogContent data-part="photo-dialog" closeLabel={photoCopy.close} {...(opener ? { finalFocus: () => returnTarget(opener) } : {})}>
         {shown !== null && (
           <>
             <div data-part="full-photo">

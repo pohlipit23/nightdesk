@@ -83,16 +83,21 @@ describe("WalkIn", () => {
     expect(page.inert).toBe(true);
     expect(page).toHaveAttribute("data-walk", "in");
 
-    const turn = animations.find((a) => partOf(a) === "wall")!;
+    // Both phases are on one timeline from the start: the turn, then the push a turn's length later.
+    const turn = animations[0]!;
+    expect(partOf(turn)).toBe("wall");
     expect(turn.options.duration).toBe(1000);
-    await act(async () => turn.resolve());
-    expect(overlay).toHaveAttribute("data-phase", "push");
-    const pushes = animations.filter((a) => a !== turn);
+    const pushes = animations.slice(1);
     expect(pushes.map(partOf).sort()).toEqual(["door", "room-door", "walk-in", "wall"]);
     for (const a of pushes) {
-      expect(a.options.duration).toBeLessThanOrEqual(600);
-      expect(a.options.duration).toBeGreaterThan(500);
+      expect(a.options.duration).toBe(600);
+      expect(a.options.delay).toBe(1000);
     }
+    // The waiting push never holds the wall or the door over the turn.
+    for (const a of pushes.filter((a) => partOf(a) !== "room-door")) expect(a.options.fill).toBe("forwards");
+    expect(pushes.find((a) => partOf(a) === "room-door")!.options.fill).toBe("backwards");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(overlay).toHaveAttribute("data-phase", "push");
     expect(page.inert).toBe(true);
     expect(onDone).not.toHaveBeenCalled();
 
@@ -103,7 +108,6 @@ describe("WalkIn", () => {
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
     expect(document.querySelector('[data-slot="walk-in"]')).toBeNull();
   });
-
   it("animates transform and opacity only", async () => {
     render(<Door onDone={() => undefined} />);
     await act(async () => animations[0]!.resolve());
@@ -124,14 +128,6 @@ describe("WalkIn", () => {
     act(() => vi.advanceTimersByTime(WALK_IN_MAX_MS));
     expect(onDone).toHaveBeenCalledTimes(1);
     expect(animations.every((a) => a.cancelled)).toBe(true);
-  });
-
-  it("shortens the push to the time left when the turn ends late, so the cap never cuts it", async () => {
-    render(<Door onDone={() => undefined} />);
-    act(() => vi.advanceTimersByTime(1200));
-    await act(async () => animations[0]!.resolve());
-    const fade = animations.find((a) => partOf(a) === "walk-in")!;
-    expect(fade.options.duration as number).toBeLessThanOrEqual(WALK_IN_MAX_MS - 1200);
   });
 
   it("cuts to the page when motion is reduced mid-walk", () => {
@@ -270,6 +266,19 @@ describe("walkOut", () => {
     animations[0]!.resolve();
     await done;
     expect(go).not.toHaveBeenCalled();
+  });
+
+  it("restores the page and settles when the navigation throws", async () => {
+    const page = attached();
+    const back = page.appendChild(document.createElement("button"));
+    back.focus();
+    const done = walkOut(page, () => {
+      throw new Error("blocked");
+    });
+    animations[0]!.resolve();
+    await done;
+    expect(page.inert).toBe(false);
+    expect(back).toHaveFocus();
   });
 
   it("restores the page when the navigation does not happen", async () => {
