@@ -922,3 +922,17 @@ describe("review round 3 guards", () => {
     expect(h.registry.close).toBe(0);
   });
 });
+
+describe("review round 2 on the hardening branch", () => {
+  it("keeps the slot when the cart call throws something that is not a partner failure", async () => {
+    const h = setup({
+      over: {
+        openCart: async () => {
+          throw new Error("boom after the request left");
+        },
+      },
+    });
+    expect(failure(await h.service.create(command()))).toMatchObject({ status: 500, holdUnknown: true });
+    expect(h.registry.close).toBe(0);
+  });
+});

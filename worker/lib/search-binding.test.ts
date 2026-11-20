@@ -79,3 +79,36 @@ describe("properties", () => {
     );
   });
 });
+
+describe("criteria form integrity", () => {
+  const criteria = { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [] }], currency: "USD" };
+
+  it("refuses a changed criteria tag on every route, not only on stays", async () => {
+    const bound = await bindSearchId("s-1", SID_A, SECRET, criteria);
+    const [partner, tag, session] = bound.split(".");
+    const otherTag = (await bindSearchId("s-1", SID_A, SECRET, { ...criteria, currency: "EUR" })).split(".")[1];
+    expect(otherTag).not.toBe(tag);
+    const swapped = `${partner}.${otherTag}.${session}`;
+    expect(await unbindSearchId(swapped, SID_A, SECRET)).toBeUndefined();
+    expect(await unbindSearchIdFor(swapped, SID_A, SECRET, { ...criteria, currency: "EUR" })).toBeUndefined();
+    // Dropping the tag does not turn it into a plain id either.
+    expect(await unbindSearchId(`${partner}.${session}`, SID_A, SECRET)).toBeUndefined();
+  });
+});
+
+describe("properties", () => {
+  // Feature: partner-proxy, Property 18 (criteria form): any change to a criteria-bound id is refused
+  it("P03.18 a criteria-bound id round-trips for its session and is refused after any one-character change", async () => {
+    const criteria = { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [4] }], currency: "USD" };
+    await fc.assert(
+      fc.asyncProperty(fc.stringMatching(/^[A-Za-z0-9_-]{1,40}$/), fc.nat(120), async (id, at) => {
+        const bound = await bindSearchId(id, SID_A, SECRET, criteria);
+        expect(await unbindSearchId(bound, SID_A, SECRET)).toBe(id);
+        const i = at % bound.length;
+        const flipped = `${bound.slice(0, i)}${bound[i] === "A" ? "B" : "A"}${bound.slice(i + 1)}`;
+        expect(await unbindSearchId(flipped, SID_A, SECRET)).toBeUndefined();
+      }),
+      { numRuns: 100 },
+    );
+  });
+});

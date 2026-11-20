@@ -50,40 +50,53 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
+// The session MAC of the criteria form covers the criteria tag as well, so a changed tag is refused by every route.
+function taggedMessage(sid: string, partnerId: string, tag: string): Uint8Array<ArrayBuffer> {
+  return utf8(`night-desk/search-id-tagged\n${sid}\n${partnerId}\n${tag}`);
+}
+
 // A search id is only usable by the session that ran the search. The partner id stays readable at the front,
-// followed by a truncated HMAC over the session id and the partner id. With criteria, a second, shorter HMAC binds
-// the search's dates, party and currency too, so a stay can prove it repeats them. No state is stored.
+// followed by a truncated HMAC over the session id and the partner id. With criteria the form is
+// `<partner id>.<criteria tag>.<session MAC>`: the tag is a short HMAC over the dates, party and currency, and the
+// session MAC covers the partner id and the tag, so a stay can prove it repeats the search. No state is stored.
 export async function bindSearchId(partnerId: string, sid: string, secret: string, criteria?: SearchCriteria): Promise<string> {
-  const base = `${partnerId}${SEPARATOR}${b64urlEncode(await mac(message(sid, partnerId), secret, MAC_BYTES))}`;
-  if (criteria === undefined) return base;
-  return `${base}${SEPARATOR}${b64urlEncode(await mac(criteriaMessage(sid, partnerId, criteria), secret, CRITERIA_MAC_BYTES))}`;
+  if (criteria === undefined) {
+    return `${partnerId}${SEPARATOR}${b64urlEncode(await mac(message(sid, partnerId), secret, MAC_BYTES))}`;
+  }
+  const tag = b64urlEncode(await mac(criteriaMessage(sid, partnerId, criteria), secret, CRITERIA_MAC_BYTES));
+  const session = b64urlEncode(await mac(taggedMessage(sid, partnerId, tag), secret, MAC_BYTES));
+  return `${partnerId}${SEPARATOR}${tag}${SEPARATOR}${session}`;
 }
 
-// The plain form: partner id and the session MAC.
-async function unbindPlain(bound: string, sid: string, secret: string): Promise<string | undefined> {
-  const cut = bound.lastIndexOf(SEPARATOR);
-  if (cut < 1) return undefined;
-  const partnerId = bound.slice(0, cut);
-  const sent = tryB64urlDecode(bound.slice(cut + 1));
+interface Parsed {
+  partnerId: string;
+  tag?: string;
+}
+
+// Verifies either form; returns the partner id and, for the criteria form, its tag.
+async function parse(bound: string, sid: string, secret: string): Promise<Parsed | undefined> {
+  const last = bound.lastIndexOf(SEPARATOR);
+  if (last < 1) return undefined;
+  const sent = tryB64urlDecode(bound.slice(last + 1));
   if (!sent || sent.length !== MAC_BYTES) return undefined;
-  return equalBytes(await mac(message(sid, partnerId), secret, MAC_BYTES), sent) ? partnerId : undefined;
-}
-
-// Splits off a trailing criteria MAC, when the value has one of the right size.
-function splitCriteria(bound: string): { base: string; criteriaMac: Uint8Array } | undefined {
-  const cut = bound.lastIndexOf(SEPARATOR);
-  if (cut < 1) return undefined;
-  const criteriaMac = tryB64urlDecode(bound.slice(cut + 1));
-  if (!criteriaMac || criteriaMac.length !== CRITERIA_MAC_BYTES) return undefined;
-  return { base: bound.slice(0, cut), criteriaMac };
+  const head = bound.slice(0, last);
+  // Criteria form first: <partner id>.<tag>.<session MAC>.
+  const cut = head.lastIndexOf(SEPARATOR);
+  if (cut >= 1) {
+    const tag = head.slice(cut + 1);
+    const tagBytes = tryB64urlDecode(tag);
+    if (tagBytes && tagBytes.length === CRITERIA_MAC_BYTES) {
+      const partnerId = head.slice(0, cut);
+      if (equalBytes(await mac(taggedMessage(sid, partnerId, tag), secret, MAC_BYTES), sent)) return { partnerId, tag };
+    }
+  }
+  // Plain form: <partner id>.<session MAC>.
+  return equalBytes(await mac(message(sid, head), secret, MAC_BYTES), sent) ? { partnerId: head } : undefined;
 }
 
 // Returns the partner search id, or undefined when the value was not issued to this session. Accepts both forms.
 export async function unbindSearchId(bound: string, sid: string, secret: string): Promise<string | undefined> {
-  const plain = await unbindPlain(bound, sid, secret);
-  if (plain !== undefined) return plain;
-  const split = splitCriteria(bound);
-  return split === undefined ? undefined : unbindPlain(split.base, sid, secret);
+  return (await parse(bound, sid, secret))?.partnerId;
 }
 
 /**
@@ -91,10 +104,8 @@ export async function unbindSearchId(bound: string, sid: string, secret: string)
  * not, or when it carries no criteria at all (issued before criteria were bound).
  */
 export async function unbindSearchIdFor(bound: string, sid: string, secret: string, criteria: SearchCriteria): Promise<string | undefined> {
-  const split = splitCriteria(bound);
-  if (split === undefined) return undefined;
-  const partnerId = await unbindPlain(split.base, sid, secret);
-  if (partnerId === undefined) return undefined;
-  const expected = await mac(criteriaMessage(sid, partnerId, criteria), secret, CRITERIA_MAC_BYTES);
-  return equalBytes(expected, split.criteriaMac) ? partnerId : undefined;
+  const parsed = await parse(bound, sid, secret);
+  if (parsed?.tag === undefined) return undefined;
+  const expected = b64urlEncode(await mac(criteriaMessage(sid, parsed.partnerId, criteria), secret, CRITERIA_MAC_BYTES));
+  return equalBytes(utf8(expected), utf8(parsed.tag)) ? parsed.partnerId : undefined;
 }
