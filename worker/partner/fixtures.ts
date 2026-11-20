@@ -7,6 +7,8 @@ import roomsRefundable from "../../fixtures/partner/rooms.refundable.json";
 import searchComplete from "../../fixtures/partner/search.complete.json";
 import searchEmpty from "../../fixtures/partner/search.empty.json";
 import searchStreamScript from "../../fixtures/partner/search-stream.script.json";
+import { DEFAULT_CURRENCY, currencyExponent } from "../../shared/currency";
+import { toMinorUnits } from "./normalize";
 import type { PartnerClient } from "./partner-client";
 import { parseWith } from "./partner-client";
 import {
@@ -66,8 +68,15 @@ const StreamScriptSchema = z.object({
 });
 type ScriptFrame = z.infer<typeof StreamScriptSchema>["frames"][number];
 
-// Amounts stay in major units with two decimals, as the partner sends them.
-const round2 = (n: number): number => Math.round(n * 100) / 100;
+// `amount * num / den` in integer minor units, rounded half away from zero by integer remainder. Scaling
+// in float major units let a result exactly on half a cent round either way on float noise.
+function scaleMinor(amount: number, num: number, den: number): number {
+  const product = Math.abs(amount) * num;
+  if (!Number.isSafeInteger(product)) throw new RangeError("Amount outside the safe integer range");
+  const remainder = product % den;
+  const quotient = (product - remainder) / den + (2 * remainder >= den ? 1 : 0);
+  return amount < 0 && quotient !== 0 ? -quotient : quotient;
+}
 
 // The template fixtures describe one hotel. These give each hotel in search.complete.json its own copy,
 // and make the first offer cost what the search said, so the hall and the room door agree.
@@ -103,26 +112,30 @@ export function imagesFor(template: PartnerImagesData, hotelId: string): Partner
   };
 }
 
-export function roomsFor(template: PartnerRoomsData, hotel: PartnerHotelResult): PartnerRoomsData {
+// Amounts stay in major units, as the partner sends them; the scaling itself runs in minor units.
+export function roomsFor(template: PartnerRoomsData, hotel: PartnerHotelResult, currency: string = DEFAULT_CURRENCY): PartnerRoomsData {
   const offers = template.data
     .map((raw) => PartnerOfferSchema.safeParse(raw))
     .filter((p) => p.success)
     .map((p) => p.data);
   const first = offers[0];
-  if (!first || first.price_info.total_amount <= 0) return template;
-  const ratio = hotel.price_info.total_amount / first.price_info.total_amount;
+  const den = first ? toMinorUnits(first.price_info.total_amount, currency) : 0;
+  if (!first || den <= 0) return template;
+  const num = toMinorUnits(hotel.price_info.total_amount, currency);
+  const factor = 10 ** currencyExponent(currency);
+  const scaled = (amount: number) => scaleMinor(toMinorUnits(amount, currency), num, den) / factor;
   const suffix = suffixOf(hotel.id);
   const scale = (offer: PartnerOffer, index: number): PartnerOffer => {
-    const total = index === 0 ? hotel.price_info.total_amount : round2(offer.price_info.total_amount * ratio);
+    const total = index === 0 ? hotel.price_info.total_amount : scaled(offer.price_info.total_amount);
     const tax = offer.price_info.tax_amount;
     return {
       ...offer,
       id: `${offer.id}-${suffix}`,
-      price_info: { total_amount: total, ...(typeof tax === "number" ? { tax_amount: round2(tax * ratio) } : {}) },
+      price_info: { total_amount: total, ...(typeof tax === "number" ? { tax_amount: scaled(tax) } : {}) },
       // A fee equal to the old total stays equal to the new one; the rest keep their ratio.
       cancellations: (offer.cancellations ?? []).map((c) => ({
         ...c,
-        amount: c.amount === offer.price_info.total_amount ? total : round2(c.amount * ratio),
+        amount: c.amount === offer.price_info.total_amount ? total : scaled(c.amount),
       })),
     };
   };
