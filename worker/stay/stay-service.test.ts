@@ -182,9 +182,10 @@ describe("happy path", () => {
 
     const fields = await h.service.fields(OWNER, "cid-f");
     if (!fields.ok) throw new Error("fields failed");
-    expect(fields.data.filter((f) => f.scope === "traveler").map((f) => f.key)).toEqual(["title", "first_name", "last_name", "nationality", "loyalty_ref"]);
+    expect(fields.data.filter((f) => f.scope === "traveler").map((f) => f.key)).toEqual(["title", "birthday", "first_name", "last_name", "nationality", "loyalty_ref"]);
     expect(fields.data.find((f) => f.key === "loyalty_ref")).toMatchObject({ label: "Lantern club number", type: "text" });
-    expect(fields.data.filter((f) => f.scope === "contact" && f.required)).toHaveLength(9);
+    // As on staging: every contact detail but the phone is mandatory for hotels.
+    expect(fields.data.filter((f) => f.scope === "contact" && f.required).map((f) => f.key)).toEqual(["title", "first_name", "last_name", "email", "country_code", "address", "city", "postcode"]);
 
     expect(view(await h.service.saveTravelers(OWNER, { travelers: TRAVELERS }, "cid-t")).state).toBe("travelers_saved");
     expect(view(await h.service.saveContact(OWNER, CONTACT, "cid-c")).state).toBe("contact_saved");
@@ -828,6 +829,8 @@ describe("review round 1 guards", () => {
     expect(clampHoldExpiry("2026-02-30T12:00:00Z", T0)).toBe(T0 + HOLD_DEFAULT_MS);
     expect(clampHoldExpiry("2026-11-20T12:45:00", T0)).toBe(T0 + HOLD_DEFAULT_MS);
     expect(clampHoldExpiry("2026-11-20T12:45:00+00:00", T0)).toBe(T0 + 45 * 60_000);
+    // The staging cart writes microseconds and a numeric offset.
+    expect(clampHoldExpiry("2026-11-20T12:20:09.596301+00:00", T0)).toBe(T0 + 20 * 60_000 + 9_596);
   });
 });
 
@@ -898,8 +901,10 @@ describe("review round 3 guards", () => {
     await h.service.create(command());
     expect(h.registry.close).toBe(1);
     const t = setup({ over: { openCart: async () => fail({ kind: "timeout" }) } });
-    await t.service.create(command());
+    expect(failure(await t.service.create(command()))).toMatchObject({ status: 504, holdUnknown: true });
     expect(t.registry.close).toBe(0);
+    // The reservation made before the cart stands: the hold's expiry is unknown.
+    expect(t.registry.setExpiry).toEqual([T0 + CART_GRACE_MS + HOLD_MAX_MS]);
   });
 
   it("refuses an offer whose free-cancellation window has closed", async () => {
@@ -914,6 +919,20 @@ describe("review round 3 guards", () => {
     h.clock.set(T0 + PURGE_AFTER_MS);
     await h.service.alarm();
     expect(h.store.load()).toBeNull();
+    expect(h.registry.close).toBe(0);
+  });
+});
+
+describe("review round 2 on the hardening branch", () => {
+  it("keeps the slot when the cart call throws something that is not a partner failure", async () => {
+    const h = setup({
+      over: {
+        openCart: async () => {
+          throw new Error("boom after the request left");
+        },
+      },
+    });
+    expect(failure(await h.service.create(command()))).toMatchObject({ status: 500, holdUnknown: true });
     expect(h.registry.close).toBe(0);
   });
 });
