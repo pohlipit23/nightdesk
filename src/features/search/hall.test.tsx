@@ -1,0 +1,390 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { HotelSummary } from "../../../shared/schemas/search";
+import { CELL_H, MAX_TALLY_MARKS, tallyBox } from "../../components/raked-strokes";
+import type { FrightView } from "../../theme/fright";
+import { mark } from "../../theme/tokens";
+
+const state = vi.hoisted(() => ({
+  view: { presentation: "full", scenery: "still", motion: "full" } as FrightView,
+}));
+
+vi.mock("../../theme/fright", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../theme/fright")>()),
+  useFrightView: () => state.view,
+}));
+
+import Hall from "./hall";
+import {
+  CLAW_DOOR_1,
+  CLAW_DOOR_6,
+  DOORS_AHEAD,
+  DOORS_BEHIND,
+  KNOB_SIZE,
+  KNOB_X_LEFT,
+  KNOB_X_RIGHT,
+  KNOB_Y,
+  PLATE_H,
+  PLATE_W,
+  PLATE_X,
+  PLATE_Y,
+} from "./hall-geometry";
+import type { Placement } from "./hall-geometry";
+import { statusLine } from "./hotel-text";
+import type { HallProps } from "./types";
+
+const DUSK: FrightView = { presentation: "full", scenery: "still", motion: "full" };
+const WITCHING: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
+const REDUCED: FrightView = { presentation: "full", scenery: "still", motion: "reduced" };
+
+afterEach(() => {
+  state.view = DUSK;
+  vi.useRealTimers();
+});
+
+const hotel = (i: number, rated = true): HotelSummary => ({
+  id: `nd-h-${1000 + i}`,
+  name: `Hollow Pines ${i + 1}`,
+  stars: 4,
+  address: null,
+  coordinates: null,
+  thumbnail: null,
+  guestRating: rated ? { overall: 8.6, count: 412 } : null,
+  nights: 3,
+  total: { amount: 41200 + i * 100, currency: "USD" },
+  tax: null,
+  freeCancellationDeadline: null,
+});
+const hotels = (n: number) => Array.from({ length: n }, (_, i) => hotel(i, i !== 2));
+
+function renderHall(overrides: Partial<HallProps> = {}) {
+  const list = overrides.hotels ?? hotels(7);
+  const current = overrides.current === undefined ? (list.length ? 0 : null) : overrides.current;
+  const props: HallProps = {
+    hotels: list,
+    lit: list.length,
+    current,
+    status: "complete",
+    statusLine: current === null ? "Searching for hotels" : statusLine(current, list.length, list[current] as HotelSummary),
+    listFocused: false,
+    opened: null,
+    cut: false,
+    searchKey: "k1",
+    nights: 3,
+    canShowMore: false,
+    onShowMore: vi.fn(() => Promise.resolve()),
+    onWalkTo: vi.fn(),
+    onOpen: vi.fn(),
+    ...overrides,
+  };
+  const utils = render(<Hall {...props} />);
+  const root = utils.container.querySelector('[data-slot="hall"]') as HTMLElement;
+  const view = root.querySelector('[data-part="view"]') as HTMLElement;
+  const rerender = (next: Partial<HallProps>) => {
+    Object.assign(props, next);
+    utils.rerender(<Hall {...props} />);
+  };
+  return { ...utils, props, root, view, rerender };
+}
+
+const leaf = (root: HTMLElement, index: number) => root.querySelector(`[data-door-index="${index}"]`) as HTMLElement;
+const segmentOf = (el: Element) => el.closest('[data-part="segment"]') as HTMLElement;
+const segmentIndex = (el: Element) => Number(segmentOf(el).style.getPropertyValue("--i"));
+
+describe("Hall", () => {
+  it("draws no door, sign or lamp before the first hotel", () => {
+    const { root } = renderHall({ hotels: [], current: null, lit: 0, status: "searching" });
+    expect(root.querySelectorAll('[data-part="leaf"]')).toHaveLength(0);
+    expect(root.querySelectorAll('[data-part="sign"]')).toHaveLength(0);
+    expect(root.querySelectorAll('[data-part="lamp"]')).toHaveLength(0);
+    expect(screen.getByText("Searching for hotels")).toBeInTheDocument();
+  });
+
+  it("lights exactly `lit` lamps, one per door, with the mouth sconce present and not a lamp", () => {
+    const { root } = renderHall({ hotels: hotels(5), lit: 3 });
+    expect(root.querySelectorAll('[data-part="lamp"]')).toHaveLength(5);
+    expect(root.querySelectorAll('[data-part="lamp"][data-lit]')).toHaveLength(3);
+    const sconce = root.querySelector('[data-part="sconce"]') as HTMLElement;
+    expect(sconce).not.toBeNull();
+    expect(sconce.closest('[data-part="lamp"]')).toBeNull();
+    expect(segmentOf(sconce).dataset.kind).toBe("mouth");
+    for (const lamp of root.querySelectorAll('[data-part="lamp"]')) expect(lamp.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("shows one blade sign per door with the name, the total and the rating when present", () => {
+    const { root } = renderHall();
+    const signs = [...root.querySelectorAll('[data-part="sign"]')].map((s) =>
+      [...s.children].map((line) => (line.textContent ?? "").replace(/\s+/g, " ")),
+    );
+    expect(signs[0]).toEqual(["Hollow Pines 1", "from USD 412", "rated 8.6"]);
+    expect(signs[2]).toEqual(["Hollow Pines 3", "from USD 414"]);
+    expect(root.querySelector('[data-door-index="0"] [data-part="plate"]')?.textContent).toBe("1");
+  });
+
+  it("never says left, sold out or unavailable", () => {
+    const { root } = renderHall({ hotels: hotels(9), current: 8 });
+    expect(root.textContent).not.toMatch(/\b(left|sold out|unavailable)\b/i);
+  });
+
+  it("renders the three Buttons with their names, and reasons for the disabled ones", () => {
+    const { rerender } = renderHall({ current: 0 });
+    const back = screen.getByRole("button", { name: "Previous hotel" });
+    const open = screen.getByRole("button", { name: "View this hotel" });
+    const next = screen.getByRole("button", { name: "Next hotel" });
+    expect(back).toHaveTextContent("Step back");
+    expect(open).toHaveTextContent("Open the door");
+    expect(next).toHaveTextContent("Walk on");
+    expect(back).toHaveAttribute("aria-disabled", "true");
+    expect(back).toHaveAccessibleDescription("This is the first door.");
+    expect(screen.getByText("This is the first door.")).toBeVisible();
+    expect(next).not.toHaveAttribute("aria-disabled", "true");
+
+    rerender({ current: 6, statusLine: "Door 7 of 7." });
+    expect(screen.getByRole("button", { name: "Next hotel" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Next hotel" })).toHaveAccessibleDescription("This is the last door.");
+    expect(screen.getByRole("button", { name: "Previous hotel" })).not.toHaveAttribute("aria-disabled", "true");
+
+    rerender({ hotels: [], lit: 0, current: null, statusLine: "Searching for hotels" });
+    for (const name of ["Previous hotel", "View this hotel", "Next hotel"]) {
+      const button = screen.getByRole("button", { name });
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toHaveAccessibleDescription("No doors yet.");
+    }
+  });
+
+  it("walks and opens through the Buttons", () => {
+    const { props } = renderHall({ current: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "Next hotel" }));
+    expect(props.onWalkTo).toHaveBeenLastCalledWith(3);
+    fireEvent.click(screen.getByRole("button", { name: "Previous hotel" }));
+    expect(props.onWalkTo).toHaveBeenLastCalledWith(1);
+    fireEvent.click(screen.getByRole("button", { name: "View this hotel" }));
+    expect(props.onOpen).toHaveBeenCalledWith(2);
+  });
+
+  it("offers Show more hotels at the last shown door, and Walk on brings more doors in", () => {
+    const { props, rerender } = renderHall({ current: 3, canShowMore: true });
+    expect(screen.queryByRole("button", { name: "Show more hotels" })).toBeNull();
+    rerender({ current: 6 });
+    fireEvent.click(screen.getByRole("button", { name: "Show more hotels" }));
+    expect(props.onShowMore).toHaveBeenCalledTimes(1);
+    const next = screen.getByRole("button", { name: "Next hotel" });
+    expect(next).not.toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(next);
+    expect(props.onShowMore).toHaveBeenCalledTimes(2);
+    expect(props.onWalkTo).not.toHaveBeenCalled();
+  });
+
+  it("walks on at Arrow Up and steps back at Arrow Down from the view or the bar", () => {
+    const { props, view, rerender } = renderHall({ current: 3 });
+    fireEvent.keyDown(view, { key: "ArrowUp" });
+    expect(props.onWalkTo).toHaveBeenLastCalledWith(4);
+    fireEvent.keyDown(screen.getByRole("button", { name: "Next hotel" }), { key: "ArrowDown" });
+    expect(props.onWalkTo).toHaveBeenLastCalledWith(2);
+
+    rerender({ current: 0 });
+    (props.onWalkTo as ReturnType<typeof vi.fn>).mockClear();
+    const down = fireEvent.keyDown(view, { key: "ArrowDown" });
+    expect(down).toBe(true);
+    expect(props.onWalkTo).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(view, { key: "ArrowUp" })).toBe(false);
+  });
+
+  it("routes clicks: the current door opens, another door walks there, elsewhere walks on", () => {
+    const { props, root, view } = renderHall({ current: 1 });
+    fireEvent.click(leaf(root, 1).querySelector('[data-part="knob"]') as HTMLElement);
+    expect(props.onOpen).toHaveBeenCalledWith(1);
+    fireEvent.click(leaf(root, 4));
+    expect(props.onWalkTo).toHaveBeenLastCalledWith(4);
+    fireEvent.click(view.querySelector('[data-part="floor"]') as HTMLElement);
+    expect(props.onWalkTo).toHaveBeenLastCalledWith(2);
+  });
+
+  it("ignores every input once a door is opened, and marks the opened leaf", () => {
+    const { props, root, view } = renderHall({ current: 1, opened: 1 });
+    expect(leaf(root, 1)).toHaveAttribute("data-opening");
+    fireEvent.click(leaf(root, 1));
+    fireEvent.click(leaf(root, 3));
+    fireEvent.click(view);
+    fireEvent.keyDown(view, { key: "ArrowUp" });
+    for (const name of ["Previous hotel", "View this hotel", "Next hotel"]) {
+      fireEvent.click(screen.getByRole("button", { name }));
+    }
+    expect(props.onOpen).not.toHaveBeenCalled();
+    expect(props.onWalkTo).not.toHaveBeenCalled();
+  });
+
+  it("keeps the scene aria-hidden with no focusable descendant but itself", () => {
+    const { view } = renderHall();
+    expect(view).toHaveAttribute("aria-hidden", "true");
+    expect(view.tabIndex).toBe(-1);
+    const focusable = view.querySelectorAll("a[href], button, input, select, textarea, [tabindex], [contenteditable]");
+    expect(focusable).toHaveLength(0);
+  });
+
+  it("has a narrow tap target out of the tab order that opens the current door", () => {
+    const { props, root } = renderHall({ current: 1 });
+    const tap = root.querySelector('[data-part="tap"]') as HTMLElement;
+    expect(tap).toHaveAttribute("aria-hidden", "true");
+    expect(tap.tabIndex).toBe(-1);
+    expect(tap).toHaveTextContent("Open door 2");
+    expect(tap).toHaveAttribute("data-side", "right");
+    fireEvent.click(tap);
+    expect(props.onOpen).toHaveBeenCalledWith(1);
+  });
+
+  it("draws at most DOORS_BEHIND + 1 + DOORS_AHEAD door segments", () => {
+    const { root } = renderHall({ hotels: hotels(30), current: 12 });
+    const drawn = [...root.querySelectorAll('[data-kind="door"]')].map((s) => Number((s as HTMLElement).style.getPropertyValue("--i")));
+    expect(drawn.length).toBeLessThanOrEqual(DOORS_BEHIND + 1 + DOORS_AHEAD);
+    expect(drawn).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+  });
+
+  it("marks the current door and the list focus ring, and cuts on restore", () => {
+    const { root, rerender } = renderHall({ current: 2, listFocused: true, cut: true });
+    expect(root).toHaveAttribute("data-list-focus");
+    expect(root).toHaveAttribute("data-cut");
+    expect(segmentIndex(root.querySelector("[data-current]") as Element)).toBe(2);
+    rerender({ listFocused: false, cut: false });
+    expect(root).not.toHaveAttribute("data-list-focus");
+    expect(root).not.toHaveAttribute("data-cut");
+  });
+
+  it("runs no animations under reduced motion", () => {
+    state.view = REDUCED;
+    const { root } = renderHall();
+    expect(root.getAnimations({ subtree: true })).toEqual([]);
+  });
+
+  it("puts claw marks only on the leaves of doors 1 and 6, apart from the plate, knob and sign", () => {
+    const { root } = renderHall({ hotels: hotels(8), current: 0 });
+    const claws = [...root.querySelectorAll('[data-slot="claw-marks"]')];
+    expect(claws.map((c) => Number((c.closest("[data-door-index]") as HTMLElement).dataset.doorIndex))).toEqual([0, 5]);
+    for (const claw of claws) {
+      expect(claw.getAttribute("aria-hidden")).toBe("true");
+      expect(claw.closest('[data-part="plate"], [data-part="knob"], [data-part="sign"]')).toBeNull();
+    }
+
+    // In leaf pixels, the claw's box (with its rotation's reach) clears the plate and the knob.
+    const height = Number.parseFloat(mark["--nd-mark-4"]);
+    const box = tallyBox(4);
+    const width = (box.width * height) / CELL_H;
+    const tall = (box.height * height) / CELL_H;
+    const reach = (p: Placement) => {
+      const a = (Math.abs(p.rotateDeg) * Math.PI) / 180;
+      const w = width * Math.cos(a) + tall * Math.sin(a);
+      return { x1: p.x - tall * Math.sin(a), x2: p.x + w, y1: p.y - width * Math.sin(a), y2: p.y + tall * Math.cos(a) + width * Math.sin(a) };
+    };
+    const overlaps = (a: { x1: number; x2: number; y1: number; y2: number }, b: typeof a) =>
+      a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+    const plate = { x1: PLATE_X, x2: PLATE_X + PLATE_W, y1: PLATE_Y, y2: PLATE_Y + PLATE_H };
+    const knob = (x: number) => ({ x1: x, x2: x + KNOB_SIZE, y1: KNOB_Y, y2: KNOB_Y + KNOB_SIZE });
+    // Door 1 is on the left (knob at the left edge), door 6 on the right.
+    expect(overlaps(reach(CLAW_DOOR_1), plate)).toBe(false);
+    expect(overlaps(reach(CLAW_DOOR_1), knob(KNOB_X_LEFT))).toBe(false);
+    expect(overlaps(reach(CLAW_DOOR_6), plate)).toBe(false);
+    expect(overlaps(reach(CLAW_DOOR_6), knob(KNOB_X_RIGHT))).toBe(false);
+  });
+
+  it("has no claw marks on door 6 when there are fewer than six doors", () => {
+    const { root } = renderHall({ hotels: hotels(5) });
+    expect(root.querySelectorAll('[data-slot="claw-marks"]')).toHaveLength(1);
+  });
+
+  it("tallies the nights of the stay on the walls, and none above MAX_TALLY_MARKS", () => {
+    const { root, rerender } = renderHall({ hotels: hotels(7), current: 0, nights: 3 });
+    const tallies = [...root.querySelectorAll('[data-part="tally"]')];
+    expect(tallies.map(segmentIndex)).toEqual([0, 4]);
+    for (const tally of tallies) {
+      expect(tally.querySelector('[data-slot="raked-value"]')?.textContent).toBe("3");
+      expect(tally.closest('[data-part="wall"]')).not.toHaveAttribute("data-hole");
+    }
+    rerender({ nights: MAX_TALLY_MARKS + 1 });
+    expect(root.querySelectorAll('[data-part="tally"]')).toHaveLength(0);
+    expect(root.textContent).not.toContain(String(MAX_TALLY_MARKS + 1));
+  });
+
+  it("keeps wall pieces off the door's own wall", () => {
+    const { root } = renderHall({ hotels: hotels(7) });
+    for (const piece of root.querySelectorAll('[data-part="hand"], [data-part="tear"], [data-part="tally"]')) {
+      expect(piece.closest('[data-part="wall"]')).not.toHaveAttribute("data-hole");
+      expect(piece.closest('[data-part="leaf"]')).toBeNull();
+    }
+  });
+
+  it("sets the slump by door 6, or in the first tail segment with fewer doors", () => {
+    const many = renderHall({ hotels: hotels(8), current: 0 });
+    expect(segmentIndex(many.root.querySelector('[data-part="slump"]') as Element)).toBe(5);
+    many.unmount();
+    const few = renderHall({ hotels: hotels(3), current: 0 });
+    const slump = few.root.querySelector('[data-part="slump"]') as Element;
+    expect(segmentIndex(slump)).toBe(3);
+    expect(segmentOf(slump).dataset.kind).toBe("tail");
+  });
+
+  it("shows the figure's eyes only at Witching Hour", () => {
+    const dusk = renderHall();
+    expect(dusk.root.querySelector('[data-part="figure"]')).not.toBeNull();
+    expect(dusk.root.querySelector('[data-part="figure-eyes"] circle')).toBeNull();
+    expect(dusk.root.querySelector('[data-scenery="still"]')).not.toBeNull();
+    dusk.unmount();
+    state.view = WITCHING;
+    const witching = renderHall();
+    expect(witching.root.querySelectorAll('[data-part="figure-eyes"] circle')).toHaveLength(2);
+    const eyes = Number((witching.root.querySelector('[data-part="figure"]') as HTMLElement).style.getPropertyValue("--figure-eyes"));
+    expect(eyes).toBeGreaterThanOrEqual(0.15);
+    expect(eyes).toBeLessThanOrEqual(0.4);
+  });
+
+  it("lets the figure creep nearer at Witching Hour while the guest is idle, under a dip", () => {
+    vi.useFakeTimers();
+    state.view = WITCHING;
+    const { root, rerender } = renderHall({ hotels: hotels(3) });
+    const figure = () => Number((root.querySelector('[data-part="figure"]') as HTMLElement).style.getPropertyValue("--figure"));
+    const dip = () => root.querySelector('[data-part="dip"]') as HTMLElement;
+    const start = figure();
+    act(() => vi.advanceTimersByTime(9000));
+    expect(dip()).toHaveAttribute("data-dip");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(figure()).toBeLessThan(start);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(dip()).not.toHaveAttribute("data-dip");
+
+    rerender({ searchKey: "k2" });
+    expect(figure()).toBe(start);
+  });
+
+  it("does not creep at Dusk, while searching or under reduced motion", () => {
+    vi.useFakeTimers();
+    for (const [view, status] of [
+      [DUSK, "complete"],
+      [WITCHING, "searching"],
+      [{ ...WITCHING, motion: "reduced" }, "complete"],
+    ] as const) {
+      state.view = view;
+      const { root, unmount } = renderHall({ hotels: hotels(3), status });
+      act(() => vi.advanceTimersByTime(30000));
+      expect(root.querySelector('[data-part="dip"]')).not.toHaveAttribute("data-dip");
+      unmount();
+    }
+  });
+
+  it("fades the slump at Witching Hour once the guest walked past door 6 and steps back", () => {
+    state.view = WITCHING;
+    const { root, rerender } = renderHall({ hotels: hotels(8), current: 4 });
+    const scenery = () => root.querySelector('[data-part="scenery"]') as HTMLElement;
+    rerender({ current: 6 });
+    expect(scenery()).not.toHaveAttribute("data-slump-gone");
+    rerender({ current: 5 });
+    expect(scenery()).toHaveAttribute("data-slump-gone");
+    rerender({ searchKey: "k2", current: 0 });
+    expect(scenery()).not.toHaveAttribute("data-slump-gone");
+  });
+
+  it("keeps the status line in plain type inside the bar, outside the hidden scene", () => {
+    const { root } = renderHall({ current: 1 });
+    const bar = root.querySelector('[data-part="bar"]') as HTMLElement;
+    expect(within(bar).getByText(/^Door 2 of 7\. Hollow Pines 2, from USD 413, rated 8\.6$/)).toBeInTheDocument();
+    expect(bar.closest('[aria-hidden="true"]')).toBeNull();
+  });
+});
