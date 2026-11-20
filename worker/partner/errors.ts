@@ -29,7 +29,7 @@ export function parseRetryAfter(header: string | null | undefined): number {
 }
 
 export interface MappedFailure {
-  status: 400 | 404 | 410 | 429 | 500 | 502 | 504;
+  status: 400 | 404 | 409 | 410 | 429 | 500 | 502 | 504;
   body: ApiErrorBody;
   headers?: { "Retry-After": string };
 }
@@ -117,4 +117,104 @@ export function mapPartnerFailure(
       return build(502, "partner_unavailable", id);
     }
   }
+}
+
+// Route names of the shopping calls, as the call logger records them.
+export const SHOPPING_ROUTES = ["cart", "options", "travelers", "contact", "prebook"] as const;
+export type ShoppingRoute = (typeof SHOPPING_ROUTES)[number];
+
+function contextOf(failure: PartnerFailure): Record<string, unknown> | undefined {
+  if (failure.kind !== "http") return undefined;
+  const context = failure.partnerError?.context;
+  return typeof context === "object" && context !== null && !Array.isArray(context) ? (context as Record<string, unknown>) : undefined;
+}
+
+/** The engine's machine-readable error code from `context.upstream_error`, when the partner sends one. */
+export function upstreamErrorOf(failure: PartnerFailure): string | undefined {
+  const value = contextOf(failure)?.upstream_error;
+  return typeof value === "string" && value.length > 0 && value.length <= 64 ? value : undefined;
+}
+
+const KEY_HOLDERS = ["field", "key", "param", "parameter", "name"] as const;
+const LIST_HOLDERS = ["fields", "keys", "params", "errors", "invalid_fields"] as const;
+
+export interface ContextFieldRef {
+  key: string;
+  /** The traveler position when the partner's path names one ("travelers.1.first_name"). */
+  index?: number;
+}
+
+/**
+ * A field the partner names in a rejection's `context`, only when its key is one of `known` (the stored field list of
+ * the scope) and its path belongs to that scope: a bare key, `travelers.<i>.<key>` for travelers, `contact.<key>` for
+ * the contact. A path naming a traveler wins over a bare key. Only structure is read: single-key holders (`field`,
+ * `key`, `param`), lists of keys or of objects with such a holder, and the keys of an object map. Message text is
+ * never read (R06.5.5).
+ */
+export function contextFieldRef(
+  failure: PartnerFailure,
+  known: readonly string[],
+  scope: "traveler" | "contact" = "contact",
+  /** The travelers sent; a path naming a position outside them is skipped. */
+  travelerCount = Number.POSITIVE_INFINITY,
+): ContextFieldRef | undefined {
+  const context = contextOf(failure);
+  if (context === undefined) return undefined;
+  const allowed = new Set(known);
+  const candidates: unknown[] = [];
+  for (const holder of KEY_HOLDERS) candidates.push(context[holder]);
+  for (const holder of LIST_HOLDERS) {
+    const list = context[holder];
+    if (Array.isArray(list)) {
+      for (const item of list.slice(0, 50)) {
+        if (typeof item === "object" && item !== null) {
+          for (const k of KEY_HOLDERS) candidates.push((item as Record<string, unknown>)[k]);
+        } else candidates.push(item);
+      }
+    } else if (typeof list === "object" && list !== null) {
+      candidates.push(...Object.keys(list).slice(0, 50));
+    }
+  }
+  // A field-keyed map sent as the context itself: its keys only, never its values.
+  candidates.push(...Object.keys(context).slice(0, 50));
+  let bare: ContextFieldRef | undefined;
+  for (const c of candidates) {
+    if (typeof c !== "string" || c.length > 200) continue;
+    const parts = c.split(".");
+    const key = parts.at(-1) ?? "";
+    if (!allowed.has(key)) continue;
+    if (parts.length === 1) {
+      bare ??= { key };
+      continue;
+    }
+    if (scope === "traveler" && parts.length === 3 && parts[0] === "travelers" && /^\d{1,3}$/.test(parts[1] ?? "")) {
+      const index = Number(parts[1]);
+      if (index < travelerCount) return { key, index };
+      continue;
+    }
+    if (scope === "contact" && parts.length === 2 && parts[0] === "contact") return { key };
+  }
+  return bare;
+}
+/** The key alone, for callers that do not need the traveler position. */
+export function contextFieldKey(failure: PartnerFailure, known: readonly string[]): string | undefined {
+  return contextFieldRef(failure, known)?.key;
+}
+const OFFER_GONE_UPSTREAM = "OfferExpired";
+
+/**
+ * Maps a shopping call failure. The cart adds one rule: the engine's `OfferExpired` on a 400 means the room is gone
+ * (409 offer_unavailable, R06.2.2). Everything else is the partner-proxy table. What a failure
+ * does to the stay (expire on a 404 after the cart, keep the state on a rejected value) is the stay service's call.
+ */
+export function mapShoppingFailure(
+  failure: PartnerFailure,
+  genId: () => string,
+  options: MapOptions & { route: ShoppingRoute },
+): MappedFailure {
+  if (options.route === "cart" && failure.kind === "http") {
+    // OfferExpired is documented on a 400 only; a 429 that carries it is still a rate limit with its countdown.
+    if (failure.status === 400 && upstreamErrorOf(failure) === OFFER_GONE_UPSTREAM) return build(409, "offer_unavailable", pickCorrelation(failure, genId));
+  }
+  return mapPartnerFailure(failure, genId, options);
 }

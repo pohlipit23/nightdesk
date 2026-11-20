@@ -1,0 +1,9 @@
+{
+  "data": {
+    "shopping": { "id": "nd-fixture-cart", "status": "open" },
+    "confirmed_products": [],
+    "error_items": [
+      { "id": "nd-fixture-item-1", "product_code": "hotel", "code": "RoomUnavailable", "message": "Fixture error: the room could not be held." }
+    ]
+  }
+}

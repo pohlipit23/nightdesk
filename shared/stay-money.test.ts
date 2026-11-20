@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { SUPPORTED_CURRENCIES } from "./currency";
+import { formatMoney } from "./money";
 import { describeDiff, formatStayMoney, moneyDiff, moneyEquals, signedAmount } from "./stay-money";
 
 describe("moneyEquals", () => {
@@ -30,17 +31,24 @@ describe("moneyDiff", () => {
   });
 
   it("describes the difference with the currency code", () => {
-    expect(describeDiff(moneyDiff({ amount: 52000, currency: "EUR" }, { amount: 49600, currency: "EUR" }))).toBe("Up EUR 24.00");
-    expect(describeDiff(moneyDiff({ amount: 48400, currency: "EUR" }, { amount: 49600, currency: "EUR" }))).toBe(
-      "Down EUR 12.00, a saving",
+    expect(describeDiff(moneyDiff({ amount: 52000, currency: "EUR" }, { amount: 49600, currency: "EUR" }))).toBe("Up EUR 24");
+    expect(describeDiff(moneyDiff({ amount: 48450, currency: "EUR" }, { amount: 49600, currency: "EUR" }))).toBe(
+      "Down EUR 11.50, a saving",
     );
     expect(describeDiff(moneyDiff({ amount: 5, currency: "EUR" }, { amount: 5, currency: "EUR" }))).toBe("No change");
   });
 
-  it("formats with the currency exponent and survives an unknown code", () => {
-    expect(formatStayMoney({ amount: 41200, currency: "USD" })).toBe("USD 412.00");
-    expect(formatStayMoney({ amount: 412, currency: "JPY" })).toBe("JPY 412");
-    expect(formatStayMoney({ amount: 41200, currency: "NOPE1" })).toBe("NOPE1 412.00");
+  it("formats every amount with brief 05's formatMoney", () => {
+    for (const m of [
+      { amount: 41200, currency: "USD" },
+      { amount: 41237, currency: "USD" },
+      { amount: 412, currency: "JPY" },
+      { amount: 41200, currency: "NOPE1" },
+    ]) {
+      expect(formatStayMoney(m)).toBe(formatMoney(m));
+    }
+    expect(formatStayMoney({ amount: 41200, currency: "USD" })).toBe("USD 412");
+    expect(formatStayMoney({ amount: 412, currency: "JPY" })).toBe("JPY 412");
   });
 });
 

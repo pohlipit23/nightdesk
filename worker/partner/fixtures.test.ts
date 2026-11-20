@@ -5,14 +5,22 @@ import { mapPartnerFailure } from "./errors";
 import {
   EMPTY_DESTINATION,
   EXPIRED_SEARCH_ID,
+  FIXTURE_CART_PREFIX,
   FIXTURE_ETAG,
   FIXTURE_NAMES,
+  FIXTURE_SCENARIOS,
   RESERVED_DESTINATIONS,
+  TRIALS_DESTINATION,
+  TRIALS_HOTEL_ID,
   UNKNOWN_PROPERTY_ID,
   bundledFixtureLoader,
   createFixtureClient,
   roomsFor,
+  scenarioOfOffer,
+  scenarioOfShoppingId,
 } from "./fixtures";
+import { FieldsResponseSchema, type FieldDef } from "../../shared/schemas/stay";
+import { PartnerCartSchema, PartnerOptionsSchema, PartnerPrebookSchema, normalizeOptions } from "./shopping";
 import {
   normalizeHotels,
   normalizeImages,
@@ -246,6 +254,7 @@ describe("per-hotel fixtures", () => {
   });
 });
 
+
 describe("properties", () => {
   // Feature: partner-proxy, Property 26: fixture offers keep their ratios and the first offer matches the search total
   const template = PartnerRoomsDataSchema.parse((bundledFixtureLoader("rooms.refundable.json") as { data: unknown }).data);
@@ -307,5 +316,113 @@ describe("properties", () => {
     const exactTwice = (2 * cents(429) * cents(total)) / firstCents;
     expect(Number.isInteger(exactTwice) && exactTwice % 2 === 1).toBe(true);
     expect(cents(third?.price_info.total_amount ?? 0)).toBe((exactTwice + 1) / 2);
+  });
+});
+describe("shopping fixtures", () => {
+  const shopCtx = (scenario: string): PartnerCallContext => ({ ...ctx, shoppingId: `${FIXTURE_CART_PREFIX}${scenario}` });
+  const fields: FieldDef[] = [];
+
+  it("passes the live shopping schemas", () => {
+    const problems: string[] = [];
+    const check = (name: string, schema: { safeParse(v: unknown): { success: boolean } }) => {
+      if (!schema.safeParse(dataOf(name)).success) problems.push(name);
+    };
+    check("shopping-cart.held.json", PartnerCartSchema);
+    check("shopping-cart.price-changed.json", PartnerCartSchema);
+    check("options.travelers.json", PartnerOptionsSchema);
+    check("options.booking-contacts.json", PartnerOptionsSchema);
+    // A save answers an envelope; its body is not read.
+    for (const name of ["shopping-travelers.saved.json", "shopping-contact.saved.json"]) {
+      const raw = bundledFixtureLoader(name);
+      if (typeof raw !== "object" || raw === null || !("data" in raw)) problems.push(name);
+    }
+    for (const name of ["shopping-prebook.confirmed.json", "shopping-prebook.price-up.json", "shopping-prebook.price-down.json", "shopping-prebook.error-items.json"]) {
+      check(name, PartnerPrebookSchema);
+    }
+    check("search.trials.json", PartnerSearchDataSchema);
+    check("rooms.trials.json", PartnerRoomsDataSchema);
+    if (!PartnerErrorObjectSchema.safeParse(bundledFixtureLoader("shopping-contact.rejected.json")).success) problems.push("shopping-contact.rejected.json");
+    expect(problems).toEqual([]);
+    for (const group of ["options.travelers.json", "options.booking-contacts.json"]) {
+      const scope = group === "options.travelers.json" ? "traveler" : "contact";
+      const normalized = normalizeOptions(PartnerOptionsSchema.parse(dataOf(group)).result, scope);
+      expect(FieldsResponseSchema.safeParse({ fields: normalized }).success, group).toBe(true);
+    }
+  });
+
+  it("lists the trials hotel only for its reserved destination, with one offer per scenario", async () => {
+    const { client } = build();
+    expect((await client.search(body(TRIALS_DESTINATION), ctx)).results).toHaveLength(1);
+    expect(((await client.search(body("BRB"), ctx)).results as { id: string }[]).some((h) => h.id === TRIALS_HOTEL_ID)).toBe(false);
+    expect((await client.places("trials", ctx)).places.map((p) => p.id)).toContain(TRIALS_DESTINATION);
+    expect((await client.places("brin", ctx)).places.map((p) => p.id)).not.toContain(TRIALS_DESTINATION);
+    const stream = await client.searchStream(body(TRIALS_DESTINATION), ctx);
+    const text = (await readAll(stream.body, () => 0)).map((c) => c.text).join("");
+    expect(text).toContain(TRIALS_HOTEL_ID);
+    const rooms = normalizeRooms(await client.rooms("nd-search-trials", TRIALS_HOTEL_ID, ctx), "USD");
+    expect(rooms.offers.map((o) => o.id)).toEqual(["nd-trials-offer-1", ...FIXTURE_SCENARIOS.map((s) => `nd-fixture-offer-${s}`)]);
+    expect(rooms.offers.every((o) => o.refundable && o.total.amount === 30000)).toBe(true);
+    const property = await client.property(TRIALS_HOTEL_ID, ctx);
+    expect(property.notModified ? null : property.property.name).toBe("The Trial Rooms");
+  });
+
+  it("matches the stored snapshots of the new normalized output", () => {
+    expect(normalizeRooms(PartnerRoomsDataSchema.parse(dataOf("rooms.trials.json")), "USD")).toMatchSnapshot("rooms.trials");
+    expect(normalizeOptions(PartnerOptionsSchema.parse(dataOf("options.travelers.json")).result, "traveler").map((f) => ({ ...f, options: f.options?.length }))).toMatchSnapshot("options.travelers");
+  });
+
+  it("holds at the quoted price for 30 minutes on the injected clock and carries the scenario in the shopping id", async () => {
+    const { client, clock } = build();
+    const offerId = (await client.rooms("nd-search-0001", "nd-h-1002", ctx)).data.map((o) => (o as { id: string }).id)[1] ?? "";
+    const quoted = normalizeRooms(await client.rooms("nd-search-0001", "nd-h-1002", ctx), "EUR").offers[1]?.total;
+    const cart = await client.openCart("nd-h-1002", { searchId: "nd-search-0001", offerId }, { ...ctx, currency: "EUR" });
+    expect(cart).toEqual({ shoppingId: `${FIXTURE_CART_PREFIX}happy`, total: quoted, previousTotal: quoted, priceChanged: false, expiresAt: new Date(clock.now() + 30 * 60_000).toISOString() });
+    const changed = await client.openCart(TRIALS_HOTEL_ID, { searchId: "nd-search-trials", offerId: "nd-fixture-offer-cart-price" }, ctx);
+    expect(changed).toMatchObject({ shoppingId: `${FIXTURE_CART_PREFIX}cart-price`, total: { amount: 32400, currency: "USD" }, previousTotal: { amount: 30000, currency: "USD" }, priceChanged: true });
+    expect(scenarioOfOffer("nd-fixture-offer-nope")).toBe("happy");
+    expect(scenarioOfShoppingId("someone-else")).toBe("happy");
+  });
+
+  it("reaches every scenario", async () => {
+    const { client } = build();
+    const live = (f: PartnerFailure) => mapPartnerFailure(f, createIdGenerator());
+    expect(live(await failureOf(client.openCart(TRIALS_HOTEL_ID, { searchId: "s", offerId: "nd-fixture-offer-cart-fails" }, ctx))).status).toBe(502);
+    expect(await client.prebook(shopCtx("prebook-up"))).toEqual({ errorItemCount: 0, total: { amount: 32400, currency: "USD" } });
+    expect(await client.prebook(shopCtx("prebook-down"))).toEqual({ errorItemCount: 0, total: { amount: 27600, currency: "USD" } });
+    expect(await client.prebook(shopCtx("happy"))).toEqual({ errorItemCount: 0, total: null });
+    expect((await client.prebook(shopCtx("slips"))).errorItemCount).toBe(1);
+    expect(await failureOf(client.prebook(shopCtx("quiet")))).toEqual({ kind: "timeout" });
+    expect(live(await failureOf(client.prebook(shopCtx("busy"))))).toMatchObject({ status: 429, body: { error: { retryAfter: 8 } } });
+    expect(await failureOf(client.setContact({ values: {} }, fields, shopCtx("rejected")))).toMatchObject({ kind: "http", status: 422, partnerError: { context: { field: "postcode" } } });
+    await client.setContact({ values: {} }, fields, shopCtx("happy"));
+    await client.setTravelers([], fields, shopCtx("rejected"));
+    for (const call of [
+      client.shoppingOptions("travelers", shopCtx("gone")),
+      client.setTravelers([], fields, shopCtx("gone")),
+      client.setContact({ values: {} }, fields, shopCtx("gone")),
+      client.prebook(shopCtx("gone")),
+    ]) {
+      expect(await failureOf(call)).toMatchObject({ kind: "http", status: 404 });
+    }
+    expect((await client.shoppingOptions("booking-contacts", shopCtx("happy"))).map((f) => f.key)).toEqual(["title", "first_name", "last_name", "email", "phone", "country_code", "address", "city", "postcode"]);
+    expect(await failureOf(client.prebook(ctx))).toEqual({ kind: "config" });
+  });
+});
+
+describe("trials hotel boundaries", () => {
+  it("serves the trials offers only to the trials search, and the trials place only to a query for it", async () => {
+    const { client } = build();
+    const ids = (await client.rooms("nd-search-0001", TRIALS_HOTEL_ID, ctx)).data.map((o) => (o as { id: string }).id);
+    expect(ids.some((id) => id.startsWith("nd-fixture-offer-"))).toBe(false);
+    for (const q of ["industrial", "trialsome", "Brindle"]) expect((await client.places(q, ctx)).places.map((p) => p.id)).not.toContain(TRIALS_DESTINATION);
+    for (const q of ["trial", "The Trials", "TRIALS"]) expect((await client.places(q, ctx)).places.map((p) => p.id)).toContain(TRIALS_DESTINATION);
+  });
+});
+
+describe("trials hotel round 2", () => {
+  it("has no offers for the trials hotel under any other search, and fails a cart for an expired search", async () => {
+    const { client } = build();
+    expect((await client.rooms("nd-search-0001", TRIALS_HOTEL_ID, ctx)).data).toEqual([]);
+    expect(await failureOf(client.openCart("nd-h-1001", { searchId: EXPIRED_SEARCH_ID, offerId: "nd-offer-1-1001" }, ctx))).toMatchObject({ kind: "http", status: 410 });
   });
 });
