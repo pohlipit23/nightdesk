@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { Hono } from "hono";
 import type { ApiErrorBody } from "../../shared/errors";
+import { ErrorBodySchema } from "../../shared/schemas/errors-body";
 import type { AppEnv } from "../index";
 import { catchAll, correlationId, errorResponse, newCorrelationId, onError } from "./errors";
 
@@ -26,6 +27,27 @@ describe("errors", () => {
     expect(res.headers.get("Retry-After")).toBe("10");
     expect(body.error.retryAfter).toBe(10);
     expect(body.error.correlationId).toBe(res.headers.get("X-Correlation-Id"));
+  });
+
+  it("errorResponse answers 409 and 410 and carries a cleaned fields map", async () => {
+    const app = new Hono<AppEnv>();
+    app.use("*", correlationId());
+    app.get("/conflict", (c) => errorResponse(c, 409, "invalid_state", "This stay is expired."));
+    app.get("/gone", (c) => errorResponse(c, 410, "search_expired", "m"));
+    const many = Object.fromEntries(Array.from({ length: 55 }, (_, i) => [`t${i}.first_name`, "Given name - enter this detail."]));
+    app.get("/fields", (c) =>
+      errorResponse(c, 400, "invalid_request", "m", undefined, { "c.email": "Enter a valid email address", "bad key": "x", "c.city": "", ...many }),
+    );
+    app.get("/empty", (c) => errorResponse(c, 400, "invalid_request", "m", undefined, { "bad key": "x" }));
+    expect((await app.request("/conflict")).status).toBe(409);
+    expect((await app.request("/gone")).status).toBe(410);
+    const body = (await (await app.request("/fields")).json()) as ApiErrorBody;
+    expect(ErrorBodySchema.safeParse(body).success).toBe(true);
+    expect(Object.keys(body.error.fields ?? {})).toHaveLength(50);
+    expect(body.error.fields?.["c.email"]).toBe("Enter a valid email address");
+    expect(body.error.fields).not.toHaveProperty("bad key");
+    expect(body.error.fields).not.toHaveProperty("c.city");
+    expect(((await (await app.request("/empty")).json()) as ApiErrorBody).error).not.toHaveProperty("fields");
   });
 
   it("newCorrelationId is unique and non-empty", () => {
