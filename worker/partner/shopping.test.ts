@@ -325,5 +325,15 @@ describe("staging shapes (2026-11-20)", () => {
     expect(country[0]?.options?.length).toBeGreaterThan(200);
     expect(partnerChoices({ options: [] })).toBeUndefined();
     expect(partnerChoices({ enum: [{ code: "DR", name: "<b>Dr</b>" }] })).toEqual([{ value: "DR", label: "Dr" }]);
+    // Values go back exactly as listed: one with outer spaces is left out, not rewritten.
+    expect(partnerChoices({ values: [" Dr ", "Ms"] })).toEqual([{ value: "Ms", label: "Ms" }]);
+    // A label longer than the schema allows shows the value instead of dropping the choice.
+    expect(partnerChoices({ values: [{ value: "Dr", label: "D".repeat(119) + "\u{1F47B}" }] })).toEqual([{ value: "Dr", label: "Dr" }]);
+    // A repeated entry's list replaces the fallback, at the first entry's place.
+    const repeated = normalizeOptions([{ key: "title", importance: "optional" }, { key: "first_name" }, { key: "title", importance: "mandatory", values: ["Miss"] }], "contact");
+    expect(repeated.map((f) => [f.key, f.required, f.options?.map((o) => o.value)])).toEqual([
+      ["title", true, ["Miss"]],
+      ["first_name", false, undefined],
+    ]);
   });
 });

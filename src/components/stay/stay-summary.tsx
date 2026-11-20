@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { formatMoney } from "../../../shared/money";
 import type { StayView } from "../../../shared/schemas/stay";
 import { Button } from "../button";
@@ -24,14 +24,28 @@ export function StaySummary({ view, now }: StaySummaryProps) {
   const detailsId = `${id}-details`;
   const headingId = `${id}-heading`;
   const [open, setOpen] = useState(false);
-  const details = useRef<HTMLElement>(null);
+  const box = useRef<HTMLElement>(null);
   const hotel = view.hotel.name ?? copy.noName;
   const rooms = roomNames(view);
   const total = formatMoney(view.total);
   const badge = <HoldBadge expiresAt={view.expiresAt} {...(now ? { now } : {})} />;
 
+  // The pinned bar's real height, for the page's scroll clearance (stay.css), so a focused line is never under it
+  // however the bar's text wraps.
+  useEffect(() => {
+    const el = box.current;
+    if (el === null || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => root.style.setProperty("--nd-stay-bar-size", `${el.getBoundingClientRect().height}px`));
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--nd-stay-bar-size");
+    };
+  }, []);
+
   return (
-    <aside data-slot="stay-summary" aria-label={copy.heading} data-open={open ? "" : undefined}>
+    <aside ref={box} data-slot="stay-summary" aria-label={copy.heading} data-open={open ? "" : undefined}>
       <div data-part="bar">
         <p data-part="bar-lines">
           <span data-part="bar-stay">
@@ -48,14 +62,20 @@ export function StaySummary({ view, now }: StaySummaryProps) {
           onClick={() => {
             const next = !open;
             setOpen(next);
-            // Opened on a phone, the bar lets go of the bottom edge and the details join the page; show them.
-            if (next) requestAnimationFrame(() => details.current?.scrollIntoView?.({ block: "nearest" }));
+            // Opened on a phone, the bar lets go of the bottom edge and the details join the page; show them with the
+            // focused toggle still in view (a panel taller than the screen is shown from its top, where the toggle is).
+            if (next)
+              requestAnimationFrame(() => {
+                const el = box.current;
+                if (el === null) return;
+                el.scrollIntoView?.({ block: el.getBoundingClientRect().height > window.innerHeight ? "start" : "nearest" });
+              });
           }}
         >
           {copy.details}
         </Button>
       </div>
-      <section ref={details} id={detailsId} data-part="details" aria-labelledby={headingId}>
+      <section id={detailsId} data-part="details" aria-labelledby={headingId}>
         <h2 id={headingId} data-part="heading">
           <span data-part="costume">{copy.heading}</span> <span data-part="plain">{copy.plain}</span>
         </h2>

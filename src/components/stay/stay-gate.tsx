@@ -138,16 +138,29 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
     else document.title = `${PAGE_TITLE[expect]} - Night Desk`;
   }, [status, expect]);
 
-  // Re-arms after every read that is still unsettled (each read is a new view object), up to SETTLE_READS times.
+  // One read at a time: a read is counted once it has finished, and only then is the next one armed, up to
+  // SETTLE_READS times. The loading notice stays while the last read is on its way.
   const settling = status !== "error" && view !== null && (view.state === "created" || view.state === "prebooked");
+  const settleRead = useRef<{ inFlight: boolean; mounted: boolean }>({ inFlight: false, mounted: true });
   useEffect(() => {
-    if (!settling || settleReads >= SETTLE_READS) return;
+    const s = settleRead.current;
+    s.mounted = true;
+    return () => {
+      s.mounted = false;
+    };
+  }, []);
+  useEffect(() => {
+    const s = settleRead.current;
+    if (!settling || settleReads >= SETTLE_READS || s.inFlight) return;
     const id = setTimeout(() => {
-      setSettleReads((n) => n + 1);
-      void refresh();
+      s.inFlight = true;
+      void refresh().then(() => {
+        s.inFlight = false;
+        if (s.mounted) setSettleReads((n) => n + 1);
+      });
     }, SETTLE_MS);
     return () => clearTimeout(id);
-  }, [settling, settleReads, view, refresh]);
+  }, [settling, settleReads, refresh]);
 
   const notFoundHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -250,6 +263,11 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
   // Another room: back to this hotel's page with the same search; no call, the stay is left to lapse (R06.7.5).
   const choose = () => navigate(hotelUrl(view));
 
+  // An answer refused because the stay moved on, read again and still asking the same quote: the answer did not go
+  // through. Said visibly on whichever surface is in front (dialog or banner), so the guest can answer again.
+  const staleRefusal: PriceAcceptError | null = refused.n > 0 && refused.key === key ? { id: -refused.n, kind: "quiet" } : null;
+  const shownError = acceptError ?? staleRefusal;
+
   const gate: StayGateApi = { view, apply, refresh, run, busy, locked, lockNoteId, now: d.now };
 
   return (
@@ -259,7 +277,7 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
           change={change}
           onAccept={accept}
           onChoose={choose}
-          error={dialogOpen ? null : acceptError}
+          error={dialogOpen ? null : shownError}
           noteId={lockNoteId}
           acceptRef={bannerAccept}
           busy={busy}
@@ -274,7 +292,7 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
           onDismiss={() => setDismissed(key)}
           onAccept={accept}
           onChoose={choose}
-          error={dialogOpen ? acceptError : null}
+          error={dialogOpen ? shownError : null}
           pending={busy}
           announce={refusedAnnouncement(refused, key, change)}
           announceKey={refused.n}
@@ -287,8 +305,8 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
 }
 
 function refusedAnnouncement(refused: { key: string | null; n: number }, key: string | null, change: PriceChange): string {
-  if (refused.n === 0) return "";
-  if (refused.key === key) return stayCopy.price.quiet;
+  // The same quote still waiting is said by the price actions' own note and alert; only a newer quote is said here.
+  if (refused.n === 0 || refused.key === key) return "";
   return `${stayCopy.price.changedAgain} ${formatMoney(change.current)}.`;
 }
 

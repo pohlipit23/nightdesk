@@ -27,8 +27,9 @@ export interface LedgerFieldProps {
 // date it reports as empty, which would be saved as nothing without a word.
 const INPUT_TYPE = { text: "text", email: "email", tel: "tel", date: "text", number: "text", select: "text" } as const;
 
-// An optional list can be set back to nothing; this item stands for that choice.
-const NONE = "∅none";
+// An optional list can be set back to nothing; this item stands for that choice. It is longer than any partner
+// option value may be (64), so it can never be mistaken for one.
+const NONE = `nd-not-given:${"_".repeat(64)}`;
 
 /** A short pen stroke under an accepted line (decoration only), as long as the entry. */
 function PenStroke({ length }: { length: number }) {

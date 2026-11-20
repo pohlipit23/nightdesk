@@ -113,6 +113,9 @@ export function LedgerPage({ view, gate, api = staysApi, playPen }: LedgerPagePr
   }, [api, stayId, attempt]);
 
   const retryFields = () => {
+    // Try again is about to go with its note: focus waits on the page heading, so it is not lost to the body
+    // whether the lines arrive or the note comes back.
+    plate.current?.focus();
     setLoad({ status: "loading" });
     setAttempt((n) => n + 1);
   };

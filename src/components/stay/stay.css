@@ -385,9 +385,11 @@
 }
 
 [data-slot="price-figures"] dd {
+  min-inline-size: 0;
   margin: 0;
   font-variant-numeric: tabular-nums lining-nums;
-  white-space: nowrap;
+  /* The amount keeps its code beside it (no-break space) and breaks only when it cannot fit at all. */
+  overflow-wrap: anywhere;
 }
 
 [data-slot="price-figures"] [data-part="now"] dd {
@@ -506,8 +508,9 @@
 
 /* A focused line is never left under the pinned summary bar or the sticky price banner. */
 @media (width < 45rem) {
-  :root:has([data-slot="stay-scene"] [data-slot="stay-summary"]) {
-    scroll-padding-block-end: calc(var(--nd-space-8) + var(--nd-space-7));
+  :root:has([data-slot="stay-scene"] [data-slot="stay-summary"]:not([data-open])) {
+    /* The bar's rendered height (set by StaySummary as it changes), with a fallback for the first paint. */
+    scroll-padding-block-end: calc(var(--nd-stay-bar-size, calc(var(--nd-space-8) + var(--nd-space-7))) + var(--nd-space-2));
   }
 }
 
@@ -515,9 +518,12 @@
   scroll-padding-block-start: calc(var(--nd-space-8) * 2);
 }
 
-/* While the banner is pinned on a wide screen, the pinned summary sits below it. */
-[data-slot="stay-scene"]:has([data-slot="price-shift-banner"]) [data-slot="ledger"] > [data-slot="stay-summary"] {
-  inset-block-start: calc(var(--nd-space-8) * 2 + var(--nd-space-5));
+/* While the banner is pinned on a wide screen, the pinned summary sits below it. On a phone the summary is pinned to
+   the bottom edge and the banner scrolls with the page, so it takes no top inset. */
+@media (width >= 45rem) and (height >= 40rem) {
+  [data-slot="stay-scene"]:has([data-slot="price-shift-banner"]) [data-slot="ledger"] > [data-slot="stay-summary"] {
+    inset-block-start: calc(var(--nd-space-8) * 2 + var(--nd-space-5));
+  }
 }
 
 /* On a short or narrow screen the banner scrolls with the page rather than taking a fixed share of it. */

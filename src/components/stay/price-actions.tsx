@@ -29,8 +29,9 @@ const TICK_MS = 250;
 export function useSecondsUntil(until: number | null, now: () => number): number {
   const [clock, setClock] = useState(() => ({ until, at: now() }));
   // A new deadline reads the clock at once, so the first figure shown is already right.
-  if (clock.until !== until) setClock({ until, at: now() });
-  const at = clock.at;
+  // This render uses the fresh reading too, so a surface that records the wait now records the right figure.
+  const at = clock.until === until ? clock.at : now();
+  if (clock.until !== until) setClock({ until, at });
   const left = until === null ? 0 : Math.max(0, Math.ceil((until - at) / 1000));
   useEffect(() => {
     if (left === 0) return;

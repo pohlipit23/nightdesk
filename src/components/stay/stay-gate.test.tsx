@@ -211,6 +211,21 @@ describe("the price shift", () => {
     expect(getStay).toHaveBeenCalledTimes(2);
   });
 
+  it("says visibly on the banner when a 409 re-read still asks the same quote", async () => {
+    const acknowledgePrice = vi.fn(async () => {
+      throw apiError("invalid_state", 409);
+    });
+    const { then } = setup(priceView(), { acknowledgePrice });
+    then(priceView());
+    await screen.findByRole("alertdialog");
+    await userEvent.keyboard("{Escape}");
+    const banner = await screen.findByRole("region", { name: "Price change" });
+    await userEvent.click(within(banner).getByRole("button", { name: "Accept new price" }));
+    await waitFor(() =>
+      expect(banner.querySelector('[data-part="note"]')).toHaveTextContent("The line went quiet. The new price was not accepted - try again."),
+    );
+  });
+
   it("holds Accept through a rate limit and says so in plain words", async () => {
     const acknowledgePrice = vi.fn(async () => {
       throw apiError("rate_limited", 429, 2);
@@ -270,6 +285,22 @@ describe("review fixes", () => {
     expect(await screen.findByRole("heading", { name: "Ledger body" }, { timeout: 6000 })).toBeInTheDocument();
     expect(getStay).toHaveBeenCalledTimes(3);
   }, 10_000);
+
+  it("never starts a settle read while the last one is still on its way", async () => {
+    let release: (v: StayView) => void = () => undefined;
+    const slow = new Promise<StayView>((resolve) => (release = resolve));
+    const { then, getStay } = setup(sampleStayView({ state: "created" }));
+    then(slow as unknown as StayView, sampleStayView({ state: "held" }));
+    expect(await screen.findByText("Finding your stay")).toBeInTheDocument();
+    await waitFor(() => expect(getStay).toHaveBeenCalledTimes(2), { timeout: 3000 });
+    // The second read is slow: no third read starts while it waits, and the notice stays.
+    await new Promise((r) => setTimeout(r, 2_000));
+    expect(getStay).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Finding your stay")).toBeInTheDocument();
+    release(sampleStayView({ state: "created" }));
+    expect(await screen.findByRole("heading", { name: "Ledger body" }, { timeout: 4000 })).toBeInTheDocument();
+    expect(getStay).toHaveBeenCalledTimes(3);
+  }, 15_000);
 
   it("starts a fresh countdown for a second rate limit", async () => {
     const { tick, then } = setup(apiError("rate_limited", 429, 2));

@@ -223,6 +223,12 @@
   color: var(--nd-ink);
 }
 
+/* A long listed choice wraps inside the line instead of pushing the chevron out. */
+[data-slot="ledger"] [data-part="line"] [data-slot="select-value"] {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
 [data-slot="ledger"] [data-part="line"] [data-slot="select-value"][data-placeholder] {
   color: var(--nd-ink);
   font-family: var(--nd-font-ui);
