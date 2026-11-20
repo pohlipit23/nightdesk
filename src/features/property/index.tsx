@@ -31,7 +31,7 @@ import CheckRatesForm, { localTodayIso } from "./check-rates-form";
 import { actionsCopy, headerCopy, notices, roomsFrom, tooManyStaysWait } from "./copy";
 import type { NoticeText } from "./copy";
 import HousePanel from "./house-panel";
-import { isExpired, msUntilExpiry } from "./offer-expiry";
+import { isExpired, loadStartOf, msUntilExpiry } from "./offer-expiry";
 import { toOfferView } from "./offer-view";
 import { initialPageState, pageReducer, photoPageOf } from "./page-state";
 import PhotoDialog from "./photo-dialog";
@@ -197,6 +197,7 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
     derive,
     isExpired: expiredBy,
     msUntilExpiry: msLeftBy,
+    loadStartOf,
     api: ports.api,
     clock: ports.clock,
     search: ports.search,

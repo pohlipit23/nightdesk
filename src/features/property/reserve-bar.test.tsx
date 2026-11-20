@@ -27,6 +27,7 @@ const view: OfferView = {
   label: "Garden Twin, breakfast included, free cancellation until 8 Dec 2026, 18:00 UTC, USD\u00a0412.37 total",
   board: "Breakfast included",
   groupName: "Garden Twin",
+  endedDeadline: null,
 };
 const breakdown: PriceBreakdown = {
   beforeTax: usd(36000),

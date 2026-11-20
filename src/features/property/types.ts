@@ -39,6 +39,11 @@ export interface OfferView {
   board: string | null;
   /** The room group name: room names in `idx` order joined with " and ". */
   groupName: string;
+  /**
+   * For a `deadline_passed` key, the formatted deadline `blockedReasonText` names (`endedDeadlineOf`, with
+   * the same clock as the label): null when the window's end could not be confirmed, and for any other key.
+   */
+  endedDeadline: string | null;
 }
 
 /** Every offer whose rooms have the same `propertyRoomId` values in the same order (one room plate). */

@@ -341,7 +341,7 @@ describe("properties", () => {
         const firstBookable = groups.find((g) => g.offers.some((v) => v.selectable));
         expect(tab).toBe(firstBookable?.key ?? tabsCopy.houseValue);
         // The derived keys and plates carry no selection: choosing a key is the guest's alone.
-        for (const v of views) expect(Object.keys(v).sort()).toEqual(["blockedReason", "board", "groupName", "label", "offer", "selectable"]);
+        for (const v of views) expect(Object.keys(v).sort()).toEqual(["blockedReason", "board", "endedDeadline", "groupName", "label", "offer", "selectable"]);
         for (const g of groups) {
           expect(Object.keys(g).sort()).toEqual(["fromTotal", "images", "key", "name", "occupancy", "offers", "rooms"]);
         }
