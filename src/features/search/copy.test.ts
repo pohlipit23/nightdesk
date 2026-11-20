@@ -114,7 +114,10 @@ describe("copy", () => {
     expect(sessionAnnouncement({ code: "rate_limited" })).toBeNull();
     // The fact, then the next step (copy-voice.md rule 2).
     expect(sessionAnnouncements.session_rejected).toMatch(/ - press Try again\.$/);
-    expect(sessionAnnouncements.session_required).toMatch(/ - reload the page to get a new one\.$/);
+    expect(sessionAnnouncements.session_rejected_door_open).toMatch(/ - choose Walk the hall, then press Try again\.$/);
+    expect(sessionAnnouncements.session_required).toMatch(/ - reload the page to get one\.$/);
+    expect(sessionAnnouncement({ code: "session_rejected" }, true)).toBe(sessionAnnouncements.session_rejected_door_open);
+    expect(copy.doorCopy.plate.name).toBe(`${copy.doorCopy.plate.title}, ${copy.doorCopy.plate.small}`);
   });
 
   it("names the stepper studs after their input", () => {

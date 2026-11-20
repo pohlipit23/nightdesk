@@ -27,13 +27,16 @@ export interface CostumeButton {
 
 // The search door.
 
+const PLATE_TITLE = "Night Desk";
+const PLATE_SMALL = "Search hotels";
+
 export const doorCopy = {
   routeName: "Search hotels",
   /**
    * The scene heading: h1 at `/`, h2 in place. It shows "Night Desk" over the small "Search hotels" (the
    * mock's plate); its accessible name joins the two lines as two phrases.
    */
-  plate: { title: "Night Desk", small: "Search hotels", name: "Night Desk, Search hotels" },
+  plate: { title: PLATE_TITLE, small: PLATE_SMALL, name: `${PLATE_TITLE}, ${PLATE_SMALL}` },
   destination: {
     costume: "Where",
     label: "Destination",
@@ -177,9 +180,16 @@ export const stayRange = (checkIn: string, checkOut: string): string => `${check
 /** The separator between the parts of the brass plate summary. */
 export const PLATE_SEPARATOR = ", ";
 
+/** The parts of the brass plate summary, in order: place, stay dates, party (dates already formatted). */
+export const plateSummaryParts = (place: string, checkIn: string, checkOut: string, party: string): string[] => [
+  place,
+  stayRange(checkIn, checkOut),
+  party,
+];
+
 /** The brass plate summary: "Brindle Bay, 10 Dec to 13 Dec, 2 adults, 1 room" (dates already formatted). */
 export const plateSummary = (place: string, checkIn: string, checkOut: string, party: string): string =>
-  [place, stayRange(checkIn, checkOut), party].join(PLATE_SEPARATOR);
+  plateSummaryParts(place, checkIn, checkOut, party).join(PLATE_SEPARATOR);
 
 /**
  * The count on the brass plate and the door (R04.8.7): "8 hotels so far" while running, "8 hotels found"
@@ -244,15 +254,18 @@ export function errorNotice(error: Pick<ApiError, "code">): NoticeText | null {
  */
 export const sessionAnnouncements = {
   session_rejected: "The night clerk could not verify you are human - press Try again.",
-  session_required: "Your room key has gone cold. A session could not be created - reload the page to get a new one.",
+  /** While the search door is shown in place, Try again is behind it, in the hall. */
+  session_rejected_door_open: "The night clerk could not verify you are human - choose Walk the hall, then press Try again.",
+  session_required: "Your room key has gone cold. The search needs a new session - reload the page to get one.",
 } as const;
 
 /** The announcement for a session error, or null for any other error. */
-export function sessionAnnouncement(error: Pick<ApiError, "code">): string | null {
+export function sessionAnnouncement(error: Pick<ApiError, "code">, doorOpen = false): string | null {
   switch (error.code) {
     case "session_rejected":
+      return doorOpen ? sessionAnnouncements.session_rejected_door_open : sessionAnnouncements.session_rejected;
     case "session_required":
-      return sessionAnnouncements[error.code];
+      return sessionAnnouncements.session_required;
     default:
       return null;
   }

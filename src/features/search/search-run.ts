@@ -154,7 +154,11 @@ export function hasCountdown(error: ApiError | null): error is ApiError & { retr
 
 const NONE: CompletionEffects = { cue: null, announcement: null, notice: null };
 
-export function completionEffects(prev: SearchRun, next: SearchRun): CompletionEffects {
+/**
+ * `doorOpen`: the search door is shown in place over the results, so an action that lives in the results
+ * (Try again) is named with the way back to it.
+ */
+export function completionEffects(prev: SearchRun, next: SearchRun, doorOpen = false): CompletionEffects {
   // Only the end of the same run: a restore or another search is never a completion.
   if (prev.status !== "searching" || next.status === "searching" || prev.startedAt !== next.startedAt) return NONE;
   switch (next.status) {
@@ -172,7 +176,7 @@ export function completionEffects(prev: SearchRun, next: SearchRun): CompletionE
         return { cue: null, announcement: rateLimitedCountdown(next.error.retryAfter), notice: null };
       }
       // A session error has no notice of ours (the app shell's state shows instead) but is still said.
-      return { cue: null, announcement: errorNotice(next.error)?.plain ?? sessionAnnouncement(next.error), notice: null };
+      return { cue: null, announcement: errorNotice(next.error)?.plain ?? sessionAnnouncement(next.error, doorOpen), notice: null };
     }
     default:
       // Stopped: the guest opened a door and is leaving the page.

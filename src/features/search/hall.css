@@ -527,10 +527,11 @@
   background: var(--nd-brass-plate);
   /* The sign hangs from the wall plane. A drop shadow that spreads sideways widens its 3D layer past
      that plane, and Chrome then draws the wall over the sign's wall-side edge (a name lost its first
-     letters). The shadow falls below the sign only: blur and a negative spread of the same size. */
+     letters). The shadow falls below the sign only: its negative spread is larger than the reach of its
+     blur (the blur reaches past the blur radius), so it stays inside the sign's sides. */
   box-shadow:
     var(--nd-shadow-bevel),
-    0 var(--nd-space-2) var(--nd-space-3) calc(var(--nd-space-3) * -1) color-mix(in srgb, var(--nd-shade) 60%, transparent);
+    0 var(--nd-space-3) var(--nd-space-3) calc(var(--nd-space-5) * -1) color-mix(in srgb, var(--nd-shade) 60%, transparent);
   overflow-wrap: anywhere;
   /* A tall sign can overlap the leaf in the picture; clicks pass through to the door. */
   pointer-events: none;

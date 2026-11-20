@@ -16,7 +16,7 @@ export const HORIZON_WIDE = "max(42%, 296px)";
  * the current door's blade sign, so the horizon drops until the sign (about 276 px above it) starts under
  * the plate (about 100 px tall). The mock overlaps them here; its brief asks for the sign to stay readable.
  */
-export const HORIZON_MID = "max(42%, min(392px, 56%))";
+export const HORIZON_MID = "max(42%, 392px)";
 /**
  * On a short narrow stage the horizon sits 284 px into the view, below the mock's 255 px: the current door's
  * blade sign reaches about 276 px above the horizon (SIGN_Y at the sign's depth), so at 255 px its name went

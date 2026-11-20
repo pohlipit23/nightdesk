@@ -198,6 +198,11 @@ describe("completionEffects", () => {
         sessionAnnouncements[code],
       );
     }
+    // With the search door shown in place, Try again is behind it: the line names the way back first.
+    const rejected = reduceRun(prev, { type: "error", error: apiError("session_rejected") });
+    expect(completionEffects(prev, rejected, true).announcement).toBe(sessionAnnouncements.session_rejected_door_open);
+    const required = reduceRun(prev, { type: "error", error: apiError("session_required") });
+    expect(completionEffects(prev, required, true).announcement).toBe(sessionAnnouncements.session_required);
   });
 
   it("says nothing on restore or when a door is opened", () => {

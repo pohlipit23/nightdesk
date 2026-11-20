@@ -61,9 +61,11 @@
   overflow-wrap: anywhere;
 }
 
-/* The dates and the party each stay on one line when the summary wraps. */
+/* The dates and the party each stay on one line when the summary wraps and they fit; one that is wider
+   than the plate (a large party at a large text size) still wraps inside itself. */
 [data-slot="brass-plate"] [data-part="keep"] {
-  white-space: nowrap;
+  display: inline-block;
+  max-inline-size: 100%;
 }
 
 [data-slot="brass-plate"] > [data-part="action"] {
@@ -385,6 +387,11 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  /* Plain inline text again, so the ellipsis can cut into the last part. */
+  [data-presentation="hall"] [data-slot="brass-plate"] [data-part="keep"] {
+    display: inline;
   }
 
   [data-slot="hotel-row"] {
