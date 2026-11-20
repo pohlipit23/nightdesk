@@ -104,7 +104,13 @@ export function claimPreloaded(kind: PreloadKind, key: string, signal?: AbortSig
     entry.controller.abort();
     return null;
   }
-  signal?.addEventListener("abort", () => entry.controller.abort(signal.reason), { once: true });
+  if (signal) {
+    const onAbort = () => entry.controller.abort(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    // A long-lived signal must not keep the settled entry alive.
+    const forget = () => signal.removeEventListener("abort", onAbort);
+    entry.promise.then(forget, forget);
+  }
   return entry.promise;
 }
 

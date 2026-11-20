@@ -67,6 +67,9 @@ export function useLoad<T>(
   const committed = useRef<string | null>(null);
   useLayoutEffect(() => {
     committed.current = key;
+    return () => {
+      committed.current = null;
+    };
   }, [key]);
   const startLoad = useEffectEvent(start);
   const settle = useEffectEvent(onSettled);
@@ -205,14 +208,19 @@ function appendPage(pages: ImagePages, response: ImagesResponse, page: number): 
   return { ...pages, list: [...pages.list, ...added], page, hasMore: response.hasMore, loadingNext: false, error: null, failedPage: null };
 }
 
-// A page the Worker answered with no images (all filtered) but more to come is passed over at once, up
-// to this many in a row, so an empty gallery still reaches later photographs.
-const MAX_EMPTY_PAGES_IN_A_ROW = 3;
+// While nothing usable is on screen (every image filtered, a duplicate or failed) the next page is asked
+// for at once, up to this many pages per visit; after that `loadNext` is the page's to call.
+const MAX_AUTO_PAGES = 10;
+
+// Errors that wait for the shared state's explicit retry (a countdown, a session), never an automatic one.
+const HOLD_CODES: ReadonlySet<string> = new Set(["rate_limited", "session_required", "session_rejected"]);
 
 export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }): PropertyData {
   const api = deps?.api ?? defaultPropertyApi;
   const visit = useVisit(propertyId);
   const visitKey = JSON.stringify([propertyId, visit]);
+  // Attempt numbers never repeat, so a retry is always a new load key, whichever render it came from.
+  const attempts = useRef(0);
 
   // Content. Each attempt is its own load key; a retry is the next attempt and never claims a preload.
   const [attempt, setAttempt] = useState({ visitKey, n: 0 });
@@ -236,11 +244,12 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
   );
 
   const retry = useCallback((): Promise<void> => {
-    const next = n + 1;
+    attempts.current += 1;
+    const next = attempts.current;
     const settled = waitFor(JSON.stringify([propertyId, visit, next]));
     setAttempt({ visitKey, n: next });
     return settled;
-  }, [n, propertyId, visit, visitKey, waitFor]);
+  }, [propertyId, visit, visitKey, waitFor]);
 
   // Images. Page 1 through the load (claim or fetch); later pages on demand, one at a time.
   const [imagesAttempt, setImagesAttempt] = useState({ visitKey, n: 0 });
@@ -248,35 +257,30 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
   const [pages, setPages] = useState<ImagePages>(() => firstPages(visitKey));
   const [failed, setFailed] = useState<{ visitKey: string; ids: ReadonlySet<string> }>({ visitKey, ids: new Set() });
   const pagesNow = pages.visitKey === visitKey ? pages : firstPages(visitKey);
-  const nextRef = useRef<{ visitKey: string; page: number; controller: AbortController } | null>(null);
+  // The later page in flight; also the synchronous guard, so two calls in one batch send one request.
+  const nextRef = useRef<{ page: number; controller: AbortController } | null>(null);
 
   const fetchPage = useCallback(
-    (first: number, emptyBefore: number) => {
-      const go = (page: number, emptyInARow: number) => {
-        nextRef.current?.controller.abort();
-        const request = { visitKey, page, controller: new AbortController() };
-        nextRef.current = request;
-        setPages((prev) => (prev.visitKey === visitKey ? { ...prev, loadingNext: true } : prev));
-        api.getPropertyImages(propertyId, page, request.controller.signal).then(
-          (response) => {
-            if (nextRef.current !== request) return;
-            nextRef.current = null;
-            setPages((prev) => (prev.visitKey === visitKey && prev.page === page - 1 ? appendPage(prev, response, page) : prev));
-            if (response.images.length === 0 && response.hasMore && emptyInARow + 1 < MAX_EMPTY_PAGES_IN_A_ROW) {
-              go(page + 1, emptyInARow + 1);
-            }
-          },
-          (error: unknown) => {
-            if (nextRef.current !== request) return;
-            nextRef.current = null;
-            // Keep `hasMore`: a later loadNext or retry tries the same page again.
-            setPages((prev) =>
-              prev.visitKey === visitKey ? { ...prev, loadingNext: false, error: apiErrorOf(error), failedPage: page } : prev,
-            );
-          },
-        );
-      };
-      go(first, emptyBefore);
+    (page: number) => {
+      if (nextRef.current !== null) return;
+      const request = { page, controller: new AbortController() };
+      nextRef.current = request;
+      setPages((prev) => (prev.visitKey === visitKey ? { ...prev, loadingNext: true, error: null, failedPage: null } : prev));
+      api.getPropertyImages(propertyId, page, request.controller.signal).then(
+        (response) => {
+          if (nextRef.current !== request) return;
+          nextRef.current = null;
+          setPages((prev) => (prev.visitKey === visitKey && prev.page === page - 1 ? appendPage(prev, response, page) : prev));
+        },
+        (error: unknown) => {
+          if (nextRef.current !== request) return;
+          nextRef.current = null;
+          // Keep `hasMore`: a later loadNext (or the shared state's retry) tries the same page again.
+          setPages((prev) =>
+            prev.visitKey === visitKey ? { ...prev, loadingNext: false, error: apiErrorOf(error), failedPage: page } : prev,
+          );
+        },
+      );
     },
     [api, propertyId, visitKey],
   );
@@ -285,18 +289,18 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
     JSON.stringify([propertyId, visit, "images", imagesN]),
     (signal) => (imagesN === 0 ? claimPreloaded("images", propertyId, signal) : null) ?? api.getPropertyImages(propertyId, 1, signal),
     (_key, result) => {
-      if (result.ok) {
-        setPages(appendPage(firstPages(visitKey), result.value, 1));
-        if (result.value.images.length === 0 && result.value.hasMore) fetchPage(2, 1);
-      } else {
-        // An empty gallery shows the placeholder (R05.2.6); the error is there for the shared states.
-        setPages({ ...firstPages(visitKey), error: apiErrorOf(result.error), failedPage: 1 });
-      }
+      // An empty gallery shows the placeholder (R05.2.6); the error is there for the shared states.
+      setPages(
+        result.ok
+          ? appendPage(firstPages(visitKey), result.value, 1)
+          : { ...firstPages(visitKey), error: apiErrorOf(result.error), failedPage: 1 },
+      );
     },
   );
 
-  // Later pages belong to their visit: leaving it (or unmounting) aborts the one in flight.
-  useEffect(
+  // Later pages belong to their visit: leaving it (or unmounting) aborts the one in flight, at commit,
+  // before an answer for the old visit could be handled.
+  useLayoutEffect(
     () => () => {
       nextRef.current?.controller.abort();
       nextRef.current = null;
@@ -304,15 +308,24 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
     [visitKey],
   );
 
+  const held = pagesNow.error !== null && HOLD_CODES.has(pagesNow.error.code);
+
   const loadNext = useCallback(() => {
-    if (!pagesNow.hasMore || pagesNow.loadingNext || pagesNow.page === 0) return;
-    fetchPage(pagesNow.page + 1, 0);
-  }, [fetchPage, pagesNow.hasMore, pagesNow.loadingNext, pagesNow.page]);
+    if (held || !pagesNow.hasMore || pagesNow.loadingNext || pagesNow.page === 0) return;
+    fetchPage(pagesNow.page + 1);
+  }, [fetchPage, held, pagesNow.hasMore, pagesNow.loadingNext, pagesNow.page]);
 
   const retryImages = useCallback(() => {
-    if (pagesNow.failedPage === 1) setImagesAttempt({ visitKey, n: imagesN + 1 });
-    else if (pagesNow.failedPage !== null && !pagesNow.loadingNext) fetchPage(pagesNow.failedPage, 0);
-  }, [fetchPage, imagesN, pagesNow.failedPage, pagesNow.loadingNext, visitKey]);
+    if (pagesNow.failedPage === 1) {
+      attempts.current += 1;
+      const next = attempts.current;
+      // Out of the failed state at once: a second press does nothing, and a new error starts afresh.
+      setPages((prev) => (prev.visitKey === visitKey ? { ...prev, error: null, failedPage: null } : prev));
+      setImagesAttempt({ visitKey, n: next });
+    } else if (pagesNow.failedPage !== null) {
+      fetchPage(pagesNow.failedPage);
+    }
+  }, [fetchPage, pagesNow.failedPage, visitKey]);
 
   const failedIds = failed.visitKey === visitKey ? failed.ids : null;
   const list = failedIds && failedIds.size > 0 ? pagesNow.list.filter((image) => !failedIds.has(image.id)) : pagesNow.list;
@@ -326,11 +339,22 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
         next.add(id);
         return { visitKey, ids: next };
       });
-      // With every loaded photograph gone, nothing on screen can ask for the next page: ask now.
-      if (list.every((image) => image.id === id)) loadNext();
     },
-    [visitKey, list, loadNext],
+    [visitKey],
   );
+
+  // Nothing usable on screen means no carousel to ask for more: ask for the next page here, from the
+  // committed list, never after an error (those wait for a retry).
+  const autoPages = useRef({ visitKey, count: 0 });
+  const needMore = list.length === 0 && pagesNow.page > 0 && pagesNow.hasMore && !pagesNow.loadingNext && pagesNow.error === null;
+  const nextPage = pagesNow.page + 1;
+  useEffect(() => {
+    if (!needMore) return;
+    if (autoPages.current.visitKey !== visitKey) autoPages.current = { visitKey, count: 0 };
+    if (autoPages.current.count >= MAX_AUTO_PAGES) return;
+    autoPages.current.count += 1;
+    fetchPage(nextPage);
+  }, [needMore, nextPage, visitKey, fetchPage]);
 
   return {
     content: {
@@ -350,3 +374,4 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
     },
   };
 }
+

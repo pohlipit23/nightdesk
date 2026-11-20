@@ -356,6 +356,8 @@ describe("useOffers: search again", () => {
     });
     expect(port).toBe(search);
     expect(usedClock).toBe(clock);
+    // The search ran on the injected clock and started at its now.
+    now = T0 + 20 * 60_000;
 
     await act(async () => search1.resolve(found("sid.new")));
     expect(onContext).toHaveBeenCalledTimes(1);
@@ -607,5 +609,90 @@ describe("useOffers: a context that is gone", () => {
     expect(api.getRooms).toHaveBeenCalledTimes(2);
     await act(async () => rooms[1]?.resolve(roomsOf(offer("b"))));
     expect(result.current.views.map((v) => v.offer.id)).toEqual(["b"]);
+  });
+
+  it("is expired at the lifetime while rooms are still loading, and a late 429 does not undo it", async () => {
+    const { rooms, deps } = setup();
+    const { result } = renderHook(() => useOffers("p1", context(), deps));
+    let reloading!: Promise<void>;
+    act(() => {
+      reloading = result.current.reload();
+    });
+    now = T0 + LIFETIME + 1;
+    act(() => vi.advanceTimersByTime(LIFETIME + 1));
+    expect(result.current.status).toBe("expired");
+    await act(async () => {
+      await reloading;
+    });
+    await act(async () => rooms[1]?.reject(apiError("rate_limited", 9)));
+    expect(result.current.status).toBe("expired");
+  });
+
+  it("does not move the expiry of a future-dated search on a reload", async () => {
+    const msUntilExpiry = (n: number, start: number) => Math.max(0, Math.min(start, n) + LIFETIME - n);
+    const { rooms, deps } = setup({ msUntilExpiry });
+    const { result } = renderHook(() => useOffers("p1", context({ startedAt: T0 + 10 * 60_000 }), deps));
+    await act(async () => rooms[0]?.resolve(roomsOf(offer("a"))));
+    now = T0 + 5 * 60_000;
+    act(() => vi.advanceTimersByTime(5 * 60_000));
+    act(() => void result.current.reload());
+    await act(async () => rooms[1]?.resolve(roomsOf(offer("a"))));
+    expect(result.current.status).toBe("ready");
+    now = T0 + LIFETIME + 1;
+    act(() => vi.advanceTimersByTime(LIFETIME - 5 * 60_000 + 1));
+    expect(result.current.status).toBe("expired");
+  });
+
+  it("applies a 410 from reserve to the load of the same search that is current by then", async () => {
+    const { rooms, deps } = setup();
+    const { result } = renderHook(() => useOffers("p1", context(), deps));
+    await act(async () => rooms[0]?.resolve(roomsOf(offer("a"))));
+    const expireFromReserve = result.current.expireNow;
+    act(() => void result.current.reload());
+    await act(async () => rooms[1]?.resolve(roomsOf(offer("a"))));
+    expect(result.current.status).toBe("ready");
+    act(() => expireFromReserve());
+    expect(result.current.status).toBe("expired");
+  });
+
+  it("settles a reload kept from an earlier render", async () => {
+    const { api, rooms, deps } = setup();
+    const { result } = renderHook(() => useOffers("p1", context(), deps));
+    await act(async () => rooms[0]?.resolve(roomsOf(offer("a"))));
+    const kept = result.current.reload;
+    let first!: Promise<void>;
+    act(() => {
+      first = kept();
+    });
+    await act(async () => {
+      rooms[1]?.resolve(roomsOf(offer("a")));
+      await first;
+    });
+    let second!: Promise<void>;
+    act(() => {
+      second = kept();
+    });
+    expect(api.getRooms).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      rooms[2]?.resolve(roomsOf(offer("a")));
+      await second;
+    });
+    expect(result.current.status).toBe("ready");
+  });
+
+  it("drops a search found in memory when the page moves to another property and back", async () => {
+    const { rooms, deps, runSearch } = setup();
+    runSearch.mockResolvedValueOnce({ kind: "found", searchId: "sid.mem", startedAt: T0, location: { id: "pl-9", type: "place_id", name: "Brindle Bay" } });
+    const original = context();
+    const { result, rerender } = renderHook(({ id }) => useOffers(id, original, deps), { initialProps: { id: "p1" } });
+    await act(async () => rooms[0]?.reject(apiError("search_expired")));
+    await act(async () => {
+      void result.current.searchAgain({ hotelName: "Alder" });
+    });
+    // The page keeps the found search in memory only and does not pass it back.
+    expect(result.current.context?.searchId).toBe("sid.mem");
+    rerender({ id: "p2" });
+    rerender({ id: "p1" });
+    expect(result.current.context).toBe(original);
   });
 });

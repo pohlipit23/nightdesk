@@ -45,14 +45,15 @@ export const waitFor: Wait = (ms, signal) =>
   });
 
 /**
- * Case, accents on Latin letters and spacing ignored: "Hôtel  Alder" equals "hotel alder". Marks of other
- * scripts are kept, since there they can be letters of their own (a Devanagari vowel sign).
+ * Case, accents and spacing ignored: "Hôtel  Alder" equals "hotel alder", "Ξενοδοχείο" equals
+ * "Ξενοδοχειο". Only the combining diacritical marks (U+0300 to U+036F, the accents of Latin, Greek and
+ * Cyrillic) are dropped; other marks can be letters of their own (a Devanagari vowel sign) and stay.
  */
 export function sameName(a: string, b: string): boolean {
   const fold = (s: string) =>
     s
       .normalize("NFD")
-      .replace(/(\p{Script=Latin})\p{M}+/gu, "$1")
+      .replace(/[̀-ͯ]/g, "")
       .normalize("NFC")
       .toLowerCase()
       .trim()
@@ -136,6 +137,10 @@ async function byPropertyId(input: PropertySearchInput, run: Run): Promise<Prope
 
 async function byDestination(input: PropertySearchInput, run: Run): Promise<PropertySearchResult> {
   const name = input.hotelName.trim();
+  const filterName = clip(name, NAME_FILTER_MAX).trim();
+  // Without a name the search cannot be limited to this hotel; an unfiltered destination search would
+  // page through other hotels and then say no rooms are left without having looked.
+  if (filterName === "") return { kind: "unsearchable" };
   let location: SearchState["location"] | null = input.location;
   if (location === null) {
     // No destination to re-run (a shared link): look the hotel up as a place of its own. The places
@@ -145,13 +150,13 @@ async function byDestination(input: PropertySearchInput, run: Run): Promise<Prop
     if (q.length < PLACES_QUERY_MIN) return { kind: "unsearchable" };
     const { places } = await run.port.places(q, run.signal);
     run.signal.throwIfAborted();
+    if (run.clock.now() >= run.deadline) return { kind: "not_found" };
     const place = places.find((p) => sameName(p.name, name));
     if (!place) return { kind: "unsearchable" };
     location = { id: place.id, type: place.locationType, name: place.name };
   }
   const request = baseRequest(input, { id: location.id, type: location.type });
-  const filterName = clip(name, NAME_FILTER_MAX).trim();
-  if (filterName !== "") request.filter = { name: filterName };
+  request.filter = { name: filterName };
   const result = await pollFor(request, input.propertyId, run);
   return result.kind === "found" ? { ...result, location } : result;
 }
@@ -183,8 +188,16 @@ export async function runPropertySearch(
   // The clock bounds the run between requests; this timer also ends a request still in flight.
   const timer = setTimeout(() => controller.abort(TIMED_OUT), PROPERTY_SEARCH_TIMEOUT_MS);
   const run: Run = { port, clock, wait, signal: controller.signal, deadline: clock.now() + PROPERTY_SEARCH_TIMEOUT_MS };
+  // A port call that does not watch its signal (the client waiting on a session, say) must not hold
+  // the run past an abort or the deadline: race the strategy against the run's own signal.
+  const aborted = new Promise<never>((_resolve, reject) => {
+    controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true });
+  });
+  aborted.catch(() => {});
+  const work = STRATEGIES[SEARCH_STRATEGY](input, run);
+  work.catch(() => {}); // a strategy left behind by the race may still reject later
   try {
-    return await STRATEGIES[SEARCH_STRATEGY](input, run);
+    return await Promise.race([work, aborted]);
   } catch (error) {
     if (!input.signal.aborted && controller.signal.reason === TIMED_OUT) return { kind: "not_found" };
     throw error;

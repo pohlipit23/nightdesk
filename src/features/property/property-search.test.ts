@@ -211,6 +211,46 @@ describe("runPropertySearch", () => {
     expect(wait).toHaveBeenCalledTimes(2);
   });
 
+  it("gives unsearchable for a blank hotel name instead of an unfiltered search", async () => {
+    const p = port([page({ results: [hotel("nd-h-1001")] })]);
+    const { clock, wait } = steppingClock();
+    await expect(runPropertySearch(input({ hotelName: "  " }), p, clock, wait)).resolves.toEqual({ kind: "unsearchable" });
+    expect(p.search).not.toHaveBeenCalled();
+  });
+
+  it("gives not_found when the places lookup answers after the deadline", async () => {
+    let t = 0;
+    const p: SearchPort = {
+      search: vi.fn<SearchPort["search"]>(),
+      places: () => {
+        t = PROPERTY_SEARCH_TIMEOUT_MS + 1_000;
+        return Promise.resolve({ places: [] });
+      },
+    };
+    const { wait } = steppingClock();
+    await expect(runPropertySearch(input({ location: null }), p, { now: () => t }, wait)).resolves.toEqual({ kind: "not_found" });
+  });
+
+  it("settles at 45 s even when a port call ignores its signal", async () => {
+    vi.useFakeTimers();
+    try {
+      const p: SearchPort = { search: () => new Promise(() => {}), places: () => Promise.resolve({ places: [] }) };
+      const pending = runPropertySearch(input(), p, { now: () => 0 });
+      await vi.advanceTimersByTimeAsync(PROPERTY_SEARCH_TIMEOUT_MS);
+      await expect(pending).resolves.toEqual({ kind: "not_found" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects at once on the caller's abort even when a port call ignores its signal", async () => {
+    const controller = new AbortController();
+    const p: SearchPort = { search: () => new Promise(() => {}), places: () => Promise.resolve({ places: [] }) };
+    const pending = runPropertySearch(input({ signal: controller.signal }), p, { now: () => 0 });
+    controller.abort(new DOMException("left", "AbortError"));
+    await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("ends a request still in flight at 45 s with not_found", async () => {
     vi.useFakeTimers();
     try {
@@ -272,6 +312,11 @@ describe("sameName", () => {
     expect(sameName("Hôtel  Alder", "hotel alder")).toBe(true);
     expect(sameName(" Café Crème ", "CAFE CREME")).toBe(true);
     expect(sameName("Alder", "Alder Quay")).toBe(false);
+  });
+
+  it("ignores Greek and Cyrillic accents too", () => {
+    expect(sameName("Ξενοδοχείο", "Ξενοδοχειο")).toBe(true);
+    expect(sameName("Гостиница Ёлка", "гостиница елка")).toBe(true);
   });
 
   it("keeps the marks of other scripts, which can be letters", () => {

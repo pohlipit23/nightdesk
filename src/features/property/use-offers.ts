@@ -2,7 +2,7 @@
 // expiry timer per load (R05.7.1), and the property search behind "Search again" and Check rates (R05.7.3,
 // R05.8.2). The offer logic itself (`derive`, `isExpired`, `msUntilExpiry`) is injected: the page binds it
 // to lane A's `toOfferView`, `groupOffers` and `offer-expiry.ts`.
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { DEFAULT_CURRENCY } from "../../../shared/currency";
 import type { ApiError } from "../../../shared/errors";
 import type { RoomsResponse } from "../../../shared/schemas/offer";
@@ -104,12 +104,12 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
   const clock = deps.clock ?? systemClock;
 
   // The context in force: the page's, unless this hook's own search found a newer one over it. The
-  // override retires as soon as the page passes that context back (onContext), so any later context the
-  // page gives (a history step, say) is authoritative again.
+  // override retires as soon as the page passes that context back (onContext), or gives any other
+  // property or context, so whatever the page gives later (a history step, say) is authoritative.
   const [own, setOwn] = useState<{ ctx: SearchContext; scope: string } | null>(null);
   const propKey = context ? contextKeyOf(context) : null;
   const scope = JSON.stringify([propertyId, propKey]);
-  if (own !== null && propKey === contextKeyOf(own.ctx)) setOwn(null);
+  if (own !== null && (own.scope !== scope || propKey === contextKeyOf(own.ctx))) setOwn(null);
   const ownApplies = own !== null && own.scope === scope && propKey !== contextKeyOf(own.ctx);
   const ctx = own !== null && ownApplies ? own.ctx : context;
   const ctxKey = ctx ? contextKeyOf(ctx) : null;
@@ -135,8 +135,25 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
   // Contexts known dead: a 410 from rooms or reserve, or the lifetime timer. Keyed by the search, so no
   // reload of it can make its offers Selectable again; only a new search can.
   const deadContexts = useRef(new Set<string>());
+  // The start time each context is measured from, fixed on first use: a start in the future (clock skew)
+  // counts as that first moment, and a reload later cannot move the expiry on.
+  const starts = useRef(new Map<string, number>());
+  const startOf = (c: SearchContext): number => {
+    const key = contextKeyOf(c);
+    let start = starts.current.get(key);
+    if (start === undefined) {
+      start = Math.min(c.startedAt, clock.now());
+      starts.current.set(key, start);
+    }
+    return start;
+  };
   const searchControl = useRef<AbortController | null>(null);
   const mounted = useRef(false);
+  // The committed scope and load, for callbacks that outlive the render they came from (a reserve reply).
+  const committedScope = useRef(scope);
+  const active = useRef<{ loadKey: string; ctxKey: string } | null>(null);
+  // Attempt numbers never repeat, so a reload is always a new load key, whichever render it came from.
+  const attempts = useRef(0);
 
   useEffect(() => {
     mounted.current = true;
@@ -146,8 +163,15 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
     };
   }, []);
 
-  // A search started for one property or context is abandoned when the page moves on.
-  useEffect(() => () => searchControl.current?.abort(), [scope]);
+  // A search started for one property or context is abandoned the moment the page commits another.
+  useLayoutEffect(() => {
+    committedScope.current = scope;
+    return () => searchControl.current?.abort();
+  }, [scope]);
+
+  useLayoutEffect(() => {
+    active.current = loadKey !== null && ctxKey !== null ? { loadKey, ctxKey } : null;
+  }, [loadKey, ctxKey]);
 
   const loadCtx = ctx;
   useLoad<LoadOutcome>(
@@ -156,7 +180,7 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
       if (loadCtx === null) return Promise.resolve({ kind: "expired_at_start" });
       const dead = deadContexts.current.has(contextKeyOf(loadCtx));
       // Offers past the lifetime are Expired without a request (R05.7.1).
-      if (dead || isExpired(clock.now(), loadCtx.startedAt, false)) return Promise.resolve({ kind: "expired_at_start" });
+      if (dead || isExpired(clock.now(), startOf(loadCtx), false)) return Promise.resolve({ kind: "expired_at_start" });
       const claimed = n === 0 ? claimPreloaded("rooms", roomsKey(loadCtx.searchId, propertyId, loadCtx.currency), signal) : null;
       const request = claimed ?? api.getRooms(loadCtx.searchId, propertyId, loadCtx.currency, signal);
       return request.then((rooms) => ({ kind: "rooms", rooms }));
@@ -168,12 +192,13 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
       if (result.ok && result.value.kind === "rooms") {
         const { rooms } = result.value;
         const now = clock.now();
-        const expired = isExpired(now, loadCtx.startedAt, deadContexts.current.has(deadKey));
+        const expired = isExpired(now, startOf(loadCtx), deadContexts.current.has(deadKey));
         const { views, groups } = derive(rooms, now, expired);
         let status: Loaded["status"] = rooms.offers.length === 0 ? "empty" : "ready";
         if (expired) status = "expired";
         next = { key, status, rooms, views, groups, error: null };
-      } else if (result.ok) {
+      } else if (result.ok || deadContexts.current.has(deadKey)) {
+        // Expired at start, or a failure that arrives after the search was already dead.
         next = failedLoad(key, "expired", null);
       } else {
         const error = apiErrorOf(result.error);
@@ -187,37 +212,44 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
     },
   );
 
-  // Marks a ready load Expired: every key not Selectable (R05.7.2). A load still in flight is caught at
-  // its settle through `deadContexts`.
+  // Marks the load Expired: every key not Selectable (R05.7.2). A ready load is re-derived; one still in
+  // flight becomes Expired at once (its waiter settles), and its late answer cannot undo that.
   const expireLoad = useCallback(
     (key: string, deadKey: string) => {
       deadContexts.current.add(deadKey);
       const now = clock.now();
       setLoaded((prev) => {
-        if (prev === null || prev.key !== key || prev.rooms === null || prev.status !== "ready") return prev;
+        if (prev === null || prev.key !== key) return failedLoad(key, "expired", null);
+        if (prev.rooms === null || prev.status !== "ready") return prev;
         const { views, groups } = derive(prev.rooms, now, true);
         return { ...prev, status: "expired", views, groups };
       });
+      release(key);
     },
-    [clock, derive],
+    [clock, derive, release],
   );
 
   // One expiry timer per load, at the end of the Search_Lifetime, without a request (R05.7.1). Its
   // firing is latched on the context, so a load that settles after it is Expired too.
-  const msLeft = useEffectEvent((startedAt: number) => msUntilExpiry(clock.now(), startedAt));
+  const msLeft = useEffectEvent((c: SearchContext) => msUntilExpiry(clock.now(), startOf(c)));
   const onLifetimeOver = useEffectEvent((key: string, deadKey: string) => expireLoad(key, deadKey));
-  const startedAt = ctx?.startedAt ?? null;
+  const timerCtx = useEffectEvent(() => ctx);
   useEffect(() => {
-    if (loadKey === null || ctxKey === null || startedAt === null) return;
-    const ms = Math.min(MAX_TIMER_MS, Math.max(0, msLeft(startedAt)));
+    const c = timerCtx();
+    if (loadKey === null || ctxKey === null || c === null) return;
+    const ms = Math.min(MAX_TIMER_MS, Math.max(0, msLeft(c)));
     const timer = setTimeout(() => onLifetimeOver(loadKey, ctxKey), ms);
     return () => clearTimeout(timer);
-  }, [loadKey, ctxKey, startedAt]);
+  }, [loadKey, ctxKey]);
 
+  // A 410 from reserve kills the search it was made with, and expires the committed load when that load
+  // belongs to the same search, whichever attempt it is by now.
   const expireNow = useCallback(() => {
-    if (loadKey === null || ctxKey === null) return;
-    expireLoad(loadKey, ctxKey);
-  }, [loadKey, ctxKey, expireLoad]);
+    if (ctxKey === null) return;
+    const now = active.current;
+    if (now !== null && now.ctxKey === ctxKey) expireLoad(now.loadKey, ctxKey);
+    else deadContexts.current.add(ctxKey);
+  }, [ctxKey, expireLoad]);
 
   const searchAgain = async (input: SearchAgainInput): Promise<void> => {
     searchControl.current?.abort();
@@ -250,12 +282,13 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
         clock,
       );
     } catch (error) {
-      if (controller.signal.aborted || !mounted.current) return;
+      if (controller.signal.aborted || !mounted.current || committedScope.current !== startScope) return;
       const apiError = apiErrorOf(error);
       setPhase({ scope: startScope, status: apiError?.code === "rate_limited" ? "limited" : "failed", error: apiError, input });
       return;
     }
-    if (controller.signal.aborted || !mounted.current) return;
+    // Published only while the page is still where the search started.
+    if (controller.signal.aborted || !mounted.current || committedScope.current !== startScope) return;
     if (result.kind !== "found") {
       // Completed without this property: the empty state of R05.3.6 (R05.7.4).
       setPhase({ scope: startScope, status: result.kind === "not_found" ? "empty" : "unsearchable", error: null, input });
@@ -263,21 +296,31 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
     }
     const state: SearchState = { ...merged, location: result.location, checkIn, checkOut, rooms };
     const next: SearchContext = { state, currency, searchId: result.searchId, startedAt: result.startedAt };
+    setPhase(null);
+    if (contextKeyOf(next) === ctxKey) {
+      // The same search identity again: no new visit would start, so load it as a fresh attempt.
+      onContext(next);
+      return nextAttempt();
+    }
     // The new context is a new visit (useVisit), on its first attempt.
     const settled = waitFor(JSON.stringify([propertyId, contextKeyOf(next), visit + 1, 0]));
     setOwn({ ctx: next, scope: startScope });
-    setPhase(null);
     onContext(next);
     await settled;
   };
 
-  const reload = (): Promise<void> => {
-    if (phaseNow !== null && (phaseNow.status === "failed" || phaseNow.status === "limited")) return searchAgain(phaseNow.input);
+  const nextAttempt = (): Promise<void> => {
     if (ctxKey === null) return Promise.resolve();
-    const next = n + 1;
+    attempts.current += 1;
+    const next = attempts.current;
     const settled = waitFor(JSON.stringify([propertyId, ctxKey, visit, next]));
     setAttempt({ visitBase, n: next });
     return settled;
+  };
+
+  const reload = (): Promise<void> => {
+    if (phaseNow !== null && (phaseNow.status === "failed" || phaseNow.status === "limited")) return searchAgain(phaseNow.input);
+    return nextAttempt();
   };
 
   let status: OffersStatus;

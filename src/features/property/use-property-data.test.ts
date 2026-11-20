@@ -140,6 +140,31 @@ describe("usePropertyData: content", () => {
     expect(result.current.content.status).toBe("ready");
   });
 
+  it("settles a retry kept from an earlier render each time it is called", async () => {
+    const { api, content: calls } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => calls[0]?.reject(apiError("partner_timeout")));
+    const kept = result.current.content.retry;
+    let first!: Promise<void>;
+    act(() => {
+      first = kept();
+    });
+    await act(async () => {
+      calls[1]?.reject(apiError("partner_timeout"));
+      await first;
+    });
+    let second!: Promise<void>;
+    act(() => {
+      second = kept();
+    });
+    expect(api.getProperty).toHaveBeenCalledTimes(3);
+    await act(async () => {
+      calls[2]?.resolve(content);
+      await second;
+    });
+    expect(result.current.content.status).toBe("ready");
+  });
+
   it("claims the preloaded content and images instead of fetching", async () => {
     const preloadApi = controlledApi();
     preloadProperty({ propertyId: "p1" }, preloadApi.api, { now: () => 0 });
@@ -326,6 +351,63 @@ describe("usePropertyData: images", () => {
     act(() => result.current.images.markFailed("a"));
     expect(api.getPropertyImages).toHaveBeenCalledTimes(2);
     expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 2, expect.any(AbortSignal));
+  });
+
+  it("sends one request for two loadNext calls in one batch", async () => {
+    const { api, images } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.resolve(imagePage(["a"], true)));
+    act(() => {
+      result.current.images.loadNext();
+      result.current.images.loadNext();
+    });
+    expect(api.getPropertyImages).toHaveBeenCalledTimes(2);
+    expect(api.getPropertyImages.mock.calls[1]?.[2]?.aborted).toBe(false);
+  });
+
+  it("asks for the next page when the last two photographs fail in one batch", async () => {
+    const { api, images } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.resolve(imagePage(["a", "b"], true)));
+    act(() => {
+      result.current.images.markFailed("a");
+      result.current.images.markFailed("b");
+    });
+    expect(api.getPropertyImages).toHaveBeenCalledTimes(2);
+    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 2, expect.any(AbortSignal));
+  });
+
+  it("goes on past a page of duplicates while nothing is on screen", async () => {
+    const { api, images } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.resolve(imagePage(["a"], true)));
+    act(() => result.current.images.markFailed("a"));
+    await act(async () => images[1]?.resolve(imagePage(["a"], true)));
+    expect(api.getPropertyImages).toHaveBeenLastCalledWith("p1", 3, expect.any(AbortSignal));
+  });
+
+  it("holds pagination after a rate limited page until the shared state retries", async () => {
+    const { api, images } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.resolve(imagePage(["a"], true)));
+    act(() => result.current.images.loadNext());
+    await act(async () => images[1]?.reject(apiError("rate_limited", 7)));
+    act(() => result.current.images.loadNext());
+    act(() => result.current.images.markFailed("a"));
+    expect(api.getPropertyImages).toHaveBeenCalledTimes(2);
+    act(() => result.current.images.retry());
+    expect(api.getPropertyImages).toHaveBeenCalledTimes(3);
+    expect(result.current.images.error).toBeNull();
+  });
+
+  it("leaves the failed state as soon as page 1 is retried, and retries it once", async () => {
+    const { api, images } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.reject(apiError("rate_limited", 5)));
+    act(() => result.current.images.retry());
+    expect(result.current.images.error).toBeNull();
+    act(() => result.current.images.retry());
+    expect(api.getPropertyImages).toHaveBeenCalledTimes(2);
   });
 
   it("aborts a later page on unmount", async () => {
