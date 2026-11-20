@@ -1,0 +1,273 @@
+/* The Photo_Viewer: thumbnails bored through the door, the photograph behind four gashes, the caption row
+   under it (the mockup's .d-view in .k-r). At Lights On (data-frame="plain") the photographs are whole
+   rectangles. Nothing here sits over the photograph's box. */
+
+[data-slot="photo-viewer"] {
+  display: grid;
+  align-content: start;
+  gap: var(--nd-space-3);
+  min-width: 0;
+  color: var(--nd-bone);
+}
+
+/* ---- Thumbnails ---- */
+
+[data-slot="photo-viewer"] [data-part="thumbs"] {
+  position: relative;
+  display: flex;
+  justify-content: safe center;
+  gap: var(--nd-space-1);
+  padding: var(--nd-space-2) var(--nd-space-3) var(--nd-space-3);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--nd-brass-dim) transparent;
+}
+
+/* The button keeps the full 44 px target; the nick bored through the door is the image inside it. */
+[data-slot="photo-viewer"] [data-part="thumb"] {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  min-inline-size: var(--nd-target-min);
+  min-block-size: var(--nd-target-min);
+  padding: var(--nd-space-1) 0;
+  border: 0;
+  border-radius: var(--nd-radius-1);
+  background: transparent;
+  cursor: pointer;
+}
+
+[data-slot="photo-viewer"] [data-part="thumb"] :is(img, [data-part="thumb-empty"]) {
+  display: block;
+  /* The mockup's nicks are 34 by 60; the nearest tokens are 32 by 64. */
+  inline-size: var(--nd-space-6);
+  block-size: var(--nd-space-8);
+  object-fit: cover;
+  border-radius: var(--nd-radius-pill);
+  background: var(--nd-ground-sunken);
+  box-shadow: var(--nd-shadow-ring);
+  filter: var(--nd-photo-grade);
+  opacity: var(--nd-opacity-struck);
+  rotate: 14deg;
+  transition: opacity var(--nd-dur-2) var(--nd-ease-out);
+}
+
+[data-slot="photo-viewer"] [data-part="thumb"][aria-pressed="true"] :is(img, [data-part="thumb-empty"]) {
+  opacity: 1;
+  outline: var(--nd-focus-width) solid var(--nd-brass-bright);
+  outline-offset: var(--nd-space-1);
+}
+
+[data-slot="photo-viewer"] [data-part="thumb"]:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
+}
+
+[data-slot="photo-viewer"] [data-part="thumb"]:focus-visible :is(img, [data-part="thumb-empty"]) {
+  opacity: 1;
+}
+
+/* ---- The photograph ---- */
+
+[data-slot="photo-viewer"] [data-slot="carousel"] {
+  display: grid;
+  gap: var(--nd-space-3);
+  min-width: 0;
+}
+
+[data-slot="photo-viewer"] [data-slot="photo-frame"] {
+  position: relative;
+  isolation: isolate;
+  min-width: 0;
+  aspect-ratio: 4 / 3;
+}
+
+/* The raw wood round the gashes, behind the photograph (clipped wider than the gashes, so it rims them). */
+[data-slot="photo-viewer"] [data-part="edge"] {
+  position: absolute;
+  inset: 0;
+  z-index: var(--nd-z-below);
+  background: var(--nd-raw-edge);
+  pointer-events: none;
+}
+
+[data-slot="photo-viewer"] [data-part="gash-defs"] {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+}
+
+[data-slot="photo-viewer"] [data-slot="carousel-viewport"] {
+  position: relative;
+  block-size: 100%;
+  border-radius: var(--nd-radius-1);
+  outline: none;
+}
+
+[data-slot="photo-viewer"][data-frame="gashes"] [data-slot="carousel-viewport"] {
+  border-radius: 0;
+  clip-path: var(--gash-clip);
+}
+
+[data-slot="photo-viewer"] [data-slot="carousel-content"] {
+  block-size: 100%;
+}
+
+[data-slot="photo-viewer"] [data-slot="carousel-item"] {
+  block-size: 100%;
+}
+
+[data-slot="photo-viewer"] [data-part="photo"] {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  background: var(--nd-ground-sunken);
+  cursor: zoom-in;
+  outline: none;
+}
+
+[data-slot="photo-viewer"] [data-part="photo"] img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  filter: var(--nd-photo-grade);
+}
+
+/* A photograph arriving: it drops in from a little above (no travel at Lights On or reduced motion). */
+[data-slot="photo-viewer"] [data-slot="carousel-item"][data-active] img {
+  animation: nd-photo-arrive var(--nd-dur-3) var(--nd-ease-out);
+}
+
+@keyframes nd-photo-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(calc(var(--nd-space-3) * -1 * var(--nd-motion-travel)));
+  }
+}
+
+/* The viewport clips its own focus ring, so the ring is drawn on the frame. */
+[data-slot="photo-viewer"] [data-slot="photo-frame"]:has([data-slot="carousel-viewport"]:focus-visible, [data-part="photo"]:focus-visible) {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
+}
+
+[data-slot="photo-viewer"] [data-part="placeholder"] {
+  inline-size: 100%;
+  block-size: 100%;
+  background: var(--nd-ground-sunken);
+  box-shadow: var(--nd-shadow-keyline);
+  border-radius: var(--nd-radius-1);
+}
+
+/* ---- Caption row ---- */
+
+[data-slot="photo-viewer"] [data-part="caption-row"] {
+  display: grid;
+  grid-template-columns: var(--nd-target-min) minmax(0, 1fr) var(--nd-target-min);
+  align-items: start;
+  gap: var(--nd-space-2);
+}
+
+[data-slot="photo-viewer"] [data-part="caption-row"] :is([data-slot="carousel-previous"], [data-slot="carousel-next"]) {
+  min-width: var(--nd-target-min);
+  min-height: var(--nd-target-min);
+  padding: 0;
+  background: transparent;
+  color: var(--nd-bone);
+  box-shadow: var(--nd-shadow-keyline), inset 0 0 0 var(--nd-focus-width) var(--nd-bone-dim);
+  border-radius: var(--nd-radius-1);
+}
+
+[data-slot="photo-viewer"] [data-part="caption-row"] :is([data-slot="carousel-previous"], [data-slot="carousel-next"]):is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-brass) 22%, transparent);
+}
+
+[data-slot="photo-viewer"] [data-part="caption-row"] :is([data-slot="carousel-previous"], [data-slot="carousel-next"]):focus-visible {
+  box-shadow: var(--nd-shadow-focus), inset 0 0 0 var(--nd-focus-width) var(--nd-bone-dim);
+}
+
+[data-slot="photo-viewer"] [data-part="caption-row"] [data-disabled] {
+  opacity: var(--nd-opacity-struck);
+  cursor: default;
+}
+
+[data-slot="photo-viewer"] [data-part="arrow"] {
+  inline-size: var(--nd-space-3);
+  block-size: var(--nd-space-4);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--nd-focus-width);
+}
+
+[data-slot="photo-viewer"] [data-part="caption-cell"] {
+  display: grid;
+  justify-items: center;
+  gap: var(--nd-space-2);
+  min-width: 0;
+}
+
+[data-slot="photo-viewer"] [data-part="caption"] {
+  display: grid;
+  margin: 0;
+  text-align: center;
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  line-height: var(--nd-leading-snug);
+  overflow-wrap: anywhere;
+}
+
+[data-slot="photo-viewer"] [data-part="caption"] b {
+  font-family: var(--nd-font-display);
+  font-weight: var(--nd-weight-medium);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+  font-variant-numeric: lining-nums;
+}
+
+/* "Full size": the mockup's dark chip, moved out of the photograph into the caption row. */
+[data-slot="photo-viewer"] [data-slot="button"][data-part="full-size"] {
+  border: var(--nd-focus-width) solid var(--nd-brass-dim);
+  background: var(--nd-veil);
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-semibold);
+  letter-spacing: normal;
+  box-shadow: none;
+}
+
+[data-slot="photo-viewer"] [data-slot="button"][data-part="full-size"]:is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
+  box-shadow: none;
+}
+
+[data-slot="photo-viewer"] [data-slot="button"][data-part="full-size"]:focus-visible {
+  box-shadow: var(--nd-shadow-focus);
+}
+
+/* ---- Lights On: whole rectangles, plain thumbnails ---- */
+
+[data-slot="photo-viewer"][data-frame="plain"] [data-part="thumbs"] {
+  justify-content: start;
+  padding: var(--nd-space-2);
+}
+
+[data-slot="photo-viewer"][data-frame="plain"] [data-part="thumb"] :is(img, [data-part="thumb-empty"]) {
+  inline-size: var(--nd-space-8);
+  block-size: var(--nd-space-7);
+  border-radius: var(--nd-radius-1);
+  rotate: none;
+  box-shadow: var(--nd-shadow-keyline);
+}
+
+[data-part="photo-dialog"] [data-part="full-empty"] {
+  block-size: 100%;
+  background: var(--nd-ground-sunken);
+  box-shadow: var(--nd-shadow-keyline);
+}
