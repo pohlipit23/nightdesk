@@ -18,10 +18,25 @@ function invalid(code: "invalid_request" | "partner_contract", message: string, 
 }
 
 // One path segment, URL-encoded. "." and ".." are refused: no encoding keeps a URL parser from reading
-// them (or "%2E") as a dot segment, which would change the route.
+// them (or "%2E") as a dot segment, which would change the route. A lone UTF-16 surrogate cannot be
+// encoded and is refused too; it is never replaced, since that would change an opaque search id.
 function segment(value: string): string {
   if (value === "" || value === "." || value === "..") throw invalid("invalid_request", "Invalid path segment.", 400);
-  return encodeURIComponent(value);
+  try {
+    return encodeURIComponent(value);
+  } catch {
+    throw invalid("invalid_request", "Invalid path segment.", 400);
+  }
+}
+
+// A 2xx body that is not JSON at all is a contract failure too; Worker errors and aborts pass through.
+async function fetchBody(apiFetch: ApiFetch, path: string, signal: AbortSignal | undefined): Promise<unknown> {
+  try {
+    return await apiFetch<unknown>(path, signal === undefined ? { method: "GET" } : { method: "GET", signal });
+  } catch (error) {
+    if (error instanceof SyntaxError) throw invalid("partner_contract", "The response was not JSON.", CONTRACT_STATUS);
+    throw error;
+  }
 }
 
 function parseData<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
@@ -31,23 +46,19 @@ function parseData<S extends z.ZodType>(schema: S, body: unknown): z.infer<S> {
   return parsed.data;
 }
 
-function get(signal: AbortSignal | undefined): RequestInit {
-  return signal === undefined ? { method: "GET" } : { method: "GET", signal };
-}
-
 /** The calls bound to one `apiFetch`, so tests can inject a client built with their own `fetchImpl`. */
 export function createPropertyApi(apiFetch: ApiFetch) {
   return {
     /** `GET /api/properties/:id`. */
     async getProperty(id: string, signal?: AbortSignal): Promise<PropertyContent> {
-      const body = await apiFetch<unknown>(`/api/properties/${segment(id)}`, get(signal));
+      const body = await fetchBody(apiFetch, `/api/properties/${segment(id)}`, signal);
       return parseData(PropertyContentSchema, body);
     },
 
     /** `GET /api/properties/:id/images?page=`, with the Worker's default page size. `page` counts from 1. */
     async getPropertyImages(id: string, page: number, signal?: AbortSignal): Promise<ImagesResponse> {
       const query = new URLSearchParams({ page: String(page) });
-      const body = await apiFetch<unknown>(`/api/properties/${segment(id)}/images?${query.toString()}`, get(signal));
+      const body = await fetchBody(apiFetch, `/api/properties/${segment(id)}/images?${query.toString()}`, signal);
       return parseData(ImagesResponseSchema, body);
     },
 
@@ -57,7 +68,7 @@ export function createPropertyApi(apiFetch: ApiFetch) {
      */
     async getRooms(searchId: string, propertyId: string, currency: string, signal?: AbortSignal): Promise<RoomsResponse> {
       const query = new URLSearchParams({ propertyId, currency });
-      const body = await apiFetch<unknown>(`/api/search/${segment(searchId)}/rooms?${query.toString()}`, get(signal));
+      const body = await fetchBody(apiFetch, `/api/search/${segment(searchId)}/rooms?${query.toString()}`, signal);
       return parseData(RoomsResponseSchema, body);
     },
   };

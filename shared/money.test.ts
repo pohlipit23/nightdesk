@@ -42,6 +42,17 @@ describe("formatMoney", () => {
     expect(formatMoney({ amount: 9900, currency: "EUR" })).toBe(`EUR${NBSP}99`);
   });
 
+  it("is exact for every safe integer amount", () => {
+    expect(formatMoney(usd(Number.MAX_SAFE_INTEGER))).toBe(`USD${NBSP}90,071,992,547,409.91`);
+    expect(formatMoney(usd(Number.MAX_SAFE_INTEGER - 1))).toBe(`USD${NBSP}90,071,992,547,409.90`);
+  });
+
+  it("signs negative amounts, including those under one unit, and shows a signed zero as zero", () => {
+    expect(formatMoney(usd(-41237))).toBe(`-USD${NBSP}412.37`);
+    expect(formatMoney(usd(-5))).toBe(`-USD${NBSP}0.05`);
+    expect(formatMoney(usd(-0))).toBe(`USD${NBSP}0`);
+  });
+
   it("writes a code Intl rejects by hand in the same form", () => {
     expect(formatMoney({ amount: 123456, currency: "X1" })).toBe(`X1${NBSP}1,234.56`);
     expect(formatMoney({ amount: -500, currency: "X1" })).toBe(`-X1${NBSP}5`);
@@ -73,6 +84,11 @@ describe("addMoney and subtractMoney", () => {
     expect(subtractMoney(usd(41237), usd(5237))).toEqual(usd(36000));
   });
 
+  it("throw instead of rounding outside the safe integers", () => {
+    expect(() => subtractMoney(usd(Number.MAX_SAFE_INTEGER), usd(-2))).toThrow(RangeError);
+    expect(() => addMoney(usd(Number.MIN_SAFE_INTEGER), usd(-1))).toThrow(RangeError);
+  });
+
   it("throw on a currency mismatch", () => {
     expect(() => addMoney(usd(1), { amount: 1, currency: "EUR" })).toThrow(RangeError);
     expect(() => subtractMoney(usd(1), { amount: 1, currency: "EUR" })).toThrow(/USD and EUR/);
@@ -81,8 +97,8 @@ describe("addMoney and subtractMoney", () => {
 
 describe("properties", () => {
   const currency = fc.constantFrom(...CURRENCIES);
-  // Up to 10^12 minor units (10 billion USD): far above any stay, and exact in a double when divided.
-  const amount = fc.integer({ min: 0, max: 1_000_000_000_000 });
+  // Every safe integer is formatted exactly; the small range is weighted in so ordinary totals are common.
+  const amount = fc.oneof(fc.integer({ min: 0, max: 10_000_000 }), fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }));
   const money = fc.record({ amount, currency });
 
   // Feature: property-and-key-rack, Property 8: formatted total and drawn digits agree
@@ -99,7 +115,15 @@ describe("properties", () => {
         // The typeset minor part beside the drawing is the formatted fraction, and absent with it.
         expect(fraction === undefined ? null : `.${fraction}`).toBe(minorPart(m));
       }),
-      { numRuns: 300, examples: [[{ amount: 0, currency: "USD" }], [{ amount: 1050, currency: "KWD" }], [{ amount: 99, currency: "EUR" }]] },
+      {
+        numRuns: 300,
+        examples: [
+          [{ amount: 0, currency: "USD" }],
+          [{ amount: 1050, currency: "KWD" }],
+          [{ amount: 99, currency: "EUR" }],
+          [{ amount: Number.MAX_SAFE_INTEGER, currency: "USD" }],
+        ],
+      },
     );
   });
 

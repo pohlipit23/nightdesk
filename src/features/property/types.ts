@@ -27,6 +27,12 @@ export interface OfferView {
   blockedReason: BlockedReason | null;
   /** The full accessible label of R05.3.2: group name, board, beds, cancellation phrase, total. */
   label: string;
+  /**
+   * The board basis shown on the key and in the reserve bar: `boardOf(room, boardLabels)` of each room in
+   * `idx` order, distinct values joined with " and "; null when no room has one. Resolved here because
+   * `boardLabels` comes with the rooms response, which the key and the bar do not receive.
+   */
+  board: string | null;
   /** The room group name: room names in `idx` order joined with " and ". */
   groupName: string;
 }
@@ -111,8 +117,12 @@ export type ReserveOutcome =
   | { kind: "too_many"; retryAfter: number }
   | { kind: "failed" };
 
+/**
+ * `found` carries the location the search ran with: the context's own, or the place the destination
+ * strategy looked up when the page had none (R05.8), so the page can build its `SearchContext` from it.
+ */
 export type PropertySearchResult =
-  | { kind: "found"; searchId: string; startedAt: number }
+  | { kind: "found"; searchId: string; startedAt: number; location: SearchState["location"] }
   | { kind: "not_found" }
   | { kind: "unsearchable" };
 

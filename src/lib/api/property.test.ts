@@ -100,6 +100,30 @@ describe("getProperty", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("refuses an id with a lone surrogate without a request", async () => {
+    const { api, calls } = setup(ok(content));
+    expect((await caught(api.getProperty("a\uD800b"))).body.code).toBe("invalid_request");
+    expect((await caught(api.getRooms("s\uDC00", "nd-h-1001", "USD"))).body.code).toBe("invalid_request");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("throws partner_contract for a 200 whose body is not JSON", async () => {
+    for (const body of ["<html>ok</html>", ""]) {
+      const { api } = setup(() => new Response(body, { status: 200 }));
+      expect((await caught(api.getProperty("nd-h-1001"))).body.code).toBe("partner_contract");
+    }
+  });
+
+  it("passes an abort through unchanged", async () => {
+    const abort = new DOMException("Aborted", "AbortError");
+    const fetchImpl = (async () => {
+      throw abort;
+    }) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl, getToken: async () => "tok", siteKey: "site" });
+    const error = await createPropertyApi(client.apiFetch).getProperty("nd-h-1001").catch((e: unknown) => e);
+    expect(error).toBe(abort);
+  });
+
   it("passes the abort signal to fetch", async () => {
     const { api, calls } = setup(ok(content));
     const controller = new AbortController();

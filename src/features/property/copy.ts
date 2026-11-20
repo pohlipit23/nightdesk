@@ -91,7 +91,8 @@ export const DEMO_NOTE_REASONS: ReadonlySet<BlockedReason> = new Set<BlockedReas
 
 /**
  * The reason line of a key that cannot be taken (R05.3.4, R05.3.14). `deadline` is the formatted end of
- * the free window, used by `deadline_passed`.
+ * the free window, used by `deadline_passed`; pass null when the deadline could not be read
+ * (`partnerInstant` is null), so the line does not claim a window that may not have ended.
  */
 export function blockedReasonText(reason: BlockedReason, deadline: string | null): string {
   switch (reason) {
@@ -102,7 +103,7 @@ export function blockedReasonText(reason: BlockedReason, deadline: string | null
     case "non_refundable":
       return ratesCopy.nonRefundable;
     case "deadline_passed":
-      return deadline === null ? "Free cancellation has ended" : `Free cancellation ended ${deadline}`;
+      return deadline === null ? "The free cancellation deadline could not be confirmed" : `Free cancellation ended ${deadline}`;
     case "no_free_window":
       return "No free cancellation";
   }
@@ -197,7 +198,8 @@ export const houseCopy = {
   dueAtHotel: offerTermsCopy.closet.dueHeading,
 } as const;
 
-// Notices (design.md "Error Handling").
+// Notices (design.md "Error Handling"). A rate limit anywhere is shown by the shared `ApiErrorState`
+// ("The spirits are restless" with its live countdown), so it has no text here.
 
 export interface NoticeText {
   /** The themed line, shown first; null when the notice has none. */
@@ -217,15 +219,12 @@ export const notices = {
     plain: "None of these rates can be booked here. Night Desk only books free-cancellation rates during the demo period.",
   },
   taken: { costume: "That key has just been taken", plain: "This room is no longer available. Choose another key." },
-  rateLimited: { costume: "The spirits are restless", plain: "Too many requests." },
+
   tooManyStays: { costume: "The desk can only hold three rooms for you", plain: "Wait until a hold lapses." },
   reserveFailed: { costume: "The desk could not hold this room", plain: "Something went wrong while reserving. Try again." },
   unsearchable: { costume: "This door cannot be searched on its own yet", plain: "Search for its city at the front desk" },
 } as const satisfies Record<string, NoticeText>;
 
-/** "Too many requests. Try again in 8 seconds." */
-export const rateLimitedCountdown = (seconds: number): string =>
-  `Too many requests. Try again in ${counted(seconds, "second", "seconds")}.`;
 
 /** The `too_many_stays` plain line: "Wait until 21:40, when a hold lapses." (`time` is local, 24-hour). */
 export const tooManyStaysWait = (time: string): string => `Wait until ${time}, when a hold lapses.`;
