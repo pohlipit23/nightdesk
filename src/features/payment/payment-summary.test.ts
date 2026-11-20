@@ -25,7 +25,7 @@ describe("stayLines", () => {
     });
   });
 
-  it("counts every room and child, and orders rooms by the offer's idx", () => {
+  it("counts every room and child, and numbers rooms in offer order as the ledger does, whatever their idx", () => {
     const room = sampleOffer().rooms[0]!;
     const view = sampleStayView({
       search: { ...sampleStayView().search, rooms: [{ adults: 2, children: [7] }, { adults: 1, children: [] }] },
@@ -39,8 +39,8 @@ describe("stayLines", () => {
     const lines = stayLines(view);
     expect(lines.party).toBe("2 rooms, 3 adults, 1 child");
     expect(lines.rooms).toEqual([
-      { label: "Room 1", value: "Garden Twin, Breakfast included" },
-      { label: "Room 2", value: "Attic Single" },
+      { label: "Room 1", value: "Attic Single" },
+      { label: "Room 2", value: "Garden Twin, Breakfast included" },
     ]);
   });
 
@@ -113,6 +113,18 @@ describe("guests", () => {
     expect(leadGuestName(view)).toBe("Ada Thornfield");
   });
 
+  it("takes the lead guest from Room 1 even when Room 2 was saved first", () => {
+    const room = sampleOffer().rooms[0]!;
+    const view = sampleStayView({
+      offer: sampleOffer({ rooms: [{ ...room, idx: 5 }, { ...room, idx: 2 }] }),
+      travelers: [
+        { room: 2, type: "adult", values: { first_name: "Bram", last_name: "Quill" } },
+        { room: 5, type: "adult", values: { first_name: "Ada", last_name: "Thornfield" } },
+      ],
+    });
+    expect(leadGuestName(view)).toBe("Ada Thornfield");
+  });
+
   it("has no lead guest without travelers or names", () => {
     expect(leadGuestName(sampleStayView({ travelers: null }))).toBeNull();
     expect(leadGuestName(sampleStayView({ travelers: [{ room: 0, type: "adult", values: { title: "dr" } }] }))).toBeNull();
@@ -125,5 +137,6 @@ describe("guests", () => {
     );
     expect(contactEmail(sampleStayView({ contact: null }))).toBeNull();
     expect(contactEmail(sampleStayView({ contact: { values: { phone: "+44 20 7946 0000" } } }))).toBeNull();
+    expect(contactEmail(sampleStayView({ contact: { values: { email_opt_in: "yes", booking_email: "ada@example.com" } } }))).toBe("ada@example.com");
   });
 });

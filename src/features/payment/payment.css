@@ -33,7 +33,6 @@
 [data-slot="payment-page"] [data-part="plate"] {
   justify-self: start;
   display: block;
-  margin-block-start: var(--nd-space-2);
   padding: var(--nd-space-1) var(--nd-space-5);
   /* TODO(token): the nail is 3 px with a 1 px soft edge, as on the search door; --nd-nail-size is requested. */
   background:
@@ -43,7 +42,6 @@
   color: var(--nd-ink);
   box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
   rotate: -2.4deg;
-  transform-origin: var(--nd-space-3) 50%;
   font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
   letter-spacing: var(--nd-tracking-caps);
   text-transform: uppercase;
@@ -53,7 +51,7 @@
   font: inherit;
 }
 
-[data-presentation="plain"] [data-part="plate"] {
+[data-slot="payment-page"][data-presentation="plain"] [data-part="plate"] {
   rotate: none;
 }
 
@@ -104,7 +102,7 @@
 }
 
 /* A ledger margin: one thin blood rule down the paper (decoration, no content). Absent at Lights On. */
-[data-presentation="full"] [data-part="sheet"]::before {
+[data-slot="payment-page"][data-presentation="full"] [data-part="sheet"]::before {
   content: "";
   position: absolute;
   inset-block: 0;
@@ -125,7 +123,6 @@
 
 [data-slot="payment-page"] [data-part="hotel"] {
   font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
-  overflow-wrap: anywhere;
 }
 
 /* Rows (the mock's `.d-facts`) and the total (`.d-tot`): a term and its value on one line, wrapping when they
@@ -157,7 +154,6 @@
 
 /* The total in ink on paper and in bone in the well: the mock's --hot has no token and fails on parchment. */
 [data-slot="payment-page"] [data-part="tot"] b {
-  overflow-wrap: anywhere;
   font: var(--nd-weight-bold) var(--nd-text-7) / var(--nd-leading-tight) var(--nd-font-display);
   font-variant-numeric: tabular-nums lining-nums;
 }
@@ -288,6 +284,11 @@
     display: contents;
   }
 
+  /* Keyboard focus scrolled into view stays clear of the pinned bar. */
+  :root:has([data-part="foot"]) {
+    scroll-padding-block-end: calc(var(--nd-space-8) * 3);
+  }
+
   [data-slot="payment-page"] [data-part="foot"] {
     position: sticky;
     bottom: 0;
@@ -309,9 +310,5 @@
     justify-content: end;
     padding: 0;
     border: 0;
-  }
-
-  [data-slot="payment-page"] [data-part="pay-note"] {
-    font-size: var(--nd-text-1);
   }
 }

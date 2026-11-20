@@ -25,7 +25,10 @@ export interface PayButtonProps {
 export default function PayButton({ total, available, blocked = false, onPay }: PayButtonProps) {
   const noteId = useId();
   const inactive = !available || blocked;
-  const note = blocked ? copy.blocked : available ? null : copy.unavailable;
+  // A waiting price change wins over the provider's state.
+  let note: string | null = null;
+  if (blocked) note = copy.blocked;
+  else if (!available) note = copy.unavailable;
 
   return (
     <>

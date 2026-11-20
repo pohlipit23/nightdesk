@@ -1,9 +1,11 @@
 import { act, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { describe, expect, it } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "../../lib/api/client";
 import type { StayTimers } from "../../lib/stay/use-stay";
 import { sampleStayView, SAMPLE_STAY_ID } from "../../../shared/testing/stay-view";
+import type { Money } from "../../../shared/money";
 import type { StayView } from "../../../shared/schemas/stay";
 import { PaymentRoute } from "./index";
 
@@ -46,12 +48,34 @@ function ready(over: Partial<StayView> = {}): StayView {
   });
 }
 
-function open(getStay: () => Promise<StayView>, clock = manualClock()) {
+const usd = (amount: number) => ({ amount, currency: "USD" });
+
+function priceChanged(resumeTo: "held" | "ready_for_payment"): StayView {
+  return sampleStayView({
+    state: "price_changed",
+    expiresAt: "2026-11-20T12:20:00.000Z",
+    total: usd(51000),
+    priceChange: { previous: usd(48600), current: usd(51000), resumeTo },
+  });
+}
+
+function open(
+  getStay: () => Promise<StayView>,
+  clock = manualClock(),
+  acknowledgePrice: (id: string, total: Money) => Promise<StayView> = () => Promise.reject(new Error("unused")),
+) {
   const router = createMemoryRouter(
     [
       {
         path: "/payment/:stayId",
-        element: <PaymentRoute stayId={SAMPLE_STAY_ID} deps={{ getStay, now: clock.now, timers: clock.timers }} page={{ now: clock.now }} />,
+        element: (
+          <PaymentRoute
+            stayId={SAMPLE_STAY_ID}
+            deps={{ getStay, now: clock.now, timers: clock.timers }}
+            acknowledgePrice={acknowledgePrice}
+            page={{ now: clock.now }}
+          />
+        ),
       },
       { path: "/ledger/:stayId", element: <h1>Ledger</h1> },
       { path: "/hotel/:id", element: <h1>Hotel page</h1> },
@@ -95,29 +119,40 @@ describe("PaymentRoute (interim gate until StayGate lands)", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "This room slipped away The room is no longer available" })).toBeInTheDocument();
   });
 
-  it("holds Pay while a price change found at prebook waits for an answer", async () => {
-    const view = ready({
-      state: "price_changed",
-      total: { amount: 51000, currency: "USD" },
-      priceChange: { previous: { amount: 48600, currency: "USD" }, current: { amount: 51000, currency: "USD" }, resumeTo: "ready_for_payment" },
-    });
+  it("answers a price change before anything else: the change and exactly two actions, no Pay (R06.7.2)", async () => {
+    const view = priceChanged("ready_for_payment");
     open(() => Promise.resolve(view));
-    const pay = await screen.findByRole("button", { name: "Pay the ferryman, pay USD 510 and book" });
-    expect(pay).toHaveAccessibleDescription("Accept the new price or choose another room first");
+    expect(await screen.findByRole("heading", { level: 1, name: "The price has shifted The price changed since you chose this room" })).toBeInTheDocument();
+    expect(screen.getByText("Was USD 486, now USD 510.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept new price" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Choose another room" })).toHaveAttribute("href", expect.stringMatching(/^\/hotel\/nd-h-1001\?/));
+    expect(screen.queryByRole("button", { name: /^Pay the ferryman/ })).not.toBeInTheDocument();
   });
 
-  it("sends a price change from before prebook to the ledger", async () => {
-    const view = sampleStayView({
-      state: "price_changed",
-      expiresAt: "2026-11-20T12:20:00.000Z",
-      total: { amount: 51000, currency: "USD" },
-      priceChange: { previous: { amount: 48600, currency: "USD" }, current: { amount: 51000, currency: "USD" }, resumeTo: "held" },
-    });
-    const { router } = open(() => Promise.resolve(view));
+  it("accepting sends the shown total and shows the payment page for the stay it returns", async () => {
+    const view = priceChanged("ready_for_payment");
+    const acknowledged = ready({ total: usd(51000), acknowledgedTotal: usd(51000) });
+    const acknowledgePrice = vi.fn(() => Promise.resolve(acknowledged));
+    open(() => Promise.resolve(view), manualClock(), acknowledgePrice);
+    await userEvent.click(await screen.findByRole("button", { name: "Accept new price" }));
+    expect(acknowledgePrice).toHaveBeenCalledWith(SAMPLE_STAY_ID, usd(51000));
+    expect(await screen.findByRole("button", { name: "Pay the ferryman, pay USD\u00a0510 and book" })).toBeInTheDocument();
+  });
+
+  it("a refused answer re-reads the stay", async () => {
+    const getStay = vi.fn(() => Promise.resolve(priceChanged("ready_for_payment")));
+    open(getStay, manualClock(), () => Promise.reject(apiError(409, "invalid_state")));
+    await userEvent.click(await screen.findByRole("button", { name: "Accept new price" }));
+    await vi.waitFor(() => expect(getStay).toHaveBeenCalledTimes(2));
+  });
+
+  it("an accepted change found before prebook goes on to the ledger", async () => {
+    const acknowledged = sampleStayView({ state: "held", expiresAt: "2026-11-20T12:20:00.000Z", total: usd(51000), acknowledgedTotal: usd(51000) });
+    const { router } = open(() => Promise.resolve(priceChanged("held")), manualClock(), () => Promise.resolve(acknowledged));
+    await userEvent.click(await screen.findByRole("button", { name: "Accept new price" }));
     await screen.findByRole("heading", { name: "Ledger" });
     expect(router.state.location.pathname).toBe(`/ledger/${SAMPLE_STAY_ID}`);
   });
-
   it("says no such door for an unknown stay", async () => {
     open(() => Promise.reject(apiError(404, "not_found")));
     expect(await screen.findByRole("heading", { level: 1, name: "No such door on this floor Not found" })).toBeInTheDocument();

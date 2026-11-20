@@ -7,7 +7,8 @@ const pages = [
   { path: "/results", h1: "Night Desk Search hotels" },
   { path: "/hotel/abc", h1: "Hotel" },
   { path: "/ledger/s1", h1: "Ledger" },
-  { path: "/payment/s1", h1: "Payment" },
+  // "s1" is no stay id: the payment route answers with its not-found notice.
+  { path: "/payment/s1", h1: "No such door on this floor Not found" },
   { path: "/no-such-page", h1: "This corridor leads nowhere" },
 ];
 

@@ -29,9 +29,9 @@ export function stayLines(view: Pick<StayView, "hotel" | "search" | "offer">): S
   const { search, offer } = view;
   const adults = search.rooms.reduce((n, r) => n + r.adults, 0);
   const children = search.rooms.reduce((n, r) => n + r.children.length, 0);
-  const rooms = [...offer.rooms]
-    .sort((a, b) => a.idx - b.idx)
-    .map((room, i) => ({
+  // Offer order, as the ledger numbers them (expectedTravelers: searched room N is offer.rooms[N - 1]); idx is
+  // only the partner's identifier.
+  const rooms = offer.rooms.map((room, i) => ({
       label: copy.roomLabel(i + 1),
       value: copy.room(room.name.trim() || copy.unnamedRoom, room.boardBasis?.trim() || null),
     }));
@@ -70,9 +70,14 @@ function firstValue(values: Record<string, string>, keys: readonly string[]): st
   return "";
 }
 
-/** "Ada Lovelace": the first adult the ledger holds (the lead guest of room 1), or null when there is none. */
-export function leadGuestName(view: Pick<StayView, "travelers">): string | null {
-  const lead = view.travelers?.find((t) => t.type === "adult");
+/**
+ * "Ada Lovelace": the lead guest, the first adult of the ledger's Room 1 (the offer's first room), whatever order the
+ * travelers were saved in. Null when there is none.
+ */
+export function leadGuestName(view: Pick<StayView, "travelers" | "offer">): string | null {
+  const first = view.offer.rooms[0]?.idx;
+  const adults = view.travelers?.filter((t) => t.type === "adult") ?? [];
+  const lead = adults.find((t) => t.room === first) ?? adults[0];
   if (!lead) return null;
   const name = [firstValue(lead.values, GIVEN_KEYS), firstValue(lead.values, FAMILY_KEYS)].filter(Boolean).join(" ");
   return name || null;
@@ -84,7 +89,8 @@ export function contactEmail(view: Pick<StayView, "contact">): string | null {
   if (!values) return null;
   const direct = values.email?.trim();
   if (direct) return direct;
-  // A partner may name the key differently ("email_address"); the first key that says email is the one.
-  const key = Object.keys(values).find((k) => k.includes("email") && values[k]?.trim());
+  // A partner may name the key differently ("email_address"). The view carries no field types, so take the first key
+  // that says email and holds an address (an opt-in flag such as "email_opt_in" holds none).
+  const key = Object.keys(values).find((k) => k.includes("email") && /^[^\s@]+@[^\s@]+$/.test(values[k]?.trim() ?? ""));
   return key ? (values[key] as string).trim() : null;
 }

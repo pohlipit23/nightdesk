@@ -11,8 +11,8 @@ import ChangeDetails from "./change-details";
 import { paymentCopy } from "./copy";
 import { JUDGE_NOTICE } from "./judge-notice";
 import PayButton from "./pay-button";
-import { getPaymentProvider } from "./payment-provider";
-import type { PaymentProvider } from "./payment-provider";
+import { followPaymentStart, getPaymentProvider } from "./payment-provider";
+import type { PaymentProvider, PaymentStart } from "./payment-provider";
 import { contactEmail, leadGuestName, stayBreakdown, stayLines } from "./payment-summary";
 import "./payment.css";
 
@@ -26,6 +26,8 @@ export interface PaymentPageProps {
   provider?: PaymentProvider;
   now?: () => number;
   judgeNotice?: string;
+  /** Hands the guest to the provider's checkout; a test seam over followPaymentStart. */
+  handoff?: (start: PaymentStart) => void;
 }
 
 // The badge only changes in its last 5 minutes ("4 minutes left"); outside them it never needs a re-render.
@@ -34,17 +36,21 @@ const TICK_MS = 15_000;
 function useHoldBadge(expiresAt: string, now: () => number): string {
   const [at, setAt] = useState(() => now());
   useEffect(() => {
-    let handle: ReturnType<typeof setTimeout>;
+    let handle: ReturnType<typeof setTimeout> | undefined;
     const arm = () => {
       const left = msUntil(expiresAt, now());
+      // Past the deadline the stay hook lapses the page; nothing more to count.
+      if (left <= 0) return;
       // Sleep until the short window opens (at most a minute at a time, so a moved clock is caught), then tick.
-      const wait = left > SHORT_HOLD_MS ? Math.min(left - SHORT_HOLD_MS, 60_000) : TICK_MS;
+      const wait = left > SHORT_HOLD_MS ? Math.min(left - SHORT_HOLD_MS, 60_000) : Math.min(TICK_MS, left);
       handle = setTimeout(() => {
-        setAt(now());
+        const t = now();
+        // Re-render only when the words change.
+        setAt((prev) => (holdBadgeText(expiresAt, prev) === holdBadgeText(expiresAt, t) ? prev : t));
         arm();
-      }, Math.max(wait, 0));
+      }, wait);
     };
-    if (msUntil(expiresAt, now()) > 0) arm();
+    arm();
     return () => clearTimeout(handle);
   }, [expiresAt, now]);
   return holdBadgeText(expiresAt, at);
@@ -57,7 +63,7 @@ const systemNow = () => Date.now();
  * notice and the inactive Pay control. Takes the StayView as a prop, so the stay gate (or a test) decides when it
  * shows: only a stay in `ready_for_payment` reaches it.
  */
-export default function PaymentPage({ view, blocked = false, provider: given, now = systemNow, judgeNotice = JUDGE_NOTICE }: PaymentPageProps) {
+export default function PaymentPage({ view, blocked = false, provider: given, now = systemNow, judgeNotice = JUDGE_NOTICE, handoff = followPaymentStart }: PaymentPageProps) {
   useRouteAnnouncer(copy.pageName);
   const { presentation } = useFrightView();
   // Read once: phase 2 swaps the provider in the factory, never here.
@@ -148,17 +154,17 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
           </h2>
           <div data-part="foot">
             <p data-part="fob">{badge}</p>
-            {notice !== "" && <p data-part="judge-notice">{notice}</p>}
             <p data-part="tot">
               <span>{copy.pay.totalLabel}</span>
               <b>{total}</b>
             </p>
+            {notice !== "" && <p data-part="judge-notice">{notice}</p>}
             <PayButton
               total={view.total}
               available={provider.isAvailable()}
               blocked={blocked}
-              // Phase 2 acts on the PaymentStart; phase 1 never gets here (the provider is never available).
-              onPay={() => provider.begin(view)}
+              // Never called in phase 1: the noop provider is never available.
+              onPay={async () => handoff(await provider.begin(view))}
             />
           </div>
         </div>

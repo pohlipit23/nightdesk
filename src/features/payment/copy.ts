@@ -29,7 +29,6 @@ export const paymentCopy = {
     unnamedRoom: "Room",
   },
   total: {
-    heading: "Total",
     label: "Total charged now",
     /** "USD 243 average per night, 2 nights" */
     perNight: (amount: string, nights: number): string => `${amount} average per night, ${plural(nights, "night", "nights")}`,
@@ -72,6 +71,14 @@ export const paymentCopy = {
     roomUnavailable: { costume: "This room slipped away", plain: "The room is no longer available" },
     holdFailed: { costume: "This room slipped away", plain: "The room could not be held" },
     searchAgain: "Search again",
+    price: {
+      costume: "The price has shifted",
+      plain: "The price changed since you chose this room",
+      /** "Was USD 486, now USD 510." */
+      line: (was: string, now: string): string => `Was ${was}, now ${now}.`,
+      accept: "Accept new price",
+      another: "Choose another room",
+    },
     failed: { costume: "Something at the desk went wrong", plain: "The stay could not be read. Try again.", retry: "Try again" },
   },
 } as const;

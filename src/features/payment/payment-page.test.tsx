@@ -124,6 +124,18 @@ describe("PaymentPage", () => {
     expect(begin).not.toHaveBeenCalled();
   });
 
+  it("with an available provider, a press begins payment once and hands its start to the checkout handoff", async () => {
+    const start = { kind: "redirect" as const, url: "https://pay.example.test/checkout" };
+    const begin = vi.fn(async () => start);
+    const handoff = vi.fn();
+    show({ provider: { id: "test", isAvailable: () => true, begin }, handoff });
+    const pay = screen.getByRole("button", { name: PAY_NAME });
+    expect(pay).not.toHaveAttribute("aria-disabled");
+    await userEvent.click(pay);
+    await vi.waitFor(() => expect(handoff).toHaveBeenCalledWith(start));
+    expect(begin).toHaveBeenCalledTimes(1);
+  });
+
   it("uses the factory's noop provider by default", () => {
     show();
     expect(screen.getByRole("button", { name: PAY_NAME })).toHaveAttribute("aria-disabled", "true");
