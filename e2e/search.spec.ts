@@ -154,7 +154,7 @@ for (const level of FRIGHT_LEVELS) {
     const opened = new URL(page.url());
     expect(opened.pathname).toBe("/hotel/nd-h-1003");
     expect(opened.search).toBe(new URL(url, page.url()).search);
-    await expect(page.getByRole("heading", { level: 1, name: "Hotel" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "The Brindle House" })).toBeVisible();
     const nav = await page.evaluate(() => (window.history.state as { usr?: unknown } | null)?.usr);
     expect(nav).toMatchObject({ v: 1, hotelName: "The Brindle House", doorIndex: 2 });
     expect((nav as { searchId: string }).searchId).toEqual(expect.any(String));

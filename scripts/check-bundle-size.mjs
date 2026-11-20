@@ -25,17 +25,20 @@ if (total > BUDGET_BYTES) {
   console.error("Initial JS is over budget.");
   process.exit(1);
 }
+// The budget is the tokens and global CSS (design-system: under 20 KB gzipped): the sheets index.html links.
+// Each lazy route's own sheet is listed for information; it loads only with its route.
 const CSS_BUDGET_BYTES = 20 * 1024;
 const assets = join(root, "assets");
 const cssFiles = existsSync(assets) ? readdirSync(assets).filter((f) => f.endsWith(".css")) : [];
+const initialCss = new Set([...html.matchAll(/<link[^>]+href="\/?assets\/([^"]+\.css)"/g)].map((m) => m[1]));
 let cssTotal = 0;
 for (const file of cssFiles) {
   const size = gzipSync(readFileSync(join(assets, file))).length;
-  cssTotal += size;
-  console.log(`/assets/${file}  ${(size / 1024).toFixed(1)} KB gzip`);
+  if (initialCss.has(file)) cssTotal += size;
+  console.log(`/assets/${file}  ${(size / 1024).toFixed(1)} KB gzip${initialCss.has(file) ? " (initial)" : ""}`);
 }
-console.log(`CSS total: ${(cssTotal / 1024).toFixed(1)} KB gzip (budget ${CSS_BUDGET_BYTES / 1024} KB)`);
-if (cssFiles.length === 0) {
+console.log(`Initial CSS total: ${(cssTotal / 1024).toFixed(1)} KB gzip (budget ${CSS_BUDGET_BYTES / 1024} KB)`);
+if (cssFiles.length === 0 || initialCss.size === 0) {
   console.error("No CSS found in the build.");
   process.exit(1);
 }

@@ -1,6 +1,549 @@
+// The room door at /hotel/:id (spec property-and-key-rack): the assembly of the lanes. It reads the route,
+// the search keys and the navigation state through src/lib/handoff/, runs the content, image and offer
+// requests, keeps the guest's choices in the page reducer, and lays the house and its rooms out on the
+// door as the approved mock does (door.css). The offer logic, the ports and the stores are bound here and
+// nowhere else, so every part below stays testable with stubs.
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
+import { formatMoney } from "../../../shared/money";
+import type { Money } from "../../../shared/money";
+import { breakDown } from "../../../shared/price-breakdown";
+import { toTimeline } from "../../../shared/cancellation-timeline";
+import { SEARCH_LIFETIME_MS } from "../../../shared/search-lifetime";
+import { classifyApiError, normalizeRetryAfter } from "../../app/api-error-kind";
+import type { ApiErrorKind } from "../../app/api-error-kind";
+import { ApiErrorState } from "../../app/api-error-state";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
+import { Button } from "../../components/button";
+import ClosetBreakdown from "../../components/closet-breakdown";
+import CostumeHeading from "../../components/costume-heading";
+import CurseClause from "../../components/curse-clause";
+import { fetchPlaces } from "../../lib/api/places";
+import { fetchSearchPage } from "../../lib/api/search";
+import { createStay } from "../../lib/api/stays";
+import { readHotelNavState, resultsHref } from "../../lib/handoff/hotel-nav-state";
+import { decodeSearch } from "../../lib/handoff/search-url";
+import type { SearchState } from "../../lib/handoff/search-url";
+import { mark } from "../../theme/tokens";
+import CheckRatesForm, { localTodayIso } from "./check-rates-form";
+import { actionsCopy, headerCopy, notices, roomsFrom, tooManyStaysWait } from "./copy";
+import type { NoticeText } from "./copy";
+import HousePanel from "./house-panel";
+import { isExpired, msUntilExpiry } from "./offer-expiry";
+import { toOfferView } from "./offer-view";
+import { initialPageState, pageReducer, photoPageOf } from "./page-state";
+import PhotoDialog from "./photo-dialog";
+import PhotoViewer, { photoFromImage, photoFromUrl } from "./photo-viewer";
+import PropertyHeader from "./property-header";
+import { runPropertySearch } from "./property-search";
+import { reserve } from "./reserve";
+import ReserveBar from "./reserve-bar";
+import { groupOffers, initialTab, revealBatches } from "./room-groups";
+import RoomRates from "./room-rates";
+import RoomTabs from "./room-tabs";
+import { contextHref, nightsOf, prefillOf, readSearchContext } from "./search-context";
+import type { CheckRatesValues, Clock, CreateStay, DeriveOffers, OfferView, Photo, PropertyApi, RoomGroup, RunPropertySearch, SearchContext, SearchPort } from "./types";
+import { defaultPropertyApi, usePropertyData } from "./use-property-data";
+import { useOffers } from "./use-offers";
+import WalkIn, { useWalkInGate, walkOut } from "./walk-in";
+import "./door.css";
+
+/** Everything the page talks to. The defaults are the real clients; tests pass stubs. */
+export interface DoorPorts {
+  api: PropertyApi;
+  createStay: CreateStay;
+  search: SearchPort;
+  runSearch: RunPropertySearch;
+  clock: Clock;
+}
+
+// The offer logic of lane A, bound once so the hooks see stable functions.
+const derive: DeriveOffers = (rooms, nowMs, expired) => {
+  const views = rooms.offers.map((offer) => toOfferView(offer, nowMs, expired, rooms.boardLabels));
+  return { views, groups: groupOffers(views) };
+};
+const expiredBy = (nowMs: number, startedAtMs: number, saw410: boolean) => isExpired(nowMs, startedAtMs, saw410, SEARCH_LIFETIME_MS);
+const msLeftBy = (nowMs: number, startedAtMs: number) => msUntilExpiry(nowMs, startedAtMs, SEARCH_LIFETIME_MS);
+
+export const defaultDoorPorts: DoorPorts = {
+  api: defaultPropertyApi,
+  createStay: (input) => createStay(input),
+  search: {
+    search: (request, signal) => fetchSearchPage(request, signal),
+    places: async (q, signal) => ({ places: await fetchPlaces(q, signal) }),
+  },
+  runSearch: runPropertySearch,
+  clock: { now: () => Date.now() },
+};
+
+// Below 1024 px the rates column is too narrow for an 80 px mark beside the words (768 px: about 330 px),
+// so the smaller mark is used there too; the design table names 768 px, the mock shrinks its marks the same way.
+const NARROW = "(width < 64rem)";
+const subscribeNarrow = (notify: () => void) => {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => undefined;
+  const list = window.matchMedia(NARROW);
+  list.addEventListener("change", notify);
+  return () => list.removeEventListener("change", notify);
+};
+const readNarrow = () => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(NARROW).matches;
+
+/** The RakedText height of a key: `--nd-mark-3` from 1024 px, `--nd-mark-2` below. */
+function useMarkHeight(): number {
+  const narrow = useSyncExternalStore(subscribeNarrow, readNarrow, () => false);
+  return Number.parseFloat(mark[narrow ? "--nd-mark-2" : "--nd-mark-3"]);
+}
+
+const clockTime = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+/** The lowest Selectable total of the page, or null. All offers of one rooms response share a currency. */
+function lowestTotal(groups: readonly RoomGroup[]): Money | null {
+  let low: Money | null = null;
+  for (const group of groups) {
+    if (group.fromTotal !== null && (low === null || group.fromTotal.amount < low.amount)) low = group.fromTotal;
+  }
+  return low;
+}
+
+const guestsOf = (rooms: SearchState["rooms"]): number => rooms.reduce((n, room) => n + room.adults + room.children.length, 0);
+
+/** A notice with its costume line (when it has one) and its plain meaning, and its way out. */
+function Notice({ kind, text, children }: { kind: string; text: NoticeText; children?: ReactNode }) {
+  return (
+    <section data-slot="door-notice" data-kind={kind}>
+      {text.costume !== null ? <CostumeHeading level={2} costume={text.costume} plain={text.plain} /> : <p>{text.plain}</p>}
+      {children ? <div data-part="actions">{children}</div> : null}
+    </section>
+  );
+}
+
+
+/** What a reserve press left on the door besides the reducer's notice: a wait to show. */
+type Hold = { kind: "too_many"; until: string | null } | { kind: "limited"; retryAfter: number };
+
+/** The context a search on this page found, for the query it wrote (it never travels in the URL). */
+interface Found {
+  ctx: SearchContext;
+  propertyId: string;
+  search: string;
+}
+
+const queryOf = (href: string): string => {
+  const at = href.indexOf("?");
+  return at === -1 ? "" : href.slice(at);
+};
+
+export function RoomDoor({ ports }: { ports: DoorPorts }) {
+  const { id: rawId } = useParams();
+  const propertyId = rawId ?? "";
+  const location = useLocation();
+  const navigate = useNavigate();
+  const today = localTodayIso();
+  const nav = useMemo(() => readHotelNavState(location.state), [location.state]);
+  const routeContext = useMemo(
+    () => readSearchContext(new URLSearchParams(location.search), location.state, today),
+    [location.search, location.state, today],
+  );
+  const prefill = useMemo(() => prefillOf(new URLSearchParams(location.search), today), [location.search, today]);
+  const decoded = useMemo(() => {
+    const result = decodeSearch(new URLSearchParams(location.search), today);
+    return result.ok ? result.state : null;
+  }, [location.search, today]);
+
+  // A search this page ran: the context it found, handed back to the offers hook as the very same object,
+  // so the hook sees one context and sends one rooms request for it.
+  const [found, setFound] = useState<Found | null>(null);
+  const foundNow = found !== null && found.propertyId === propertyId && found.search === location.search ? found.ctx : null;
+  const context = foundNow ?? routeContext;
+
+  const onContext = useCallback(
+    (ctx: SearchContext) => {
+      const href = contextHref(propertyId, ctx.state);
+      setFound({ ctx, propertyId, search: queryOf(href) });
+      // With a HotelNavState the search replaces its searchId and start; without one they stay in memory,
+      // so "Back to the hall" never treats the page as reached from the hall (R05.7.3, R05.8.2).
+      const state = nav === null ? null : { ...nav, searchId: ctx.searchId, searchStartedAt: ctx.startedAt };
+      void navigate(href, { replace: true, state });
+    },
+    [navigate, nav, propertyId],
+  );
+
+  const data = usePropertyData(propertyId, { api: ports.api });
+  const offers = useOffers(propertyId, context, {
+    derive,
+    isExpired: expiredBy,
+    msUntilExpiry: msLeftBy,
+    api: ports.api,
+    clock: ports.clock,
+    search: ports.search,
+    runSearch: ports.runSearch,
+    onContext,
+  });
+  const [page, dispatch] = useReducer(pageReducer, undefined, initialPageState);
+  const [hold, setHold] = useState<Hold | null>(null);
+  const [changingDates, setChangingDates] = useState(false);
+  const [dialog, setDialog] = useState<{ photo: Photo | null; opener: HTMLElement | null }>({ photo: null, opener: null });
+  const [failedRoomPhotos, setFailedRoomPhotos] = useState<ReadonlySet<string>>(() => new Set());
+  const markHeight = useMarkHeight();
+  const article = useRef<HTMLElement>(null);
+  // The action a notice caused by the guest's own press takes focus on (design Error Handling).
+  const focusNotice = useRef<string | null>(null);
+
+  const content = data.content.data;
+  const contentFailed = data.content.status === "failed";
+  const hotelName = content?.name ?? nav?.hotelName ?? "";
+  let name: string = headerCopy.routeFallback;
+  if (content !== null) name = content.name;
+  else if (nav !== null && nav.hotelName.trim() !== "") name = nav.hotelName;
+  else if (contentFailed) name = headerCopy.nameUnavailable;
+
+  // Announced once, with the name known on arrival; the title follows the content without moving focus.
+  const [announced] = useState(name);
+  useRouteAnnouncer(announced);
+  useEffect(() => {
+    document.title = `${name} - Night Desk`;
+  }, [name]);
+
+  const walk = useWalkInGate(location.state);
+
+  // The offers arrived, or were re-derived (expiry): the reducer opens the first bookable plate unless the
+  // guest chose one, and drops a key that can no longer be taken. Expiry keeps the plate on show. Applied
+  // while rendering (React's pattern for state that follows a prop), so no frame shows the wrong plate.
+  const [seenViews, setSeenViews] = useState<OfferView[] | null>(null);
+  if ((offers.status === "ready" || offers.status === "expired") && offers.views !== seenViews) {
+    setSeenViews(offers.views);
+    dispatch({
+      type: "offers_loaded",
+      initialTab: offers.status === "expired" ? page.tab : initialTab(offers.groups),
+      selectableIds: new Set(offers.views.filter((v) => v.selectable).map((v) => v.offer.id)),
+    });
+  }
+
+  useEffect(() => {
+    const target = focusNotice.current;
+    if (target === null) return;
+    focusNotice.current = null;
+    article.current?.querySelector<HTMLElement>(`[data-slot="door-notices"] ${target}`)?.focus();
+  });
+
+  const selected = page.selectedOfferId === null ? null : (offers.views.find((v) => v.offer.id === page.selectedOfferId) ?? null);
+  const nights = context ? nightsOf(context.state) : 0;
+  const guests = context ? guestsOf(context.state.rooms) : 0;
+  const lowest = lowestTotal(offers.groups);
+  const backHref = context !== null ? resultsHref(context.state) : decoded !== null ? resultsHref(decoded) : "/";
+
+  const onBack = (): Promise<void> | void => {
+    if (nav !== null) return walkOut(article.current, () => navigate(-1));
+    return navigate(backHref);
+  };
+
+  const onReserve = async (): Promise<void> => {
+    if (selected === null || context === null) return;
+    dispatch({ type: "notice", notice: null });
+    setHold(null);
+    const outcome = await reserve(selected, context, propertyId, ports.createStay);
+    switch (outcome.kind) {
+      case "created":
+        await navigate(`/ledger/${encodeURIComponent(outcome.stayId)}`);
+        return;
+      case "taken":
+        dispatch({ type: "clear_selection" });
+        dispatch({ type: "notice", notice: "taken" });
+        await offers.reload();
+        return;
+      case "expired":
+        focusNotice.current = '[data-part="search-again"]';
+        offers.expireNow();
+        return;
+      case "limited":
+        focusNotice.current = '[data-kind="rate-limited"] [data-slot="button"]';
+        setHold({ kind: "limited", retryAfter: outcome.retryAfter });
+        return;
+      case "too_many":
+        setHold({ kind: "too_many", until: outcome.retryAfter > 0 ? clockTime.format(new Date(ports.clock.now() + outcome.retryAfter * 1000)) : null });
+        return;
+      case "failed":
+        dispatch({ type: "notice", notice: "reserve_failed" });
+        return;
+    }
+  };
+
+  const searchAgain = (state?: Partial<SearchState>): Promise<void> => {
+    dispatch({ type: "notice", notice: null });
+    setHold(null);
+    return offers.searchAgain(state === undefined ? { hotelName } : { hotelName, state });
+  };
+
+  const onCheckRates = async (values: CheckRatesValues): Promise<void> => {
+    setChangingDates(false);
+    await searchAgain({ ...(context?.state ?? prefill), ...values });
+  };
+
+  const openFullSize = (photo: Photo, opener: HTMLElement) => setDialog({ photo, opener });
+
+  // Photographs: the hotel's pages, and each room group's own images.
+  const housePhotos = useMemo(
+    () => data.images.list.map(photoFromImage).filter((p): p is Photo => p !== null),
+    [data.images.list],
+  );
+  const roomPhotos = (group: RoomGroup): Photo[] => group.images.filter((url) => !failedRoomPhotos.has(url)).map(photoFromUrl);
+  const markRoomPhotoFailed = (id: string) =>
+    setFailedRoomPhotos((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+
+  const imagesKind: ApiErrorKind | null =
+    data.images.error?.code === "rate_limited" ? { kind: "rate_limited", retryAfter: normalizeRetryAfter(data.images.error.retryAfter) } : null;
+
+  const houseView = (
+    <section data-area="view" aria-label="Photographs">
+      {imagesKind !== null && imagesKind.kind === "rate_limited" ? (
+        <ApiErrorState kind={imagesKind} onRetry={() => data.images.retry()} />
+      ) : (
+        <PhotoViewer
+          galleryKey="house"
+          name={hotelName === "" ? name : hotelName}
+          photos={housePhotos}
+          page={photoPageOf(page, "house")}
+          onPage={(n) => dispatch({ type: "photo", gallery: "house", page: n })}
+          hasMore={data.images.hasMore}
+          onNeedMore={data.images.loadNext}
+          onFailed={data.images.markFailed}
+          onFullSize={openFullSize}
+        />
+      )}
+    </section>
+  );
+
+  const housePanel = (instead: ReactNode = null) => (
+    <div data-slot="door-panel" data-kind="house">
+      {houseView}
+      <div data-area="offers">
+        {instead !== null && <div data-slot="door-instead">{instead}</div>}
+        <HousePanel content={content} failed={false} onRetry={data.content.retry} />
+      </div>
+      {lowest !== null && (
+        <div data-area="foot">
+          <p data-part="rooms-from">{roomsFrom(formatMoney(lowest))}</p>
+        </div>
+      )}
+    </div>
+  );
+
+  const roomPanel = (group: RoomGroup) => {
+    const photos = roomPhotos(group);
+    const inGroup = selected !== null && group.offers.some((v) => v.offer.id === selected.offer.id);
+    const terms =
+      inGroup && selected !== null ? (
+        <>
+          <CurseClause steps={toTimeline(selected.offer)} headingLevel={3} />
+          <ClosetBreakdown
+            breakdown={breakDown(selected.offer, content, nights)}
+            open={page.closetOpen}
+            onOpenChange={(open) => dispatch({ type: "closet", open })}
+          />
+        </>
+      ) : null;
+    return (
+      <div data-slot="door-panel" data-kind="room" data-view={photos.length > 0 ? "photos" : "none"}>
+        {photos.length > 0 && (
+          <section data-area="view" aria-label="Photographs">
+            <PhotoViewer
+              galleryKey={group.key}
+              name={group.name}
+              photos={photos}
+              page={photoPageOf(page, group.key)}
+              onPage={(n) => dispatch({ type: "photo", gallery: group.key, page: n })}
+              hasMore={false}
+              onNeedMore={() => undefined}
+              onFailed={markRoomPhotoFailed}
+              onFullSize={openFullSize}
+            />
+          </section>
+        )}
+        <RoomRates
+          group={group}
+          selectedOfferId={page.selectedOfferId}
+          expanded={page.expandedGroups.has(group.key)}
+          onSelect={(offerId) => dispatch({ type: "select", offerId })}
+          onShowMore={() => dispatch({ type: "show_more_rates", group: group.key })}
+          terms={terms}
+          markHeight={markHeight}
+        />
+        <div data-area="foot">
+          <ReserveBar
+            selected={selected}
+            breakdown={selected !== null ? breakDown(selected.offer, content, nights) : null}
+            fromTotal={lowest}
+            groupName={selected?.groupName ?? null}
+            nights={nights}
+            guests={guests}
+            disabled={offers.status !== "ready" || context === null}
+            onReserve={onReserve}
+          />
+        </div>
+      </div>
+    );
+  };
+
+  // A session that cannot be made, or Turnstile refusing: the whole page waits on the shared state.
+  const sessionKind = [data.content.cause, offers.cause]
+    .map((cause) => (cause === null ? null : classifyApiError(cause)))
+    .find((k): k is Exclude<ApiErrorKind, { kind: "other" | "rate_limited" }> => k !== null && (k.kind === "turnstile" || k.kind === "cold_key"));
+
+  // The notices above the plates (design Error Handling). They sit in one polite live region that is always
+  // there, so each is announced when it appears; the shared waits carry live regions of their own.
+  const shown: ReactNode[] = [];
+  const waits: ReactNode[] = [];
+  if (contentFailed) {
+    shown.push(
+      <Notice key="content" kind="content-failed" text={notices.contentFailed}>
+        <Button data-part="retry" onClick={() => data.content.retry()}>
+          {actionsCopy.tryAgain}
+        </Button>
+      </Notice>,
+    );
+  }
+  if (data.content.status === "limited") {
+    const kind = classifyApiError(data.content.cause);
+    if (kind.kind === "rate_limited") waits.push(<ApiErrorState key="content-limited" kind={kind} onRetry={() => data.content.retry()} />);
+  }
+  if (offers.status === "expired") {
+    shown.push(
+      <Notice key="expired" kind="expired" text={notices.expired}>
+        <Button data-part="search-again" onClick={() => searchAgain()}>
+          {actionsCopy.searchAgain}
+        </Button>
+      </Notice>,
+    );
+  }
+  if (page.notice === "taken") {
+    shown.push(<Notice key="taken" kind="taken" text={notices.taken} />);
+  }
+  if (page.notice === "reserve_failed") {
+    shown.push(<Notice key="failed" kind="reserve-failed" text={notices.reserveFailed} />);
+  }
+  if (hold?.kind === "too_many") {
+    const text: NoticeText = { costume: notices.tooManyStays.costume, plain: hold.until === null ? notices.tooManyStays.plain : tooManyStaysWait(hold.until) };
+    shown.push(<Notice key="too-many" kind="too-many-stays" text={text} />);
+  }
+  if (hold?.kind === "limited") {
+    waits.push(<ApiErrorState key="reserve-limited" kind={{ kind: "rate_limited", retryAfter: hold.retryAfter }} onRetry={() => setHold(null)} />);
+  }
+  const noneSelectable = offers.status === "ready" && offers.views.length > 0 && offers.views.every((v) => !v.selectable);
+  if (noneSelectable) {
+    shown.push(
+      <Notice key="none" kind="none-selectable" text={notices.noneSelectable}>
+        <Link data-part="link" to={backHref}>
+          {actionsCopy.backToResults}
+        </Link>
+      </Notice>,
+    );
+  }
+
+  // What stands in place of the plates when there are no plates to show.
+  let instead: ReactNode = null;
+  const offersKind = offers.cause === null ? null : classifyApiError(offers.cause);
+  if (offers.status === "no_context" || (offers.status === "empty" && changingDates)) {
+    instead = (
+      <div data-slot="door-check">
+        <CheckRatesForm initial={offers.status === "no_context" ? prefill : (context?.state ?? prefill)} onSubmit={onCheckRates} today={today} />
+      </div>
+    );
+  } else if (offers.status === "empty") {
+    instead = (
+      <Notice kind="empty" text={notices.empty}>
+        <Button data-part="change-dates" onClick={() => setChangingDates(true)}>
+          {actionsCopy.changeDates}
+        </Button>
+      </Notice>
+    );
+  } else if (offers.status === "limited" && offersKind?.kind === "rate_limited") {
+    instead = <ApiErrorState kind={offersKind} onRetry={() => offers.reload()} />;
+  } else if (offers.status === "failed" || offers.status === "limited") {
+    instead = (
+      <Notice kind="offers-failed" text={notices.offersFailed}>
+        <Button data-part="retry" onClick={() => offers.reload()}>
+          {actionsCopy.tryAgain}
+        </Button>
+      </Notice>
+    );
+  } else if (offers.status === "unsearchable") {
+    instead = (
+      <Notice kind="unsearchable" text={notices.unsearchable}>
+        <Link data-part="link" to="/">
+          {actionsCopy.frontDesk}
+        </Link>
+      </Notice>
+    );
+  }
+
+  const batches = revealBatches(offers.groups);
+  const visibleGroups = batches.slice(0, page.revealedBatches).flat();
+  const showTabs = (offers.status === "ready" || offers.status === "expired") && offers.groups.length > 0;
+
+  let body: ReactNode;
+  if (data.content.status === "not_found") {
+    body = (
+      <div data-slot="door-wall" data-kind="gone">
+        <Notice kind="not-found" text={notices.notFound}>
+          <Link data-part="link" to={backHref}>
+            {actionsCopy.backToResults}
+          </Link>
+        </Notice>
+      </div>
+    );
+  } else if (sessionKind !== undefined) {
+    body = (
+      <div data-slot="door-wall" data-kind="session">
+        <ApiErrorState kind={sessionKind} onRetry={() => Promise.all([data.content.retry(), offers.reload()]).then(() => undefined)} />
+      </div>
+    );
+  } else if (showTabs) {
+    body = (
+      <div data-slot="door-wall">
+        <RoomTabs
+          groups={offers.groups}
+          visibleGroups={visibleGroups}
+          tab={page.tab}
+          onTab={(tab) => dispatch({ type: "tab", tab })}
+          hasMoreRooms={page.revealedBatches < batches.length}
+          onShowMoreRooms={() => dispatch({ type: "show_more_rooms" })}
+          house={housePanel()}
+          panel={roomPanel}
+        />
+      </div>
+    );
+  } else {
+    body = (
+      <div data-slot="door-wall" data-kind="house-only">
+        {housePanel(instead)}
+      </div>
+    );
+  }
+
+  return (
+    <article ref={article} data-slot="room-door" data-walk="idle">
+      <PropertyHeader name={name} content={content} onBack={onBack} />
+      <div data-slot="door-notices">
+        <div role="status" data-part="live">
+          {offers.liveText !== "" && <p data-part="checking">{offers.liveText}</p>}
+          {shown}
+        </div>
+        {waits}
+      </div>
+      {body}
+      <PhotoDialog photo={dialog.photo} opener={dialog.opener} onClose={() => setDialog((d) => ({ ...d, photo: null }))} />
+      {walk.walking && nav !== null && <WalkIn key={location.key} hotelName={nav.hotelName} doorIndex={nav.doorIndex} onDone={walk.finish} />}
+    </article>
+  );
+}
 
 export default function PropertyPage() {
-  useRouteAnnouncer("Hotel");
-  return <h1 tabIndex={-1}>Hotel</h1>;
+  // Another hotel is another door: nothing the guest chose on one carries over to the next.
+  const { id } = useParams();
+  return <RoomDoor key={id} ports={defaultDoorPorts} />;
 }

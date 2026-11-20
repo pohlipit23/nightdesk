@@ -1,0 +1,279 @@
+/* The room door (the mockup's section.h-room.c-k.k-r): the wood ground under the lamp, the notices, and the
+   panel grid of each tab (photographs left, keys right, the reserve bar at the foot of the keys). The parts
+   inside are styled by their own sheets (house.css, room-plates.css, rates.css, photos.css, walk.css and
+   src/components/offer-terms.css). Every value is a token. */
+
+/* ---- The door ---- */
+
+/* The door fills the main area edge to edge, as the mock's scene does: this undoes the shell's main
+   padding (global.css: var(--nd-space-5) var(--nd-space-4)), and it reaches at least the foot of the
+   viewport under the shell header. */
+[data-slot="room-door"] {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  /* The shell header is one control row high; the nearest token is used. */
+  min-block-size: calc(100dvh - var(--nd-space-8));
+  margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
+  background:
+    radial-gradient(ellipse 60% 50% at 28% 46%, color-mix(in srgb, var(--nd-lamp) 16%, transparent), transparent 70%),
+    var(--nd-wood-grain);
+  color: var(--nd-bone);
+}
+
+/* The reserve bar is pinned to the foot of the viewport: a key reached by Tab is scrolled clear of it. */
+html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
+  scroll-padding-block-end: calc(var(--nd-space-8) * 3);
+}
+
+[data-slot="room-door"] :is(a[data-part="link"]) {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--nd-target-min);
+  color: inherit;
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: var(--nd-space-1);
+}
+
+/* The h1 takes focus on arrival; it is not a control, so it shows neither ring nor halo (house.css drops
+   the ring; the global focus style would still lay its halo round the strip). */
+[data-slot="room-door"] [data-slot="door-top"] h1:focus {
+  box-shadow: none;
+}
+
+/* ---- Notices (design Error Handling): parchment nailed above the plates ---- */
+
+[data-slot="door-notices"] {
+  display: grid;
+  justify-items: start;
+  gap: var(--nd-space-3);
+  padding: var(--nd-space-3) var(--nd-space-4) 0;
+}
+
+/* Nothing to say: the live region stays in the tree but the notices take no room. */
+[data-slot="door-notices"]:not(:has(> [data-part="live"] > *, > [data-slot="api-error"])) {
+  padding: 0;
+}
+
+[data-slot="door-notices"] > [data-part="live"] {
+  display: grid;
+  justify-items: start;
+  gap: var(--nd-space-3);
+}
+
+[data-slot="door-notices"] [data-part="checking"] {
+  margin: 0;
+  color: var(--nd-bone-dim);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  font-style: italic;
+}
+
+[data-slot="door-notice"] {
+  display: grid;
+  justify-items: start;
+  gap: var(--nd-space-2);
+  max-inline-size: var(--nd-measure);
+  padding: var(--nd-space-3) var(--nd-space-4);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-3);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-snug);
+}
+
+[data-slot="door-notice"] > p {
+  margin: 0;
+}
+
+[data-slot="door-notice"] [data-slot="costume-heading"] {
+  display: grid;
+  gap: var(--nd-space-1);
+  margin: 0;
+}
+
+[data-slot="door-notice"] [data-slot="costume-name"] {
+  color: var(--nd-ink);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-4);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-tight);
+}
+
+[data-slot="door-notice"] [data-slot="costume-plain"] {
+  color: var(--nd-ink);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-regular);
+}
+
+[data-slot="door-notice"] [data-part="actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-2) var(--nd-space-4);
+}
+
+[data-slot="door-notice"] [data-part="actions"] [data-slot="button"] {
+  border: var(--nd-focus-width) solid var(--nd-ink);
+  background: transparent;
+  color: var(--nd-ink);
+  font-family: var(--nd-font-ui);
+  font-weight: var(--nd-weight-semibold);
+  letter-spacing: normal;
+}
+
+[data-slot="door-notices"] > [data-slot="api-error"],
+[data-slot="door-instead"] > [data-slot="api-error"] {
+  max-inline-size: var(--nd-measure);
+}
+
+/* ---- The wall: the plates and the panels ---- */
+
+[data-slot="door-wall"] {
+  flex: 1 0 auto;
+  display: grid;
+  align-content: start;
+  min-inline-size: 0;
+}
+
+[data-slot="door-wall"]:is([data-kind="gone"], [data-kind="session"]) {
+  padding: var(--nd-space-5) var(--nd-space-4);
+  justify-items: start;
+}
+
+/* What stands in place of the plates, at the head of the keys' column: Check rates, an empty door, a failure. */
+[data-slot="door-instead"] {
+  display: grid;
+  justify-items: stretch;
+  gap: var(--nd-space-3);
+}
+
+[data-slot="door-check"] {
+  inline-size: 100%;
+  padding: var(--nd-space-4);
+  border-inline-start: var(--nd-focus-width) solid var(--nd-brass-dim);
+  background: var(--nd-veil);
+}
+
+/* One tab's panel (the mockup's .d-panel): photographs left, keys right, the foot under the keys. */
+[data-slot="door-panel"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "view offers"
+    "view foot";
+  gap: var(--nd-space-3) var(--nd-space-6);
+  padding: var(--nd-space-5);
+  min-inline-size: 0;
+}
+
+[data-slot="door-panel"] > [data-area="view"] {
+  grid-area: view;
+  align-self: start;
+  min-inline-size: 0;
+  /* The photographs stay in view while the keys beside them scroll. */
+  position: sticky;
+  top: var(--nd-space-3);
+}
+
+[data-slot="door-panel"] > [data-area="offers"] {
+  grid-area: offers;
+  display: grid;
+  align-content: start;
+  gap: var(--nd-space-3);
+  min-inline-size: 0;
+}
+
+/* The photograph keeps its 4:3 shape and is never taller than the door leaves room for under the strip
+   and the plates, so the whole view (thumbnails, photograph, caption row) sits in the viewport as in the
+   mock. */
+[data-slot="door-panel"] > [data-area="view"] [data-slot="photo-frame"] {
+  justify-self: center;
+  inline-size: min(100%, max(calc(var(--nd-space-8) * 6), calc((100dvh - var(--nd-space-8) * 8) * 4 / 3)));
+}
+
+[data-slot="door-panel"] > [data-area="foot"] {
+  grid-area: foot;
+  align-self: end;
+  min-inline-size: 0;
+}
+
+/* The foot is the sticky item itself, so the reserve bar stays at the foot of the viewport while the keys
+   scroll, and settles back in place under the last key (R05.6.6). */
+[data-slot="door-panel"][data-kind="room"] > [data-area="foot"] {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--nd-z-bar);
+  container-type: scroll-state;
+}
+
+/* Pinned over the keys it needs a ground of its own; in place it lies on the door, as in the mock. */
+@container scroll-state(stuck: block-end) {
+  [data-slot="reserve-bar"] {
+    background: var(--nd-ground-sunken);
+    box-shadow: var(--nd-shadow-up);
+    padding-inline: var(--nd-space-3);
+  }
+}
+
+[data-slot="door-panel"] > [data-area="foot"] [data-part="rooms-from"] {
+  margin: 0;
+  padding-block-start: var(--nd-space-3);
+  border-block-start: var(--nd-space-1) double var(--nd-brass-dim);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-5);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-tight);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* A room group without photographs: the keys and their foot in one column. */
+[data-slot="door-panel"][data-view="none"] {
+  grid-template-columns: minmax(0, var(--nd-measure));
+  grid-template-areas:
+    "offers"
+    "foot";
+}
+
+/* ---- Narrow (below 768 px): the keys before the photographs, the bar at the foot of the viewport ---- */
+
+@media (width < 48rem) {
+  [data-slot="door-notices"] {
+    padding-inline: var(--nd-space-3);
+  }
+
+  [data-slot="door-panel"] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas:
+      "offers"
+      "view"
+      "foot";
+    gap: var(--nd-space-5);
+    padding: var(--nd-space-4) var(--nd-space-3) 0;
+  }
+
+  [data-slot="door-panel"][data-kind="house"] {
+    padding-block-end: var(--nd-space-5);
+  }
+
+  [data-slot="door-panel"] > [data-area="view"] {
+    position: static;
+  }
+
+  [data-slot="door-panel"][data-kind="room"] > [data-area="foot"] {
+    margin-inline: calc(var(--nd-space-3) * -1);
+  }
+
+  [data-slot="door-panel"] > [data-area="view"] [data-slot="photo-frame"] {
+    inline-size: 100%;
+  }
+}

@@ -1,0 +1,316 @@
+// The room door assembled (tasks.md 5.3): the page with stub ports, a memory router and an injected clock.
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes, useParams } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Offer, RoomsResponse } from "../../../shared/schemas/offer";
+import type { ImagesResponse, PropertyContent } from "../../../shared/schemas/property";
+import { SEARCH_LIFETIME_MS } from "../../../shared/search-lifetime";
+import { ApiClientError } from "../../lib/api/client";
+import type { FrightView } from "../../theme/fright";
+import { RoomDoor } from "./index";
+import type { DoorPorts } from "./index";
+
+const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "still", motion: "full" } as FrightView }));
+vi.mock("../../theme/fright", () => ({ useFrightView: () => fright.view }));
+const sound = vi.hoisted(() => ({ play: vi.fn() }));
+vi.mock("../../sound/use-sound", () => ({
+  useSound: () => ({ status: "ready", pressed: true, silentHere: false, play: sound.play, setAmbient: vi.fn(), toggle: vi.fn() }),
+}));
+
+const NOW = Date.parse("2026-11-01T12:00:00Z");
+
+/** A local calendar date `days` from the real today: the query is decoded against the guest's own date. */
+function iso(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+const QUERY = `?${new URLSearchParams({ loc: "nd-place-brindle", lt: "place_id", ln: "Brindle Bay", in: iso(20), out: iso(23), rooms: "2" })}`;
+const NAV = { v: 1, searchId: "s.e-1", searchStartedAt: NOW, hotelName: "Alder Quay Hotel", doorIndex: 0 };
+
+function offer(id: string, amount: number, patch: Partial<Offer> = {}, room = { id: "r1", name: "Garden Twin" }): Offer {
+  return {
+    id,
+    total: { amount, currency: "USD" },
+    tax: { amount: 1000, currency: "USD" },
+    refundable: true,
+    freeCancellation: true,
+    freeCancellationDeadline: "2026-12-08T18:00:00Z",
+    cancellations: [],
+    valueAdds: [],
+    rooms: [
+      { idx: 0, name: room.name, boardBasis: "Room only", boardCode: null, beds: ["2 single beds"], occupancy: 2, areaSqm: null, amenities: [], images: [], propertyRoomId: room.id },
+    ],
+    ...patch,
+  };
+}
+
+const ROOMS: RoomsResponse = {
+  offers: [
+    offer("o-cheap-blocked", 30000, { refundable: false }),
+    offer("o-garden", 41237),
+    offer("o-attic", 52000, {}, { id: "r2", name: "Attic Single" }),
+  ],
+  boardLabels: {},
+};
+
+const CONTENT: PropertyContent = {
+  id: "h1",
+  name: "Alder Quay Hotel",
+  stars: 4,
+  type: null,
+  address: "12 Quay Lane",
+  coordinates: null,
+  checkIn: "15:00",
+  checkOut: "11:00",
+  descriptions: { overview: "A quiet hotel by the water." },
+  amenities: [],
+  fees: { mandatory: [], optional: [] },
+  onsitePayments: { currency: null, types: [] },
+  policies: [],
+  guestRating: null,
+} as PropertyContent;
+
+const IMAGES: ImagesResponse = { images: [], hasMore: false, totalCount: 0 };
+
+interface Deferred<T> {
+  promise: Promise<T>;
+  resolve(value: T): void;
+  reject(error: unknown): void;
+}
+function deferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const apiError = (code: string, status: number) => new ApiClientError({ code, message: code, correlationId: "test" } as never, status);
+
+function portsWith(patch: Partial<DoorPorts> = {}, now = NOW) {
+  const api = {
+    getProperty: vi.fn(() => Promise.resolve(CONTENT)),
+    getPropertyImages: vi.fn(() => Promise.resolve(IMAGES)),
+    getRooms: vi.fn(() => Promise.resolve(ROOMS)),
+  };
+  const ports: DoorPorts = {
+    api,
+    createStay: vi.fn(() => Promise.resolve({ stayId: "stay-1" })),
+    search: { search: vi.fn(), places: vi.fn() },
+    runSearch: vi.fn(() => Promise.resolve({ kind: "not_found" as const })),
+    clock: { now: () => now },
+    ...patch,
+  };
+  return { ports, api };
+}
+
+function Ledger() {
+  const { stayId } = useParams();
+  return <p>Ledger {stayId}</p>;
+}
+
+function renderDoor(ports: DoorPorts, entry: { search?: string; state?: unknown } = { search: QUERY, state: NAV }) {
+  return render(
+    <MemoryRouter initialEntries={[{ pathname: "/hotel/h1", search: entry.search ?? "", state: entry.state }]}>
+      <Routes>
+        <Route path="/hotel/:id" element={<RoomDoor ports={ports} />} />
+        <Route path="/ledger/:stayId" element={<Ledger />} />
+        <Route path="/results" element={<p>Results</p>} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+const keyOf = (name: RegExp) => screen.getByRole("option", { name });
+
+beforeEach(() => {
+  fright.view = { presentation: "full", scenery: "still", motion: "full" };
+  sound.play.mockClear();
+});
+afterEach(() => cleanup());
+
+describe("PropertyPage", () => {
+  it("starts the content, image and offer requests together, and renders each as it arrives", async () => {
+    const content = deferred<PropertyContent>();
+    const rooms = deferred<RoomsResponse>();
+    const { ports, api } = portsWith();
+    api.getProperty.mockReturnValue(content.promise);
+    api.getRooms.mockReturnValue(rooms.promise);
+    renderDoor(ports);
+    expect(api.getProperty).toHaveBeenCalledTimes(1);
+    expect(api.getPropertyImages).toHaveBeenCalledTimes(1);
+    expect(api.getRooms).toHaveBeenCalledTimes(1);
+    expect(api.getRooms).toHaveBeenCalledWith("s.e-1", "h1", "USD", expect.any(AbortSignal));
+    // The navigation state names the door until the content arrives.
+    expect(screen.getByRole("heading", { level: 1, name: "Alder Quay Hotel" })).toBeInTheDocument();
+    expect(screen.getByText("Checking the rooms").closest('[role="status"]')).not.toBeNull();
+    await act(async () => rooms.resolve(ROOMS));
+    expect(await screen.findByRole("tablist", { name: "The house and its rooms" })).toBeInTheDocument();
+    await act(async () => content.resolve(CONTENT));
+    expect(screen.getByText(/4 stars\. 12 Quay Lane\./)).toBeInTheDocument();
+    expect(api.getRooms).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens on the first plate with a bookable key and selects no key", async () => {
+    const { ports } = portsWith();
+    renderDoor(ports);
+    const plate = await screen.findByRole("tab", { name: /^Garden Twin/ });
+    expect(plate).toHaveAttribute("aria-selected", "true");
+    for (const option of screen.getAllByRole("option")) expect(option).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("button", { name: "Take this key, reserve this room" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Choose a key first")).toBeInTheDocument();
+  });
+
+  it("shows the curse clause and the closet for the chosen key, and goes to the ledger once the stay is made", async () => {
+    const user = userEvent.setup();
+    const { ports } = portsWith();
+    renderDoor(ports);
+    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    expect(sound.play).toHaveBeenCalledWith("key-jingle");
+    expect(screen.getByRole("heading", { name: /The curse clause/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Skeletons in the closet/ })).toHaveAttribute("aria-expanded", "false");
+    await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    expect(ports.createStay).toHaveBeenCalledWith({
+      propertyId: "h1",
+      searchId: "s.e-1",
+      offerId: "o-garden",
+      search: { checkIn: iso(20), checkOut: iso(23), rooms: [{ adults: 2, children: [] }], currency: "USD" },
+    });
+    expect(await screen.findByText("Ledger stay-1")).toBeInTheDocument();
+  });
+
+  it("clears the key, says it was taken and reloads the offers once on offer_unavailable", async () => {
+    const user = userEvent.setup();
+    const { ports, api } = portsWith({ createStay: vi.fn(() => Promise.reject(apiError("offer_unavailable", 409))) });
+    renderDoor(ports);
+    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    expect(await screen.findByText("That key has just been taken")).toBeInTheDocument();
+    expect(api.getRooms).toHaveBeenCalledTimes(2);
+    for (const option of screen.getAllByRole("option")) expect(option).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("keeps the key and says when a hold lapses on too_many_stays", async () => {
+    const user = userEvent.setup();
+    const error = new ApiClientError({ code: "too_many_stays", message: "x", correlationId: "t", retryAfter: 600 } as never, 429);
+    const { ports } = portsWith({ createStay: vi.fn(() => Promise.reject(error)) });
+    renderDoor(ports);
+    const key = await screen.findByRole("option", { name: /USD\s412\.37\stotal/ });
+    await user.click(key);
+    await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    expect(await screen.findByText("The desk can only hold three rooms for you")).toBeInTheDocument();
+    expect(screen.getByText(/^Wait until \d\d:\d\d, when a hold lapses\.$/)).toBeInTheDocument();
+    expect(key).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("treats offers past the search lifetime as expired: every key struck, reserve disabled, Search again", async () => {
+    const { ports, api } = portsWith({}, NOW + SEARCH_LIFETIME_MS + 1);
+    renderDoor(ports);
+    expect(await screen.findByText("The night has moved on")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search again" })).toBeInTheDocument();
+    // Expired without a request (R05.7.1).
+    expect(api.getRooms).not.toHaveBeenCalled();
+  });
+
+  it("expires a ready door when the lifetime runs out while it is open", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let now = NOW;
+      const { ports } = portsWith({ clock: { now: () => now } });
+      renderDoor(ports);
+      await screen.findByRole("tablist");
+      now = NOW + SEARCH_LIFETIME_MS + 1;
+      await act(async () => {
+        vi.advanceTimersByTime(SEARCH_LIFETIME_MS + 1);
+      });
+      expect(await screen.findByText("The night has moved on")).toBeInTheDocument();
+      for (const option of screen.getAllByRole("option")) expect(option).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByRole("button", { name: "Take this key, reserve this room" })).toHaveAttribute("aria-disabled", "true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the tab, the key and the closet when the dial turns to Lights On and back (P05.16 at page level)", async () => {
+    const user = userEvent.setup();
+    const { ports, api } = portsWith();
+    const view = renderDoor(ports);
+    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(screen.getByRole("button", { name: /Skeletons in the closet/ }));
+    expect(document.querySelector('[data-drawn="true"]')).not.toBeNull();
+    fright.view = { presentation: "plain", scenery: "none", motion: "reduced" };
+    view.rerender(
+      <MemoryRouter initialEntries={[{ pathname: "/hotel/h1", search: QUERY, state: NAV }]}>
+        <Routes>
+          <Route path="/hotel/:id" element={<RoomDoor ports={ports} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(document.querySelector('[data-drawn="true"]')).toBeNull();
+    expect(document.querySelector('[data-slot="door-scenery"]')).toBeNull();
+    expect(keyOf(/USD\s412\.37\stotal/)).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /^Garden Twin/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: /Skeletons in the closet/ })).toHaveAttribute("aria-expanded", "true");
+    expect(api.getRooms).toHaveBeenCalledTimes(1);
+    expect(api.getProperty).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the rates under the navigation state's name when the content fails, with Try again for the details", async () => {
+    const { ports, api } = portsWith();
+    api.getProperty.mockReturnValue(Promise.reject(apiError("partner_unavailable", 502)));
+    renderDoor(ports);
+    expect(await screen.findByText("Hotel details are unavailable right now")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Alder Quay Hotel" })).toBeInTheDocument();
+    expect(await screen.findByRole("tablist")).toBeInTheDocument();
+    const notices = document.querySelector<HTMLElement>('[data-slot="door-notices"]')!;
+    await userEvent.setup().click(within(notices).getByRole("button", { name: "Try again" }));
+    expect(api.getProperty).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses 'Hotel details unavailable' as the h1 when the content fails and nothing names the hotel", async () => {
+    const { ports, api } = portsWith();
+    api.getProperty.mockReturnValue(Promise.reject(apiError("internal", 500)));
+    renderDoor(ports, { search: QUERY });
+    expect(await screen.findByRole("heading", { level: 1, name: "Hotel details unavailable" })).toBeInTheDocument();
+  });
+
+  it("says there is no such door on a 404, with a way back to results", async () => {
+    const { ports, api } = portsWith();
+    api.getProperty.mockReturnValue(Promise.reject(apiError("not_found", 404)));
+    renderDoor(ports);
+    expect(await screen.findByText("No such door on this floor")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to results" }).getAttribute("href")).toMatch(/^\/results\?/);
+  });
+
+  it("shows the Check rates form without a navigation state, and sends no offers request", async () => {
+    const { ports, api } = portsWith();
+    renderDoor(ports, { search: QUERY });
+    expect(await screen.findByRole("heading", { name: "Check rates" })).toBeInTheDocument();
+    expect(api.getRooms).not.toHaveBeenCalled();
+    expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it("shows the empty door with Change dates when the search has no offers", async () => {
+    const user = userEvent.setup();
+    const { ports, api } = portsWith();
+    api.getRooms.mockReturnValue(Promise.resolve({ offers: [], boardLabels: {} }));
+    renderDoor(ports);
+    expect(await screen.findByText("Nothing is raked on this door")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Change dates" }));
+    expect(screen.getByRole("heading", { name: "Check rates" })).toBeInTheDocument();
+  });
+
+  it("says when offers exist but none can be booked", async () => {
+    const { ports, api } = portsWith();
+    api.getRooms.mockReturnValue(Promise.resolve({ offers: [offer("x", 100, { refundable: false })], boardLabels: {} }));
+    renderDoor(ports);
+    expect(await screen.findByText(/None of these rates can be booked here/)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "The house, Photographs and details" })).toHaveAttribute("aria-selected", "true");
+  });
+});

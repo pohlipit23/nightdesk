@@ -3,6 +3,7 @@ import "./theme/fright";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./app/App";
+import "./app/door-preload";
 import { installSound } from "./sound/use-sound";
 
 const root = document.getElementById("root");
