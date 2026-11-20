@@ -16,8 +16,17 @@ import {
   type Traveler,
 } from "../../shared/schemas/stay";
 import { moneyEquals } from "../../shared/stay-money";
-import { latestTodayIso, limitFieldErrors, validateContact, validateTravelers } from "../../shared/stay-rules";
-import { GUEST_MESSAGES, contextFieldKey, mapPartnerFailure, mapShoppingFailure, type LogEntry, type MappedFailure, type ShoppingRoute } from "../partner/errors";
+import { latestTodayIso, limitFieldErrors, offerFitsSearch, validateContact, validateTravelers } from "../../shared/stay-rules";
+import {
+  GUEST_MESSAGES,
+  contextFieldRef,
+  mapPartnerFailure,
+  mapShoppingFailure,
+  type ContextFieldRef,
+  type LogEntry,
+  type MappedFailure,
+  type ShoppingRoute,
+} from "../partner/errors";
 import { normalizeRooms } from "../partner/normalize";
 import type { PartnerCallContext, PartnerClient } from "../partner/partner-client";
 import { PartnerFailureError, type PartnerFailure } from "../partner/schemas";
@@ -103,14 +112,37 @@ export interface StayService {
  * heldAt + 30 min when it is absent or unreadable (R06.10.2).
  */
 export function clampHoldExpiry(expireAt: string | null | undefined, heldAt: number): number {
-  const parsed = typeof expireAt === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(expireAt) ? Date.parse(expireAt) : NaN;
-  if (!Number.isFinite(parsed)) return heldAt + HOLD_DEFAULT_MS;
+  const parsed = parseIsoDateTime(expireAt);
+  if (parsed === undefined) return heldAt + HOLD_DEFAULT_MS;
   return Math.min(heldAt + HOLD_MAX_MS, Math.max(heldAt + HOLD_MIN_MS, parsed));
 }
 
-/** The one alarm a stay object has: the hold expiry while the state can lapse, else the purge time. */
-export function nextAlarmAt(record: Pick<StayRecord, "state" | "expiresAt" | "purgeAt">): number {
-  return isExpirableState(record.state) ? Math.min(record.expiresAt, record.purgeAt) : record.purgeAt;
+const ISO_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$/;
+
+// A full ISO 8601 date-time with a zone, on a real calendar day: "2026-02-30T12:00Z" is not a date, so it falls back.
+function parseIsoDateTime(value: string | null | undefined): number | undefined {
+  if (typeof value !== "string") return undefined;
+  const m = ISO_DATE_TIME.exec(value);
+  if (!m) return undefined;
+  const [year, month, day, hour, minute, second] = [m[1], m[2], m[3], m[4], m[5], m[6] ?? "0"].map(Number) as [number, number, number, number, number, number];
+  const calendar = new Date(Date.UTC(year, month - 1, day));
+  if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) return undefined;
+  if (hour > 23 || minute > 59 || second > 59) return undefined;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/** How soon a registry write that failed at create is tried again; well inside the registry's provisional minute. */
+export const REGISTRY_RETRY_MS = 10_000;
+
+/**
+ * The one alarm a stay object has: the hold expiry while the state can lapse, else the purge time, or sooner when the
+ * registry still has to learn the real expiry.
+ */
+export function nextAlarmAt(record: Pick<StayRecord, "state" | "expiresAt" | "purgeAt" | "registryRetryAt">): number {
+  const deadline = isExpirableState(record.state) ? Math.min(record.expiresAt, record.purgeAt) : record.purgeAt;
+  const retry = record.registryRetryAt;
+  return typeof retry === "number" && isExpirableState(record.state) ? Math.min(deadline, retry) : deadline;
 }
 
 // Keys sorted at every level, so equal inputs give equal text whatever order the browser sent.
@@ -159,6 +191,16 @@ function isRejection(f: PartnerFailure): boolean {
 }
 
 const TERMINAL: ReadonlySet<StayState> = new Set<StayState>(["expired", "failed"]);
+
+/** The section a save failure belongs to, and how many travelers the save sent. */
+interface Rejection {
+  scope: FieldScope;
+  count: number;
+}
+
+// Where an acknowledgement can have resumed the stay to; a replay is answered only there.
+const RESUMED: ReadonlySet<StayState> = new Set<StayState>(["held", "ready_for_payment"]);
+export const SAVE_AGAIN_MESSAGE = "Save the guest details again before continuing.";
 
 export function createStayService(deps: StayDeps): StayService {
   const fixture = () => deps.partner.isFixture;
@@ -212,15 +254,16 @@ export function createStayService(deps: StayDeps): StayService {
     }
   }
 
-  async function recordExpiry(r: StayRecord): Promise<void> {
-    if (!deps.registry) return;
-    for (let attempt = 0; attempt < REGISTRY_ATTEMPTS; attempt += 1) {
+  async function recordExpiry(r: StayRecord, attempts = REGISTRY_ATTEMPTS): Promise<boolean> {
+    if (!deps.registry) return true;
+    for (let attempt = 0; attempt < attempts; attempt += 1) {
       try {
-        if (await deps.registry.setExpiry(r.stayId, r.ownerDigest, r.expiresAt, deps.now())) return;
+        if (await deps.registry.setExpiry(r.stayId, r.ownerDigest, r.expiresAt, deps.now())) return true;
       } catch {
         // Retried; the route repeats the write after the answer.
       }
     }
+    return false;
   }
 
   /** Applies an event to the record in place. Logs one line per state passed through. */
@@ -249,26 +292,57 @@ export function createStayService(deps: StayDeps): StayService {
 
   type Begun = { record: StayRecord } | { result: StayResult<never> };
 
-  // Owner first (R06.1.3), then a hold that has run out lapses before anything else is decided, then `allows`.
-  async function begin(owner: string, op: StayOperation, correlationId: string): Promise<Begun> {
+  // Owner first (R06.1.3), then a hold that has run out lapses before anything else is decided.
+  async function loadOwned(owner: string, correlationId: string): Promise<Begun> {
     const record = deps.store.load();
     if (record === null || record.ownerDigest !== owner || deps.now() >= record.purgeAt) {
       return { result: err(404, "not_found", STAY_NOT_FOUND_MESSAGE, correlationId) };
     }
     if (allows(record.state, "expire") && deps.now() >= record.expiresAt) {
       const before = record.state;
-      if (apply(record, { type: "EXPIRE" }, correlationId)) await persist(record, before);
+      if (apply(record, { type: "EXPIRE" }, correlationId)) {
+        record.registryRetryAt = null;
+        await persist(record, before);
+      }
     }
+    return { record };
+  }
+
+  // loadOwned, then `allows` (R06.1.4).
+  async function begin(owner: string, op: StayOperation, correlationId: string): Promise<Begun> {
+    const owned = await loadOwned(owner, correlationId);
+    if ("result" in owned) return owned;
+    const record = owned.record;
     if (!allows(record.state, op)) {
       return { result: err(409, "invalid_state", invalidStateMessage(record.state), correlationId) };
     }
     return { record };
   }
 
+  // Before a replacement save: until it succeeds the partner may hold either version, so replays are off and prebook
+  // waits for a confirmed save of the section.
+  function markUnconfirmed(r: StayRecord, section: "travelers" | "contact"): void {
+    const saved = section === "travelers" ? r.travelers !== null : r.contact !== null;
+    if (!saved || r.unconfirmed?.[section]) return;
+    const digests = { ...r.digests };
+    delete digests[section];
+    r.digests = digests;
+    r.unconfirmed = { ...r.unconfirmed, [section]: true };
+    deps.store.save(r);
+  }
+
   async function expireNow(r: StayRecord, correlationId: string): Promise<StayResult<never>> {
     const before = r.state;
     if (apply(r, { type: "EXPIRE" }, correlationId)) await persist(r, before);
     return err(409, "invalid_state", invalidStateMessage(r.state), correlationId);
+  }
+
+  // The input a partner rejection points at: the contact field, or the traveler the partner's path names. With several
+  // travelers and no position the guest gets the form-level message rather than a guess.
+  function rejectionInputKey(rejection: Rejection, ref: ContextFieldRef): string | undefined {
+    if (rejection.scope === "contact") return `c.${ref.key}`;
+    if (ref.index !== undefined) return ref.index < rejection.count ? `t${ref.index}.${ref.key}` : undefined;
+    return rejection.count === 1 ? `t0.${ref.key}` : undefined;
   }
 
   // A failure of any call after the cart (R06.10.3, R06.10.12): the cart is gone -> expired; a rejected value on a
@@ -279,14 +353,15 @@ export function createStayService(deps: StayDeps): StayService {
     e: unknown,
     route: ShoppingRoute,
     correlationId: string,
-    rejection?: { scope: FieldScope; prefix: string },
+    rejection?: Rejection,
   ): Promise<StayResult<T>> {
     const f = asFailure(e);
     if (isGone(f)) return expireNow(r, correlationId);
     if (rejection && isRejection(f)) {
-      const key = contextFieldKey(f, fieldKeys(r.fields ?? [], rejection.scope));
-      return err(400, "invalid_request", PARTNER_REJECTED_MESSAGE, correlationId, key === undefined ? {} : {
-        fields: { [`${rejection.prefix}.${key}`]: PARTNER_REJECTED_FIELD_MESSAGE },
+      const ref = contextFieldRef(f, fieldKeys(r.fields ?? [], rejection.scope));
+      const inputKey = ref === undefined ? undefined : rejectionInputKey(rejection, ref);
+      return err(400, "invalid_request", PARTNER_REJECTED_MESSAGE, correlationId, inputKey === undefined ? {} : {
+        fields: { [inputKey]: PARTNER_REJECTED_FIELD_MESSAGE },
       });
     }
     return fromMapped(mapShoppingFailure(f, () => correlationId, { ...mapOptions(route), route }));
@@ -325,6 +400,8 @@ export function createStayService(deps: StayDeps): StayService {
       const offer = offers.find((o) => o.id === req.offerId);
       if (!offer) return err(409, "offer_unavailable", GUEST_MESSAGES.offer_unavailable, cid);
       if (!offer.refundable) return err(400, "invalid_request", NOT_REFUNDABLE_MESSAGE, cid);
+      // An offer whose rooms cannot take the searched party could never pass the ledger: no hold is placed for it.
+      if (!offerFitsSearch(req.search, offer.rooms)) return err(409, "offer_unavailable", GUEST_MESSAGES.offer_unavailable, cid);
 
       const hotel = await readHotel(req.propertyId, ctx);
       const createdAt = deps.now();
@@ -380,8 +457,12 @@ export function createStayService(deps: StayDeps): StayService {
       const held: Money = cart.total ?? offer.total;
       apply(record, { type: "HOLD_PLACED", total: held, priceChanged: cart.priceChanged || !moneyEquals(held, offer.total) }, cid);
       await persist(record, "created");
-      // The durable record of the slot: the registry learns the real expiry before the guest hears of the stay.
-      await recordExpiry(record);
+      // The durable record of the slot: the registry learns the real expiry before the guest hears of the stay. When
+      // it cannot, the alarm keeps trying while the registry's provisional reservation still holds the slot.
+      if (!(await recordExpiry(record)) && isExpirableState(record.state)) {
+        record.registryRetryAt = deps.now() + REGISTRY_RETRY_MS;
+        await persist(record, record.state);
+      }
       return ok(toView(record), 201);
     },
 
@@ -431,22 +512,24 @@ export function createStayService(deps: StayDeps): StayService {
         values: trimmedValues(t.values),
       }));
       const digest = await deps.digest(canonicalJson(input));
-      if (r.travelers !== null && r.digests.travelers === digest) return ok(toView(r));
+      if (r.travelers !== null && r.digests.travelers === digest && !r.unconfirmed?.travelers) return ok(toView(r));
 
       const problems = validateTravelers(fields, input, r.search, r.offer.rooms, { todayIso: latestTodayIso(deps.now()) });
       if (Object.keys(problems).length > 0) {
         return err(400, "invalid_request", CHECK_FIELDS_MESSAGE, cid, { fields: limitFieldErrors(problems) });
       }
       const travelers = input.map((t) => ({ ...t, values: pickValues(t.values, fields, "traveler") }));
+      markUnconfirmed(r, "travelers");
       try {
         await deps.partner.setTravelers(travelers, fields, partnerCtx(r, cid));
       } catch (e) {
-        return laterFailure(r, e, "travelers", cid, { scope: "traveler", prefix: "t0" });
+        return laterFailure(r, e, "travelers", cid, { scope: "traveler", count: travelers.length });
       }
       const before = r.state;
       if (!apply(r, { type: "TRAVELERS_ACCEPTED" }, cid)) return err(409, "invalid_state", invalidStateMessage(r.state), cid);
       r.travelers = travelers;
       r.digests = { ...r.digests, travelers: digest };
+      r.unconfirmed = { ...r.unconfirmed, travelers: false };
       await persist(r, before);
       return ok(toView(r));
     },
@@ -460,22 +543,24 @@ export function createStayService(deps: StayDeps): StayService {
 
       const input: Contact = { values: trimmedValues(body.values) };
       const digest = await deps.digest(canonicalJson(input));
-      if (r.contact !== null && r.digests.contact === digest) return ok(toView(r));
+      if (r.contact !== null && r.digests.contact === digest && !r.unconfirmed?.contact) return ok(toView(r));
 
       const problems = validateContact(fields, input, { todayIso: latestTodayIso(deps.now()) });
       if (Object.keys(problems).length > 0) {
         return err(400, "invalid_request", CHECK_FIELDS_MESSAGE, cid, { fields: limitFieldErrors(problems) });
       }
       const contact: Contact = { values: pickValues(input.values, fields, "contact") };
+      markUnconfirmed(r, "contact");
       try {
         await deps.partner.setContact(contact, fields, partnerCtx(r, cid));
       } catch (e) {
-        return laterFailure(r, e, "contact", cid, { scope: "contact", prefix: "c" });
+        return laterFailure(r, e, "contact", cid, { scope: "contact", count: 1 });
       }
       const before = r.state;
       if (!apply(r, { type: "CONTACT_ACCEPTED" }, cid)) return err(409, "invalid_state", invalidStateMessage(r.state), cid);
       r.contact = contact;
       r.digests = { ...r.digests, contact: digest };
+      r.unconfirmed = { ...r.unconfirmed, contact: false };
       await persist(r, before);
       return ok(toView(r));
     },
@@ -486,6 +571,8 @@ export function createStayService(deps: StayDeps): StayService {
       const r = begun.record;
       // Already confirmed: the same answer, no second partner call (R06.1.5).
       if (r.state === "ready_for_payment") return ok(toView(r));
+      // A replacement save whose outcome is unknown: the partner may check other details than the guest last saw.
+      if (r.unconfirmed?.travelers || r.unconfirmed?.contact) return err(409, "invalid_state", SAVE_AGAIN_MESSAGE, cid);
 
       let result;
       try {
@@ -493,6 +580,8 @@ export function createStayService(deps: StayDeps): StayService {
       } catch (e) {
         return laterFailure(r, e, "prebook", cid);
       }
+      // The check can finish after the hold ran out while the alarm waited behind it: the hold is gone either way.
+      if (deps.now() >= r.expiresAt) return expireNow(r, cid);
       const before = r.state;
       const event: StayEvent =
         result.errorItemCount > 0 ? { type: "PREBOOK_ERROR_ITEMS" } : { type: "PREBOOK_CONFIRMED", total: result.total ?? r.total };
@@ -503,16 +592,13 @@ export function createStayService(deps: StayDeps): StayService {
     },
 
     async acknowledge(owner, body, cid) {
-      const record = deps.store.load();
-      if (record !== null && record.ownerDigest === owner && deps.now() < record.purgeAt && record.state !== "price_changed") {
-        const digest = await deps.digest(canonicalJson({ amount: body.total.amount, currency: body.total.currency.toUpperCase() }));
-        // The same acknowledgement after it succeeded: the stay has already resumed.
-        if (record.digests.acknowledge === digest) return ok(toView(record));
-      }
-      const begun = await begin(owner, "acknowledge", cid);
-      if ("result" in begun) return begun.result;
-      const r = begun.record;
+      const owned = await loadOwned(owner, cid);
+      if ("result" in owned) return owned.result;
+      const r = owned.record;
       const digest = await deps.digest(canonicalJson({ amount: body.total.amount, currency: body.total.currency.toUpperCase() }));
+      // The same acknowledgement after it succeeded, while the stay rests where it resumed: the same answer.
+      if (RESUMED.has(r.state) && r.digests.acknowledge === digest) return ok(toView(r));
+      if (!allows(r.state, "acknowledge")) return err(409, "invalid_state", invalidStateMessage(r.state), cid);
       const before = r.state;
       // Only the total the guest was shown can be accepted; anything else means the price moved again (R06.7.4).
       if (!apply(r, { type: "ACKNOWLEDGE", total: body.total }, cid)) return err(409, "invalid_state", PRICE_MOVED_MESSAGE, cid);
@@ -524,19 +610,29 @@ export function createStayService(deps: StayDeps): StayService {
     // Idempotent: acts only on deadlines that have passed, so a retried alarm does nothing twice.
     async alarm() {
       const r = deps.store.load();
-      if (r === null) return;
+      // Nothing readable is stored (or a damaged record): clear whatever is there so no data outlives its alarm.
+      if (r === null) {
+        await deps.store.purge();
+        return;
+      }
       const now = deps.now();
       if (now >= r.purgeAt) {
-        if (!TERMINAL.has(r.state)) await closeRegistry(r);
+        // Guest data first; the registry close is best effort and holds no guest data.
         await deps.store.purge();
+        if (!TERMINAL.has(r.state)) await closeRegistry(r);
         return;
       }
       if (allows(r.state, "expire") && now >= r.expiresAt) {
         const before = r.state;
         if (apply(r, { type: "EXPIRE" }, deps.genId())) {
+          r.registryRetryAt = null;
           await persist(r, before);
           return;
         }
+      }
+      if (typeof r.registryRetryAt === "number" && now >= r.registryRetryAt) {
+        r.registryRetryAt = (await recordExpiry(r, 1)) ? null : now + REGISTRY_RETRY_MS;
+        deps.store.save(r);
       }
       await deps.scheduleAlarm(nextAlarmAt(r));
     },

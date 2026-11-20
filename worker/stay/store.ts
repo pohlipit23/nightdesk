@@ -54,6 +54,13 @@ export interface StayRecord {
   contact: Contact | null;
   /** SHA-256 of the canonical accepted input, for replays (R06.1.5). Never a second copy of guest data. */
   digests: StayDigests;
+  /**
+   * A replacement save whose outcome is unknown (the partner may hold other details than the record): replays are off
+   * and prebook waits until a save of that section succeeds.
+   */
+  unconfirmed?: { travelers?: boolean; contact?: boolean };
+  /** When the registry did not take the real expiry at create: the time to try again (the alarm does it). */
+  registryRetryAt?: number | null;
 }
 
 export interface StayStore {
@@ -64,29 +71,35 @@ export interface StayStore {
 }
 
 const STATES: ReadonlySet<string> = new Set(STAY_STATES);
+// The largest time a Date can hold.
+const MAX_TIME = 8.64e15;
 
 // A stored value from another version, or a damaged one, reads as no stay: the guest gets 404, never a crash.
 export function isStayRecord(value: unknown): value is StayRecord {
   if (typeof value !== "object" || value === null) return false;
   const r = value as Record<string, unknown>;
+  const time = (v: unknown) => typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= MAX_TIME;
+  const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+  const money = (v: unknown) => object(v) && Number.isSafeInteger(v.amount) && typeof v.currency === "string";
   return (
     r.version === 1 &&
     typeof r.stayId === "string" &&
     typeof r.ownerDigest === "string" &&
     typeof r.state === "string" &&
     STATES.has(r.state) &&
-    typeof r.expiresAt === "number" &&
-    typeof r.purgeAt === "number" &&
-    typeof r.search === "object" &&
-    r.search !== null &&
-    typeof r.offer === "object" &&
-    r.offer !== null &&
-    typeof r.total === "object" &&
-    r.total !== null &&
-    typeof r.acknowledgedTotal === "object" &&
-    r.acknowledgedTotal !== null &&
-    typeof r.digests === "object" &&
-    r.digests !== null
+    time(r.createdAt) &&
+    time(r.expiresAt) &&
+    time(r.purgeAt) &&
+    typeof r.propertyId === "string" &&
+    (r.hotelName === null || typeof r.hotelName === "string") &&
+    (r.dueAtHotel === null || Array.isArray(r.dueAtHotel)) &&
+    object(r.search) &&
+    Array.isArray(r.search.rooms) &&
+    object(r.offer) &&
+    Array.isArray(r.offer.rooms) &&
+    money(r.total) &&
+    money(r.acknowledgedTotal) &&
+    object(r.digests)
   );
 }
 
@@ -123,9 +136,10 @@ export function createDurableStore(storage: DurableObjectStorage): StayStore {
     save(record) {
       storage.kv.put(STAY_KEY, record);
     },
+    // Data first: if deleting it fails, the alarm is still set and the purge runs again.
     async purge() {
-      await storage.deleteAlarm();
       await storage.deleteAll();
+      await storage.deleteAlarm();
     },
   };
 }

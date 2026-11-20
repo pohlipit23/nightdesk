@@ -33,11 +33,15 @@ const AmountSchema = z.union([
     .transform(Number),
 ]);
 
+// A shopping id goes back out as the X-Shopping-Id header: visible ASCII only, so it can always be sent.
+const SHOPPING_ID = /^[\x21-\x7e]{1,256}$/;
+
 export const PartnerCartSchema = z.object({
-  shoppingId: z.string().min(1),
+  shoppingId: z.string().regex(SHOPPING_ID),
   shopping: z
     .object({
-      expire_at: z.string().nullish(),
+      // Read leniently: an expiry the service cannot parse falls back to 30 minutes, it does not fail the hold.
+      expire_at: z.unknown().optional(),
       currency_code: z.string().nullish(),
     })
     .nullish(),
@@ -73,18 +77,20 @@ export const PartnerOptionSchema = z.object({
 });
 export type PartnerOption = z.infer<typeof PartnerOptionSchema>;
 
-// Entries stay unknown here so one malformed entry is dropped by the normalizer instead of failing the list.
-export const PartnerOptionsSchema = z.object({ result: z.array(z.unknown()).default([]) });
+// `result` is required: an object without it is not an empty list. Entries stay unknown here so one malformed entry
+// is dropped by the normalizer instead of failing the list.
+export const PartnerOptionsSchema = z.object({ result: z.array(z.unknown()) });
 
 // Success bodies of the two saves. Night Desk reads nothing from them.
 export const PartnerSavedSchema = z.unknown();
 
 export const PartnerPrebookSchema = z.object({
   error_items: z.array(z.unknown()).nullish(),
-  // The hotel prebook documents no total; when one is present it binds (R06.10.10).
-  total_amount: AmountSchema.nullish(),
-  total_currency: z.string().nullish(),
-  currency_code: z.string().nullish(),
+  // The hotel prebook documents no total; when one is present it binds (R06.10.10). Read only when there are no
+  // error items, so a malformed price never hides a room that slipped away.
+  total_amount: z.unknown().optional(),
+  total_currency: z.unknown().optional(),
+  currency_code: z.unknown().optional(),
 });
 export type PartnerPrebook = z.infer<typeof PartnerPrebookSchema>;
 
@@ -93,7 +99,7 @@ export interface CartResult {
   total: Money | null;
   previousTotal: Money | null;
   priceChanged: boolean;
-  /** The partner's expire_at as sent; the service parses and clamps it (R06.10.2). */
+  /** The partner's expire_at when it is a string; the service parses and clamps it (R06.10.2). */
   expiresAt: string | null;
 }
 
@@ -107,17 +113,19 @@ function contract(fieldPath: string): never {
 }
 
 // The stay never changes currency: an amount in any other currency cannot be compared or shown, so it is a contract
-// failure rather than a silent relabel.
+// failure rather than a silent relabel. So is an amount whose minor units are not a safe integer.
 function stayMoney(amount: number | null | undefined, currency: string, fieldPath: string): Money | null {
   if (amount === null || amount === undefined) return null;
   if (!Number.isFinite(amount) || amount < 0) return contract(fieldPath);
-  return { amount: toMinorUnits(amount, currency), currency };
+  const minor = toMinorUnits(amount, currency);
+  if (!Number.isSafeInteger(minor)) return contract(fieldPath);
+  return { amount: minor, currency };
 }
 
-function currencyOf(sent: string | null | undefined, stayCurrency: string, fieldPath: string): string {
+function currencyOf(sent: unknown, stayCurrency: string, fieldPath: string): string {
   const stay = stayCurrency.toUpperCase();
   if (sent === null || sent === undefined) return stay;
-  const code = partnerCurrency(sent);
+  const code = typeof sent === "string" ? partnerCurrency(sent) : undefined;
   if (code === undefined || code !== stay) return contract(fieldPath);
   return stay;
 }
@@ -125,23 +133,39 @@ function currencyOf(sent: string | null | undefined, stayCurrency: string, field
 export function normalizeCart(cart: PartnerCart, stayCurrency: string): CartResult {
   const currency = currencyOf(cart.shopping?.currency_code, stayCurrency, "shopping.currency_code");
   const price = cart.product?.price_info;
+  const total = stayMoney(price?.total_amount, currency, "product.price_info.total_amount");
+  const priceChanged = price?.price_changed === true;
+  // A price change without the new price cannot be shown to the guest, so it cannot be acknowledged.
+  if (priceChanged && total === null) return contract("product.price_info.total_amount");
+  const expireAt = cart.shopping?.expire_at;
   return {
     shoppingId: cart.shoppingId,
-    total: stayMoney(price?.total_amount, currency, "product.price_info.total_amount"),
+    total,
     previousTotal: stayMoney(price?.old_amount, currency, "product.price_info.old_amount"),
-    priceChanged: price?.price_changed === true,
-    expiresAt: typeof cart.shopping?.expire_at === "string" && cart.shopping.expire_at.length > 0 ? cart.shopping.expire_at : null,
+    priceChanged,
+    expiresAt: typeof expireAt === "string" && expireAt.length > 0 ? expireAt : null,
   };
 }
 
 export function normalizePrebook(prebook: PartnerPrebook, stayCurrency: string): PrebookResult {
+  const errorItemCount = (prebook.error_items ?? []).length;
+  if (errorItemCount > 0) return { errorItemCount, total: null };
+  const raw = prebook.total_amount;
+  if (raw === null || raw === undefined) return { errorItemCount, total: null };
+  const amount = AmountSchema.safeParse(raw);
+  if (!amount.success) return contract("total_amount");
   const currency = currencyOf(prebook.total_currency ?? prebook.currency_code, stayCurrency, "total_currency");
-  return {
-    errorItemCount: (prebook.error_items ?? []).length,
-    total: stayMoney(prebook.total_amount, currency, "total_amount"),
-  };
+  return { errorItemCount, total: stayMoney(amount.data, currency, "total_amount") };
 }
 
+/**
+ * The options entries, checked as a whole: a non-empty list in which no entry can be read is a contract failure,
+ * not a form with no fields. An empty list, or entries filtered out on purpose (disabled), are fine.
+ */
+export function checkedOptionEntries(entries: readonly unknown[]): readonly unknown[] {
+  if (entries.length > 0 && !entries.some((e) => PartnerOptionSchema.safeParse(e).success)) return contract("result");
+  return entries;
+}
 // ISO 3166-1 alpha-2, frozen. Labels come from Intl once, at module load, and fall back to the code.
 const COUNTRY_CODES =
   "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(
@@ -197,15 +221,14 @@ function unknownLabel(entry: PartnerOption): string {
 
 /**
  * One FieldDef per enabled key, in partner order (R06.3.2 to R06.3.4, R06.10.5). Dropped: disabled entries, entries
- * the hotel condition disables, traveler envelope keys, keys that cannot be a value map key, repeats, and anything past
- * MAX_VALUE_KEYS. Labels, types, limits and autocomplete come from KNOWN_FIELDS; unknown keys get a plain label from
- * translation_label (or the key itself) and a type from data_type, text when unknown.
+ * the hotel condition disables, traveler envelope keys, keys that cannot be a value map key, and repeats. More than
+ * MAX_VALUE_KEYS fields is a contract failure. Labels, types, limits and autocomplete come from KNOWN_FIELDS; unknown
+ * keys get a plain label from translation_label (or the key itself) and a type from data_type, text when unknown.
  */
 export function normalizeOptions(result: readonly unknown[], scope: FieldScope): FieldDef[] {
   const out: FieldDef[] = [];
   const seen = new Set<string>();
   for (const raw of result) {
-    if (out.length >= MAX_VALUE_KEYS) break;
     const parsed = PartnerOptionSchema.safeParse(raw);
     if (!parsed.success) continue;
     const entry = parsed.data;
@@ -234,6 +257,8 @@ export function normalizeOptions(result: readonly unknown[], scope: FieldScope):
       out.push({ key, label: unknownLabel(entry), scope, required, type: dataType(entry.data_type) });
     }
   }
+  // More fields than one value map can carry cannot be completed; dropping some could drop a mandatory one.
+  if (out.length > MAX_VALUE_KEYS) return contract("result");
   return out;
 }
 

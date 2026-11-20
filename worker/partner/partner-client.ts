@@ -10,6 +10,7 @@ import {
   SCOPE_OF_GROUP,
   buildContactBody,
   buildTravelersBody,
+  checkedOptionEntries,
   normalizeCart,
   normalizeOptions,
   normalizePrebook,
@@ -76,9 +77,21 @@ export function shoppingIdOf(ctx: PartnerCallContext): string {
 }
 
 /** The options payload: `{result: [...]}`, or the bare list. */
-export function optionEntries(data: unknown, correlationId?: string): unknown[] {
-  if (Array.isArray(data)) return data;
-  return parseWith(PartnerOptionsSchema, data, correlationId).result;
+export function optionEntries(data: unknown, correlationId?: string): readonly unknown[] {
+  const entries = Array.isArray(data) ? data : parseWith(PartnerOptionsSchema, data, correlationId).result;
+  return withCorrelation(correlationId, () => checkedOptionEntries(entries));
+}
+
+/** Runs a normalizer; a contract failure it raises keeps the partner's correlation id, so the two logs match. */
+export function withCorrelation<T>(correlationId: string | undefined, fn: () => T): T {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof PartnerFailureError && e.failure.kind === "contract" && correlationId && !e.failure.correlationId) {
+      throw new PartnerFailureError({ ...e.failure, correlationId });
+    }
+    throw e;
+  }
 }
 
 export function shouldRetry(method: string, outcome: CallOutcome, attempt: number): boolean {
@@ -125,6 +138,8 @@ interface CallSpec {
   allow304?: boolean;
   stream?: boolean;
   searchContext?: boolean;
+  /** Guest data and the shopping id go to the configured partner only: a redirect is a failure, never followed. */
+  noRedirect?: boolean;
 }
 
 function fail(failure: PartnerFailure): never {
@@ -184,6 +199,7 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
             method: spec.method,
             headers,
             ...(spec.body === undefined ? {} : { body: JSON.stringify(spec.body) }),
+            ...(spec.noRedirect ? { redirect: "manual" as const } : {}),
             signal: controller.signal,
           });
         } catch {
@@ -213,6 +229,8 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
             partnerError = undefined;
           }
           cleanup();
+          // The error body itself ran past the deadline: that is a timeout, whatever the status said.
+          if (timedOut) return fail({ kind: "timeout" });
           if (partnerError?.correlationId) correlationId = partnerError.correlationId;
           if (shouldRetry(spec.method, response.status, attempt)) {
             await config.sleep(RETRY_DELAY_MS);
@@ -349,6 +367,7 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
       const r = jsonOf(
         await run({
           route: "cart",
+          noRedirect: true,
           method: "POST",
           path: `shopping/${encodeURIComponent(propertyId)}`,
           body: { vertical: "hotel", searchId: input.searchId, meta: { offer_id: input.offerId } },
@@ -356,7 +375,8 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
           timeoutMs: TIMEOUT_LONG_MS,
         }),
       );
-      return normalizeCart(parseWith(PartnerCartSchema, r.data, r.correlationId), resolveCurrency(ctx.currency));
+      const cart = parseWith(PartnerCartSchema, r.data, r.correlationId);
+      return withCorrelation(r.correlationId, () => normalizeCart(cart, resolveCurrency(ctx.currency)));
     },
 
     async shoppingOptions(group, ctx) {
@@ -364,6 +384,7 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
       const r = jsonOf(
         await run({
           route: "options",
+          noRedirect: true,
           method: "GET",
           path: "shopping/options",
           query: { group },
@@ -371,7 +392,8 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
           timeoutMs: TIMEOUT_SHORT_MS,
         }),
       );
-      return normalizeOptions(optionEntries(r.data, r.correlationId), SCOPE_OF_GROUP[group]);
+      const entries = optionEntries(r.data, r.correlationId);
+      return withCorrelation(r.correlationId, () => normalizeOptions(entries, SCOPE_OF_GROUP[group]));
     },
 
     async setTravelers(travelers, fields, ctx) {
@@ -379,6 +401,7 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
       const r = jsonOf(
         await run({
           route: "travelers",
+          noRedirect: true,
           method: "POST",
           path: "shopping/travelers",
           body: buildTravelersBody(travelers, fields),
@@ -394,6 +417,7 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
       const r = jsonOf(
         await run({
           route: "contact",
+          noRedirect: true,
           method: "POST",
           path: "shopping/contact",
           body: buildContactBody(contact, fields),
@@ -410,13 +434,15 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
       const r = jsonOf(
         await run({
           route: "prebook",
+          noRedirect: true,
           method: "POST",
           path: "shopping/prebook",
           ctx: { ...ctx, shoppingId, vertical: "hotel" },
           timeoutMs: TIMEOUT_PREBOOK_MS,
         }),
       );
-      return normalizePrebook(parseWith(PartnerPrebookSchema, r.data, r.correlationId), resolveCurrency(ctx.currency));
+      const prebook = parseWith(PartnerPrebookSchema, r.data, r.correlationId);
+      return withCorrelation(r.correlationId, () => normalizePrebook(prebook, resolveCurrency(ctx.currency)));
     },
   };
 }

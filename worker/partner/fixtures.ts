@@ -70,6 +70,8 @@ const FIXTURE_RETRY_AFTER = "8";
 // destination, so every other fixture search, hotel and snapshot is unchanged.
 export const TRIALS_DESTINATION = "nd-fixture-trials";
 export const TRIALS_HOTEL_ID = "nd-h-trials";
+// The search id of search.trials.json: the trials offers are served only to the search that listed the hotel.
+export const TRIALS_SEARCH_ID = "nd-search-trials";
 export const TRIALS_PLACE = { id: TRIALS_DESTINATION, code: null, type: "region", name: "The Trial Rooms" } as const;
 // Reserved offer ids nd-fixture-offer-<scenario>. Any other offer is the happy path.
 export const FIXTURE_OFFER_PREFIX = "nd-fixture-offer-";
@@ -85,6 +87,11 @@ export const FIXTURE_SCENARIOS = [
   "gone", // the cart is gone (404) on every later call
 ] as const;
 export type FixtureScenario = (typeof FIXTURE_SCENARIOS)[number] | "happy";
+const PREBOOK_FIXTURE: Partial<Record<FixtureScenario, string>> = {
+  slips: "shopping-prebook.error-items.json",
+  "prebook-up": "shopping-prebook.price-up.json",
+  "prebook-down": "shopping-prebook.price-down.json",
+};
 // The fixture cart carries its scenario in the shopping id, so every later call is stateless and deterministic.
 export const FIXTURE_CART_PREFIX = "nd-fixture-cart.";
 
@@ -261,7 +268,7 @@ export function createFixtureClient(
   function roomsOf(searchId: string, propertyId: string): PartnerRoomsData {
     if (searchId === EXPIRED_SEARCH_ID) return fail({ kind: "http", status: 410, searchContext: true });
     // The trials offers keep their reserved ids, so they are served as written.
-    if (propertyId === TRIALS_HOTEL_ID) return parseWith(PartnerRoomsDataSchema, data("rooms.trials.json"));
+    if (propertyId === TRIALS_HOTEL_ID && searchId === TRIALS_SEARCH_ID) return parseWith(PartnerRoomsDataSchema, data("rooms.trials.json"));
     const rooms = parseWith(PartnerRoomsDataSchema, data("rooms.refundable.json"));
     const hotel = searchHotel(propertyId);
     return hotel ? roomsFor(rooms, hotel) : rooms;
@@ -338,7 +345,7 @@ export function createFixtureClient(
     async places(q) {
       const places = parseWith(PartnerPlacesDataSchema, data("places.default.json"));
       // The trials destination is offered only to a query that asks for it.
-      return /trial/i.test(q) ? { ...places, places: [...places.places, { ...TRIALS_PLACE }] } : places;
+      return /\btrials?\b/i.test(q) ? { ...places, places: [...places.places, { ...TRIALS_PLACE }] } : places;
     },
 
     async search(req) {
@@ -433,14 +440,7 @@ export function createFixtureClient(
       // A timeout at once: the 30 s partner wait is not replayed.
       if (scenario === "quiet") return fail({ kind: "timeout" });
       if (scenario === "busy") errorFixture("error.rate-limited.json");
-      const name =
-        scenario === "slips"
-          ? "shopping-prebook.error-items.json"
-          : scenario === "prebook-up"
-            ? "shopping-prebook.price-up.json"
-            : scenario === "prebook-down"
-              ? "shopping-prebook.price-down.json"
-              : "shopping-prebook.confirmed.json";
+      const name = PREBOOK_FIXTURE[scenario] ?? "shopping-prebook.confirmed.json";
       return normalizePrebook(parseWith(PartnerPrebookSchema, data(name)), resolveCurrency(ctx.currency));
     },
   };
