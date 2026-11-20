@@ -36,11 +36,11 @@ export function StaySummary({ view, now }: StaySummaryProps) {
     const el = box.current;
     if (el === null || typeof ResizeObserver === "undefined") return;
     const root = document.documentElement;
-    const observer = new ResizeObserver(() => root.style.setProperty("--nd-stay-bar-size", `${el.getBoundingClientRect().height}px`));
+    const observer = new ResizeObserver(() => root.style.setProperty("--stay-bar-size", `${el.getBoundingClientRect().height}px`));
     observer.observe(el);
     return () => {
       observer.disconnect();
-      root.style.removeProperty("--nd-stay-bar-size");
+      root.style.removeProperty("--stay-bar-size");
     };
   }, []);
 

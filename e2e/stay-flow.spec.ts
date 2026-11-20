@@ -33,10 +33,11 @@ function iso(days: number): string {
 
 const SEARCH = { checkIn: iso(20), checkOut: iso(22), rooms: [{ adults: 2, children: [] as number[] }], currency: "USD" as const };
 
-// Invented guest data, the same shape the Worker tests use.
+// Invented guest data, the same shape the Worker tests use. Offer rooms are numbered from 1, as on staging, and the
+// title is one the partner lists (no Mx).
 const TRAVELERS = [
-  { room: 0, type: "adult", values: { title: "Mx", first_name: "Ada", last_name: "Lantern" } },
-  { room: 0, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill" } },
+  { room: 1, type: "adult", values: { title: "Ms", first_name: "Ada", last_name: "Lantern" } },
+  { room: 1, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill" } },
 ];
 const CONTACT = {
   values: {

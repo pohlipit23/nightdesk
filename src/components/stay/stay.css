@@ -510,7 +510,7 @@
 @media (width < 45rem) {
   :root:has([data-slot="stay-scene"] [data-slot="stay-summary"]:not([data-open])) {
     /* The bar's rendered height (set by StaySummary as it changes), with a fallback for the first paint. */
-    scroll-padding-block-end: calc(var(--nd-stay-bar-size, calc(var(--nd-space-8) + var(--nd-space-7))) + var(--nd-space-2));
+    scroll-padding-block-end: calc(var(--stay-bar-size, calc(var(--nd-space-8) + var(--nd-space-7))) + var(--nd-space-2));
   }
 }
 
