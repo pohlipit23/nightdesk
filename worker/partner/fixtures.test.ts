@@ -289,6 +289,13 @@ describe("properties", () => {
     fc.assert(fc.property(totals, checkTotal), { numRuns: 100, seed });
   });
 
+  it("P03.26 regression: a sub-cent, a negative or a very large search total keeps the exact ratio", () => {
+    const third = (total: number) => (roomsFor(template, { ...base, price_info: { total_amount: total } }).data as typeof offers)[2]?.price_info.total_amount;
+    expect(third(10.526)).toBe(9.29); // 429 * 10.526 / 486 = 9.2915, not 429 * 10.53 / 486 = 9.295
+    expect(third(-0.01)).toBe(-0.01); // -0.0088 rounds half away from zero to -0.01
+    expect(third(2_000_000_000)).toBe(1_765_432_098.77); // 429 * 2e9 / 486, past the safe integer product
+  });
+
   // 10.53 and 34.83 are ties that float scaling in major units rounded down; 20.25 does the same to a tax.
   it("P03.26 regression: float noise no longer decides a half-cent tie", () => {
     checkTotal(20.25);

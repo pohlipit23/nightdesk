@@ -8,7 +8,6 @@ import searchComplete from "../../fixtures/partner/search.complete.json";
 import searchEmpty from "../../fixtures/partner/search.empty.json";
 import searchStreamScript from "../../fixtures/partner/search-stream.script.json";
 import { DEFAULT_CURRENCY, currencyExponent } from "../../shared/currency";
-import { toMinorUnits } from "./normalize";
 import type { PartnerClient } from "./partner-client";
 import { parseWith } from "./partner-client";
 import {
@@ -68,14 +67,27 @@ const StreamScriptSchema = z.object({
 });
 type ScriptFrame = z.infer<typeof StreamScriptSchema>["frames"][number];
 
-// `amount * num / den` in integer minor units, rounded half away from zero by integer remainder. Scaling
-// in float major units let a result exactly on half a cent round either way on float noise.
-function scaleMinor(amount: number, num: number, den: number): number {
-  const product = Math.abs(amount) * num;
-  if (!Number.isSafeInteger(product)) throw new RangeError("Amount outside the safe integer range");
-  const remainder = product % den;
-  const quotient = (product - remainder) / den + (2 * remainder >= den ? 1 : 0);
-  return amount < 0 && quotient !== 0 ? -quotient : quotient;
+// Inputs are read this many digits past the minor unit, so a sub-cent search total keeps its ratio.
+const EXTRA_DIGITS = 6;
+
+// A partner decimal as an exact integer count of 10^-digits units, read the way `toMinorUnits` reads it.
+function decimalUnits(amount: number, digits: number): bigint {
+  const scaled = Math.round(Number((Math.abs(amount) * 10 ** digits).toPrecision(15)));
+  return amount < 0 ? -BigInt(scaled) : BigInt(scaled);
+}
+
+// `amount * total / first` in whole minor units, exact in BigInt and rounded half away from zero by the
+// integer remainder. Scaling in float major units let a result exactly on half a cent round either way
+// on float noise.
+function scaleMinor(amount: number, total: number, first: number, exponent: number): number {
+  const digits = exponent + EXTRA_DIGITS;
+  const product = decimalUnits(amount, digits) * decimalUnits(total, digits);
+  const den = decimalUnits(first, digits) * 10n ** BigInt(EXTRA_DIGITS);
+  const negative = product < 0n !== den < 0n;
+  const p = product < 0n ? -product : product;
+  const d = den < 0n ? -den : den;
+  const quotient = p / d + (2n * (p % d) >= d ? 1n : 0n);
+  return Number(negative ? -quotient : quotient);
 }
 
 // The template fixtures describe one hotel. These give each hotel in search.complete.json its own copy,
@@ -119,11 +131,10 @@ export function roomsFor(template: PartnerRoomsData, hotel: PartnerHotelResult, 
     .filter((p) => p.success)
     .map((p) => p.data);
   const first = offers[0];
-  const den = first ? toMinorUnits(first.price_info.total_amount, currency) : 0;
-  if (!first || den <= 0) return template;
-  const num = toMinorUnits(hotel.price_info.total_amount, currency);
-  const factor = 10 ** currencyExponent(currency);
-  const scaled = (amount: number) => scaleMinor(toMinorUnits(amount, currency), num, den) / factor;
+  const exponent = currencyExponent(currency);
+  if (!first || decimalUnits(first.price_info.total_amount, exponent + EXTRA_DIGITS) <= 0n) return template;
+  const firstTotal = first.price_info.total_amount;
+  const scaled = (amount: number) => scaleMinor(amount, hotel.price_info.total_amount, firstTotal, exponent) / 10 ** exponent;
   const suffix = suffixOf(hotel.id);
   const scale = (offer: PartnerOffer, index: number): PartnerOffer => {
     const total = index === 0 ? hotel.price_info.total_amount : scaled(offer.price_info.total_amount);
