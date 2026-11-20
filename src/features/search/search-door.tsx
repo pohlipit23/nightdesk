@@ -84,6 +84,8 @@ export function SearchDoor(props: SearchDoorProps) {
           id="door-h"
           tabIndex={-1}
           data-part="plate"
+          // The plate shows the two lines with no stop between them; the name reads them as two phrases.
+          aria-label={doorCopy.plate.name}
           aria-describedby={notice ? "door-notice" : undefined}
         >
           {doorCopy.plate.title} <small>{doorCopy.plate.small}</small>

@@ -1,6 +1,7 @@
 import { resolveCurrency } from "../../shared/currency";
 import { createSearchRequestSchema, type SearchRequest } from "../../shared/schemas/search";
 import { earliestTodayIso, parseIsoDate } from "../../shared/search-request-rules";
+import type { SearchCriteria } from "../lib/search-binding";
 import type { HotelContext } from "../partner/normalize";
 import type { PartnerSearchBody } from "../partner/schemas";
 import { invalidRequest, type Ctx } from "./respond";
@@ -9,6 +10,8 @@ export interface ReadSearch {
   body: PartnerSearchBody;
   currency: string;
   hotelContext: HotelContext;
+  /** Bound into the issued search id, so a stay can only repeat these dates, this party and this currency. */
+  criteria: SearchCriteria;
 }
 
 const DAY_MS = 86_400_000;
@@ -43,5 +46,11 @@ export async function readSearchRequest(c: Ctx): Promise<ReadSearch | Response> 
   const checkIn = parseIsoDate(req.checkIn);
   const checkOut = parseIsoDate(req.checkOut);
   const nights = checkIn === undefined || checkOut === undefined ? 1 : Math.round((checkOut - checkIn) / DAY_MS);
-  return { body: toPartnerBody(req), currency, hotelContext: { currency, nights } };
+  const criteria: SearchCriteria = {
+    checkIn: req.checkIn,
+    checkOut: req.checkOut,
+    rooms: req.rooms.map((r) => ({ adults: r.adults, children: [...(r.children ?? [])] })),
+    currency,
+  };
+  return { body: toPartnerBody(req), currency, hotelContext: { currency, nights }, criteria };
 }

@@ -292,3 +292,25 @@ describe("shopping review round 3", () => {
     ]);
   });
 });
+
+describe("staging shapes (2026-11-20)", () => {
+  it("drops envelope and capitalised keys, reads boolean or empty hotel importances, and maps data_type str to text", () => {
+    const hotel = (enabled: boolean, importance: unknown) => ({ products: { hotel: { enabled, importance, route_type: "all" } } });
+    const travelers = normalizeOptions(
+      [
+        { key: "type", importance: "mandatory", data_type: "str", product_condition: hotel(true, "mandatory") },
+        { key: "first_name", importance: "mandatory", data_type: "str", product_condition: hotel(true, "mandatory") },
+        { key: "country_code", importance: "mandatory", data_type: "str", product_condition: hotel(false, true) },
+        { key: "document_expiration", importance: null, data_type: "date", product_condition: hotel(false, "") },
+        { key: "member_ref", importance: "optional", data_type: "str", translation_label: "Member reference" },
+      ],
+      "traveler",
+    );
+    expect(travelers.map((f) => [f.key, f.required, f.type])).toEqual([
+      ["first_name", true, "text"],
+      ["member_ref", false, "text"],
+    ]);
+    const contact = normalizeOptions([{ key: "Nationality", importance: "mandatory", product_condition: hotel(true, "") }, { key: "email", importance: "mandatory" }], "contact");
+    expect(contact.map((f) => f.key)).toEqual(["email"]);
+  });
+});

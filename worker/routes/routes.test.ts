@@ -4,11 +4,12 @@ import { RoomsResponseSchema } from "../../shared/schemas/offer";
 import { PlacesResponseSchema } from "../../shared/schemas/place";
 import { ImagesResponseSchema, PropertyContentSchema } from "../../shared/schemas/property";
 import { SearchPageSchema, StreamFrameSchema } from "../../shared/schemas/search";
+import { bindSearchId } from "../lib/search-binding";
 import { COOKIE_NAME, signSession } from "../lib/session";
 import { EMPTY_DESTINATION, RESERVED_DESTINATIONS, UNKNOWN_PROPERTY_ID } from "../partner/fixtures";
 import { PartnerFailureError } from "../partner/schemas";
 import { buildOpenApiDocument } from "./openapi";
-import { EXPIRED_BOUND_ID, SEARCH_ID_0001, SECRET, SID, deny, fixtureClient, harness, searchBody, stubEnv, throwingStore } from "./test-utils";
+import { CHECK_IN, CHECK_OUT, EXPIRED_BOUND_ID, SEARCH_ID_0001, SECRET, SID, deny, fixtureClient, harness, searchBody, stubEnv, throwingStore } from "./test-utils";
 
 const errorOf = async (res: Response) => ((await res.json()) as ApiErrorBody).error;
 
@@ -504,5 +505,21 @@ describe("OpenAPI accuracy", () => {
   it("resolves every header reference", () => {
     const refs = JSON.stringify(doc).match(/#\/components\/headers\/[A-Za-z]+/g) ?? [];
     for (const r of refs) expect(doc.components.headers).toHaveProperty(r.split("/").pop() ?? "");
+  });
+});
+
+describe("criteria-bound search ids on the rooms route", () => {
+  it("refuses a search id whose criteria tag was changed with 410 and no partner call", async () => {
+    const h = harness();
+    const criteria = { checkIn: CHECK_IN, checkOut: CHECK_OUT, rooms: [{ adults: 2, children: [] }], currency: "USD" };
+    const bound = await bindSearchId("nd-search-0001", SID, SECRET, criteria);
+    const ok = await h.get(`/api/search/${encodeURIComponent(bound)}/rooms?propertyId=nd-h-1001`);
+    expect(ok.status).toBe(200);
+    const [partner, , session] = bound.split(".");
+    const otherTag = (await bindSearchId("nd-search-0001", SID, SECRET, { ...criteria, currency: "EUR" })).split(".")[1];
+    const before = h.client.calls.length;
+    const res = await h.get(`/api/search/${encodeURIComponent(`${partner}.${otherTag}.${session}`)}/rooms?propertyId=nd-h-1001`);
+    expect(res.status).toBe(410);
+    expect(h.client.calls.length).toBe(before);
   });
 });

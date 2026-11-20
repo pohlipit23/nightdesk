@@ -179,7 +179,7 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
       announce(resultsCopy.searching);
       if (doorShownRef.current === false) heading.current?.focus();
     }
-    const fx = completionEffects(prev, run);
+    const fx = completionEffects(prev, run, doorShownRef.current !== false);
     if (fx.cue !== null) play(fx.cue);
     if (fx.announcement !== null) announce(fx.announcement);
   }, [run, announce, play]);

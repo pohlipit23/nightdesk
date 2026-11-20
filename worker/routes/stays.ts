@@ -19,7 +19,7 @@ import {
 } from "../../shared/schemas/stay";
 import type { AppEnv } from "../index";
 import { errorResponse } from "../lib/errors";
-import { unbindSearchId } from "../lib/search-binding";
+import { unbindSearchId, unbindSearchIdFor } from "../lib/search-binding";
 import { sessionDigest, type Env } from "../lib/session";
 import { GUEST_MESSAGES, parseRetryAfter } from "../partner/errors";
 import { registryName, type StayResult, type StaySessionApi } from "../stay/api";
@@ -217,8 +217,10 @@ async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<
   if (!parsed.success) return stayInvalidRequest(c, parsed.error);
   const request = parsed.data;
   const sid = c.get("sid");
-  // A search id this session was not given looks the same as an expired one.
-  const partnerSearchId = await unbindSearchId(request.searchId, sid, c.env.SESSION_SECRET);
+  // A search id this session was not given looks the same as an expired one. So does one issued for other dates, another
+  // party or another currency: the hold and the ledger must follow the search the offers came from, so the guest is
+  // sent back to search again (410) rather than holding one party and naming another.
+  const partnerSearchId = await unbindSearchIdFor(request.searchId, sid, c.env.SESSION_SECRET, request.search);
   if (partnerSearchId === undefined) return errorResponse(c, 410, "search_expired", GUEST_MESSAGES.search_expired);
 
   const owner = await sessionDigest(sid);
@@ -237,10 +239,15 @@ async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<
   });
 
   if (isFailure(result)) {
-    // A confirmed failure: no hold is held for this stay, so the slot is released.
-    await stayRegistry(c.env, owner)
-      .close(stayId, now())
-      .catch(() => logEvent(c, "stay_registry_failure", { op: "close" }));
+    // A confirmed failure frees the slot. When the cart call ended without a definite answer a supplier hold may exist,
+    // so the slot stays counted until its reservation lapses.
+    // Anything but a clear boolean is a broken reply whose hold may exist: the slot stays counted.
+    if (result.holdUnknown !== undefined && typeof result.holdUnknown !== "boolean") return contractFailure(c, "holdUnknown");
+    if (result.holdUnknown !== true) {
+      await stayRegistry(c.env, owner)
+        .close(stayId, now())
+        .catch(() => logEvent(c, "stay_registry_failure", { op: "close" }));
+    }
     return errorFrom(c, result);
   }
   if (!isSuccess(result)) return contractFailure(c, "result");

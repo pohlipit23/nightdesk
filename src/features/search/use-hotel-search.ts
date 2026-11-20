@@ -19,8 +19,11 @@ import type { HotelSearch, SearchOutcome, SearchRun } from "./types";
 
 /** A search with no `done` and no progress of 1 by then ends as timed out (R04.6.3). */
 export const SEARCH_TIMEOUT_MS = 45_000;
-/** Polling fallback cadence, start to start (R04.6.2). */
-export const POLL_INTERVAL_MS = 1_500;
+/**
+ * Polling fallback cadence, start to start (R04.6.2). 2 s, not the spec's first 1.5 s: at 1.5 s a 45 s poll
+ * sends up to 7 requests in 10 s and trips the search rate limit (RL_SEARCH, 6 per 10 s); at 2 s it sends 5.
+ */
+export const POLL_INTERVAL_MS = 2_000;
 
 export interface HotelSearchDeps {
   now: () => number;

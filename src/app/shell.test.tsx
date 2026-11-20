@@ -13,7 +13,7 @@ async function open(path: string) {
 
 describe("shell", () => {
   it.each([
-    ["/", "Night Desk Search hotels", "Search hotels"],
+    ["/", "Night Desk, Search hotels", "Search hotels"],
     ["/hotel/abc", "Hotel"],
     ["/ledger/s1", "Ledger"],
     // The payment route reads the stay first; "s1" is no stay id, so it answers with its not-found notice.
@@ -29,7 +29,7 @@ describe("shell", () => {
 
   it("moves focus and title on navigation", async () => {
     const router = await open("/");
-    await screen.findByRole("heading", { level: 1, name: "Night Desk Search hotels" });
+    await screen.findByRole("heading", { level: 1, name: "Night Desk, Search hotels" });
     await router.navigate("/hotel/abc");
     const h1 = await screen.findByRole("heading", { name: "Hotel" });
     await waitFor(() => expect(h1).toHaveFocus());
@@ -50,7 +50,7 @@ describe("shell", () => {
 
   it("renders the skip link first, then name and both slots", async () => {
     const { container } = (await open("/"), { container: document.body });
-    await screen.findByRole("heading", { level: 1, name: "Night Desk Search hotels" });
+    await screen.findByRole("heading", { level: 1, name: "Night Desk, Search hotels" });
     const header = container.querySelector("header");
     expect(header?.firstElementChild).toHaveTextContent("Skip to content");
     expect(header?.firstElementChild).toHaveAttribute("href", "#main");

@@ -8,6 +8,12 @@
   min-inline-size: 0;
 }
 
+/* Selected text is brass, as on the search door, never the browser's blue. */
+[data-slot="results"] ::selection {
+  background: var(--nd-brass-dim);
+  color: var(--nd-bone);
+}
+
 [data-slot="results"] > [data-part="stage"] {
   display: grid;
   gap: var(--nd-space-4);
@@ -53,6 +59,13 @@
 [data-slot="brass-plate"] > [data-part="summary"] {
   font-weight: var(--nd-weight-semibold);
   overflow-wrap: anywhere;
+}
+
+/* The dates and the party each stay on one line when the summary wraps and they fit; one that is wider
+   than the plate (a large party at a large text size) still wraps inside itself. */
+[data-slot="brass-plate"] [data-part="keep"] {
+  display: inline-block;
+  max-inline-size: 100%;
 }
 
 [data-slot="brass-plate"] > [data-part="action"] {
@@ -212,6 +225,13 @@
   margin: 0;
 }
 
+/* The h1 takes focus only from script (a new search, a route change); it is not in the tab order and not
+   operable, so it shows no ring, as the search door's plate. */
+[data-slot="results"] [data-part="heading"]:focus {
+  outline: none;
+  box-shadow: none;
+}
+
 [data-slot="results"][data-presentation="list"] [data-part="heading"] > [data-slot="costume-name"] {
   font-size: var(--nd-text-6);
   line-height: var(--nd-leading-tight);
@@ -367,6 +387,11 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
+  }
+
+  /* Plain inline text again, so the ellipsis can cut into the last part. */
+  [data-presentation="hall"] [data-slot="brass-plate"] [data-part="keep"] {
+    display: inline;
   }
 
   [data-slot="hotel-row"] {

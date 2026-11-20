@@ -86,12 +86,19 @@ function harness(over: Partial<Env> = {}, sid = newSid()) {
   return { sid, clock, request };
 }
 
+const DEFAULT_SEARCH = { checkIn: "2026-12-10", checkOut: "2026-12-12", rooms: [{ adults: 2, children: [] }], currency: "USD" };
+
+// The search id the search routes issue: bound to the session and to the search's dates, party and currency.
+function boundSearchId(sid: string, search: typeof DEFAULT_SEARCH = DEFAULT_SEARCH): Promise<string> {
+  return bindSearchId("nd-search-0001", sid, SECRET, search);
+}
+
 async function createBody(sid: string, over: Record<string, unknown> = {}) {
   return {
     propertyId: "nd-h-1001",
-    searchId: await bindSearchId("nd-search-0001", sid, SECRET),
+    searchId: await boundSearchId(sid),
     offerId: "nd-offer-1",
-    search: { checkIn: "2026-12-10", checkOut: "2026-12-12", rooms: [{ adults: 2, children: [] }], currency: "USD" },
+    search: DEFAULT_SEARCH,
     ...over,
   };
 }
@@ -99,7 +106,7 @@ async function createBody(sid: string, over: Record<string, unknown> = {}) {
 // A sample view whose search id is bound to the given session, as the object would return it.
 async function boundView(sid: string, over: Partial<StayView> = {}): Promise<StayView> {
   const base = sampleStayView();
-  return sampleStayView({ search: { ...base.search, searchId: await bindSearchId("nd-search-0001", sid, SECRET) }, ...over });
+  return sampleStayView({ search: { ...base.search, searchId: await boundSearchId(sid) }, ...over });
 }
 
 async function registryFor(sid: string) {
@@ -271,6 +278,42 @@ describe("create against the stay object interface", () => {
       expect(res.headers.get("Cache-Control")).toBe("no-store");
     }
     expect(stay.calls).toHaveLength(4);
+  });
+
+  it("keeps the slot counted when the object reports that the cart outcome is unknown", async () => {
+    const sid = newSid();
+    const stay = fakeStay({
+      create: async () => ({
+        ok: false,
+        status: 504,
+        error: { code: "partner_timeout", message: "The line went quiet.", correlationId: "x" },
+        holdUnknown: true,
+      }),
+    });
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    for (let i = 0; i < 3; i += 1) expect((await h.request("POST", "/api/stays", await createBody(sid))).status).toBe(504);
+    const fourth = await h.request("POST", "/api/stays", await createBody(sid));
+    expect(fourth.status).toBe(429);
+    expect((await errorOf(fourth)).code).toBe("too_many_stays");
+    expect(stay.calls).toHaveLength(3);
+  });
+
+  it("treats a holdUnknown that is not a boolean as a broken reply and keeps the slot counted", async () => {
+    const sid = newSid();
+    const stay = fakeStay({
+      create: async () =>
+        ({
+          ok: false,
+          status: 504,
+          error: { code: "partner_timeout", message: "The line went quiet.", correlationId: "x" },
+          holdUnknown: "true",
+        }) as unknown as StayResult,
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    for (let i = 0; i < 3; i += 1) expect((await h.request("POST", "/api/stays", await createBody(sid))).status).toBe(500);
+    expect((await h.request("POST", "/api/stays", await createBody(sid))).status).toBe(429);
+    log.mockRestore();
   });
 
   it("answers 500 when the stay object throws and keeps the slot counted, since the hold may exist", async () => {

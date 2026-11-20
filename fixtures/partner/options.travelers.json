@@ -1,14 +1,172 @@
 {
   "data": {
     "result": [
-      { "key": "title", "group": "travelers", "enabled": true, "importance": "optional", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "mandatory", "route_type": "any" } } } },
-      { "key": "first_name", "group": "travelers", "enabled": true, "importance": "mandatory", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "mandatory", "route_type": "any" } } } },
-      { "key": "last_name", "group": "travelers", "enabled": true, "importance": "mandatory", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "mandatory", "route_type": "any" } } } },
-      { "key": "nationality", "group": "travelers", "enabled": true, "importance": "optional", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "optional", "route_type": "any" } } } },
-      { "key": "loyalty_ref", "group": "travelers", "enabled": true, "importance": "optional", "data_type": "riddle", "translation_label": "<b>Lantern club</b> number", "product_condition": null },
-      { "key": "passport_number", "group": "travelers", "enabled": true, "importance": "mandatory", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": false, "importance": "optional", "route_type": "any" } } } }
+      {
+        "key": "type",
+        "group": "travelers",
+        "enabled": true,
+        "importance": "mandatory",
+        "data_type": "str",
+        "translation_label": "Type",
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "mandatory",
+              "route_type": "all"
+            }
+          }
+        }
+      },
+      {
+        "key": "title",
+        "group": "travelers",
+        "enabled": true,
+        "importance": "optional",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "mandatory",
+              "route_type": "any"
+            }
+          }
+        }
+      },
+      {
+        "key": "birthday",
+        "group": "travelers",
+        "enabled": true,
+        "importance": "optional",
+        "data_type": "date",
+        "translation_label": "Date of birth",
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "optional",
+              "route_type": "all"
+            }
+          }
+        }
+      },
+      {
+        "key": "first_name",
+        "group": "travelers",
+        "enabled": true,
+        "importance": "mandatory",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "mandatory",
+              "route_type": "any"
+            }
+          }
+        }
+      },
+      {
+        "key": "last_name",
+        "group": "travelers",
+        "enabled": true,
+        "importance": "mandatory",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "mandatory",
+              "route_type": "any"
+            }
+          }
+        }
+      },
+      {
+        "key": "nationality",
+        "group": "travelers",
+        "enabled": true,
+        "importance": "optional",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "optional",
+              "route_type": "any"
+            }
+          }
+        }
+      },
+      {
+        "key": "loyalty_ref",
+        "group": "travelers",
+        "enabled": true,
+        "importance": "optional",
+        "data_type": "riddle",
+        "translation_label": "<b>Lantern club</b> number",
+        "product_condition": null
+      },
+      {
+        "key": "passport_number",
+        "group": "travelers",
+        "enabled": true,
+        "importance": "mandatory",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": false,
+              "importance": "optional",
+              "route_type": "any"
+            }
+          }
+        }
+      },
+      {
+        "key": "country_code",
+        "group": "travelers",
+        "enabled": true,
+        "importance": "mandatory",
+        "data_type": "str",
+        "translation_label": "Country",
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": false,
+              "importance": true,
+              "route_type": "all"
+            }
+          }
+        }
+      },
+      {
+        "key": "frequent_flyer_number",
+        "group": "travelers",
+        "enabled": true,
+        "importance": "mandatory",
+        "data_type": "str",
+        "translation_label": "Frequent flyer number",
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": false,
+              "importance": "",
+              "route_type": "all"
+            }
+          }
+        }
+      }
     ],
-    "product_codes": ["hotel"],
+    "product_codes": [
+      "hotel"
+    ],
     "has_international": false
   }
 }
