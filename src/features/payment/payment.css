@@ -1,0 +1,298 @@
+/* The payment page (design.md "Payment page", not in the mock; designed in its language). The bill of passage:
+   parchment and ink, typeset, nothing raked, no hall imagery. Left the sheet (the mock's `.d-notice` paper with
+   `.d-facts` rows), right the fare (the `.d-sel` well, the `.d-foot` total, the `.d-book` button). Narrow: one
+   column, the fare's foot pinned to the bottom edge. The page lies on the house's wood, as the gallery does, so the
+   mock's well and paper sit on the surface they were drawn for (the search door's lamp glow does not fit the 20 KB
+   CSS budget). Every value is a token. */
+
+/* Tailwind's preflight already zeroes margins, sizes by border box and hides [hidden]. Figures are tabular. */
+[data-slot="payment-page"] {
+  display: grid;
+  font-variant-numeric: tabular-nums lining-nums;
+  justify-items: center;
+  align-content: start;
+  /* Bleeds to the edges of the main area, under a header one 44 px control row tall (as the search door). */
+  margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
+  min-block-size: calc(100svh - var(--nd-target-min) - var(--nd-space-3) * 2);
+  padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-7);
+  background: var(--nd-wood-grain);
+}
+
+[data-slot="payment-page"] [data-part="page"] {
+  display: grid;
+  gap: var(--nd-space-5);
+  inline-size: min(100%, 68rem);
+}
+
+/* The plate: brass, one nail, hanging a little crooked from it (the search door's `.s-plate`); straight at
+   Lights On, the one presentation branch on this page. */
+[data-slot="payment-page"] [data-part="plate"] {
+  justify-self: start;
+  /* The costume line over the plain one. */
+  display: grid;
+  gap: 0;
+  padding: var(--nd-space-1) var(--nd-space-5);
+  /* TODO(token): the nail is 3 px with a 1 px soft edge, as on the search door; --nd-nail-size is requested. */
+  background:
+    radial-gradient(circle at var(--nd-space-3) 50%, var(--nd-nail) 0 calc(var(--nd-space-1) - 1px), transparent var(--nd-space-1)),
+    var(--nd-brass-plate);
+  border-radius: var(--nd-radius-1);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
+  rotate: -2.4deg;
+  font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="payment-page"] [data-part="plate"] [data-slot="costume-name"] {
+  font: inherit;
+}
+
+[data-slot="payment-page"][data-presentation="plain"] [data-part="plate"] {
+  rotate: none;
+}
+
+/* Small capitals headings (the mock's `.d-k`) and the hold fob; their plain line, and the plate's. */
+[data-slot="payment-page"] :is([data-part="k"], [data-part="fob"]) {
+  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="payment-page"] :is([data-part="k"] small, [data-part="plate"] [data-slot="costume-plain"]) {
+  color: inherit;
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+[data-slot="payment-page"] [data-part="k"] small {
+  margin-inline-start: var(--nd-space-2);
+}
+
+/* Headings and notices take focus only from script, on load; they are not operable, so they show no ring. Zero
+   specificity: the plate keeps its own shadow. */
+[data-slot="payment-page"] :where([tabindex="-1"]) {
+  outline: none;
+  box-shadow: none;
+}
+
+[data-slot="payment-page"] [data-part="layout"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+  gap: var(--nd-space-6);
+  align-items: start;
+}
+
+/* Paper: the sheet and the notices of the route's other states. */
+[data-slot="payment-page"] :is([data-part="sheet"], [data-part="notice"], [data-part="judge-notice"]) {
+  display: grid;
+  gap: var(--nd-space-4);
+  padding: var(--nd-space-5);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-3);
+}
+
+/* The judge notice is a slip, not a sheet. */
+[data-slot="payment-page"] [data-part="judge-notice"] {
+  padding: var(--nd-space-3);
+}
+
+[data-slot="payment-page"] [data-part="sheet"] > section {
+  display: grid;
+  gap: var(--nd-space-2);
+  min-inline-size: 0;
+}
+
+[data-slot="payment-page"] [data-part="sheet"] > section + section {
+  padding-block-start: var(--nd-space-4);
+  border-block-start: 1px solid var(--nd-brass-dim);
+}
+
+[data-slot="payment-page"] [data-part="hotel"] {
+  font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+  overflow-wrap: anywhere;
+}
+
+/* Rows (the mock's `.d-facts`) and the total (`.d-tot`): a term and its value on one line, wrapping when they
+   must. TODO(token): the mock's rows are 15px; --nd-text-2 (16px) is the nearest. */
+[data-slot="payment-page"] :is([data-part="facts"] > div, [data-part="tot"]) {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 var(--nd-space-3);
+}
+
+[data-slot="payment-page"] [data-part="facts"] > div {
+  margin-block-end: var(--nd-space-1);
+  border-block-end: 1px dotted;
+}
+
+[data-slot="payment-page"] [data-part="facts"] dd {
+  margin-inline-start: auto;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+/* Ledger entries are typeset in mono (steering, Typography). */
+[data-slot="payment-page"] [data-entries] dd {
+  font-family: var(--nd-font-mono);
+}
+
+/* The total in ink on paper and in bone in the well: the mock's --hot has no token and fails on parchment. */
+[data-slot="payment-page"] [data-part="tot"] b {
+  font: var(--nd-weight-bold) var(--nd-text-7) / var(--nd-leading-tight) var(--nd-font-display);
+  /* A long amount (a multi-room JPY total) wraps as a last resort rather than scrolling the page sideways. */
+  overflow-wrap: anywhere;
+}
+
+/* The closet and the curse clause are drawn for dark wells; on paper they are ink. */
+[data-slot="payment-page"] :is([data-part="sheet"], [data-part="notice"]) :is([data-slot="closet"], [data-slot="curse-clause"], [data-part="closet-toggle"], [data-part="closet-plain"], [data-slot="costume-plain"], li[data-kind]) {
+  color: var(--nd-ink);
+}
+
+[data-slot="payment-page"] [data-part="sheet"] [data-part="steps"] li::before {
+  border-color: var(--nd-ink);
+  background: var(--nd-parchment);
+}
+
+[data-slot="payment-page"] [data-part="sheet"] [data-part="steps"] li[data-kind="fee"]::before {
+  border-color: var(--nd-blood);
+  background: var(--nd-blood);
+}
+
+/* Change guest details (the mock's `.d-clo`: underlined type, not a plate). */
+[data-slot="payment-page"] :is([data-part="change"], [data-part="change-panel"]) {
+  display: grid;
+  gap: var(--nd-space-3);
+  justify-items: start;
+}
+
+[data-slot="payment-page"] [data-slot="button"][data-part="change-toggle"]:not(:focus-visible) {
+  box-shadow: none;
+}
+
+[data-slot="payment-page"] :is([data-part="change-toggle"], a[data-part="action"]) {
+  padding: 0;
+  background: none;
+  color: var(--nd-ink);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+  letter-spacing: normal;
+  text-decoration: underline;
+  text-underline-offset: var(--nd-space-1);
+}
+
+/* The fare: a dark well with a blood rule (the mock's `.d-sel`), kept in view beside the sheet. */
+[data-slot="payment-page"] [data-part="fare"] {
+  position: sticky;
+  top: var(--nd-space-5);
+  display: grid;
+  gap: var(--nd-space-3);
+  padding: var(--nd-space-3) var(--nd-space-4) var(--nd-space-4);
+  border-inline-start: var(--nd-focus-width) solid var(--nd-blood);
+  background: var(--nd-veil);
+}
+
+[data-slot="payment-page"] [data-part="foot"] {
+  display: grid;
+  gap: var(--nd-space-2);
+}
+
+/* The hold on a key fob (the mock's `.d-fob.ok`; its flat colours have no token, brass and ink stand in). */
+[data-slot="payment-page"] [data-part="fob"] {
+  justify-self: start;
+  padding: var(--nd-space-1) var(--nd-space-2);
+  border-radius: var(--nd-radius-pill);
+  background: var(--nd-brass-plate);
+  color: var(--nd-ink);
+}
+
+/* The mock's `.d-foot`: a double rule over the total and the Pay control. */
+[data-slot="payment-page"] [data-part="fare"] [data-part="tot"] {
+  padding-block-start: var(--nd-space-2);
+  border-block-start: var(--nd-space-1) double;
+}
+
+[data-slot="payment-page"] [data-part="fare"] [data-part="tot"] b {
+  font-size: var(--nd-text-6);
+}
+
+/* The Pay control: the mock's `.d-book`, full width. Inactive, it keeps the struck look of the Button wrapper.
+   TODO(token): the mock's 17px has no token; --nd-text-3 (18px). */
+[data-slot="payment-page"] [data-slot="button"][data-part="pay"] {
+  min-block-size: calc(var(--nd-target-min) + var(--nd-space-1));
+  font: var(--nd-weight-semibold) var(--nd-text-3) / 1 var(--nd-font-ui);
+  letter-spacing: normal;
+}
+
+/* Struck while inactive; at full strength when focused, so the focus ring is not faded with it. */
+[data-slot="payment-page"] [data-part="pay"][data-disabled]:not(:focus-visible) {
+  opacity: var(--nd-opacity-struck);
+  cursor: default;
+}
+
+[data-slot="payment-page"] [data-part="pay-note"] {
+  color: var(--nd-bone-dim);
+}
+
+/* The route's other states: one parchment notice in the middle. */
+[data-slot="payment-page"] [data-part="notice"] {
+  justify-items: start;
+  inline-size: min(100%, 32rem);
+  margin-block-start: var(--nd-space-6);
+}
+
+[data-slot="payment-page"] [data-slot="api-error"] {
+  padding: 0;
+}
+
+/* Narrow: one column; the fare's well dissolves so its foot can pin to the viewport for the whole page (the
+   mock's phone `.d-foot`). Its heading is then for screen readers only. */
+@media (width < 48rem) {
+  [data-slot="payment-page"] [data-part="layout"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nd-space-4);
+  }
+
+  [data-slot="payment-page"] [data-part="tot"] b {
+    font-size: var(--nd-text-6);
+  }
+
+  [data-slot="payment-page"] [data-part="fare"] {
+    display: contents;
+  }
+
+  /* Keyboard focus scrolled into view stays clear of the pinned bar. */
+  :root:has([data-slot="payment-page"] [data-part="foot"]) {
+    scroll-padding-block-end: calc(var(--nd-space-8) * 4);
+  }
+
+  [data-slot="payment-page"] [data-part="foot"] {
+    position: sticky;
+    bottom: 0;
+    /* No z-index: the bar is last in the page, so it already paints over the sheet. */
+    /* The hold and the total share a row when they fit and stack when they do not. */
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    margin: 0 calc(var(--nd-space-4) * -1) calc(var(--nd-space-7) * -1);
+    padding: var(--nd-space-3) var(--nd-space-4);
+    border-block-start: var(--nd-space-1) double var(--nd-brass-dim);
+    background: var(--nd-ground-sunken);
+    box-shadow: var(--nd-shadow-up);
+  }
+
+  [data-slot="payment-page"] [data-part="foot"] > :not([data-part="fob"], [data-part="tot"]) {
+    flex-basis: 100%;
+  }
+
+  [data-slot="payment-page"] [data-part="fare"] [data-part="tot"] {
+    padding: 0;
+    border: 0;
+  }
+}

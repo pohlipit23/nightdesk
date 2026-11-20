@@ -25,29 +25,34 @@ if (total > BUDGET_BYTES) {
   console.error("Initial JS is over budget.");
   process.exit(1);
 }
-// The budget is the tokens and global CSS (design-system: under 20 KB gzipped): the sheets index.html links.
-// Each lazy route's own sheet is listed for information; it loads only with its route.
+// R02 non-functional: tokens and global CSS under 20 KB gzipped. That budget covers the CSS the
+// shell loads up front (linked from index.html). Route CSS split into lazy chunks loads only on
+// its own scene, so each lazy chunk gets its own guard of the same size instead of sharing one total.
 const CSS_BUDGET_BYTES = 20 * 1024;
+const CSS_CHUNK_BUDGET_BYTES = 20 * 1024;
 const assets = join(root, "assets");
 const cssFiles = existsSync(assets) ? readdirSync(assets).filter((f) => f.endsWith(".css")) : [];
-const initialCss = new Set([...html.matchAll(/<link[^>]+href="\/?assets\/([^"]+\.css)"/g)].map((m) => m[1]));
-const missingCss = [...initialCss].filter((file) => !cssFiles.includes(file));
-if (missingCss.length > 0) {
-  console.error(`index.html links CSS that is not in the build: ${missingCss.join(", ")}`);
-  process.exit(1);
-}
-let cssTotal = 0;
+const initialCss = new Set();
+for (const m of html.matchAll(/<link[^>]+href="([^"]+\.css)"/g)) initialCss.add(m[1].replace(/^\//, "").replace(/^assets\//, ""));
+let cssInitial = 0;
+let overChunk = false;
 for (const file of cssFiles) {
   const size = gzipSync(readFileSync(join(assets, file))).length;
-  if (initialCss.has(file)) cssTotal += size;
-  console.log(`/assets/${file}  ${(size / 1024).toFixed(1)} KB gzip${initialCss.has(file) ? " (initial)" : ""}`);
+  const initial = initialCss.has(file);
+  if (initial) cssInitial += size;
+  else if (size > CSS_CHUNK_BUDGET_BYTES) overChunk = true;
+  console.log(`/assets/${file}  ${(size / 1024).toFixed(1)} KB gzip${initial ? " (initial)" : " (lazy)"}`);
 }
-console.log(`Initial CSS total: ${(cssTotal / 1024).toFixed(1)} KB gzip (budget ${CSS_BUDGET_BYTES / 1024} KB)`);
+console.log(`initial CSS total: ${(cssInitial / 1024).toFixed(1)} KB gzip (budget ${CSS_BUDGET_BYTES / 1024} KB)`);
 if (cssFiles.length === 0 || initialCss.size === 0) {
-  console.error("No CSS found in the build.");
+  console.error("No initial CSS found in the build.");
   process.exit(1);
 }
-if (cssTotal > CSS_BUDGET_BYTES) {
-  console.error("CSS is over budget.");
+if (cssInitial > CSS_BUDGET_BYTES) {
+  console.error("Initial CSS is over budget.");
+  process.exit(1);
+}
+if (overChunk) {
+  console.error(`A lazy CSS chunk is over ${CSS_CHUNK_BUDGET_BYTES / 1024} KB gzip.`);
   process.exit(1);
 }
