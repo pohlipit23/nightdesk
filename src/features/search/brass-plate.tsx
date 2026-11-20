@@ -41,17 +41,22 @@ export function BrassPlate({ state, count, onOpen, ref }: BrassPlateProps) {
   const countId = `${id}-count`;
   // The same text as searchSummary. The dates and the party each stay together when they fit, so a
   // wrapping plate reads "Brindle Bay, 11 Dec to 14 Dec," then "2 adults, 1 room", never "2" alone.
-  const [place, ...rest] = summaryParts(state);
+  // Each group carries its own comma, so a line never starts with one; only the space between may break.
+  const parts = summaryParts(state);
+  const comma = PLATE_SEPARATOR.trimEnd();
+  const space = PLATE_SEPARATOR.slice(comma.length);
   return (
     <div data-slot="brass-plate">
       <span id={summaryId} data-part="summary">
-        {place}
-        {rest.map((part) => (
-          <Fragment key={part}>
-            {PLATE_SEPARATOR}
-            <span data-part="keep">{part}</span>
-          </Fragment>
-        ))}
+        {parts.map((part, index) => {
+          const text = index < parts.length - 1 ? `${part}${comma}` : part;
+          return (
+            <Fragment key={index}>
+              {index > 0 ? space : null}
+              {index === 0 ? text : <span data-part="keep">{text}</span>}
+            </Fragment>
+          );
+        })}
       </span>
       <span data-part="action">
         <span id={countId}>{count}.</span>{" "}
