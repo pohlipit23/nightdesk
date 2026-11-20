@@ -1,7 +1,8 @@
 import { writeFileSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 4173;
+// ND_E2E_PORT lets parallel worktrees run e2e side by side without reusing each other's server.
+const PORT = Number(process.env.ND_E2E_PORT ?? 4173);
 
 // Secrets for the preview Worker come from .dev.vars.e2e (gitignored) through CLOUDFLARE_ENV=e2e.
 // FIXTURE_MODE is a var, set through ND_E2E in vite.config.ts. Test keys only.
