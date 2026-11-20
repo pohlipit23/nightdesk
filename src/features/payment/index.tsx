@@ -71,8 +71,10 @@ function Lapsed({ view }: { view: StayView | null }) {
 
 /**
  * Interim answer to a price change (R06.7.2 to R06.7.5) until lane B's dialog lands: the change and exactly two
- * actions. Accepting sends the shown total; the gate then routes by the new state. A 409 means the price moved again:
- * the stay is read again and the newer price shown. Any other failure says so and the guest can press again.
+ * actions. Accepting sends the shown total; the gate then routes by the new state. Any failure re-reads the stay
+ * first, because the answer may have been saved before the reply was lost: the gate then routes by what the desk
+ * holds (a newer price after a 409, not found after a 404, the countdown when the read is rate limited). Only when
+ * the stay still asks the same question does the notice say the answer did not arrive, and the guest can press again.
  */
 function PriceShift({ view, onAccept, onRefresh }: { view: StayView; onAccept: () => Promise<void>; onRefresh: () => Promise<void> }) {
   const change = view.priceChange;
@@ -82,13 +84,16 @@ function PriceShift({ view, onAccept, onRefresh }: { view: StayView; onAccept: (
     try {
       await onAccept();
     } catch (err) {
-      if (err instanceof ApiClientError && err.status === 409) await onRefresh();
-      else setFailed(true);
+      // refresh never rejects: a failed read becomes the gate's own error state.
+      await onRefresh();
+      // A 409 is answered by the newer price the read shows.
+      if (!(err instanceof ApiClientError && err.status === 409)) setFailed(true);
     }
   };
   return (
     <GateNotice costume={copy.price.costume} plain={copy.price.plain}>
-      {change && <p>{copy.price.line(formatMoney(change.previous), formatMoney(change.current))}</p>}
+      {/* A live region, so a newer price shown after a re-read is announced before the guest answers again. */}
+      <p role="status">{change && copy.price.line(formatMoney(change.previous), formatMoney(change.current))}</p>
       {failed && <p role="alert">{copy.price.failed}</p>}
       <Button variant="primary" onClick={accept}>
         {copy.price.accept}
@@ -128,13 +133,15 @@ function failureKey(error: ApiErrorKind): string {
 
 function Unavailable({ error, onRetry }: { error: Exclude<ApiErrorKind, { kind: "other" }>; onRetry: () => Promise<void> }) {
   useRouteAnnouncer(paymentCopy.pageName);
-  // The notice has no h1 of its own (ApiErrorState titles with an h2), so focus goes to the notice itself.
+  // The notice has no h1 of its own (ApiErrorState titles with an h2), so focus goes to the notice itself: on entry,
+  // and again when a new failure remounts the notice under a focused "Try again".
   const notice = useRef<HTMLElement>(null);
-  useEffect(() => notice.current?.focus(), []);
+  const key = failureKey(error);
+  useEffect(() => notice.current?.focus(), [key]);
   return (
     <div data-slot="payment-page" data-part="gate">
       <section ref={notice} tabIndex={-1} data-part="notice" aria-label={paymentCopy.pageName}>
-        <ApiErrorState key={failureKey(error)} kind={error} onRetry={onRetry} />
+        <ApiErrorState key={key} kind={error} onRetry={onRetry} />
       </section>
     </div>
   );

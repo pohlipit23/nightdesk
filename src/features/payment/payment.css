@@ -69,7 +69,6 @@
 
 [data-slot="payment-page"] [data-part="k"] small {
   margin-inline-start: var(--nd-space-2);
-  white-space: nowrap;
 }
 
 /* Headings and notices take focus only from script, on load; they are not operable, so they show no ring. Zero

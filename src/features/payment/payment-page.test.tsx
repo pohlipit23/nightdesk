@@ -1,6 +1,7 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
+import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sampleStayView, SAMPLE_STAY_ID } from "../../../shared/testing/stay-view";
@@ -162,6 +163,52 @@ describe("PaymentPage", () => {
     resolve({ kind: "redirect", url: "https://pay.example.test/checkout" });
     await new Promise((r) => setTimeout(r, 0));
     expect(handoff).not.toHaveBeenCalled();
+  });
+
+  it("starts nothing when pressed after the deadline, before the lapse timer has fired", async () => {
+    const begin = vi.fn(async () => ({ kind: "redirect" as const, url: "https://pay.example.test/checkout" }));
+    show({ provider: { id: "test", isAvailable: () => true, begin }, now: () => Date.parse("2026-11-20T12:26:00.000Z") });
+    await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+    expect(begin).not.toHaveBeenCalled();
+  });
+
+  it("never follows a start once a price change came to wait while it was pending", async () => {
+    let resolve: (s: { kind: "redirect"; url: string }) => void = () => {};
+    const begin = () => new Promise<{ kind: "redirect"; url: string }>((r) => (resolve = r));
+    const handoff = vi.fn(() => true);
+    const props = { provider: { id: "test", isAvailable: () => true, begin }, handoff, now: () => NOW };
+    const view = readyView();
+    let setBlocked: (b: boolean) => void = () => {};
+    function Harness() {
+      const [blocked, set] = useState(false);
+      setBlocked = set;
+      return <PaymentPage {...props} view={view} blocked={blocked} />;
+    }
+    render(<RouterProvider router={createMemoryRouter([{ path: "/", element: <Harness /> }])} />);
+    await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+    act(() => setBlocked(true));
+    // Same page, still mounted: only the waiting price change stops the start.
+    expect(screen.getByRole("button", { name: PAY_NAME })).toHaveAttribute("aria-disabled", "true");
+    resolve({ kind: "redirect", url: "https://pay.example.test/checkout" });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(handoff).not.toHaveBeenCalled();
+  });
+
+  it("shows the minutes from the moment the last five begin", async () => {
+    vi.useFakeTimers();
+    try {
+      let clock = Date.parse("2026-11-20T12:20:00.000Z"); // exactly 5:00 left
+      show({ now: () => clock });
+      expect(screen.getByText(/^Held until \d\d:\d\d$/)).toBeInTheDocument();
+      clock += 1;
+      await act(async () => vi.advanceTimersByTime(1));
+      expect(screen.getByText(/^Held until \d\d:\d\d, 5 minutes left$/)).toBeInTheDocument();
+      clock += 60_000;
+      await act(async () => vi.advanceTimersByTime(60_000));
+      expect(screen.getByText(/^Held until \d\d:\d\d, 4 minutes left$/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("uses the factory's noop provider by default", () => {

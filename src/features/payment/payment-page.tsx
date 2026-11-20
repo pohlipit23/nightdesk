@@ -6,6 +6,7 @@ import { holdBadgeText, msUntil, SHORT_HOLD_MS } from "../../lib/stay/hold-clock
 import { useFrightView } from "../../theme/fright";
 import { toTimeline } from "../../../shared/cancellation-timeline";
 import { formatMoney } from "../../../shared/money";
+import { moneyEquals } from "../../../shared/stay-money";
 import type { StayView } from "../../../shared/schemas/stay";
 import ChangeDetails from "./change-details";
 import { paymentCopy } from "./copy";
@@ -30,8 +31,14 @@ export interface PaymentPageProps {
   handoff?: (start: PaymentStart) => boolean;
 }
 
-// The badge only changes in its last 5 minutes ("4 minutes left"); outside them it never needs a re-render.
-const TICK_MS = 15_000;
+const MINUTE_MS = 60_000;
+
+// Milliseconds until the badge's words next change: just inside the 5-minute window ("5 minutes left"), then each time
+// the rounded-up minute count drops. At most a minute at a time, so a moved clock is caught.
+function nextBadgeChange(left: number): number {
+  const wait = left >= SHORT_HOLD_MS ? left - SHORT_HOLD_MS + 1 : ((left - 1) % MINUTE_MS) + 1;
+  return Math.min(wait, MINUTE_MS);
+}
 
 function useHoldBadge(expiresAt: string, now: () => number): string {
   const [at, setAt] = useState(() => now());
@@ -41,14 +48,12 @@ function useHoldBadge(expiresAt: string, now: () => number): string {
       const left = msUntil(expiresAt, now());
       // Past the deadline the stay hook lapses the page; nothing more to count.
       if (left <= 0) return;
-      // Sleep until the short window opens (at most a minute at a time, so a moved clock is caught), then tick.
-      const wait = left > SHORT_HOLD_MS ? Math.min(left - SHORT_HOLD_MS, 60_000) : Math.min(TICK_MS, left);
       handle = setTimeout(() => {
         const t = now();
         // Re-render only when the words change.
         setAt((prev) => (holdBadgeText(expiresAt, prev) === holdBadgeText(expiresAt, t) ? prev : t));
         arm();
-      }, wait);
+      }, nextBadgeChange(left));
     };
     arm();
     return () => clearTimeout(handle);
@@ -72,24 +77,38 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
   const [closetOpen, setClosetOpen] = useState(true);
   const badge = useHoldBadge(view.expiresAt, now);
   const [payFailed, setPayFailed] = useState(false);
-  // A start that resolves after the guest left the page, or after the hold lapsed, is never followed.
-  const live = useRef(true);
+  // What the page shows now, read when a start resolves: a start is followed only while the page is still up, the
+  // hold has not lapsed, no price change waits, and the stay and its total are the ones the guest pressed Pay for.
+  const shown = useRef<{ view: StayView; blocked: boolean } | null>(null);
   useEffect(() => {
-    live.current = true;
+    shown.current = { view, blocked };
     return () => {
-      live.current = false;
+      shown.current = null;
     };
-  }, []);
+  }, [view, blocked]);
+  const mayPay = (pressed: StayView) => {
+    const s = shown.current;
+    return (
+      s !== null &&
+      !s.blocked &&
+      s.view.stayId === pressed.stayId &&
+      moneyEquals(s.view.total, pressed.total) &&
+      msUntil(s.view.expiresAt, now()) > 0
+    );
+  };
 
   // Phase 2 path: the noop provider is never available, so phase 1 never calls this.
   const pay = async () => {
+    const pressed = view;
+    // A click after the deadline (a resumed tab whose lapse timer has not fired yet) starts nothing.
+    if (!mayPay(pressed)) return;
     setPayFailed(false);
     try {
-      const start = await provider.begin(view);
-      if (!live.current || msUntil(view.expiresAt, now()) <= 0) return;
+      const start = await provider.begin(pressed);
+      if (!mayPay(pressed)) return;
       if (!handoff(start)) setPayFailed(true);
     } catch {
-      if (live.current) setPayFailed(true);
+      if (shown.current !== null) setPayFailed(true);
     }
   };
 

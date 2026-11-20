@@ -147,15 +147,40 @@ describe("PaymentRoute (interim gate until StayGate lands)", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("any other failed answer says so, re-reads nothing, and the guest can press again", async () => {
+  it("any other failed answer re-reads the stay, says the answer did not arrive, and the guest can press again", async () => {
     const getStay = vi.fn(() => Promise.resolve(priceChanged("ready_for_payment")));
     const acknowledgePrice = vi.fn(() => Promise.reject(apiError(503, "upstream_unavailable")));
     open(getStay, manualClock(), acknowledgePrice);
     await userEvent.click(await screen.findByRole("button", { name: "Accept new price" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The answer did not reach the desk. Nothing has changed. Try again.");
-    expect(getStay).toHaveBeenCalledTimes(1);
+    expect(getStay).toHaveBeenCalledTimes(2);
     await userEvent.click(screen.getByRole("button", { name: "Accept new price" }));
     expect(acknowledgePrice).toHaveBeenCalledTimes(2);
+  });
+
+  it("an answer saved before its reply was lost shows the payment page the re-read finds", async () => {
+    const getStay = vi
+      .fn<() => Promise<StayView>>()
+      .mockResolvedValueOnce(priceChanged("ready_for_payment"))
+      .mockResolvedValue(ready({ total: usd(51000), acknowledgedTotal: usd(51000) }));
+    open(getStay, manualClock(), () => Promise.reject(new TypeError("Failed to fetch")));
+    await userEvent.click(await screen.findByRole("button", { name: "Accept new price" }));
+    expect(await screen.findByRole("button", { name: "Pay the ferryman, pay USD 510 and book" })).toBeInTheDocument();
+  });
+
+  it("a stay gone when answering shows no such door", async () => {
+    const getStay = vi
+      .fn<() => Promise<StayView>>()
+      .mockResolvedValueOnce(priceChanged("ready_for_payment"))
+      .mockRejectedValue(apiError(404, "not_found"));
+    open(getStay, manualClock(), () => Promise.reject(apiError(404, "not_found")));
+    await userEvent.click(await screen.findByRole("button", { name: "Accept new price" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "No such door on this floor Not found" })).toBeInTheDocument();
+  });
+
+  it("announces the price change in a live region", async () => {
+    open(() => Promise.resolve(priceChanged("ready_for_payment")));
+    expect(await screen.findByText("Was USD 486, now USD 510.")).toHaveAttribute("role", "status");
   });
 
   it("an accepted change found before prebook goes on to the ledger", async () => {
