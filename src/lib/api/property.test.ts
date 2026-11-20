@@ -138,6 +138,19 @@ describe("getProperty", () => {
     expect(error).toBe(reason);
   });
 
+  it("rejects with the abort reason when the client turned an aborted error body into another error", async () => {
+    const controller = new AbortController();
+    const fetchImpl = (async () => {
+      controller.abort();
+      return new Response("<html>gateway</html>", { status: 502 });
+    }) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl, getToken: async () => "tok", siteKey: "site" });
+    const error = await createPropertyApi(client.apiFetch)
+      .getRooms("s.1", "nd-h-1001", "USD", controller.signal)
+      .catch((e: unknown) => e);
+    expect(error).toBe(controller.signal.reason);
+  });
+
   it("passes the abort signal to fetch", async () => {
     const { api, calls } = setup(ok(content));
     const controller = new AbortController();

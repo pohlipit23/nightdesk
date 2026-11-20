@@ -81,7 +81,11 @@ export function minorPart(m: Money): string | null {
   return minor === 0 ? null : `.${String(minor).padStart(digits, "0")}`;
 }
 
-function assertSameCurrency(a: Money, b: Money): void {
+function assertOperands(a: Money, b: Money): void {
+  // Amounts that are already unsafe may have rounded to equal values; refuse them rather than add them.
+  if (!Number.isSafeInteger(a.amount) || !Number.isSafeInteger(b.amount)) {
+    throw new RangeError("Amount outside the safe integer range");
+  }
   // Codes are compared without case ("usd" is USD); the result keeps the first operand's code.
   if (a.currency.toUpperCase() !== b.currency.toUpperCase()) {
     throw new RangeError(`Currency mismatch: ${a.currency} and ${b.currency}`);
@@ -96,12 +100,12 @@ function exact(amount: number, currency: string): Money {
 
 /** The sum in minor units. Throws a RangeError when the currencies differ or the sum is not a safe integer. */
 export function addMoney(a: Money, b: Money): Money {
-  assertSameCurrency(a, b);
+  assertOperands(a, b);
   return exact(a.amount + b.amount, a.currency);
 }
 
 /** `a` minus `b` in minor units. Throws a RangeError when the currencies differ or the result is not a safe integer. */
 export function subtractMoney(a: Money, b: Money): Money {
-  assertSameCurrency(a, b);
+  assertOperands(a, b);
   return exact(a.amount - b.amount, a.currency);
 }

@@ -26,8 +26,12 @@ export interface CostumeButton {
   name: string;
 }
 
-/** Joins room names ("Garden Twin and Attic Single") and bed descriptions the same way. */
-export const joinWithAnd = (parts: readonly string[]): string => parts.join(" and ");
+/** Joins room names ("Garden Twin and Attic Single") and bed descriptions the same way; blank parts are skipped. */
+export const joinWithAnd = (parts: readonly string[]): string =>
+  parts
+    .map((part) => part.trim())
+    .filter((part) => part !== "")
+    .join(" and ");
 
 // The top strip.
 
@@ -150,8 +154,11 @@ export const guestsText = (guests: number): string => counted(guests, "guest", "
 
 /** "Garden Twin, breakfast included. Charged now for 3 nights, 2 guests." The board part is left out when null. */
 export function reservePlainLine(groupName: string, board: string | null, nights: number, guests: number): string {
-  const head = board === null || board === "" ? groupName : `${groupName}, ${board}`;
-  return `${head}. Charged now for ${nightsText(nights)}, ${guestsText(guests)}.`;
+  const head = [groupName, board ?? ""]
+    .map((part) => part.trim())
+    .filter((part) => part !== "")
+    .join(", ");
+  return factsLine([head, `Charged now for ${nightsText(nights)}, ${guestsText(guests)}.`]);
 }
 
 // The closet and the curse clause (owned by shared/offer-terms.ts, see the header).

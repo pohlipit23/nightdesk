@@ -60,6 +60,8 @@ describe("copy", () => {
       "Garden Twin, Breakfast included. Charged now for 3 nights, 2 guests.",
     );
     expect(copy.reservePlainLine("Garden Twin", null, 1, 1)).toBe("Garden Twin. Charged now for 1 night, 1 guest.");
+    expect(copy.reservePlainLine("", "Breakfast included", 1, 1)).toBe("Breakfast included. Charged now for 1 night, 1 guest.");
+    expect(copy.joinWithAnd(["Garden Twin", " ", "Attic Single"])).toBe("Garden Twin and Attic Single");
   });
 
   it("writes photograph names and counts", () => {

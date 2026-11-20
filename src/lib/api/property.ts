@@ -41,12 +41,13 @@ function query(values: Record<string, string>): string {
 }
 
 // A 2xx body that is not JSON at all is a contract failure too; Worker errors and aborts pass through,
-// including an abort whose reason the caller chose (even a SyntaxError).
+// and an aborted call always rejects with its abort reason.
 async function fetchBody(apiFetch: ApiFetch, path: string, signal: AbortSignal | undefined): Promise<unknown> {
   try {
     return await apiFetch<unknown>(path, signal === undefined ? { method: "GET" } : { method: "GET", signal });
   } catch (error) {
-    if (signal?.aborted === true && error === signal.reason) throw error;
+    // Once the caller aborted, the abort is the outcome, whatever error the client made of it.
+    signal?.throwIfAborted();
     if (error instanceof SyntaxError) throw invalid("partner_contract", "The response was not JSON.", CONTRACT_STATUS);
     throw error;
   }
