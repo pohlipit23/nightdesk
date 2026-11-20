@@ -1,4 +1,5 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type FocusEvent, type ReactNode } from "react";
+import type { FieldDef } from "../../../shared/schemas/stay";
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/field";
 import { Input } from "../../components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/select";
@@ -15,18 +16,24 @@ export interface LedgerFieldProps {
   disabled?: boolean;
   /** The autocomplete token, already scoped to its guest where needed. */
   autoComplete?: string;
-  /** Overrides the field's own description, for the email notice (R06.4.7). */
-  description?: ReactNode;
+  /** Said under the field's own description, for the email notice (R06.4.7). */
+  notice?: ReactNode;
   onChange(value: string): void;
-  /** The line is done with for now: blur on a text line, a choice on a list. Carries the value at that moment. */
+  /** The line is done with for now: blur, or a choice on a list. Carries the value at that moment. */
   onCommit(value: string): void;
 }
 
-const INPUT_TYPE = { text: "text", email: "email", tel: "tel", date: "date", number: "text", select: "text" } as const;
+// Dates are typed as text in the form the rules ask for ("1990-04-21"): a native date control can hold a partial
+// date it reports as empty, which would be saved as nothing without a word.
+const INPUT_TYPE = { text: "text", email: "email", tel: "tel", date: "text", number: "text", select: "text" } as const;
+const INPUT_MODE = { number: "decimal", date: "numeric" } as const;
 
-/** A short pen stroke under an accepted line (decoration only). */
+// An optional list can be set back to nothing; this item stands for that choice.
+const NONE = "∅none";
+
+/** A short pen stroke under an accepted line (decoration only), as long as the entry. */
 function PenStroke({ length }: { length: number }) {
-  // As long as the entry (the mono face makes one character one ch), so the stroke underlines what was written.
+  // The mono face makes one character one ch, so the stroke underlines what was written.
   const style = { "--nd-pen-length": `${Math.min(Math.max(length, 2), 40)}ch` } as CSSProperties;
   return (
     <svg data-part="pen" aria-hidden="true" focusable="false" viewBox="0 0 120 6" preserveAspectRatio="none" style={style}>
@@ -45,26 +52,73 @@ function InkBlot() {
   );
 }
 
+function lineState(invalid: boolean, good: boolean): "invalid" | "good" | "blank" {
+  if (invalid) return "invalid";
+  return good ? "good" : "blank";
+}
+
+/** How many characters the entry shows: the option's label for a list, the trimmed text otherwise. */
+function shownLength(field: FieldDef, value: string): number {
+  if (field.type !== "select") return value.trim().length;
+  return field.options?.find((o) => o.value === value)?.label.length ?? value.length;
+}
+
+/** True when focus moved into the list the trigger opened, which does not mean the guest left the line. */
+function intoPopup(e: FocusEvent): boolean {
+  const next = e.relatedTarget;
+  return next instanceof Element && next.closest('[data-slot="select-content"]') !== null;
+}
+
+type ListProps = Pick<LedgerFieldProps, "value" | "autoComplete" | "onChange" | "onCommit"> & { field: FieldDef };
+
+function ListControl({ field, value, autoComplete, onChange, onCommit }: ListProps) {
+  const [open, setOpen] = useState(false);
+  const options = (field.options ?? []).map((o) => ({ value: o.value, label: o.label }));
+  const items = field.required ? options : [{ value: NONE, label: ledgerCopy.notGiven }, ...options];
+  return (
+    <Select<string>
+      value={value === "" ? null : value}
+      items={items}
+      placeholder={ledgerCopy.choose}
+      {...(autoComplete ? { autoComplete } : {})}
+      onOpenChange={(next) => setOpen(next)}
+      onValueChange={(next) => {
+        const v = next === null || next === NONE ? "" : next;
+        onChange(v);
+        onCommit(v);
+      }}
+    >
+      <SelectTrigger
+        aria-required={field.required ? "true" : undefined}
+        onBlur={(e) => {
+          // Leaving the line without a choice checks it, as blur does for typed lines (R06.4.3).
+          if (!open && !intoPopup(e)) onCommit(value);
+        }}
+      >
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
 /**
  * One ledger line (R06.4.2): the Field wrapper with a visible label, the word "required" where it applies, the
  * field's description, the plain error under the control linked by aria-describedby, and the autocomplete token.
  * The control is the mock's `.s-where` underline, set on paper; entries are typed in the mono face.
  */
-export function LedgerField({ input, value, error, good, disabled = false, autoComplete, description, onChange, onCommit }: LedgerFieldProps) {
+export function LedgerField({ input, value, error, good, disabled = false, autoComplete, notice, onChange, onCommit }: LedgerFieldProps) {
   const { field } = input;
   const invalid = error !== undefined;
-  const help = description ?? field.description;
-  const state = invalid ? "invalid" : good ? "good" : "blank";
+  const state = lineState(invalid, good);
   return (
-    <Field
-      data-part="line"
-      data-key={input.key}
-      data-type={field.type}
-      data-state={state}
-      invalid={invalid}
-      disabled={disabled}
-      name={input.key}
-    >
+    <Field data-part="line" data-key={input.key} data-type={field.type} data-state={state} invalid={invalid} disabled={disabled} name={input.key}>
       <FieldLabel data-part="label">
         {field.label}
         {field.required ? (
@@ -76,32 +130,12 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
       </FieldLabel>
       <span data-part="ink">
         {field.type === "select" ? (
-          <Select<string>
-            value={value === "" ? null : value}
-            items={(field.options ?? []).map((o) => ({ value: o.value, label: o.label }))}
-            placeholder={ledgerCopy.choose}
-            {...(autoComplete ? { autoComplete } : {})}
-            onValueChange={(next) => {
-              const v = next ?? "";
-              onChange(v);
-              onCommit(v);
-            }}
-          >
-            <SelectTrigger aria-required={field.required ? "true" : undefined}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {(field.options ?? []).map((o) => (
-                <SelectItem key={o.value} value={o.value}>
-                  {o.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <ListControl field={field} value={value} {...(autoComplete ? { autoComplete } : {})} onChange={onChange} onCommit={onCommit} />
         ) : (
           <Input
             type={INPUT_TYPE[field.type]}
-            {...(field.type === "number" ? { inputMode: "decimal" as const } : {})}
+            {...(field.type === "number" || field.type === "date" ? { inputMode: INPUT_MODE[field.type] } : {})}
+            {...(field.type === "date" ? { placeholder: ledgerCopy.datePattern } : {})}
             {...(autoComplete ? { autoComplete } : {})}
             spellCheck={false}
             aria-required={field.required ? "true" : undefined}
@@ -110,9 +144,10 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
             onBlur={(e) => onCommit(e.currentTarget.value)}
           />
         )}
-        {good ? <PenStroke length={field.type === "select" ? (field.options?.find((o) => o.value === value)?.label.length ?? value.length) : value.trim().length} /> : null}
+        {state === "good" ? <PenStroke length={shownLength(field, value)} /> : null}
       </span>
-      {help ? <FieldDescription data-part="help">{help}</FieldDescription> : null}
+      {field.description ? <FieldDescription data-part="help">{field.description}</FieldDescription> : null}
+      {notice ? <FieldDescription data-part="help">{notice}</FieldDescription> : null}
       {invalid ? (
         <FieldError match data-part="error">
           <InkBlot />

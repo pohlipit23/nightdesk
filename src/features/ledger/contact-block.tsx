@@ -11,6 +11,8 @@ export interface ContactBlockProps {
   line(key: string): LineState;
   /** True until the guests are saved: the Worker takes a contact only from travelers_saved (R06.4 reconciliation). */
   locked: boolean;
+  /** True while a save or the price check is on its way: the lines wait, so what is sent is what is shown. */
+  busy?: boolean;
   /** A message for the whole section, in a role="alert" note at its top. */
   sectionError: string | null;
   onChange(key: string, value: string): void;
@@ -21,10 +23,10 @@ export interface ContactBlockProps {
  * "Booking contact" (R06.4.7): where the booking provider writes. The email line carries the notice that the
  * confirmation goes to that address. Disabled, with the note "Save the guests first", until the guests are saved.
  */
-export function ContactBlock({ inputs, line, locked, sectionError, onChange, onCommit }: ContactBlockProps) {
+export function ContactBlock({ inputs, line, locked, busy = false, sectionError, onChange, onCommit }: ContactBlockProps) {
   const noteId = useId();
   return (
-    <FieldSet data-part="section" data-section="contact" disabled={locked}>
+    <FieldSet data-part="section" data-section="contact" disabled={locked} aria-describedby={locked ? noteId : undefined}>
       <FieldLegend data-part="section-legend">
         <span data-part="costume">{ledgerCopy.contact.legend}</span>{" "}
         <span data-part="plain">{ledgerCopy.contact.plain}</span>
@@ -35,7 +37,7 @@ export function ContactBlock({ inputs, line, locked, sectionError, onChange, onC
         </FieldDescription>
       ) : null}
       {sectionError !== null ? (
-        <p role="alert" data-part="section-error">
+        <p role="alert" data-part="section-error" tabIndex={-1}>
           {sectionError}
         </p>
       ) : null}
@@ -49,9 +51,10 @@ export function ContactBlock({ inputs, line, locked, sectionError, onChange, onC
               value={s.value}
               error={s.error}
               good={s.good}
-              disabled={locked}
-              {...(input.field.autocomplete ? { autoComplete: input.field.autocomplete } : {})}
-              {...(input.field.type === "email" ? { description: ledgerCopy.emailNotice } : {})}
+              disabled={locked || busy}
+              // The contact may be someone other than the lead guest, so autofill treats it as its own person.
+              {...(input.field.autocomplete ? { autoComplete: `section-contact ${input.field.autocomplete}` } : {})}
+              {...(input.field.type === "email" ? { notice: ledgerCopy.emailNotice } : {})}
               onChange={(v) => onChange(input.key, v)}
               onCommit={(v) => onCommit(input.key, v)}
             />

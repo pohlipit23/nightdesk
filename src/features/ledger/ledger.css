@@ -106,6 +106,8 @@
   font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
   letter-spacing: var(--nd-tracking-caps);
   text-transform: uppercase;
+  /* Room names come from the partner with no length limit. */
+  overflow-wrap: anywhere;
 }
 
 /* A floated legend sits in the set's flow; the next part starts on its own row. */

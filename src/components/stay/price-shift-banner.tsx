@@ -16,6 +16,7 @@ export interface PriceShiftBannerProps {
   noteId: string;
   /** "Accept new price", where focus goes when Escape closes the dialog. */
   acceptRef?: Ref<HTMLButtonElement>;
+  busy?: boolean;
   now?: () => number;
 }
 
@@ -25,18 +26,30 @@ export interface PriceShiftBannerProps {
  * same two answers. The dialog opens over it; Escape closes the dialog and leaves this. Its note tells the guest
  * why every forward action on the page is held.
  */
-export function PriceShiftBanner({ change, onAccept, onChoose, error, noteId, acceptRef, now }: PriceShiftBannerProps) {
-  const headingId = useId();
+export function PriceShiftBanner({ change, onAccept, onChoose, error, noteId, acceptRef, busy = false, now }: PriceShiftBannerProps) {
+  const nameId = useId();
+  const nowId = useId();
   return (
-    <section data-slot="price-shift-banner" aria-labelledby={headingId}>
-      <h2 id={headingId} data-part="title">
-        <span data-part="costume">{copy.title}</span> <span data-part="plain">{copy.region}</span>
+    <section data-slot="price-shift-banner" aria-labelledby={nameId}>
+      <h2 data-part="title">
+        <span data-part="costume">{copy.title}</span>{" "}
+        <span id={nameId} data-part="plain">
+          {copy.region}
+        </span>
       </h2>
-      <PriceFigures change={change} compact />
+      <PriceFigures change={change} compact nowId={nowId} />
       <p id={noteId} data-part="lock-note">
         {copy.lockNote}
       </p>
-      <PriceActions acceptRef={acceptRef} onAccept={onAccept} onChoose={onChoose} error={error} {...(now ? { now } : {})} />
+      <PriceActions
+        acceptRef={acceptRef}
+        onAccept={onAccept}
+        onChoose={onChoose}
+        error={error}
+        busy={busy}
+        describedBy={nowId}
+        {...(now ? { now } : {})}
+      />
     </section>
   );
 }

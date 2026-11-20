@@ -28,7 +28,9 @@ const apiError = (code: ApiClientError["body"]["code"], status: number, retryAft
 function Page({ locked, noteId }: { locked: boolean; noteId: string }) {
   return (
     <>
-      <h1 data-part="plate">Ledger body</h1>
+      <h1 data-part="plate" tabIndex={-1}>
+        Ledger body
+      </h1>
       <Button disabled={locked} focusableWhenDisabled aria-describedby={locked ? noteId : undefined}>
         Continue to payment
       </Button>
@@ -178,7 +180,8 @@ describe("the price shift", () => {
     await screen.findByRole("alertdialog");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-    const banner = screen.getByRole("region", { name: "The price has shifted Price change" });
+    const banner = screen.getByRole("region", { name: "Price change" });
+    expect(within(banner).getByRole("heading", { name: "The price has shifted Price change" })).toBeInTheDocument();
     expect(within(banner).getAllByRole("button").map((b) => b.textContent)).toEqual(["Accept new price", "Choose another room"]);
     await waitFor(() => expect(within(banner).getByRole("button", { name: "Accept new price" })).toHaveFocus());
     expect(screen.getByRole("button", { name: "Continue to payment" })).toHaveAttribute("aria-disabled", "true");
@@ -229,6 +232,61 @@ describe("the price shift", () => {
     expect(await screen.findByText("Hotel page")).toBeInTheDocument();
     expect(`${router.state.location.pathname}${router.state.location.search}`).toBe(hotelUrl(priceView()));
     expect(acknowledgePrice).not.toHaveBeenCalled();
+  });
+});
+
+describe("review fixes", () => {
+  it("keeps one deadline for a rate limit across Escape, and keeps the focused answer in place", async () => {
+    const acknowledgePrice = vi.fn(async () => {
+      throw apiError("rate_limited", 429, 10);
+    });
+    const { tick } = setup(priceView(), { acknowledgePrice });
+    const dialog = await screen.findByRole("alertdialog");
+    const accept = within(dialog).getByRole("button", { name: "Accept new price" });
+    await userEvent.click(accept);
+    const note = (root: HTMLElement) => root.querySelector('[data-part="note"]');
+    await waitFor(() => expect(note(dialog)).toHaveTextContent(/try again in 10 seconds/));
+    // The same button stays through the failure, so focus is not lost.
+    expect(accept).toBeInTheDocument();
+    tick(9000);
+    await waitFor(() => expect(note(dialog)).toHaveTextContent(/try again in 1 second\./));
+    await userEvent.keyboard("{Escape}");
+    const banner = await screen.findByRole("region", { name: "Price change" });
+    expect(note(banner)).toHaveTextContent(/try again in 1 second\./);
+  });
+
+  it("describes Accept by the new total, so the amount is heard on focus", async () => {
+    setup(priceView());
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByRole("button", { name: "Accept new price" })).toHaveAccessibleDescription(/^Now USD\s510$/);
+  });
+
+  it("waits on the loading notice while the stay settles from created to held", async () => {
+    const { then, getStay } = setup(sampleStayView({ state: "created" }));
+    then(sampleStayView({ state: "created" }), sampleStayView({ state: "held" }));
+    expect(await screen.findByText("Finding your stay")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Ledger body" }, { timeout: 6000 })).toBeInTheDocument();
+    expect(getStay).toHaveBeenCalledTimes(3);
+  }, 10_000);
+
+  it("starts a fresh countdown for a second rate limit", async () => {
+    const { tick, then } = setup(apiError("rate_limited", 429, 2));
+    then(apiError("rate_limited", 429, 2));
+    await screen.findByRole("heading", { name: "The spirits are restless" });
+    tick(2500);
+    const retry = () => screen.getByRole("button", { name: "Try again" });
+    await waitFor(() => expect(retry()).not.toHaveAttribute("aria-disabled"));
+    await userEvent.click(retry());
+    await waitFor(() => expect(retry()).toHaveAttribute("aria-disabled", "true"));
+  });
+
+  it("moves focus to the page heading when an accept from the banner keeps the guest here", async () => {
+    setup(priceView());
+    await screen.findByRole("alertdialog");
+    await userEvent.keyboard("{Escape}");
+    const banner = await screen.findByRole("region", { name: "Price change" });
+    await userEvent.click(within(banner).getByRole("button", { name: "Accept new price" }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Ledger body" })).toHaveFocus());
   });
 });
 

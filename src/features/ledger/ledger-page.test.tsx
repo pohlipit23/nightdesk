@@ -93,8 +93,8 @@ describe("the ledger's shape", () => {
     const second = screen.getByRole("group", { name: "Adult 2" });
     expect(within(second).getByRole("textbox", { name: /Given name/ })).toHaveAttribute("autocomplete", "section-guest2 given-name");
     const contact = screen.getByRole("group", { name: /Booking contact/ });
-    expect(within(contact).getByRole("textbox", { name: /Email address/ })).toHaveAttribute("autocomplete", "email");
-    expect(within(contact).getByRole("textbox", { name: /Phone number/ })).toHaveAttribute("autocomplete", "tel");
+    expect(within(contact).getByRole("textbox", { name: /Email address/ })).toHaveAttribute("autocomplete", "section-contact email");
+    expect(within(contact).getByRole("textbox", { name: /Phone number/ })).toHaveAttribute("autocomplete", "section-contact tel");
   });
 
   it("marks required lines in words and in ARIA, optional ones not at all", async () => {
@@ -322,6 +322,53 @@ describe("Continue to payment (R06.6.6)", () => {
     expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
     expect(document.querySelector('[data-slot="api-error-countdown"]')).toHaveTextContent("Too many requests. Try again in 8 seconds.");
     expect(screen.getByRole("button", { name: "Try again" })).toHaveAttribute("aria-disabled", "true");
+  });
+});
+
+describe("review fixes", () => {
+  it("keeps the Worker's rejection on a line until its value changes", async () => {
+    const api = fakeApi({
+      saveContact: vi.fn(async () => {
+        throw apiError("invalid_request", 400, { fields: { "c.email": "The booking system did not accept this detail." } });
+      }),
+    });
+    await renderLedger(savedView(), api);
+    await userEvent.click(screen.getByRole("button", { name: "Save contact" }));
+    const email = screen.getByRole("textbox", { name: /Email address/ });
+    await waitFor(() => expect(email).toHaveFocus());
+    await userEvent.tab();
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    await userEvent.type(email, "x");
+    expect(email).not.toHaveAttribute("aria-invalid", "true");
+  });
+
+  it("holds every action through a rate limit, not only Try again", async () => {
+    renderFlow(async () => {
+      throw apiError("rate_limited", 429, { retryAfter: 8 });
+    });
+    await cont();
+    await screen.findByRole("heading", { name: "The spirits are restless" });
+    for (const name of ["Save guests", "Continue to payment"]) expect(screen.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("asks for the details again when the price check answers 409 and the stay stays on the ledger", async () => {
+    renderFlow(async () => {
+      throw apiError("invalid_state", 409);
+    });
+    await cont();
+    expect(await screen.findByText(/asked for these details again/)).toBeInTheDocument();
+  });
+
+  it("fills saved children by age, whatever order they were saved in", async () => {
+    const search = { ...sampleStayView().search, rooms: [{ adults: 1, children: [7, 10] }] };
+    const saved: Traveler[] = [
+      { room: 0, type: "adult", values: { first_name: "Ada" } },
+      { room: 0, type: "child", age: 10, values: { first_name: "Ten" } },
+      { room: 0, type: "child", age: 7, values: { first_name: "Seven" } },
+    ];
+    await renderLedger(sampleStayView({ search, state: "travelers_saved", travelers: saved }));
+    const seven = screen.getByRole("group", { name: "Child 1, age 7" });
+    expect(within(seven).getByRole("textbox", { name: /Given name/ })).toHaveValue("");
   });
 });
 

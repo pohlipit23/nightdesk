@@ -281,7 +281,13 @@
     line-height: var(--nd-leading-snug);
   }
 
+  /* Two lines at most when closed; the full names are in the details. */
   [data-slot="stay-summary"] [data-part="bar-stay"] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
     color: var(--nd-bone-dim);
     font-size: var(--nd-text-1);
     overflow-wrap: anywhere;
@@ -386,6 +392,9 @@
 
 [data-slot="price-figures"] [data-part="difference"] dd {
   font-weight: var(--nd-weight-semibold);
+  /* The phrase may wrap on a narrow screen; the amount itself keeps the code and digits together. */
+  white-space: normal;
+  text-align: end;
 }
 
 [data-slot="price-figures"][data-compact] {
@@ -489,5 +498,27 @@
 
   [data-slot="price-shift-banner"] [data-slot="price-actions"] [data-part="row"] > [data-slot="button"] {
     flex: 0 1 auto;
+  }
+}
+
+/* A focused line is never left under the pinned summary bar or the sticky price banner. */
+@media (width < 45rem) {
+  :root:has([data-slot="stay-scene"] [data-slot="stay-summary"]) {
+    scroll-padding-block-end: calc(var(--nd-space-8) + var(--nd-space-7));
+  }
+}
+
+:root:has([data-slot="price-shift-banner"]) {
+  scroll-padding-block-start: calc(var(--nd-space-8) * 2);
+}
+
+/* On a short screen the banner scrolls with the page rather than taking a fixed share of it. */
+@media (height < 40rem) {
+  [data-slot="price-shift-banner"] {
+    position: static;
+  }
+
+  :root:has([data-slot="price-shift-banner"]) {
+    scroll-padding-block-start: 0;
   }
 }

@@ -1,10 +1,10 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import type { Money } from "../../../shared/schemas/search";
 import type { PriceChange, StayView } from "../../../shared/schemas/stay";
 import { ApiErrorState } from "../../app/api-error-state";
 import type { ApiErrorKind } from "../../app/api-error-kind";
-import { classifyApiError } from "../../app/api-error-kind";
+import { classifyApiError, DEFAULT_RETRY_AFTER_SEC } from "../../app/api-error-kind";
 import { ApiClientError } from "../../lib/api/client";
 import { acknowledgePrice as defaultAcknowledgePrice } from "../../lib/api/stays";
 import { hotelUrl } from "../../lib/stay/hotel-url";
@@ -55,8 +55,12 @@ export interface StayGateProps {
 
 const PAGE_TITLE: Readonly<Record<StayPage, string>> = { ledger: "Guest details", payment: "Payment" };
 
-// created and prebooked never rest in phase 1; if one is read, the stay is read again after this pause.
+// created and prebooked never rest in phase 1; while one is read, the stay is read again after each pause, a
+// bounded number of times, and the guest sees the loading notice meanwhile.
 const SETTLE_MS = 1_500;
+const SETTLE_READS = 8;
+// The stay API's own limit for retryAfter (R06.10.8), kept whole instead of the shorter shell-wide cap.
+const MAX_STAY_RETRY_AFTER_SEC = 3600;
 
 /** One mutation at a time: a task started while another runs is refused at once. */
 export function createRunGuard(onBusy: (busy: boolean) => void) {
@@ -81,6 +85,13 @@ function changeKey(change: PriceChange | null): string | null {
   return change === null ? null : `${change.previous.amount}:${change.current.amount}:${change.current.currency}:${change.resumeTo}`;
 }
 
+/** The wait a rate limit asks for, in whole seconds, from the stay API's body (up to an hour). */
+export function stayRetryAfter(err: unknown, fallback: number): number {
+  const raw = err instanceof ApiClientError ? err.body.retryAfter : undefined;
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback;
+  return Math.min(MAX_STAY_RETRY_AFTER_SEC, Math.max(0, Math.ceil(raw)));
+}
+
 function isInvalidState(err: unknown): boolean {
   return err instanceof ApiClientError && (err.status === 409 || err.body.code === "invalid_state");
 }
@@ -99,23 +110,21 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
   const navigate = useNavigate();
   const lockNoteId = useId();
   const bannerAccept = useRef<HTMLButtonElement>(null);
+  const scene = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [acceptError, setAcceptError] = useState<PriceAcceptError | null>(null);
+  const [announce, setAnnounce] = useState("");
+  const [afterAccept, setAfterAccept] = useState(0);
   const failures = useRef(0);
+  const [settleReads, setSettleReads] = useState(0);
+  // Each failed read gets its own number, so a second rate limit starts a fresh countdown.
+  const [seen, setSeen] = useState<{ error: ApiErrorKind | null; n: number }>({ error, n: 0 });
+  if (seen.error !== error) setSeen({ error, n: seen.n + 1 });
 
   const [{ run }] = useState(() => createRunGuard(setBusy));
 
-  const target: StayPage | null =
-    view === null
-      ? null
-      : status === "price"
-        ? view.priceChange?.resumeTo === "ready_for_payment"
-          ? "payment"
-          : "ledger"
-        : status === "ledger" || status === "payment"
-          ? status
-          : null;
+  const target = pageFor(status, view);
 
   useEffect(() => {
     if (status === "not_found") document.title = `${stayCopy.notFound.plain} - Night Desk`;
@@ -123,19 +132,31 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
     else document.title = `${PAGE_TITLE[expect]} - Night Desk`;
   }, [status, expect]);
 
-  const resting = view?.state === "created" || view?.state === "prebooked";
+  // Re-arms after every read that is still unsettled (each read is a new view object), up to SETTLE_READS times.
+  const settling = view !== null && (view.state === "created" || view.state === "prebooked");
   useEffect(() => {
-    if (!resting) return;
-    const id = setTimeout(() => void refresh(), SETTLE_MS);
+    if (!settling || settleReads >= SETTLE_READS) return;
+    const id = setTimeout(() => {
+      setSettleReads((n) => n + 1);
+      void refresh();
+    }, SETTLE_MS);
     return () => clearTimeout(id);
-  }, [resting, refresh]);
+  }, [settling, settleReads, view, refresh]);
 
   const notFoundHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (status === "not_found") notFoundHeading.current?.focus();
   }, [status]);
 
-  if (status === "loading") {
+  // An accepted price that keeps the guest on this page removes the focused answer; focus goes to the page heading.
+  useEffect(() => {
+    if (afterAccept === 0) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body || !active.isConnected) scene.current?.querySelector<HTMLElement>("h1")?.focus();
+  }, [afterAccept]);
+
+  const unsettled = settling && settleReads < SETTLE_READS;
+  if (status === "loading" || unsettled) {
     return (
       <Scene presentation={presentation}>
         <div data-slot="stay-notice" data-kind="loading">
@@ -172,7 +193,7 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
   if (status === "error" || view === null || target === null) {
     return (
       <Scene presentation={presentation}>
-        <LoadFailed kind={error ?? { kind: "other" }} onRetry={refresh} now={d.now} />
+        <LoadFailed key={seen.n} kind={error ?? { kind: "other" }} onRetry={refresh} now={d.now} />
       </Scene>
     );
   }
@@ -190,21 +211,23 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
       try {
         const next = await d.acknowledgePrice(view.stayId, change.current);
         setAcceptError(null);
+        setAnnounce("");
         apply(next);
+        setAfterAccept((n) => n + 1);
       } catch (err) {
-        // A newer price was recorded meanwhile (R06.7.4): read it, and the dialog shows it.
+        // A newer price was recorded meanwhile (R06.7.4): read it, and the dialog shows it and says so.
         if (isInvalidState(err)) {
           setAcceptError(null);
           await refresh();
+          setAnnounce(stayCopy.price.changedAgain);
           return;
         }
-        const kind = classifyApiError(err);
         failures.current += 1;
-        setAcceptError(
-          kind.kind === "rate_limited"
-            ? { id: failures.current, kind: "rate_limited", retryAfter: kind.retryAfter }
-            : { id: failures.current, kind: "quiet" },
-        );
+        const id = failures.current;
+        if (classifyApiError(err).kind === "rate_limited") {
+          const seconds = stayRetryAfter(err, DEFAULT_RETRY_AFTER_SEC);
+          setAcceptError({ id, kind: "rate_limited", until: d.now() + seconds * 1000, seconds });
+        } else setAcceptError({ id, kind: "quiet" });
       }
     });
   };
@@ -214,7 +237,7 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
   const gate: StayGateApi = { view, apply, refresh, run, busy, locked, lockNoteId, now: d.now };
 
   return (
-    <Scene presentation={presentation}>
+    <Scene presentation={presentation} sceneRef={scene}>
       {change !== null ? (
         <PriceShiftBanner
           change={change}
@@ -223,6 +246,7 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
           error={dialogOpen ? null : acceptError}
           noteId={lockNoteId}
           acceptRef={bannerAccept}
+          busy={busy}
           now={d.now}
         />
       ) : null}
@@ -236,6 +260,7 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
           onChoose={choose}
           error={dialogOpen ? acceptError : null}
           pending={busy}
+          announce={announce}
           finalFocus={() => bannerAccept.current}
           now={d.now}
         />
@@ -244,33 +269,47 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
   );
 }
 
-function Scene({ presentation, children }: { presentation: string; children: ReactNode }) {
+/** The page a readable stay belongs on, or null when it is not one of the two pages. */
+function pageFor(status: string, view: StayView | null): StayPage | null {
+  if (view === null) return null;
+  if (status === "price") return view.priceChange?.resumeTo === "ready_for_payment" ? "payment" : "ledger";
+  if (status === "ledger" || status === "payment") return status;
+  return null;
+}
+
+function Scene({ presentation, children, sceneRef }: { presentation: string; children: ReactNode; sceneRef?: Ref<HTMLDivElement> }) {
   return (
-    <div data-slot="stay-scene" data-presentation={presentation}>
+    <div ref={sceneRef} data-slot="stay-scene" data-presentation={presentation}>
       {children}
     </div>
   );
 }
 
-/** A stay that could not be read: ApiErrorState for its three guest-facing kinds, else the plain failure. */
+/**
+ * A stay that could not be read: ApiErrorState for its three guest-facing kinds, else the plain failure. The
+ * notice takes focus when it appears, so the change of page is announced with its way out.
+ */
 function LoadFailed({ kind, onRetry, now }: { kind: ApiErrorKind; onRetry: () => Promise<void>; now: () => number }) {
   const headingId = useId();
-  if (kind.kind !== "other") {
-    return (
-      <div data-slot="stay-notice" data-kind="error">
-        <ApiErrorState kind={kind} onRetry={onRetry} now={now} />
-      </div>
-    );
-  }
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    box.current?.focus();
+  }, []);
   return (
-    <section data-slot="stay-notice" data-kind="error" aria-labelledby={headingId}>
-      <h2 id={headingId} data-slot="costume-heading">
-        <span data-slot="costume-name">{stayCopy.failed.costume}</span>{" "}
-        <span data-slot="costume-plain">{stayCopy.failed.plain}</span>
-      </h2>
-      <Button variant="primary" onClick={() => onRetry()}>
-        {stayCopy.failed.action}
-      </Button>
+    <section ref={box} tabIndex={-1} data-slot="stay-notice" data-kind="error" aria-label={stayCopy.failed.region}>
+      {kind.kind !== "other" ? (
+        <ApiErrorState kind={kind} onRetry={onRetry} now={now} />
+      ) : (
+        <>
+          <h2 id={headingId} data-slot="costume-heading">
+            <span data-slot="costume-name">{stayCopy.failed.costume}</span>{" "}
+            <span data-slot="costume-plain">{stayCopy.failed.plain}</span>
+          </h2>
+          <Button variant="primary" onClick={() => onRetry()}>
+            {stayCopy.failed.action}
+          </Button>
+        </>
+      )}
     </section>
   );
 }
