@@ -16,6 +16,7 @@ import {
   MESSAGES,
   PARTY_MISMATCH_KEY,
   autocompleteFor,
+  offerFitsSearch,
   expectedTravelers,
   isEnvelopeErrorKey,
   latestTodayIso,
@@ -68,7 +69,7 @@ describe("validateValue", () => {
     expect(validateValue(phone, "1234567")).toBeNull();
     expect(validateValue(phone, "+44 7700-900 123")).toBeNull();
     expect(validateValue(phone, "123456789012345")).toBeNull();
-    for (const bad of ["123456", "1234567890123456", "12+34567", "(0)1234567", "phone"]) {
+    for (const bad of ["123456", "1234567890123456", "12+34567", "(0)1234567", "phone", "123\n4567", "123\t4567"]) {
       expect(validateValue(phone, bad)).toBe("Phone number - use 7 to 15 digits, with + for the country code if you like.");
     }
   });
@@ -199,6 +200,9 @@ describe("travelers", () => {
   it("answers the party message when the offer has fewer rooms than the search", () => {
     const travelers = filled();
     expect(validateTravelers(fields, travelers, search, [{ idx: 3 }])).toEqual({ [PARTY_MISMATCH_KEY]: MESSAGES.party() });
+    expect(validateTravelers(fields, travelers, search, [{ idx: 3 }, { idx: 5 }, { idx: 7 }])).toEqual({ [PARTY_MISMATCH_KEY]: MESSAGES.party() });
+    expect(offerFitsSearch(search, offerRooms)).toBe(true);
+    expect(offerFitsSearch(search, [{ idx: 3 }, { idx: 3 }])).toBe(false);
   });
 });
 
@@ -211,6 +215,7 @@ describe("field list contract", () => {
     ["a repeated key in one scope", { fields: [given, given] }],
     ["a traveler field named after an envelope key", { fields: [field({ key: "room" })] }],
     ["a select with no options", { fields: [field({ key: "title", type: "select" })] }],
+    ["a select whose only option is longer than its limit", { fields: [field({ key: "title", type: "select", maxLength: 1, options: [{ value: "Mr", label: "Mr" }] })] }],
     ["an option value with outer spaces", { fields: [field({ key: "title", type: "select", options: [{ value: " Mr", label: "Mr" }] })] }],
     ["41 fields in one scope", { fields: Array.from({ length: 41 }, (_, i) => field({ key: `k${i}`, required: false })) }],
   ])("rejects %s", (_name, list) => {
@@ -300,7 +305,7 @@ describe("properties", () => {
           let n = 0;
           const next = () => pool[n++ % pool.length] ?? "";
           const search = { rooms };
-          const offerRooms = idxs.map((idx) => ({ idx }));
+          const offerRooms = idxs.slice(0, rooms.length).map((idx) => ({ idx }));
           const travelers = expectedTravelers(search, offerRooms).map((t) => ({
             ...t,
             values: Object.fromEntries(travelerFields.map((f) => [f.key, next()])),

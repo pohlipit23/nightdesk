@@ -49,5 +49,6 @@ describe("hotelUrl", () => {
 
   it("encodes a hotel id so it cannot add a path segment", () => {
     expect(hotelUrl({ ...view, hotel: { id: "a/b?c", name: null } }).startsWith("/hotel/a%2Fb%3Fc?")).toBe(true);
+    expect(hotelUrl({ ...view, hotel: { id: "..", name: null } })).toBe("/");
   });
 });

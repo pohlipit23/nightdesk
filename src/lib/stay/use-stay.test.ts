@@ -4,7 +4,7 @@ import type { StayView } from "../../../shared/schemas/stay";
 import { createClock, createFakeTimers } from "../../../shared/testing/helpers";
 import { SAMPLE_STAY_ID, sampleStayView } from "../../../shared/testing/stay-view";
 import { ApiClientError } from "../api/client";
-import { useStay, type UseStayDeps } from "./use-stay";
+import { HOLD_CHECK_MS, RECONCILE_MS, useStay, type UseStayDeps } from "./use-stay";
 
 const T0 = Date.UTC(2026, 10, 20, 12);
 const IN_30_MIN = new Date(T0 + 30 * 60_000).toISOString();
@@ -82,14 +82,74 @@ describe("useStay", () => {
     expect(timers.pending()).toBe(0);
   });
 
-  it("stays lapsed when the server has not caught up yet", async () => {
-    const { hook, timers } = setup([sampleStayView({ expiresAt: IN_30_MIN }), sampleStayView({ expiresAt: IN_30_MIN })]);
+  it("stays lapsed when the server has not caught up, asks once more, and does not poll", async () => {
+    const { hook, timers, getStay } = setup([
+      sampleStayView({ expiresAt: IN_30_MIN }),
+      sampleStayView({ expiresAt: IN_30_MIN }),
+      sampleStayView({ expiresAt: IN_30_MIN }),
+    ]);
     await waitFor(() => expect(hook.result.current.status).toBe("ledger"));
     act(() => timers.advance(30 * 60_000));
-    await waitFor(() => expect(hook.result.current.view).not.toBeNull());
     await act(async () => {});
     expect(hook.result.current.status).toBe("lapse");
+    expect(getStay).toHaveBeenCalledTimes(2);
+    act(() => timers.advance(RECONCILE_MS));
+    await act(async () => {});
+    expect(getStay).toHaveBeenCalledTimes(3);
+    expect(hook.result.current.status).toBe("lapse");
     expect(timers.pending()).toBe(0);
+  });
+
+  it("reconciles a stay that is already overdue on first load", async () => {
+    const past = new Date(T0 - 1).toISOString();
+    const { hook, timers, getStay } = setup([sampleStayView({ expiresAt: past }), sampleStayView({ state: "expired", expiresAt: past })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("lapse"));
+    act(() => timers.advance(RECONCILE_MS));
+    await waitFor(() => expect(hook.result.current.view?.state).toBe("expired"));
+    expect(getStay).toHaveBeenCalledTimes(2);
+    expect(timers.pending()).toBe(0);
+  });
+
+  it("notices a wall clock that jumps forward within a minute", async () => {
+    const { hook, timers, clock } = setup([sampleStayView({ expiresAt: IN_30_MIN }), sampleStayView({ state: "expired", expiresAt: IN_30_MIN })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("ledger"));
+    clock.advance(40 * 60_000);
+    act(() => timers.advance(HOLD_CHECK_MS));
+    expect(hook.result.current.status).toBe("lapse");
+  });
+
+  it("keeps a retryAfter above two minutes for the countdown", async () => {
+    const { hook } = setup([apiError(429, "rate_limited", 300)]);
+    await waitFor(() => expect(hook.result.current.status).toBe("error"));
+    expect(hook.result.current.error).toEqual({ kind: "rate_limited", retryAfter: 300 });
+  });
+
+  it("never shows an earlier visit's snapshot when coming back to a stay", async () => {
+    const other = "ffffffff-2222-4333-8444-555555555555";
+    const { hook, getStay } = setup([sampleStayView({ state: "ready_for_payment", expiresAt: IN_30_MIN })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("payment"));
+    getStay.mockImplementation(() => new Promise<StayView>(() => {}));
+    hook.rerender({ stayId: other });
+    hook.rerender({ stayId: SAMPLE_STAY_ID });
+    expect(hook.result.current.status).toBe("loading");
+    expect(hook.result.current.view).toBeNull();
+  });
+
+  it("a captured refresh for the previous stay does not stall the current one", async () => {
+    const other = "ffffffff-2222-4333-8444-555555555555";
+    const { hook, getStay } = setup([sampleStayView({ expiresAt: IN_30_MIN })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("ledger"));
+    const refreshFirst = hook.result.current.refresh;
+    let release: (v: StayView) => void = () => {};
+    getStay.mockImplementationOnce(() => new Promise<StayView>((resolve) => (release = resolve)));
+    hook.rerender({ stayId: other });
+    await act(() => refreshFirst());
+    await act(async () => {
+      release(sampleStayView({ stayId: other, state: "contact_saved", expiresAt: IN_30_MIN }));
+    });
+    expect(hook.result.current.status).toBe("ledger");
+    expect(hook.result.current.view?.stayId).toBe(other);
+    expect(getStay).toHaveBeenCalledTimes(2);
   });
 
   it("keeps the lapse when the re-read at expiry fails", async () => {
@@ -155,7 +215,8 @@ describe("useStay", () => {
   it("is lapsed at once when the hold already passed on load", async () => {
     const { hook, timers } = setup([sampleStayView({ expiresAt: new Date(T0 - 1).toISOString() })]);
     await waitFor(() => expect(hook.result.current.status).toBe("lapse"));
-    expect(timers.pending()).toBe(0);
+    // Only the one reconciling read is pending, no lapse timer.
+    expect(timers.pending()).toBe(1);
   });
 
   it("sets no lapse timer for terminal states", async () => {

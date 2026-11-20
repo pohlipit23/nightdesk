@@ -107,6 +107,30 @@ describe("stays client", () => {
     ]);
   });
 
+  it("sends trimmed values, as the rules check them", async () => {
+    const { api, sent } = setup(okView);
+    await api.saveTravelers(SAMPLE_STAY_ID, [{ room: 0, type: "adult", values: { first_name: "  Ada " } }]);
+    await api.saveContact(SAMPLE_STAY_ID, { values: { email: ` ${"e".repeat(240)}@example.test ` } });
+    expect(sent[0]?.body).toEqual({ travelers: [{ room: 0, type: "adult", values: { first_name: "Ada" } }] });
+    expect(sent[1]?.body).toEqual({ values: { email: `${"e".repeat(240)}@example.test` } });
+  });
+
+  it("rejects a view for another stay than the one asked for", async () => {
+    const { api } = setup(() => Response.json({ data: sampleStayView({ stayId: "ffffffff-2222-4333-8444-555555555555" }) }));
+    await expect(api.getStay(SAMPLE_STAY_ID)).rejects.toMatchObject({ body: { code: "internal" } });
+    await expect(api.prebook(SAMPLE_STAY_ID)).rejects.toMatchObject({ body: { code: "internal" } });
+  });
+
+  it("keeps a custom abort reason", async () => {
+    const reason = new TypeError("left the page");
+    const controller = new AbortController();
+    const api = createStaysApi(async () => {
+      controller.abort(reason);
+      throw reason;
+    });
+    await expect(api.getStay(SAMPLE_STAY_ID, controller.signal)).rejects.toBe(reason);
+  });
+
   it("throws ApiClientError carrying the field map", async () => {
     const error = { code: "invalid_request", message: "Check the marked details.", fields: { "c.email": "Enter a valid email address" }, correlationId: "c1" };
     const { api } = setup(() => Response.json({ error }, { status: 400 }));

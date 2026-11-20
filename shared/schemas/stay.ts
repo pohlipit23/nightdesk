@@ -151,7 +151,8 @@ export const CreateStayRequestSchema = z.strictObject({
   propertyId: z.string().min(1).max(128),
   // Session-bound form issued by the search routes.
   searchId: z.string().min(1).max(512),
-  offerId: z.string().min(1).max(256),
+  // Partner offer ids are opaque; the rooms endpoint publishes them unbounded, so allow generous length here.
+  offerId: z.string().min(1).max(1024),
   search: CreateStaySearchSchema,
 });
 export type CreateStayRequest = z.infer<typeof CreateStayRequestSchema>;
@@ -191,7 +192,9 @@ export const FieldsResponseSchema = z
       if (f.scope === "traveler" && RESERVED_TRAVELER_KEYS.includes(f.key)) {
         ctx.addIssue({ code: "custom", path: ["fields", i, "key"], message: "reserved" });
       }
-      if (f.type === "select" && (f.options === undefined || f.options.length === 0)) {
+      // A select needs at least one choice the rules accept, so a required one can always be filled.
+      const limit = Math.min(f.maxLength ?? MAX_VALUE_LENGTH, MAX_VALUE_LENGTH);
+      if (f.type === "select" && !(f.options ?? []).some((o) => o.value.length <= limit)) {
         ctx.addIssue({ code: "custom", path: ["fields", i, "options"], message: "no_options" });
       }
     });
@@ -229,5 +232,23 @@ export const StayViewSchema = z.strictObject({
   contact: ContactSchema.nullable(),
   priceChange: PriceChangeSchema.nullable(),
   failure: StayFailureSchema.nullable(),
-});
+})
+  // The machine's invariants, checked where the view leaves the Worker and where the SPA reads it: the price dialog
+  // and the payment page can rely on them (P06.5).
+  .superRefine((v, ctx) => {
+    const same = (a: { amount: number; currency: string }, b: { amount: number; currency: string }) =>
+      a.amount === b.amount && a.currency.toUpperCase() === b.currency.toUpperCase();
+    if (v.total.currency.toUpperCase() !== v.acknowledgedTotal.currency.toUpperCase()) {
+      ctx.addIssue({ code: "custom", path: ["acknowledgedTotal", "currency"], message: "currency_mismatch" });
+    }
+    if (v.state === "price_changed") {
+      if (v.priceChange === null) ctx.addIssue({ code: "custom", path: ["priceChange"], message: "missing" });
+      else if (!same(v.priceChange.current, v.total) || !same(v.priceChange.previous, v.acknowledgedTotal)) {
+        ctx.addIssue({ code: "custom", path: ["priceChange"], message: "totals" });
+      }
+    }
+    if (v.state === "ready_for_payment" && !same(v.total, v.acknowledgedTotal)) {
+      ctx.addIssue({ code: "custom", path: ["acknowledgedTotal"], message: "unacknowledged" });
+    }
+  });
 export type StayView = z.infer<typeof StayViewSchema>;

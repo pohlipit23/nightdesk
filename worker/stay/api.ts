@@ -59,7 +59,11 @@ export type ReserveResult = { ok: true } | { ok: false; retryAfter: number };
  */
 export interface StayRegistryApi {
   reserve(stayId: string, now: number): ReserveResult;
-  /** Answers whether the stay is now counted with its real expiry. */
+  /**
+   * Answers whether the stay is now counted with its real expiry. The route calls it after a 201; StaySession.create
+   * should also call it (registryName(ownerDigest)) before it answers, so the slot is reconciled durably even if the
+   * route's call is lost. Repeating it with the same expiry is harmless.
+   */
   setExpiry(stayId: string, expiresAt: number, now: number): boolean;
   /** The stay failed or expired: it no longer counts as open. */
   close(stayId: string, now: number): void;

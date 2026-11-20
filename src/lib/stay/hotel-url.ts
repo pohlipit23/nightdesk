@@ -8,6 +8,8 @@ import { hotelHref } from "../handoff/hotel-nav-state";
  * form prefilled.
  */
 export function hotelUrl(view: Pick<StayView, "hotel" | "search">): string {
+  // hotelHref cannot keep "." or ".." as a path segment; such an id has no hotel page, so go to the front desk.
+  if (view.hotel.id === "." || view.hotel.id === "..") return "/";
   const { checkIn, checkOut, rooms, currency } = view.search;
   return hotelHref(view.hotel.id, {
     checkIn,

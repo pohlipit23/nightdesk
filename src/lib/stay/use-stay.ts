@@ -24,7 +24,10 @@ export interface UseStayResult {
   error: ApiErrorKind | null;
   /** Re-reads the stay. Resolves when the new state is in place; never rejects. */
   refresh(): Promise<void>;
-  /** Takes the view a mutation returned (save, prebook, acknowledge). */
+  /**
+   * Takes the view a mutation returned (save, prebook, acknowledge). Callers run one mutation per stay at a time
+   * (the page disables its forward actions while one is pending), so results arrive in the order they were made.
+   */
   apply(view: StayView): void;
 }
 
@@ -33,8 +36,13 @@ const browserTimers: StayTimers = {
   clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-// setTimeout cannot wait longer than this. A hold never lasts that long (at most 24 hours).
-const MAX_TIMER_MS = 2_147_483_647;
+// The hold clock wakes at least this often, so a wall clock that jumps forward is noticed within a minute.
+export const HOLD_CHECK_MS = 60_000;
+// When the guest's clock says the hold has lapsed but the server still reports it open (its alarm has not run yet),
+// the stay is read once more after this delay, then left on the lapse page.
+export const RECONCILE_MS = 5_000;
+// The stay API's own limit for retryAfter (R06.10.8), kept whole instead of the shorter shell-wide cap.
+const MAX_STAY_RETRY_AFTER_SEC = 3600;
 
 // `lapsed` is the hold clock's verdict on the guest's side; once true it wins over a failed re-read.
 type Snapshot =
@@ -48,6 +56,14 @@ function isLapsed(view: StayView, now: number): boolean {
 
 function isNotFound(err: unknown): boolean {
   return err instanceof ApiClientError && (err.status === 404 || err.body.code === "not_found");
+}
+
+function errorKind(err: unknown): ApiErrorKind {
+  const kind = classifyApiError(err);
+  if (kind.kind === "rate_limited" && err instanceof ApiClientError && typeof err.body.retryAfter === "number" && Number.isFinite(err.body.retryAfter)) {
+    return { kind: "rate_limited", retryAfter: Math.min(MAX_STAY_RETRY_AFTER_SEC, Math.max(0, Math.ceil(err.body.retryAfter))) };
+  }
+  return kind;
 }
 
 /**
@@ -64,47 +80,72 @@ export function useStay(stayId: string, deps: UseStayDeps = {}): UseStayResult {
     timers: deps.timers ?? browserTimers,
   }));
   const [snap, setSnap] = useState<Snapshot | null>(null);
+  // A new stay id starts from loading: nothing from an earlier visit to any stay is shown while it loads.
+  const [shownId, setShownId] = useState(stayId);
+  if (shownId !== stayId) {
+    setShownId(stayId);
+    setSnap(null);
+  }
   const seq = useRef(0);
-  // The stay the hook shows now. Callbacks made for an earlier id compare against it, so a late answer for stay A
-  // can never disturb stay B.
-  const active = useRef(stayId);
-  useEffect(() => {
-    active.current = stayId;
-  }, [stayId]);
+  // One lifecycle per shown stay: its id and the signal every read of it uses. Cleanup aborts all of them, so no
+  // callback from an earlier stay or an unmounted page can change state or start a read.
+  const life = useRef<{ id: string; signal: AbortSignal } | null>(null);
+  const reconciled = useRef(new Set<string>());
 
-  // State changes only in promise callbacks, never synchronously, so the load can start from an effect.
   const load = useCallback(
-    (id: string, signal?: AbortSignal): Promise<void> => {
-      const n = ++seq.current;
-      const stale = () => n !== seq.current || signal?.aborted === true || active.current !== id;
-      // The executor runs getStay at once; a synchronous throw becomes a rejection like any other failure.
-      return new Promise<StayView>((resolve) => resolve(d.getStay(id, signal))).then(
-        (view) => {
-          if (!stale()) setSnap({ id, kind: "ready", view, lapsed: isLapsed(view, d.now()) });
-        },
-        (err: unknown) => {
-          if (stale()) return;
-          if (isNotFound(err)) {
-            setSnap({ id, kind: "not_found" });
-            return;
-          }
-          const error = classifyApiError(err);
-          setSnap((prev) => {
-            const kept = prev?.id === id && prev.kind !== "not_found" ? prev : null;
-            const view = kept?.view ?? null;
-            const lapsed = (kept?.lapsed ?? false) || (view !== null && isLapsed(view, d.now()));
-            return { id, kind: "error", error, view, lapsed };
-          });
-        },
-      );
+    (first: string): Promise<void> => {
+      // Named inner function so the one reconciling read can call it again.
+      const run = (id: string): Promise<void> => {
+        const current = life.current;
+        if (current === null || current.id !== id || current.signal.aborted) return Promise.resolve();
+        const { signal } = current;
+        const n = ++seq.current;
+        const stale = () => n !== seq.current || signal.aborted;
+        // The executor runs getStay at once; a synchronous throw becomes a rejection like any other failure.
+        return new Promise<StayView>((resolve) => resolve(d.getStay(id, signal))).then(
+          (view) => {
+            if (stale()) return;
+            const lapsed = isLapsed(view, d.now());
+            setSnap({ id, kind: "ready", view, lapsed });
+            // The guest's clock says lapsed but the server still says open: ask once more for its verdict, once per
+            // deadline, so an alarm that is a moment late is still reflected without a polling loop.
+            const key = `${id}|${view.expiresAt}`;
+            if (lapsed && !reconciled.current.has(key)) {
+              reconciled.current.add(key);
+              const handle = d.timers.set(() => void run(id), RECONCILE_MS);
+              signal.addEventListener("abort", () => d.timers.clear(handle), { once: true });
+            }
+          },
+          (err: unknown) => {
+            if (stale()) return;
+            if (isNotFound(err)) {
+              setSnap({ id, kind: "not_found" });
+              return;
+            }
+            const error = errorKind(err);
+            setSnap((prev) => {
+              const kept = prev?.id === id && prev.kind !== "not_found" ? prev : null;
+              const view = kept?.view ?? null;
+              const lapsed = (kept?.lapsed ?? false) || (view !== null && isLapsed(view, d.now()));
+              return { id, kind: "error", error, view, lapsed };
+            });
+          },
+        );
+      };
+      return run(first);
     },
     [d],
   );
 
   useEffect(() => {
     const controller = new AbortController();
-    void load(stayId, controller.signal);
-    return () => controller.abort();
+    const current = { id: stayId, signal: controller.signal };
+    life.current = current;
+    void load(stayId);
+    return () => {
+      controller.abort();
+      if (life.current === current) life.current = null;
+    };
   }, [stayId, load]);
 
   const current = snap?.id === stayId ? snap : null;
@@ -115,17 +156,17 @@ export function useStay(stayId: string, deps: UseStayDeps = {}): UseStayResult {
     if (watchedExpiry === null) return;
     let handle: unknown;
     const arm = () => {
+      // Wake at the deadline or within HOLD_CHECK_MS, whichever comes first, and re-read the guest's clock each time,
+      // so a clock that moved either way is caught.
       const ms = Math.max(0, msUntil(watchedExpiry, d.now()));
-      if (ms > MAX_TIMER_MS) return;
       handle = d.timers.set(() => {
-        // A timer can fire early if the system clock moved back; wait out the rest on the guest's clock.
         if (msUntil(watchedExpiry, d.now()) > 0) {
           arm();
           return;
         }
         setSnap((prev) => (prev?.id === stayId && prev.kind !== "not_found" ? { ...prev, lapsed: true } : prev));
         void load(stayId);
-      }, ms);
+      }, Math.min(ms, HOLD_CHECK_MS));
     };
     arm();
     return () => d.timers.clear(handle);
@@ -135,7 +176,7 @@ export function useStay(stayId: string, deps: UseStayDeps = {}): UseStayResult {
 
   const apply = useCallback(
     (view: StayView) => {
-      if (view.stayId !== stayId || active.current !== stayId) return;
+      if (view.stayId !== stayId || life.current?.id !== stayId) return;
       if (isLapsed(view, d.now())) {
         // The hold ran out while the mutation was on its way: show the lapse and ask the server for its verdict.
         setSnap({ id: stayId, kind: "ready", view, lapsed: true });

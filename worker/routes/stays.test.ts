@@ -96,6 +96,12 @@ async function createBody(sid: string, over: Record<string, unknown> = {}) {
   };
 }
 
+// A sample view whose search id is bound to the given session, as the object would return it.
+async function boundView(sid: string, over: Partial<StayView> = {}): Promise<StayView> {
+  const base = sampleStayView();
+  return sampleStayView({ search: { ...base.search, searchId: await bindSearchId("nd-search-0001", sid, SECRET) }, ...over });
+}
+
 async function registryFor(sid: string) {
   const ns = env.STAY_REGISTRY;
   return ns.get(ns.idFromName(registryName(await sessionDigest(sid))));
@@ -227,7 +233,7 @@ describe("paths that never reach a stay object", () => {
 describe("create against the stay object interface", () => {
   it("creates a stay: owner digest and unbound search id to the object, 201, fixture mark, slot kept until the hold lapses", async () => {
     const sid = newSid();
-    const view = sampleStayView({ stayId: "11111111-2222-4333-8444-555555555555", expiresAt: new Date(T0 + 30 * 60_000).toISOString() });
+    const view = await boundView(sid, { stayId: "11111111-2222-4333-8444-555555555555", expiresAt: new Date(T0 + 30 * 60_000).toISOString() });
     const stay = fakeStay({ create: async () => ok(view, 201) });
     const h = harness({ STAY_SESSION: stay.ns }, sid);
     const res = await h.request("POST", "/api/stays", await createBody(sid));
@@ -288,7 +294,7 @@ describe("create against the stay object interface", () => {
 
   it("still answers 201 when the registry cannot record the expiry, keeping the provisional slot", async () => {
     const sid = newSid();
-    const view = sampleStayView({ stayId: "11111111-2222-4333-8444-555555555555", expiresAt: new Date(T0 + 30 * 60_000).toISOString() });
+    const view = await boundView(sid, { stayId: "11111111-2222-4333-8444-555555555555", expiresAt: new Date(T0 + 30 * 60_000).toISOString() });
     const stay = fakeStay({ create: async () => ok(view, 201) });
     const registryCalls: string[] = [];
     const real = env.STAY_REGISTRY;
@@ -320,18 +326,48 @@ describe("create against the stay object interface", () => {
   });
 
   it("never sends a view with keys outside the shared schema", async () => {
-    const leaky = { ...sampleStayView(), shoppingId: "nd-fixture-cart.happy" } as unknown as StayView;
+    const sid = newSid();
+    const leaky = { ...(await boundView(sid)), shoppingId: "nd-fixture-cart.happy" } as unknown as StayView;
     const stay = fakeStay({ get: async () => ok(leaky) });
-    const h = harness({ STAY_SESSION: stay.ns });
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
     const res = await h.request("GET", `/api/stays/${SAMPLE_STAY_ID}`);
     expect(res.status).toBe(500);
     expect(await res.text()).not.toContain("nd-fixture-cart");
+  });
+
+  it("never sends a view of another stay or with a search id this session cannot use", async () => {
+    const sid = newSid();
+    const other = await boundView(sid, { stayId: "21111111-2222-4333-8444-555555555555" });
+    const foreign = sampleStayView();
+    const stay = fakeStay({ get: async () => ok(other), prebook: async () => ok(foreign) });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    expect((await h.request("GET", `/api/stays/${SAMPLE_STAY_ID}`)).status).toBe(500);
+    expect((await h.request("POST", `/api/stays/${SAMPLE_STAY_ID}/prebook`)).status).toBe(500);
+    log.mockRestore();
+  });
+
+  it("keeps the slot counted when a create answers a malformed view", async () => {
+    const sid = newSid();
+    const stay = fakeStay({ create: async () => ok({ ...(await boundView(sid)), state: "teleported" } as unknown as StayView, 201) });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    for (let i = 0; i < 3; i += 1) expect((await h.request("POST", "/api/stays", await createBody(sid))).status).toBe(500);
+    expect((await h.request("POST", "/api/stays", await createBody(sid))).status).toBe(429);
+    log.mockRestore();
+  });
+
+  it("answers 404 for a malformed id before looking at an oversized body", async () => {
+    const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+    const res = await h.request("PUT", "/api/stays/nope/contact", undefined, JSON.stringify({ values: { a: "x".repeat(MAX_STAY_BODY_BYTES) } }));
+    expect(res.status).toBe(404);
   });
 });
 
 describe("routes over the stay object interface", () => {
   it("passes the owner digest, body and correlation id, and wraps fields", async () => {
-    const view = sampleStayView();
+    const sid = newSid();
+    const view = await boundView(sid);
     const stay = fakeStay({
       get: async () => ok(view),
       fields: async () => ({ ok: true, status: 200, data: [{ key: "first_name", label: "Given name", scope: "traveler", required: true, type: "text", maxLength: 60, autocomplete: "given-name" }], fixture: false }),
@@ -340,7 +376,7 @@ describe("routes over the stay object interface", () => {
       prebook: async () => ok(view),
       acknowledge: async () => ok(view),
     });
-    const h = harness({ STAY_SESSION: stay.ns });
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
     const owner = await sessionDigest(h.sid);
     const base = `/api/stays/${SAMPLE_STAY_ID}`;
 

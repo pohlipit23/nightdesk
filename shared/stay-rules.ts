@@ -35,8 +35,8 @@ export interface KnownField {
 }
 
 // Labels, types, limits and autocomplete tokens for the partner keys Night Desk knows (R06.4.2, R06.10.5). The
-// partner sends no label text. Country options are attached by the Worker's option normalizer from its frozen
-// ISO 3166-1 list; a select without options accepts any non-empty value here.
+// partner sends no label text. The Worker's option normalizer attaches country options from its frozen ISO 3166-1
+// list before publishing the fields; every published select must have options (FieldsResponseSchema).
 export const KNOWN_FIELDS: Readonly<Record<string, KnownField>> = {
   title: { label: "Title", type: "select", options: TITLE_OPTIONS, autocomplete: "honorific-prefix" },
   first_name: { label: "Given name", type: "text", maxLength: 60, autocomplete: "given-name" },
@@ -115,7 +115,8 @@ function typeRule(field: FieldDef, value: string, ctx: RuleContext): string | nu
     case "email":
       return value.length <= EMAIL_MAX && EMAIL_PATTERN.test(value) ? null : MESSAGES.email();
     case "tel": {
-      const digits = value.replace(/[\s-]/g, "");
+      // Only spaces and hyphens are separators; tabs and line breaks are not.
+      const digits = value.replace(/[ -]/g, "");
       const count = digits.replace(/^\+/, "").length;
       return PHONE_PATTERN.test(digits) && count >= PHONE_MIN_DIGITS && count <= PHONE_MAX_DIGITS ? null : MESSAGES.tel(label);
     }
@@ -172,13 +173,20 @@ export function expectedTravelers(search: { rooms: readonly StayRoom[] }, offerR
   return out;
 }
 
+/**
+ * True when the offer books exactly one room per searched room, each with its own index. An offer that repeats an
+ * index cannot tell the partner which guests sleep where. When false no party can match, so the Ledger should show
+ * the form-level mismatch instead of a form.
+ */
+export function offerFitsSearch(search: { rooms: readonly StayRoom[] }, offerRooms: readonly OfferRoomRef[]): boolean {
+  return offerRooms.length === search.rooms.length && new Set(offerRooms.map((r) => r.idx)).size === offerRooms.length;
+}
+
 // R06.5.1, per room and in any order: every traveler names a booked offer room, each room holds the searched number
-// of adults and children, and an adult carries no age. Each searched room needs its own offer room index; an offer
-// that repeats one cannot tell the partner which guests sleep where.
+// of adults and children, and an adult carries no age.
 function partyMatches(search: { rooms: readonly StayRoom[] }, offerRooms: readonly OfferRoomRef[], travelers: readonly Traveler[]): boolean {
-  if (offerRooms.length < search.rooms.length) return false;
+  if (!offerFitsSearch(search, offerRooms)) return false;
   const booked = search.rooms.map((_, i) => roomIdx(offerRooms, i));
-  if (new Set(booked).size !== booked.length) return false;
   const rooms = new Set(booked);
   if (travelers.some((t) => !rooms.has(t.room) || (t.type === "adult" && t.age !== undefined))) return false;
   return search.rooms.every((room, i) => {

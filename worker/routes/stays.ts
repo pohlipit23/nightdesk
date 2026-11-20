@@ -1,12 +1,13 @@
-import { Hono } from "hono";
+import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import type { ZodError, ZodType } from "zod";
+import type { ZodError } from "zod";
 import { FIELD_ERROR_KEY_PATTERN } from "../../shared/errors";
-import { formatFirstIssue } from "../../shared/schemas/validation";
 import {
   AcknowledgePriceRequestSchema,
   CreateStayRequestSchema,
   FieldsResponseSchema,
+  MAX_TRAVELERS,
+  MAX_VALUE_KEYS,
   MAX_VALUE_LENGTH,
   PrebookRequestSchema,
   SaveContactRequestSchema,
@@ -14,6 +15,7 @@ import {
   StayIdParamSchema,
   StayViewSchema,
   type StayState,
+  type StayView,
 } from "../../shared/schemas/stay";
 import type { AppEnv } from "../index";
 import { errorResponse } from "../lib/errors";
@@ -25,6 +27,13 @@ import type { Ctx } from "./respond";
 
 export const STAY_NOT_FOUND_MESSAGE = "No such door on this floor.";
 export const TOO_MANY_STAYS_MESSAGE = "The desk can only hold three rooms for you. Wait until a hold lapses.";
+export const FIELD_TOO_LONG_MESSAGE = `Use at most ${MAX_VALUE_LENGTH} characters.`;
+export const FIELD_UNREADABLE_MESSAGE = "This detail cannot be read. Enter it again.";
+export const CHECK_FIELDS_MESSAGE = "Check the marked details.";
+
+// The largest schema-valid body, encoded at worst: a full travelers list where every value character is escaped by
+// JSON (6 bytes per UTF-16 unit), plus keys and punctuation. Anything bigger is refused before it is buffered.
+export const MAX_STAY_BODY_BYTES = MAX_TRAVELERS * (MAX_VALUE_KEYS * (64 + 8 + MAX_VALUE_LENGTH * 6) + 64) + 1024;
 
 export interface StayRouteOptions {
   /** Epoch ms. */
@@ -39,6 +48,7 @@ function staySession(env: Env, stayId: string): StaySessionApi {
   return ns.get(ns.idFromName(stayId)) as unknown as StaySessionApi;
 }
 
+// A fresh stub each call: after an RPC exception a stub may be broken, so a retry must not reuse it.
 function stayRegistry(env: Env, ownerDigest: string) {
   const ns = env.STAY_REGISTRY;
   return ns.get(ns.idFromName(registryName(ownerDigest)));
@@ -66,13 +76,23 @@ function notFound(c: Ctx): Response {
   return errorResponse(c, 404, "not_found", STAY_NOT_FOUND_MESSAGE);
 }
 
-// The largest valid body is a full travelers list: MAX_TRAVELERS travelers of MAX_VALUE_KEYS keys of 64 characters
-// and values of MAX_VALUE_LENGTH, about 520 KB of JSON. Anything bigger is refused before it is buffered.
-export const MAX_STAY_BODY_BYTES = 640 * 1024;
+// Schema keys a message or a log line may name. Anything else in a path (a value map key, an unknown key) is
+// caller-controlled and is replaced, so rejected input is never echoed or logged.
+const SAFE_PATH_KEYS: ReadonlySet<string> = new Set([
+  "propertyId", "searchId", "offerId", "search", "checkIn", "checkOut", "rooms", "adults", "children", "currency",
+  "travelers", "room", "type", "age", "values", "total", "amount",
+]);
 
-export const FIELD_TOO_LONG_MESSAGE = `Use at most ${MAX_VALUE_LENGTH} characters.`;
-export const FIELD_UNREADABLE_MESSAGE = "This detail cannot be read. Enter it again.";
-export const CHECK_FIELDS_MESSAGE = "Check the marked details.";
+function safePath(path: readonly PropertyKey[]): string {
+  return path.map((p) => (typeof p === "number" || (typeof p === "string" && SAFE_PATH_KEYS.has(p)) ? String(p) : "*")).join(".");
+}
+
+function safeMessage(error: ZodError): string {
+  const issue = error.issues[0];
+  if (!issue) return "The request is not valid.";
+  if (issue.code === "unrecognized_keys") return issue.path.length === 0 ? "Unknown field." : `Unknown field in ${safePath(issue.path)}.`;
+  return issue.path.length === 0 ? "The request is not valid." : `Invalid field: ${safePath(issue.path)}`;
+}
 
 // Schema failures on the two ledger writes, mapped onto the inputs they belong to (R06.5.4), with fixed messages
 // only. Issues that do not name a value fall back to the request-level message.
@@ -92,45 +112,68 @@ function fieldIssues(error: ZodError, scope: "travelers" | "contact"): Record<st
   return out;
 }
 
-// The shared message names the failing path; an unknown key of any length could make it exceed the ApiError limit.
 function stayInvalidRequest(c: Ctx, error: ZodError, scope?: "travelers" | "contact"): Response {
   const fields = scope === undefined ? {} : fieldIssues(error, scope);
   if (Object.keys(fields).length > 0) return errorResponse(c, 400, "invalid_request", CHECK_FIELDS_MESSAGE, undefined, fields);
-  const message = formatFirstIssue(error);
-  return errorResponse(c, 400, "invalid_request", message.length <= 200 ? message : "The request is not valid.");
+  return errorResponse(c, 400, "invalid_request", safeMessage(error));
 }
 
-// The :id must be a lower-case UUID; anything else is an unknown stay and no Durable Object is touched.
+// The :id must be a lower-case UUID v4; anything else is an unknown stay and no Durable Object is touched.
 function stayIdOf(c: Ctx): string | undefined {
   const parsed = StayIdParamSchema.safeParse({ id: c.req.param("id") });
   return parsed.success ? parsed.data.id : undefined;
 }
 
-function logRegistryFailure(c: Ctx, op: string): void {
-  console.error(JSON.stringify({ event: "stay_registry_failure", op, correlationId: c.get("correlationId") }));
+const requireStayId: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (stayIdOf(c) === undefined) return notFound(c);
+  await next();
+};
+
+function logEvent(c: Ctx, event: string, extra: Record<string, string> = {}): void {
+  console.error(JSON.stringify({ event, ...extra, correlationId: c.get("correlationId") }));
 }
 
-// Turns an RPC result into the HTTP response. Success bodies are re-parsed with the shared strict schema, so nothing
-// the object keeps to itself (shopping id, owner digest, partner search id) can ever reach the browser.
-function respond<T>(c: Ctx, result: StayResult<T>, schema: ZodType, wrap: (data: T) => unknown = (d) => d): Response {
-  const fixture: Record<string, string> = result.fixture ? { "X-Night-Desk-Fixture": "1" } : {};
-  if (result.ok) {
-    const parsed = schema.safeParse(wrap(result.data));
-    if (!parsed.success) {
-      const path = parsed.error.issues[0]?.path.join(".") ?? "";
-      console.error(JSON.stringify({ event: "stay_contract_failure", fieldPath: path, correlationId: c.get("correlationId") }));
-      return errorResponse(c, 500, "internal", GUEST_MESSAGES.internal);
-    }
-    return Response.json(
-      { data: parsed.data },
-      { status: result.status, headers: { "Cache-Control": "no-store", "X-Correlation-Id": c.get("correlationId"), ...fixture } },
-    );
-  }
+function contractFailure(c: Ctx, fieldPath: string): Response {
+  logEvent(c, "stay_contract_failure", { fieldPath });
+  return errorResponse(c, 500, "internal", GUEST_MESSAGES.internal);
+}
+
+function fixtureHeaders(result: StayResult<unknown>): Record<string, string> {
+  return result.fixture ? { "X-Night-Desk-Fixture": "1" } : {};
+}
+
+function errorFrom(c: Ctx, result: Extract<StayResult<unknown>, { ok: false }>): Response {
   const retryAfter =
     result.status === 429 ? parseRetryAfter(String(result.retryAfter ?? result.error.retryAfter ?? "")) : undefined;
   const res = errorResponse(c, result.status, result.error.code, result.error.message, retryAfter, result.error.fields);
-  for (const [k, v] of Object.entries(fixture)) res.headers.set(k, v);
+  for (const [k, v] of Object.entries(fixtureHeaders(result))) res.headers.set(k, v);
   return res;
+}
+
+function dataFrom(c: Ctx, result: StayResult<unknown>, status: number, data: unknown): Response {
+  return Response.json(
+    { data },
+    { status, headers: { "Cache-Control": "no-store", "X-Correlation-Id": c.get("correlationId"), ...fixtureHeaders(result) } },
+  );
+}
+
+// A successful view is re-parsed with the shared strict schema, so nothing the object keeps to itself (shopping id,
+// owner digest, partner search id) can reach the browser, and it must be the stay that was asked for, carrying a
+// search id this session can use.
+async function checkView(c: Ctx, data: unknown, stayId: string): Promise<{ view: StayView } | { failure: string }> {
+  const parsed = StayViewSchema.safeParse(data);
+  if (!parsed.success) return { failure: safePath(parsed.error.issues[0]?.path ?? []) };
+  if (parsed.data.stayId !== stayId) return { failure: "stayId" };
+  const usable = await unbindSearchId(parsed.data.search.searchId, c.get("sid"), c.env.SESSION_SECRET);
+  if (usable === undefined) return { failure: "search.searchId" };
+  return { view: parsed.data };
+}
+
+async function respondView(c: Ctx, result: StayResult, stayId: string): Promise<Response> {
+  if (!result.ok) return errorFrom(c, result);
+  const checked = await checkView(c, result.data, stayId);
+  if ("failure" in checked) return contractFailure(c, checked.failure);
+  return dataFrom(c, result, result.status, checked.view);
 }
 
 async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<Response> {
@@ -143,13 +186,12 @@ async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<
   if (partnerSearchId === undefined) return errorResponse(c, 410, "search_expired", GUEST_MESSAGES.search_expired);
 
   const owner = await sessionDigest(sid);
-  const registry = stayRegistry(c.env, owner);
   const stayId = uuid();
-  const reserved = await registry.reserve(stayId, now());
+  const reserved = await stayRegistry(c.env, owner).reserve(stayId, now());
   if (!reserved.ok) return errorResponse(c, 429, "too_many_stays", TOO_MANY_STAYS_MESSAGE, reserved.retryAfter);
 
-  // When the object throws, the hold may or may not exist: the slot stays counted until its provisional expiry
-  // rather than being released on a guess.
+  // When the object throws, or answers something malformed, the hold may or may not exist: the slot stays counted
+  // until its provisional expiry rather than being released or shortened on a guess.
   const result = await staySession(c.env, stayId).create({
     stayId,
     ownerDigest: owner,
@@ -158,19 +200,34 @@ async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<
     correlationId: c.get("correlationId"),
   });
 
-  // Only a confirmed failure releases the slot. A registry hiccup after the hold is placed must not turn a created
-  // stay into an error the guest would retry; the slot then keeps its provisional expiry, which outlasts the create.
-  if (result.ok && !TERMINAL.has(result.data.state)) {
-    const expiresAt = Date.parse(result.data.expiresAt);
+  if (!result.ok) {
+    // A confirmed failure: no hold is held for this stay, so the slot is released.
+    await stayRegistry(c.env, owner)
+      .close(stayId, now())
+      .catch(() => logEvent(c, "stay_registry_failure", { op: "close" }));
+    return errorFrom(c, result);
+  }
+
+  const checked = await checkView(c, result.data, stayId);
+  if ("failure" in checked) return contractFailure(c, checked.failure);
+  const view = checked.view;
+  if (view.search.searchId !== request.searchId) return contractFailure(c, "search.searchId");
+
+  if (TERMINAL.has(view.state)) {
+    await stayRegistry(c.env, owner)
+      .close(stayId, now())
+      .catch(() => logEvent(c, "stay_registry_failure", { op: "close" }));
+  } else {
+    // A registry hiccup after the hold is placed must not turn a created stay into an error the guest would retry.
     let recorded = false;
     for (let attempt = 0; attempt < 2 && !recorded; attempt += 1) {
-      recorded = await registry.setExpiry(stayId, expiresAt, now()).catch(() => false);
+      recorded = await stayRegistry(c.env, owner)
+        .setExpiry(stayId, Date.parse(view.expiresAt), now())
+        .catch(() => false);
     }
-    if (!recorded) logRegistryFailure(c, "setExpiry");
-  } else {
-    await registry.close(stayId, now()).catch(() => logRegistryFailure(c, "close"));
+    if (!recorded) logEvent(c, "stay_registry_failure", { op: "setExpiry" });
   }
-  return respond(c, result, StayViewSchema);
+  return dataFrom(c, result, result.status, view);
 }
 
 /** The seven stay routes, mounted at /api/stays behind the session guard and RL_GENERAL. */
@@ -184,6 +241,9 @@ export function createStayRoutes(options: StayRouteOptions = {}): Hono<AppEnv> {
     await next();
     c.res.headers.set("Cache-Control", "no-store");
   });
+  // A malformed id is an unknown stay whatever the body, so it is answered before the body is looked at.
+  app.use("/:id", requireStayId);
+  app.use("/:id/*", requireStayId);
   app.use(
     "*",
     bodyLimit({
@@ -195,54 +255,51 @@ export function createStayRoutes(options: StayRouteOptions = {}): Hono<AppEnv> {
   app.post("/", (c) => postStay(c, now, uuid));
 
   app.get("/:id", async (c) => {
-    const id = stayIdOf(c);
-    if (id === undefined) return notFound(c);
+    const id = stayIdOf(c) ?? "";
     const owner = await sessionDigest(c.get("sid"));
-    return respond(c, await staySession(c.env, id).get(owner), StayViewSchema);
+    return respondView(c, await staySession(c.env, id).get(owner), id);
   });
 
   app.get("/:id/fields", async (c) => {
-    const id = stayIdOf(c);
-    if (id === undefined) return notFound(c);
+    const id = stayIdOf(c) ?? "";
     const owner = await sessionDigest(c.get("sid"));
     const result = await staySession(c.env, id).fields(owner, c.get("correlationId"));
-    return respond(c, result, FieldsResponseSchema, (fields) => ({ fields }));
+    if (!result.ok) return errorFrom(c, result);
+    const parsed = FieldsResponseSchema.safeParse({ fields: result.data });
+    if (!parsed.success) return contractFailure(c, safePath(parsed.error.issues[0]?.path ?? []));
+    return dataFrom(c, result, result.status, parsed.data);
   });
 
   app.put("/:id/travelers", async (c) => {
-    const id = stayIdOf(c);
-    if (id === undefined) return notFound(c);
+    const id = stayIdOf(c) ?? "";
     const body = SaveTravelersRequestSchema.safeParse(await readJson(c));
     if (!body.success) return stayInvalidRequest(c, body.error, "travelers");
     const owner = await sessionDigest(c.get("sid"));
-    return respond(c, await staySession(c.env, id).saveTravelers(owner, body.data, c.get("correlationId")), StayViewSchema);
+    return respondView(c, await staySession(c.env, id).saveTravelers(owner, body.data, c.get("correlationId")), id);
   });
 
   app.put("/:id/contact", async (c) => {
-    const id = stayIdOf(c);
-    if (id === undefined) return notFound(c);
+    const id = stayIdOf(c) ?? "";
     const body = SaveContactRequestSchema.safeParse(await readJson(c));
     if (!body.success) return stayInvalidRequest(c, body.error, "contact");
     const owner = await sessionDigest(c.get("sid"));
-    return respond(c, await staySession(c.env, id).saveContact(owner, body.data, c.get("correlationId")), StayViewSchema);
+    return respondView(c, await staySession(c.env, id).saveContact(owner, body.data, c.get("correlationId")), id);
   });
 
   app.post("/:id/prebook", async (c) => {
-    const id = stayIdOf(c);
-    if (id === undefined) return notFound(c);
+    const id = stayIdOf(c) ?? "";
     const body = PrebookRequestSchema.safeParse(await readOptionalJson(c));
     if (!body.success) return stayInvalidRequest(c, body.error);
     const owner = await sessionDigest(c.get("sid"));
-    return respond(c, await staySession(c.env, id).prebook(owner, c.get("correlationId")), StayViewSchema);
+    return respondView(c, await staySession(c.env, id).prebook(owner, c.get("correlationId")), id);
   });
 
   app.post("/:id/acknowledge-price", async (c) => {
-    const id = stayIdOf(c);
-    if (id === undefined) return notFound(c);
+    const id = stayIdOf(c) ?? "";
     const body = AcknowledgePriceRequestSchema.safeParse(await readJson(c));
     if (!body.success) return stayInvalidRequest(c, body.error);
     const owner = await sessionDigest(c.get("sid"));
-    return respond(c, await staySession(c.env, id).acknowledge(owner, body.data, c.get("correlationId")), StayViewSchema);
+    return respondView(c, await staySession(c.env, id).acknowledge(owner, body.data, c.get("correlationId")), id);
   });
 
   return app;

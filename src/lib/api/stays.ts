@@ -48,6 +48,18 @@ function normalizeFailure(err: unknown): unknown {
   return err;
 }
 
+// The rules trim before they check, so the request carries the trimmed value: what the Ledger accepted is what the
+// Worker's length limits see.
+function trimmed(values: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(values).map(([k, v]) => [k, v.trim()]));
+}
+
+// A view for another stay than the one asked for is never shown under this stay's page.
+function sameStay(id: string, view: StayView): StayView {
+  if (view.stayId !== id) throw new ApiClientError({ code: "internal", message: "Unexpected response.", correlationId: "unknown" }, 500);
+  return view;
+}
+
 export function createStaysApi(apiFetch: ApiFetch = defaultApiFetch) {
   // The path is built inside, so an invalid id rejects the returned promise instead of throwing at the call.
   const send = async <T>(schema: ZodType<T>, path: () => string, init?: RequestInit): Promise<T> => {
@@ -56,31 +68,33 @@ export function createStaysApi(apiFetch: ApiFetch = defaultApiFetch) {
     try {
       body = await apiFetch<unknown>(url, init);
     } catch (err) {
+      // A cancelled request keeps its own reason, whatever its type.
+      if (init?.signal?.aborted) throw err;
       throw normalizeFailure(err);
     }
     return unwrap(schema, body);
   };
+  const view = async (id: string, rest: string, init?: RequestInit): Promise<StayView> =>
+    sameStay(id, await send(StayViewSchema, () => stayPath(id, rest), init));
   const write = (method: string, body: unknown): RequestInit => ({ method, headers: JSON_HEADERS, body: JSON.stringify(body) });
 
   return {
     /** POST /api/stays. Places the supplier hold, so call it only from an explicit guest action. */
     createStay: (input: CreateStayInput): Promise<StayView> => send(StayViewSchema, () => "/api/stays", write("POST", input)),
 
-    getStay: (id: string, signal?: AbortSignal): Promise<StayView> =>
-      send(StayViewSchema, () => stayPath(id), signal === undefined ? undefined : { signal }),
+    getStay: (id: string, signal?: AbortSignal): Promise<StayView> => view(id, "", signal === undefined ? undefined : { signal }),
 
     getStayFields: async (id: string): Promise<FieldDef[]> => (await send(FieldsResponseSchema, () => stayPath(id, "/fields"))).fields,
 
     saveTravelers: (id: string, travelers: Traveler[]): Promise<StayView> =>
-      send(StayViewSchema, () => stayPath(id, "/travelers"), write("PUT", { travelers })),
+      view(id, "/travelers", write("PUT", { travelers: travelers.map((t) => ({ ...t, values: trimmed(t.values) })) })),
 
     saveContact: (id: string, contact: Contact): Promise<StayView> =>
-      send(StayViewSchema, () => stayPath(id, "/contact"), write("PUT", { values: contact.values })),
+      view(id, "/contact", write("PUT", { values: trimmed(contact.values) })),
 
-    prebook: (id: string): Promise<StayView> => send(StayViewSchema, () => stayPath(id, "/prebook"), write("POST", {})),
+    prebook: (id: string): Promise<StayView> => view(id, "/prebook", write("POST", {})),
 
-    acknowledgePrice: (id: string, total: Money): Promise<StayView> =>
-      send(StayViewSchema, () => stayPath(id, "/acknowledge-price"), write("POST", { total })),
+    acknowledgePrice: (id: string, total: Money): Promise<StayView> => view(id, "/acknowledge-price", write("POST", { total })),
   };
 }
 

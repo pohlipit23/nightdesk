@@ -34,7 +34,8 @@ export function openEntries(entries: readonly RegistryEntry[], now: number): Reg
  * MAX_ENTRIES by dropping the oldest entries that no longer count. Open entries are never dropped.
  */
 export function prune(entries: readonly RegistryEntry[], now: number): RegistryEntry[] {
-  const kept = entries.filter((e) => !e.closed && now - e.createdAt < ENTRY_TTL_MS);
+  // Age alone never drops an open entry: a hold can be placed after its reservation and last 24 hours from then.
+  const kept = entries.filter((e) => !e.closed && (isOpen(e, now) || now - e.createdAt < ENTRY_TTL_MS));
   let excess = kept.length - MAX_ENTRIES;
   if (excess <= 0) return kept;
   return kept.filter((e) => {
@@ -60,11 +61,13 @@ export interface RegistryStep {
 /** Takes a slot for a new stay, or refuses when the session already has MAX_OPEN_STAYS open. */
 export function reserve(entries: readonly RegistryEntry[], stayId: string, now: number): RegistryStep & { result: ReserveResult } {
   const kept = prune(entries, now);
-  if (kept.some((e) => e.stayId === stayId)) return { entries: kept, result: { ok: true } };
-  const open = openEntries(kept, now);
+  // A repeated reserve is idempotent only while its slot still counts; a lapsed one competes for a slot again.
+  if (kept.some((e) => e.stayId === stayId && isOpen(e, now))) return { entries: kept, result: { ok: true } };
+  const others = kept.filter((e) => e.stayId !== stayId);
+  const open = openEntries(others, now);
   if (open.length >= MAX_OPEN_STAYS) return { entries: kept, result: { ok: false, retryAfter: retryAfterFor(open, now) } };
   const entry: RegistryEntry = { stayId, createdAt: now, expiresAt: now + PROVISIONAL_HOLD_MS, closed: false };
-  return { entries: prune([...kept, entry], now), result: { ok: true } };
+  return { entries: prune([...others, entry], now), result: { ok: true } };
 }
 
 /**
@@ -80,7 +83,8 @@ export function setExpiry(
 ): RegistryStep & { recorded: boolean } {
   const kept = prune(entries, now);
   const entry = kept.find((e) => e.stayId === stayId);
-  if (!Number.isFinite(expiresAt) || !entry) return { entries: kept, recorded: false };
+  // A hold that has already lapsed does not count, so there is nothing to record.
+  if (!Number.isFinite(expiresAt) || expiresAt <= now || !entry) return { entries: kept, recorded: false };
   if (!isOpen(entry, now) && openEntries(kept, now).length >= MAX_OPEN_STAYS) return { entries: kept, recorded: false };
   return { entries: kept.map((e) => (e === entry ? { ...e, expiresAt } : e)), recorded: true };
 }
