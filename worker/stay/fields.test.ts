@@ -49,6 +49,14 @@ describe("field helpers", () => {
     expect(contactEmail(keyed, { values: { booking_email: "o'connor@example.test" } })).toBe("o'connor@example.test");
     const joined: FieldDef[] = [{ key: "emailaddress", label: "Email", scope: "contact", required: true, type: "text" }];
     expect(contactEmail(joined, { values: { emailaddress: "ada@example.test" } })).toBe("ada@example.test");
+    const contactemail: FieldDef[] = [{ key: "contactemail", label: "Email", scope: "contact", required: true, type: "text" }];
+    expect(contactEmail(contactemail, { values: { contactemail: "ada@example.test" } })).toBe("ada@example.test");
+    // An optional keyed address left blank is passed over for the next one that holds an address.
+    const two: FieldDef[] = [
+      { key: "alternate_email", label: "Alternate email", scope: "contact", required: false, type: "text" },
+      { key: "email_address", label: "Email address", scope: "contact", required: true, type: "text" },
+    ];
+    expect(contactEmail(two, { values: { email_address: "ada@example.test" } })).toBe("ada@example.test");
   });
 
   it("has no contact email before fields and contact exist, or when the value is missing", () => {

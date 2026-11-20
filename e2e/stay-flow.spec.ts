@@ -273,7 +273,8 @@ test.describe("Whole flow", () => {
     await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
     const dialog = page.getByRole("alertdialog", { name: "The price has shifted" });
     await expect(dialog.getByText(/^Up USD/)).toBeVisible();
-    await expect(payButton(page)).toHaveAttribute("aria-disabled", "true");
+    // Under the modal dialog the page is out of the accessibility tree, so the held control is found with it hidden.
+    await expect(page.getByRole("button", { name: /^Pay the ferryman/, includeHidden: true })).toHaveAttribute("aria-disabled", "true");
     await dialog.getByRole("button", { name: "Accept new price" }).click();
     await expect(dialog).toHaveCount(0);
     await expectBill(page, stayId);

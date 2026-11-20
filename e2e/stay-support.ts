@@ -252,6 +252,8 @@ export async function takeKey(page: Page, offerId: string): Promise<string> {
     page.getByRole("button", { name: "Take this key, reserve this room" }).click(),
   ]);
   expect(created.status()).toBe(201);
+  // The key in hand is the scenario's own offer, not another rate of the same room.
+  expect((created.request().postDataJSON() as { offerId?: string }).offerId).toBe(offerId);
   await page.waitForURL(/\/ledger\/[^/?#]+$/);
   return decodeURIComponent(new URL(page.url()).pathname.split("/").pop() ?? "");
 }

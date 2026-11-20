@@ -7,7 +7,7 @@ import { ApiErrorState } from "../../app/api-error-state";
 import type { ApiErrorKind } from "../../app/api-error-kind";
 import { classifyApiError, DEFAULT_RETRY_AFTER_SEC } from "../../app/api-error-kind";
 import { ApiClientError } from "../../lib/api/client";
-import { acknowledgePrice as defaultAcknowledgePrice } from "../../lib/api/stays";
+import { acknowledgePrice as defaultAcknowledgePrice, getStay as defaultGetStay } from "../../lib/api/stays";
 import { hotelUrl } from "../../lib/stay/hotel-url";
 import { stayPagePath } from "../../lib/stay/route-for-state";
 import { useStay, type UseStayDeps } from "../../lib/stay/use-stay";
@@ -108,7 +108,11 @@ function isStale(err: unknown): boolean {
  * to is shown with every forward action held, under the Price_Shift_Dialog (R06.7.1, R06.7.2).
  */
 export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps) {
-  const [d] = useState(() => ({ now: deps.now ?? (() => Date.now()), acknowledgePrice: deps.acknowledgePrice ?? defaultAcknowledgePrice }));
+  const [d] = useState(() => ({
+    now: deps.now ?? (() => Date.now()),
+    acknowledgePrice: deps.acknowledgePrice ?? defaultAcknowledgePrice,
+    getStay: deps.getStay ?? defaultGetStay,
+  }));
   const stay = useStay(stayId, deps);
   const { status, view, error, apply, refresh } = stay;
   const { presentation } = useFrightView();
@@ -260,10 +264,22 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
           setAcceptError({ key, error: { id, kind: "rate_limited", until: d.now() + seconds * 1000, seconds } });
           return;
         }
-        // The answer may have been saved before its reply was lost: read the stay first, so the gate routes by what
-        // the desk holds. Only a stay still asking the same quote is told the answer did not go through.
-        setAcceptError({ key, error: { id, kind: "quiet" } });
-        await refresh();
+        // The answer may have been saved before its reply was lost: read the stay before saying anything, and route
+        // by what the desk holds, as after a refused answer (a newer quote is announced, the same quote still waiting
+        // is told the answer did not go through). The read is a quiet one: if it fails too, the page stays mounted,
+        // with its unsaved entries, under the same quote.
+        setAcceptError(null);
+        let fresh: StayView | null = null;
+        try {
+          fresh = await d.getStay(view.stayId);
+        } catch {
+          fresh = null;
+        }
+        if (fresh !== null) {
+          apply(fresh);
+          setAfterAccept((n) => n + 1);
+        }
+        setRefused((r) => ({ key, n: r.n + 1 }));
       }
     });
   };

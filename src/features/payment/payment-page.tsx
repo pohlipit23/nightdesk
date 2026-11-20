@@ -23,6 +23,8 @@ export interface PaymentPageProps {
   view: StayView;
   /** True while a price change waits for the guest's answer: the Pay control says so and does nothing (R06.7.2). */
   blocked?: boolean;
+  /** The id of the gate's note saying why, for the held restart control's aria-describedby. */
+  lockNoteId?: string;
   /** Test seams. The page reads the provider once; the clock only moves the hold badge's "minutes left". */
   provider?: PaymentProvider;
   now?: () => number;
@@ -68,7 +70,7 @@ const systemNow = () => Date.now();
  * notice and the inactive Pay control. Takes the StayView as a prop, so the stay gate (or a test) decides when it
  * shows: only a stay in `ready_for_payment` reaches it.
  */
-export default function PaymentPage({ view, blocked = false, provider: given, now = systemNow, judgeNotice = JUDGE_NOTICE, handoff = followPaymentStart }: PaymentPageProps) {
+export default function PaymentPage({ view, blocked = false, lockNoteId, provider: given, now = systemNow, judgeNotice = JUDGE_NOTICE, handoff = followPaymentStart }: PaymentPageProps) {
   useRouteAnnouncer(copy.pageName);
   const { presentation } = useFrightView();
   // Read once: phase 2 swaps the provider in the factory, never here.
@@ -184,7 +186,7 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
                 <dd>{email ?? copy.guests.missing}</dd>
               </div>
             </dl>
-            <ChangeDetails view={view} />
+            <ChangeDetails view={view} locked={blocked} lockNoteId={lockNoteId} />
           </section>
         </div>
 

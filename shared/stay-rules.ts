@@ -92,18 +92,19 @@ export function isEnvelopeErrorKey(key: string): boolean {
 const EMAIL_PATTERN =
   /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
 
-// A key that names an email address ("email", "email_address", "emailaddress", "contact_email"), not one about
-// email ("email_opt_in").
-const EMAIL_KEY = /^(?:[a-z0-9]+_)*e_?mail(?:_?address)?$/;
+// A key that names an email address ("email", "email_address", "emailaddress", "contact_email", "contactemail",
+// "bookingemail"), not one about email ("email_opt_in").
+const EMAIL_KEY = /^(?:[a-z0-9]+_)*(?:contact|booking|guest|lead)?e_?mail(?:_?address)?$/;
 
 /**
- * The contact field that holds the booking contact's email address, from the normalized fields: the first contact
- * field typed `email` (the known `email` key, or a partner key whose data_type says email), else the first contact
- * field whose key names an email address. Null when the form asks for none.
+ * The contact fields that may hold the booking contact's email address, from the normalized fields, in order: the
+ * first contact field typed `email` (the known `email` key, or a partner key whose data_type says email) when there is
+ * one; else every contact field whose key names an email address. Empty when the form asks for none.
  */
-export function contactEmailField(fields: readonly FieldDef[]): FieldDef | null {
+export function contactEmailFields(fields: readonly FieldDef[]): FieldDef[] {
   const contact = fields.filter((f) => f.scope === "contact");
-  return contact.find((f) => f.type === "email") ?? contact.find((f) => EMAIL_KEY.test(f.key)) ?? null;
+  const typed = contact.find((f) => f.type === "email");
+  return typed ? [typed] : contact.filter((f) => EMAIL_KEY.test(f.key));
 }
 
 const PHONE_PATTERN = /^\+?\d+$/;

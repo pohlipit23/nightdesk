@@ -17,7 +17,7 @@ import {
   MESSAGES,
   PARTY_MISMATCH_KEY,
   autocompleteFor,
-  contactEmailField,
+  contactEmailFields,
   offerFitsSearch,
   expectedTravelers,
   isEnvelopeErrorKey,
@@ -296,17 +296,20 @@ const roomArb: fc.Arbitrary<StayRoom> = fc.record({
 
 describe("contact email", () => {
   it("names the contact field typed email first, else a key that names an address, never one about email", () => {
-    const key = (fields: FieldDef[]) => contactEmailField(fields)?.key ?? null;
+    const key = (fields: FieldDef[]) => contactEmailFields(fields)[0]?.key ?? null;
     expect(key([given, email, phone])).toBe("email");
     const optIn = field({ key: "email_opt_in", scope: "contact" });
     const address = field({ key: "email_address", scope: "contact" });
     const mailbox = field({ key: "mailbox", scope: "contact", type: "email" });
     expect(key([optIn, address, mailbox])).toBe("mailbox");
     expect(key([optIn, address])).toBe("email_address");
-    for (const k of ["contact_email", "emailaddress", "contact_emailaddress", "e_mail"]) {
+    for (const k of ["contact_email", "emailaddress", "contact_emailaddress", "e_mail", "contactemail", "bookingemail"]) {
       expect(key([optIn, field({ key: k, scope: "contact" })])).toBe(k);
     }
     for (const k of ["email_opt_in", "emails_ok", "email_address_confirmed"]) expect(key([field({ key: k, scope: "contact" })])).toBeNull();
+    // Every keyed candidate in order when none is typed, so a blank optional one can be passed over.
+    const alternate = field({ key: "alternate_email", scope: "contact", required: false });
+    expect(contactEmailFields([optIn, alternate, address]).map((f) => f.key)).toEqual(["alternate_email", "email_address"]);
     // A traveler field is never the booking contact's address.
     expect(key([field({ key: "email", type: "email", scope: "traveler" })])).toBeNull();
   });

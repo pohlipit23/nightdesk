@@ -28,14 +28,15 @@ function payable(view: StayView): boolean {
 }
 
 function NotPayable({ gate }: { gate: StayGateApi }) {
-  const box = useRef<HTMLElement>(null);
-  useEffect(() => box.current?.focus(), []);
+  // The whole page in this case, so its heading is the page's h1 and takes focus.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
   return (
-    <section ref={box} tabIndex={-1} data-slot="stay-notice" data-kind="error" aria-label={stayCopy.failed.region}>
-      <h2 data-slot="costume-heading">
+    <section data-slot="stay-notice" data-kind="error" aria-labelledby="payment-not-payable">
+      <h1 ref={heading} id="payment-not-payable" tabIndex={-1} data-slot="costume-heading">
         <span data-slot="costume-name">{stayCopy.failed.costume}</span>{" "}
         <span data-slot="costume-plain">{stayCopy.failed.plain}</span>
-      </h2>
+      </h1>
       <Button variant="primary" onClick={() => gate.refresh()}>
         {stayCopy.failed.action}
       </Button>
@@ -47,7 +48,11 @@ export function PaymentRoute({ stayId, deps, page }: PaymentRouteProps) {
   return (
     <StayGate key={stayId} stayId={stayId} expect="payment" deps={deps}>
       {(view, _apply, gate) =>
-        payable(view) ? <PaymentPage {...page} now={page?.now ?? gate.now} view={view} blocked={gate.locked} /> : <NotPayable gate={gate} />
+        payable(view) ? (
+          <PaymentPage {...page} now={page?.now ?? gate.now} view={view} blocked={gate.locked} lockNoteId={gate.lockNoteId} />
+        ) : (
+          <NotPayable gate={gate} />
+        )
       }
     </StayGate>
   );

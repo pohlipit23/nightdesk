@@ -141,6 +141,48 @@ describe("PaymentRoute inside StayGate (task 8.4)", () => {
     expect(screen.getAllByText("Accept the new price or choose another room first").length).toBeGreaterThanOrEqual(1);
   });
 
+  it("while the price waits, Start again with this hotel is held too: the banner is the one way out", async () => {
+    const { router } = open(() => Promise.resolve(priceChanged("ready_for_payment")));
+    await screen.findByRole("alertdialog");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Change guest details" }));
+    const restart = screen.getByRole("button", { name: "Start again with this hotel" });
+    expect(restart).toHaveAttribute("aria-disabled", "true");
+    expect(restart).toHaveAccessibleDescription("Accept the new price or choose another room first");
+    await userEvent.click(restart);
+    expect(router.state.location.pathname).toBe(`/payment/${SAMPLE_STAY_ID}`);
+  });
+
+  it("an answer lost while the stay moved on to a newer quote announces the newer total", async () => {
+    const newer = sampleStayView({
+      state: "price_changed",
+      expiresAt: "2026-11-20T12:20:00.000Z",
+      total: usd(52000),
+      priceChange: { previous: usd(48600), current: usd(52000), resumeTo: "ready_for_payment" },
+    });
+    // The stay moves on to the newer quote only once the answer has been sent.
+    let answered = false;
+    const getStay = vi.fn(() => Promise.resolve(answered ? newer : priceChanged("ready_for_payment")));
+    open(getStay, manualClock(), () => {
+      answered = true;
+      return Promise.reject(new TypeError("Failed to fetch"));
+    });
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept new price" }));
+    expect(await screen.findByText(/^The price changed again\. The new total is USD\s?520\.$/)).toBeInTheDocument();
+  });
+
+  it("an answer lost and a failed re-read keep the page mounted under the same quote", async () => {
+    const getStay = vi.fn<() => Promise<StayView>>().mockResolvedValueOnce(priceChanged("ready_for_payment")).mockRejectedValue(new TypeError("Failed to fetch"));
+    open(getStay, manualClock(), () => Promise.reject(new TypeError("Failed to fetch")));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept new price" }));
+    const said = await within(screen.getByRole("alertdialog")).findAllByText("The line went quiet. The new price was not accepted - try again.");
+    expect(said.length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: /^Pay the ferryman/, hidden: true })).toBeInTheDocument();
+  });
+
   it("accepting sends the shown total and shows the payment page for the stay it returns", async () => {
     const acknowledged = ready({ total: usd(51000), acknowledgedTotal: usd(51000) });
     const acknowledgePrice = vi.fn(() => Promise.resolve(acknowledged));
@@ -217,7 +259,7 @@ describe("PaymentRoute inside StayGate (task 8.4)", () => {
       open(getStay);
       const retry = await screen.findByRole("button", { name: "Try again" });
       expect(screen.queryByRole("button", { name: /^Pay the ferryman/ })).not.toBeInTheDocument();
-      expect(screen.getByRole("region", { name: "Your stay could not be read" })).toHaveFocus();
+      expect(screen.getByRole("heading", { level: 1, name: /^Something at the desk went wrong/ })).toHaveFocus();
       await userEvent.click(retry);
       expect(getStay).toHaveBeenCalledTimes(2);
     },
