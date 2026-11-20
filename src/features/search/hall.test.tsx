@@ -128,9 +128,9 @@ describe("Hall", () => {
 
   it("renders the three Buttons with their names, and reasons for the disabled ones", () => {
     const { rerender } = renderHall({ current: 0 });
-    const back = screen.getByRole("button", { name: "Previous hotel" });
-    const open = screen.getByRole("button", { name: "View this hotel" });
-    const next = screen.getByRole("button", { name: "Next hotel" });
+    const back = screen.getByRole("button", { name: "Step back, previous hotel" });
+    const open = screen.getByRole("button", { name: "Open the door, view this hotel" });
+    const next = screen.getByRole("button", { name: "Walk on, next hotel" });
     expect(back).toHaveTextContent("Step back");
     expect(open).toHaveTextContent("Open the door");
     expect(next).toHaveTextContent("Walk on");
@@ -140,12 +140,12 @@ describe("Hall", () => {
     expect(next).not.toHaveAttribute("aria-disabled", "true");
 
     rerender({ current: 6, statusLine: "Door 7 of 7." });
-    expect(screen.getByRole("button", { name: "Next hotel" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("button", { name: "Next hotel" })).toHaveAccessibleDescription("This is the last door.");
-    expect(screen.getByRole("button", { name: "Previous hotel" })).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Walk on, next hotel" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Walk on, next hotel" })).toHaveAccessibleDescription("This is the last door.");
+    expect(screen.getByRole("button", { name: "Step back, previous hotel" })).not.toHaveAttribute("aria-disabled", "true");
 
     rerender({ hotels: [], lit: 0, current: null, statusLine: "Searching for hotels" });
-    for (const name of ["Previous hotel", "View this hotel", "Next hotel"]) {
+    for (const name of ["Step back, previous hotel", "Open the door, view this hotel", "Walk on, next hotel"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toHaveAttribute("aria-disabled", "true");
       expect(button).toHaveAccessibleDescription("No doors yet.");
@@ -154,11 +154,11 @@ describe("Hall", () => {
 
   it("walks and opens through the Buttons", () => {
     const { props } = renderHall({ current: 2 });
-    fireEvent.click(screen.getByRole("button", { name: "Next hotel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Walk on, next hotel" }));
     expect(props.onWalkTo).toHaveBeenLastCalledWith(3);
-    fireEvent.click(screen.getByRole("button", { name: "Previous hotel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Step back, previous hotel" }));
     expect(props.onWalkTo).toHaveBeenLastCalledWith(1);
-    fireEvent.click(screen.getByRole("button", { name: "View this hotel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open the door, view this hotel" }));
     expect(props.onOpen).toHaveBeenCalledWith(2);
   });
 
@@ -169,7 +169,7 @@ describe("Hall", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show more hotels" }));
     expect(props.onShowMore).toHaveBeenCalledTimes(1);
     await act(async () => {});
-    const next = screen.getByRole("button", { name: "Next hotel" });
+    const next = screen.getByRole("button", { name: "Walk on, next hotel" });
     expect(next).not.toHaveAttribute("aria-disabled", "true");
     fireEvent.click(next);
     expect(props.onShowMore).toHaveBeenCalledTimes(2);
@@ -180,7 +180,7 @@ describe("Hall", () => {
     const { props, view, rerender } = renderHall({ current: 3 });
     fireEvent.keyDown(view, { key: "ArrowUp" });
     expect(props.onWalkTo).toHaveBeenLastCalledWith(4);
-    fireEvent.keyDown(screen.getByRole("button", { name: "Next hotel" }), { key: "ArrowDown" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Walk on, next hotel" }), { key: "ArrowDown" });
     expect(props.onWalkTo).toHaveBeenLastCalledWith(2);
 
     rerender({ current: 0 });
@@ -208,7 +208,7 @@ describe("Hall", () => {
     fireEvent.click(leaf(root, 3));
     fireEvent.click(view);
     fireEvent.keyDown(view, { key: "ArrowUp" });
-    for (const name of ["Previous hotel", "View this hotel", "Next hotel"]) {
+    for (const name of ["Step back, previous hotel", "Open the door, view this hotel", "Walk on, next hotel"]) {
       fireEvent.click(screen.getByRole("button", { name }));
     }
     expect(props.onOpen).not.toHaveBeenCalled();
@@ -387,7 +387,7 @@ describe("Hall", () => {
     const onShowMore = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
     const { rerender } = renderHall({ current: 6, canShowMore: true, onShowMore });
     fireEvent.click(screen.getByRole("button", { name: "Show more hotels" }));
-    fireEvent.click(screen.getByRole("button", { name: "Next hotel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Walk on, next hotel" }));
     expect(onShowMore).toHaveBeenCalledTimes(1);
     act(() => finish());
     rerender({ opened: 6 });
@@ -400,7 +400,7 @@ describe("Hall", () => {
     act(() => screen.getByRole("button", { name: "Show more hotels" }).focus());
     rerender({ hotels: hotels(9), lit: 9 });
     expect(screen.queryByRole("button", { name: "Show more hotels" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Next hotel" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Walk on, next hotel" })).toHaveFocus();
   });
 
   it("keeps Arrow keys on Show more hotels from walking", () => {
@@ -436,7 +436,7 @@ describe("Hall", () => {
     const { rerender } = renderHall({ current: 6, canShowMore: true, onShowMore });
     fireEvent.click(screen.getByRole("button", { name: "Show more hotels" }));
     rerender({ searchKey: "k2" });
-    fireEvent.click(screen.getByRole("button", { name: "Next hotel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Walk on, next hotel" }));
     expect(onShowMore).toHaveBeenCalledTimes(2);
     rerender({ searchKey: "k1" });
     fireEvent.click(screen.getByRole("button", { name: "Show more hotels" }));

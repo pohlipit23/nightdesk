@@ -3,6 +3,10 @@ import { Button } from "../../components/button";
 import { doorSideOf } from "../../lib/handoff/door-signal";
 import { hallCopy, openDoorTag, resultsCopy } from "./copy";
 
+/** "Walk on, next hotel": the costume word, then the plain meaning from copy.ts. */
+export const accessibleName = (costume: string, plain: string): string =>
+  `${costume}, ${plain.charAt(0).toLowerCase()}${plain.slice(1)}`;
+
 export interface HallControlsProps {
   /** "Door 2 of 9. ..." or "Searching for hotels"; plain text, announced by the page's live region. */
   statusLine: string;
@@ -63,12 +67,12 @@ export function HallControls({
     const active = document.activeElement;
     if (active === null || active === document.body) walkOnRef.current?.focus();
   }, [showsMore]);
-  // With plain lines, the costume word is decoration for assistive technology (the Button's name is its
-  // aria-label) and the visible small line carries that same name, so speech input can say what it sees.
+  // WCAG 2.5.3 (coordinator decision): the accessible name begins with the visible costume word and goes on
+  // with the plain meaning, "Walk on, next hotel", so all visible text is contained in the name.
   const label = (costume: string, plain: string) =>
     plainLines ? (
       <>
-        <span aria-hidden="true">{costume}</span>
+        {costume}{" "}
         <small data-part="plain">{plain}</small>
       </>
     ) : (
@@ -94,7 +98,7 @@ export function HallControls({
         <p data-part="status">{statusLine}</p>
         <Button
           data-part="step-back"
-          aria-label={hallCopy.stepBack.name}
+          aria-label={accessibleName(hallCopy.stepBack.text, hallCopy.stepBack.name)}
           disabled={prevDisabled}
           focusableWhenDisabled
           aria-describedby={prevReason}
@@ -105,7 +109,7 @@ export function HallControls({
         <Button
           data-part="open"
           variant="primary"
-          aria-label={hallCopy.openDoor.name}
+          aria-label={accessibleName(hallCopy.openDoor.text, hallCopy.openDoor.name)}
           disabled={noDoors}
           focusableWhenDisabled
           aria-describedby={noDoors ? reasonIds.none : undefined}
@@ -116,7 +120,7 @@ export function HallControls({
         <Button
           ref={walkOnRef}
           data-part="walk-on"
-          aria-label={hallCopy.walkOn.name}
+          aria-label={accessibleName(hallCopy.walkOn.text, hallCopy.walkOn.name)}
           disabled={nextDisabled}
           focusableWhenDisabled
           aria-describedby={nextReason}
