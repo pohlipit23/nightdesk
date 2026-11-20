@@ -36,7 +36,7 @@
         "free_cancellation_deadline": "2026-12-09T12:00:00Z",
         "cancellations": [
           { "from_date": "2026-11-20T00:00:00Z", "to_date": "2026-12-09T12:00:00Z", "amount": 0 },
-          { "from_date": "2026-12-09T12:00:00Z", "to_date": "2026-12-10T15:00:00Z", "amount": 184.0 }
+          { "from_date": "2026-12-09T12:00:00Z", "to_date": null, "amount": 184.0 }
         ],
         "value_adds": [],
         "rooms": [

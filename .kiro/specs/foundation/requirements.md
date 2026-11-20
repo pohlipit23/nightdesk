@@ -52,6 +52,8 @@ Constraint on every requirement: the scaffold never creates, edits, overwrites o
 4. R01.3.4 WHEN any `/api/` route other than `/api/session` and `/api/health` is called without a valid, unexpired cookie THE SYSTEM SHALL respond 401 with code `session_required`.
 5. R01.3.5 WHEN the SPA API client receives 401 `session_required` THE SYSTEM SHALL obtain a fresh Turnstile token, call `POST /api/session`, and retry the original request exactly once.
 6. R01.3.6 WHILE running in local dev, unit tests or e2e tests THE SYSTEM SHALL use Cloudflare's published Turnstile test keys so no human challenge is required.
+7. R01.3.7 WHEN `POST /api/session` verifies a token with a secret that is not one of Cloudflare's published test secrets THE SYSTEM SHALL reject the token with 403 `session_rejected` unless the siteverify response carries `hostname` equal to the hostname of the request and `action` equal to `session`. The SPA SHALL render the widget with action `session`. Test secrets are exempt because Cloudflare returns hostname `example.com` and no action for them.
+8. R01.3.8 THE SYSTEM SHALL serve `GET /api/openapi.json` without a session, so `/api/openapi.json` is listed with `/api/session` and `/api/health` as session-exempt.
 
 ### Requirement 4: Rate limiting
 
@@ -59,9 +61,10 @@ Constraint on every requirement: the scaffold never creates, edits, overwrites o
 
 #### Acceptance Criteria
 
-1. R01.4.1 THE SYSTEM SHALL apply two Rate Limiting bindings keyed on the session id: `RL_SEARCH` at 6 requests per 10 seconds for search-type routes (places, search, search stream, rooms) and `RL_GENERAL` at 30 requests per 10 seconds for all other routes.
+1. R01.4.1 THE SYSTEM SHALL apply three Rate Limiting bindings keyed on the session id: `RL_PLACES` at 10 requests per 10 seconds for `/api/places`, `RL_SEARCH` at 6 requests per 10 seconds for the other search-type routes (search, search stream, rooms) and `RL_GENERAL` at 30 requests per 10 seconds for all other routes.
 2. R01.4.2 THE SYSTEM SHALL limit `POST /api/session` to 5 requests per 60 seconds per client IP.
 3. R01.4.3 IF a limit is exceeded THEN THE SYSTEM SHALL respond 429 with code `rate_limited`, a `Retry-After` header in whole seconds, and the same value as `retryAfter` in the error envelope.
+4. R01.4.4 THE SYSTEM SHALL limit `GET /api/openapi.json` to the `RL_GENERAL` rate per client IP, because it has no session to key on, and SHALL serve a document that is built once per Worker instance.
 
 ### Requirement 5: Health and error envelope
 

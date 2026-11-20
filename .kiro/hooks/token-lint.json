@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Token lint on save",
+      "trigger": "PostFileSave",
+      "description": "Runs the design token lint when a component or stylesheet in src/ is saved, excluding the external tokens.css.",
+      "matcher": "src[\\\\/](?!theme[\\\\/]tokens\\.css$).*\\.(tsx|css)$",
+      "action": {
+        "type": "command",
+        "command": "node scripts/hook-run.mjs npm run lint:tokens",
+        "timeout": 60
+      }
+    }
+  ]
+}

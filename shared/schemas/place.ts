@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-export const LocationTypeSchema = z.enum(["place_id", "city_code", "airport_code", "property_id"]);
+// Night Desk searches a destination and shows the hotels in it, so a single property is not a search target.
+export const LocationTypeSchema = z.enum(["place_id", "city_code", "airport_code"]);
 export type LocationType = z.infer<typeof LocationTypeSchema>;
 
 export const PlacesQuerySchema = z.strictObject({
@@ -15,14 +16,7 @@ export const PlaceSchema = z.strictObject({
 });
 export type Place = z.infer<typeof PlaceSchema>;
 
-export const PlacePropertySchema = z.strictObject({
-  id: z.string().min(1),
-  name: z.string(),
-});
-export type PlaceProperty = z.infer<typeof PlacePropertySchema>;
-
 export const PlacesResponseSchema = z.strictObject({
   places: z.array(PlaceSchema),
-  properties: z.array(PlacePropertySchema),
 });
 export type PlacesResponse = z.infer<typeof PlacesResponseSchema>;

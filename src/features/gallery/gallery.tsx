@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
 import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from "../../components/alert-dialog";
 import { Button } from "../../components/button";
-import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, CarouselViewport } from "../../components/carousel";
+import { Carousel, CarouselContent, CarouselIndicator, CarouselIndicatorGroup, CarouselItem, CarouselNext, CarouselPrevious, CarouselViewport } from "../../components/carousel";
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxLabel, ComboboxList } from "../../components/combobox";
 import CostumeHeading from "../../components/costume-heading";
 import { DatePicker, DatePickerContent, DatePickerHint, DatePickerInput, DatePickerTrigger } from "../../components/date-picker";
@@ -22,6 +22,7 @@ import { toast } from "../../components/toast";
 import { useSound } from "../../sound/use-sound";
 import type { SoundCue } from "../../sound/sound-state";
 import { useFrightView } from "../../theme/fright";
+import SessionStates from "./session-states";
 import "./gallery.css";
 
 const CUES: ReadonlyArray<{ cue: SoundCue; plain: string }> = [
@@ -126,7 +127,156 @@ function FieldStates() {
   );
 }
 
+function ControlStates() {
+  return (
+    <Section title="Controls: hover, focus, invalid and disabled">
+      <div data-slot="gallery-row">
+        <State caption="Number input, hover and focus">
+          <Field>
+            <FieldLabel>Guests</FieldLabel>
+            <NumberInput defaultValue={2} min={1} max={8}>
+              <NumberInputGroup>
+                <NumberInputDecrement aria-label="Fewer guests" data-preview="hover">-</NumberInputDecrement>
+                <NumberInputControl data-preview="focus" />
+                <NumberInputIncrement aria-label="More guests" data-preview="focus">+</NumberInputIncrement>
+              </NumberInputGroup>
+            </NumberInput>
+          </Field>
+        </State>
+        <State caption="Number input, invalid">
+          <Field invalid>
+            <FieldLabel>Guests</FieldLabel>
+            <NumberInput defaultValue={2} min={1} max={8}>
+              <NumberInputGroup>
+                <NumberInputDecrement aria-label="Fewer guests, invalid example">-</NumberInputDecrement>
+                <NumberInputControl />
+                <NumberInputIncrement aria-label="More guests, invalid example">+</NumberInputIncrement>
+              </NumberInputGroup>
+            </NumberInput>
+            <FieldError match>Guests - enter a number from 1 to 8.</FieldError>
+          </Field>
+        </State>
+        <State caption="Number input, disabled">
+          <Field disabled>
+            <FieldLabel>Guests</FieldLabel>
+            <NumberInput defaultValue={2} min={1} max={8}>
+              <NumberInputGroup>
+                <NumberInputDecrement aria-label="Fewer guests, disabled example">-</NumberInputDecrement>
+                <NumberInputControl />
+                <NumberInputIncrement aria-label="More guests, disabled example">+</NumberInputIncrement>
+              </NumberInputGroup>
+            </NumberInput>
+          </Field>
+        </State>
+        <State caption="Select, focus">
+          <Select placeholder="Any rating">
+            <SelectLabel>Rating</SelectLabel>
+            <SelectTrigger data-preview="focus">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="3">3 and up</SelectItem>
+            </SelectContent>
+          </Select>
+        </State>
+        <State caption="Select, invalid">
+          <Field invalid>
+            <Select placeholder="Any rating">
+              <SelectLabel>Rating, invalid example</SelectLabel>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="3">3 and up</SelectItem>
+              </SelectContent>
+            </Select>
+            <FieldError match>Rating - choose one.</FieldError>
+          </Field>
+        </State>
+        <State caption="Select, disabled">
+          <Select placeholder="Any rating" disabled>
+            <SelectLabel>Rating, disabled example</SelectLabel>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="3">3 and up</SelectItem>
+            </SelectContent>
+          </Select>
+        </State>
+        <State caption="Combobox, focus">
+          <Combobox>
+            <ComboboxLabel>Place, focus example</ComboboxLabel>
+            <ComboboxInput placeholder="Where to" data-preview="focus" />
+            <ComboboxContent>
+              <ComboboxList>
+                <ComboboxItem value="lisbon">Lisbon</ComboboxItem>
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
+        </State>
+        <State caption="Combobox, invalid">
+          <Field invalid>
+            <Combobox>
+              <ComboboxLabel>Place, invalid example</ComboboxLabel>
+              <ComboboxInput placeholder="Where to" />
+              <ComboboxContent>
+                <ComboboxList>
+                  <ComboboxItem value="lisbon">Lisbon</ComboboxItem>
+                </ComboboxList>
+              </ComboboxContent>
+            </Combobox>
+            <FieldError match>Place - choose one from the list.</FieldError>
+          </Field>
+        </State>
+        <State caption="Combobox, disabled">
+          <Combobox disabled>
+            <ComboboxLabel>Place, disabled example</ComboboxLabel>
+            <ComboboxInput placeholder="Where to" />
+            <ComboboxContent>
+              <ComboboxList>
+                <ComboboxItem value="lisbon">Lisbon</ComboboxItem>
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
+        </State>
+        <State caption="Date picker, hover and focus">
+          <DatePicker defaultValue="2026-12-10">
+            <DatePickerInput aria-label="Check-in, focus example" data-preview="focus" />
+            <DatePickerTrigger data-preview="hover">Choose date</DatePickerTrigger>
+            <DatePickerContent />
+          </DatePicker>
+        </State>
+        <State caption="Date picker, invalid">
+          <Field invalid>
+            <DatePicker defaultValue="2026-12-10">
+              <DatePickerInput aria-label="Check-in, invalid example" />
+              <DatePickerTrigger>Choose date</DatePickerTrigger>
+              <DatePickerContent />
+            </DatePicker>
+            <FieldError match>Check-in - enter a date like 10 Dec 2026.</FieldError>
+          </Field>
+        </State>
+        <State caption="Date picker, disabled">
+          <DatePicker defaultValue="2026-12-10" disabled>
+            <DatePickerInput aria-label="Check-in, disabled example" />
+            <DatePickerTrigger>Choose date</DatePickerTrigger>
+            <DatePickerContent />
+          </DatePicker>
+        </State>
+        <State caption="Listbox, focus and disabled item">
+          <Listbox aria-label="Sort by, states example" defaultValue="price">
+            <ListboxItem value="price" data-preview="focus">Price</ListboxItem>
+            <ListboxItem value="rating" disabled>Rating</ListboxItem>
+          </Listbox>
+        </State>
+      </div>
+    </Section>
+  );
+}
+
 function PopupStates() {
+  const openOnLoad = new URLSearchParams(window.location.search).get("open");
   return (
     <Section title="Select, listbox, combobox and date picker">
       <div data-slot="gallery-row">
@@ -160,8 +310,8 @@ function PopupStates() {
             <ListboxItem value="rating">Rating</ListboxItem>
           </Listbox>
         </State>
-        <State caption="Combobox">
-          <Combobox>
+        <State caption="Combobox, open">
+          <Combobox defaultOpen>
             <ComboboxLabel>Place</ComboboxLabel>
             <ComboboxInput placeholder="Where to" />
             <ComboboxContent>
@@ -175,8 +325,10 @@ function PopupStates() {
             </ComboboxContent>
           </Combobox>
         </State>
-        <State caption="Date picker">
-          <DatePicker defaultValue="2026-12-10">
+        <State caption="Date picker, open">
+          {/* The date picker closes when focus leaves it, and the page moves focus to its heading, so it opens only when the URL asks and then stays open until its trigger closes it. */}
+          <a href="/gallery?open=date-picker">Show the date picker open</a>
+          <DatePicker defaultValue="2026-12-10" defaultOpen={openOnLoad === "date-picker"} dismissible={openOnLoad !== "date-picker"}>
             <DatePickerInput aria-label="Check-in" />
             <DatePickerTrigger>Choose date</DatePickerTrigger>
             <DatePickerHint />
@@ -189,6 +341,7 @@ function PopupStates() {
 }
 
 function DialogStates() {
+  const openOnLoad = new URLSearchParams(window.location.search).get("open");
   return (
     <Section title="Dialogs">
       <div data-slot="gallery-row">
@@ -204,15 +357,38 @@ function DialogStates() {
             </Dialog>
           </div>
         </State>
-        <State caption="Alert dialog">
+        <State caption="Alert dialog, open">
+          {/* An alert dialog is always modal and makes the page inert, so it opens only when the URL asks and then stays open until its trigger closes it. */}
+          <a href="/gallery?open=alert-dialog">Show the alert dialog open</a>
+          <div data-slot="gallery-frame">
+            <AlertDialog defaultOpen={openOnLoad === "alert-dialog"}>
+              <AlertDialogTrigger>Cancel booking</AlertDialogTrigger>
+              <AlertDialogBackdrop />
+              <AlertDialogContent inline>
+                <AlertDialogTitle>Cancel this booking?</AlertDialogTitle>
+                <AlertDialogDescription>Free cancellation until 12 Dec, 23:59.</AlertDialogDescription>
+                <AlertDialogClose>Keep booking</AlertDialogClose>
+                <AlertDialogClose value="confirm">Cancel booking</AlertDialogClose>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+        </State>
+        <State caption="Dialog and alert dialog triggers, hover and focus">
+          <Dialog>
+            <DialogTrigger data-preview="hover">View photograph</DialogTrigger>
+            <DialogBackdrop />
+            <DialogContent>
+              <DialogTitle>Photograph</DialogTitle>
+              <DialogDescription>The whole photograph, ungraded.</DialogDescription>
+            </DialogContent>
+          </Dialog>
           <AlertDialog>
-            <AlertDialogTrigger>Cancel booking</AlertDialogTrigger>
+            <AlertDialogTrigger data-preview="focus">Cancel booking</AlertDialogTrigger>
             <AlertDialogBackdrop />
             <AlertDialogContent>
               <AlertDialogTitle>Cancel this booking?</AlertDialogTitle>
               <AlertDialogDescription>Free cancellation until 12 Dec, 23:59.</AlertDialogDescription>
               <AlertDialogClose>Keep booking</AlertDialogClose>
-              <AlertDialogClose value="confirm">Cancel booking</AlertDialogClose>
             </AlertDialogContent>
           </AlertDialog>
         </State>
@@ -229,8 +405,8 @@ function PanelStates() {
         <State caption="Tabs">
           <Tabs defaultValue="rooms">
             <TabsList aria-label="Hotel">
-              <TabsTab value="rooms">Rooms</TabsTab>
-              <TabsTab value="photos">Photos</TabsTab>
+              <TabsTab value="rooms" data-preview="focus">Rooms</TabsTab>
+              <TabsTab value="photos" data-preview="hover">Photos</TabsTab>
               <TabsTab value="policy" disabled>
                 Policy
               </TabsTab>
@@ -251,10 +427,18 @@ function PanelStates() {
               <CarouselPrevious>Previous photograph</CarouselPrevious>
               <CarouselNext>Next photograph</CarouselNext>
             </div>
+            <CarouselIndicatorGroup aria-label="Choose a photograph">
+              <CarouselIndicator page={1} aria-label="First photograph" />
+              <CarouselIndicator page={2} aria-label="Second photograph" />
+            </CarouselIndicatorGroup>
+            <div data-slot="gallery-row">
+              <CarouselPrevious data-preview="hover">Previous, hover</CarouselPrevious>
+              <CarouselNext data-preview="focus">Next, focus</CarouselNext>
+            </div>
           </Carousel>
         </State>
         <State caption="Toast">
-          <Button onClick={() => toast("Price changed", { description: "The total is now 412." })}>Show notice</Button>
+          <Button onClick={() => toast("Price changed", { description: "The total is now 412 EUR.", action: { label: "Review", onAction: () => undefined } })}>Show notice</Button>
         </State>
         <State caption="Progress">
           <Progress value={progress}>
@@ -353,11 +537,15 @@ export default function Gallery() {
       <h1 tabIndex={-1}>Gallery</h1>
       <ButtonStates />
       <FieldStates />
+      <ControlStates />
       <PopupStates />
       <DialogStates />
       <PanelStates />
       <HeaderControls />
       <RakedSection />
+      <Section title="Session and error states">
+        <SessionStates />
+      </Section>
       <FlagReadout />
     </div>
   );

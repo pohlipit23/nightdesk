@@ -12,3 +12,4 @@ export interface Scope {
 
 export function scopeOf(path: string): Scope;
 export function checkLine(line: string, ctx: { path: string; lineNo: number }): Violation[];
+export function checkText(text: string, path: string): Violation[];

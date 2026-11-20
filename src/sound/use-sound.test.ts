@@ -57,6 +57,20 @@ describe("sound bridge", () => {
     expect(engine.unlock).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["click", "touchend"])("unlocks on %s", (type) => {
+    const { target, engine } = setup();
+    target.dispatchEvent(new Event(type));
+    target.dispatchEvent(new Event("keydown"));
+    expect(engine.unlock).toHaveBeenCalledTimes(1);
+  });
+  it("ignores a touch pointerdown and unlocks on the touchend that follows", () => {
+    const { target, engine } = setup();
+    const touchDown = Object.assign(new Event("pointerdown"), { pointerType: "touch" });
+    target.dispatchEvent(touchDown);
+    expect(engine.unlock).not.toHaveBeenCalled();
+    target.dispatchEvent(new Event("touchend"));
+    expect(engine.unlock).toHaveBeenCalledTimes(1);
+  });
   it("follows the level: muted at Dusk, audible at Witching Hour, silent at Lights On", () => {
     const { bridge, setLevel, engine } = setup();
     expect(bridge.getSnapshot()).toMatchObject({ pressed: false, silentHere: false });

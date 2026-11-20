@@ -25,6 +25,15 @@ export function parseIsoDate(value: string): number | undefined {
 
 const DAY_MS = 86_400_000;
 
+// UTC-12 is the westernmost offset in use, so its date is the earliest "today" any guest can have.
+export const WESTERNMOST_OFFSET_MS = -12 * 60 * 60 * 1000;
+
+// The Worker cannot trust a time zone sent by the browser, so it accepts any check-in that is today somewhere.
+// The SPA passes the guest's own local date to validateSearchRequest instead.
+export function earliestTodayIso(nowMs: number): string {
+  return new Date(nowMs + WESTERNMOST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
 function fail(path: (string | number)[], rule: string): SearchRuleResult {
   return { ok: false, path, rule };
 }

@@ -103,3 +103,42 @@ describe("properties", () => {
     );
   });
 });
+
+describe("contract failure logging", () => {
+  it("logs route, field path and correlation id once, and nothing else", () => {
+    const logs: unknown[] = [];
+    const out = mapPartnerFailure({ kind: "contract", fieldPath: "results.0.price_info", correlationId: "cid-9" }, genId, {
+      route: "search",
+      log: (e) => logs.push(e),
+    });
+    expect(out).toMatchObject({ status: 502, body: { error: { code: "partner_contract", correlationId: "cid-9" } } });
+    expect(logs).toEqual([
+      { event: "partner_contract_failure", route: "search", fieldPath: "results.0.price_info", correlationId: "cid-9" },
+    ]);
+  });
+});
+
+describe("properties", () => {
+  // Feature: partner-proxy, Property 15: a contract failure is logged with route, field path and correlation id only
+  it("P03.15 a contract failure logs exactly route, field path and correlation id", () => {
+    fc.assert(
+      fc.property(
+        fc.stringMatching(/^[a-z_]{1,12}$/),
+        fc.stringMatching(/^[A-Za-z0-9_.]{1,30}$/),
+        fc.option(fc.stringMatching(/^[a-f0-9]{8,40}$/), { nil: undefined }),
+        (route, fieldPath, correlationId) => {
+          const logs: Record<string, unknown>[] = [];
+          const out = mapPartnerFailure(
+            { kind: "contract", fieldPath, ...(correlationId ? { correlationId } : {}) },
+            genId,
+            { route, log: (e) => logs.push({ ...e }) },
+          );
+          expect(logs).toHaveLength(1);
+          expect(Object.keys(logs[0] ?? {}).sort()).toEqual(["correlationId", "event", "fieldPath", "route"]);
+          expect(logs[0]).toMatchObject({ route, fieldPath, correlationId: out.body.error.correlationId });
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});

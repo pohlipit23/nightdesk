@@ -1,0 +1,44 @@
+import fc from "fast-check";
+import { describe, expect, it } from "vitest";
+import { bindSearchId, unbindSearchId } from "./search-binding";
+
+const SECRET = "test-session-secret-0123456789abcdef";
+const SID_A = "ab".repeat(16);
+const SID_B = "cd".repeat(16);
+
+describe("search id binding", () => {
+  it("returns the partner id for the session it was issued to", async () => {
+    const bound = await bindSearchId("6f1c2a9b0d7e4c55", SID_A, SECRET);
+    expect(bound.startsWith("6f1c2a9b0d7e4c55.")).toBe(true);
+    expect(await unbindSearchId(bound, SID_A, SECRET)).toBe("6f1c2a9b0d7e4c55");
+  });
+
+  it("rejects another session, another secret, a bare partner id and a malformed value", async () => {
+    const bound = await bindSearchId("s-1", SID_A, SECRET);
+    expect(await unbindSearchId(bound, SID_B, SECRET)).toBeUndefined();
+    expect(await unbindSearchId(bound, SID_A, "another-secret-0123456789abcdef")).toBeUndefined();
+    for (const bad of ["s-1", "", ".", "s-1.", ".abc", "s-1.not base64!", `s-1.${"A".repeat(40)}`]) {
+      expect(await unbindSearchId(bad, SID_A, SECRET)).toBeUndefined();
+    }
+  });
+});
+
+describe("properties", () => {
+  const partnerId = fc.stringMatching(/^[A-Za-z0-9_.$-]{1,60}$/);
+  const sid = fc.stringMatching(/^[a-f0-9]{32}$/);
+
+  // Feature: partner-proxy, Property 18: a bound search id is accepted only by the session it was issued to
+  it("P03.18 a bound search id round-trips for its session and is rejected for any other session or any change", async () => {
+    await fc.assert(
+      fc.asyncProperty(partnerId, sid, sid, fc.nat(80), async (id, owner, other, at) => {
+        const bound = await bindSearchId(id, owner, SECRET);
+        expect(await unbindSearchId(bound, owner, SECRET)).toBe(id);
+        if (other !== owner) expect(await unbindSearchId(bound, other, SECRET)).toBeUndefined();
+        const i = at % bound.length;
+        const flipped = `${bound.slice(0, i)}${bound[i] === "A" ? "B" : "A"}${bound.slice(i + 1)}`;
+        expect(await unbindSearchId(flipped, owner, SECRET)).toBeUndefined();
+      }),
+      { numRuns: 100 },
+    );
+  });
+});

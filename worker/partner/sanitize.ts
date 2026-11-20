@@ -49,3 +49,11 @@ export function toPlainText(input: string, cap: number): string {
   if (chars.length <= cap) return s;
   return tidy(chars.slice(0, cap).join(""));
 }
+
+// Splits on list items, paragraphs and line breaks first, then sanitizes each part on its own.
+export function toPlainTextItems(input: string, cap: number): string[] {
+  return input
+    .split(/<\s*\/?\s*(?:li|p|br|ul|ol)\b[^>]*>|\r?\n/i)
+    .map((part) => toPlainText(part, cap))
+    .filter((part) => part.length > 0);
+}

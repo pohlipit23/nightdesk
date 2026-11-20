@@ -24,9 +24,9 @@ export const MAX_TALLY_MARKS = 20;
 export const LEAN_DEG = 11;
 
 const CELL_W = 6;
-const CELL_H = 10;
+export const CELL_H = 10;
 const ADVANCE = 9;
-const PAD = 1.5;
+export const PAD = 1.5;
 const RUNNEL_ROOM = 2;
 const LEAN_TAN = Math.tan((LEAN_DEG * Math.PI) / 180);
 const LEAN_EXTRA = 2;

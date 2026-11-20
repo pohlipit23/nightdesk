@@ -32,16 +32,16 @@
 }
 
 [data-slot="button"]:is(:hover, [data-preview~="hover"]),
-[data-slot="carousel-previous"]:hover,
-[data-slot="carousel-next"]:hover,
-[data-slot="number-input-increment"]:hover,
-[data-slot="number-input-decrement"]:hover,
-[data-slot="date-picker-trigger"]:hover,
-[data-slot="combobox-trigger"]:hover,
-[data-slot="dialog-close"]:hover,
-[data-slot="alert-dialog-close"]:hover,
-[data-slot="dialog-trigger"]:hover,
-[data-slot="alert-dialog-trigger"]:hover {
+[data-slot="carousel-previous"]:is(:hover, [data-preview~="hover"]),
+[data-slot="carousel-next"]:is(:hover, [data-preview~="hover"]),
+[data-slot="number-input-increment"]:is(:hover, [data-preview~="hover"]),
+[data-slot="number-input-decrement"]:is(:hover, [data-preview~="hover"]),
+[data-slot="date-picker-trigger"]:is(:hover, [data-preview~="hover"]),
+[data-slot="combobox-trigger"]:is(:hover, [data-preview~="hover"]),
+[data-slot="dialog-close"]:is(:hover, [data-preview~="hover"]),
+[data-slot="alert-dialog-close"]:is(:hover, [data-preview~="hover"]),
+[data-slot="dialog-trigger"]:is(:hover, [data-preview~="hover"]),
+[data-slot="alert-dialog-trigger"]:is(:hover, [data-preview~="hover"]) {
   background:
     linear-gradient(color-mix(in srgb, var(--nd-brass-bright) 40%, transparent), color-mix(in srgb, var(--nd-brass-bright) 40%, transparent)),
     var(--nd-brass-plate);
@@ -49,16 +49,16 @@
 }
 
 [data-slot="button"]:is(:focus-visible, [data-preview~="focus"]),
-[data-slot="carousel-previous"]:focus-visible,
-[data-slot="carousel-next"]:focus-visible,
-[data-slot="number-input-increment"]:focus-visible,
-[data-slot="number-input-decrement"]:focus-visible,
-[data-slot="date-picker-trigger"]:focus-visible,
-[data-slot="combobox-trigger"]:focus-visible,
-[data-slot="dialog-close"]:focus-visible,
-[data-slot="alert-dialog-close"]:focus-visible,
-[data-slot="dialog-trigger"]:focus-visible,
-[data-slot="alert-dialog-trigger"]:focus-visible {
+[data-slot="carousel-previous"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="carousel-next"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="number-input-increment"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="number-input-decrement"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="date-picker-trigger"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="combobox-trigger"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="dialog-close"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="alert-dialog-close"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="dialog-trigger"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="alert-dialog-trigger"]:is(:focus-visible, [data-preview~="focus"]) {
   box-shadow: var(--nd-shadow-focus), var(--nd-shadow-bevel), var(--nd-shadow-2);
 }
 
@@ -162,11 +162,11 @@
   color: var(--nd-bone-dim);
 }
 
-[data-slot="input"]:focus-visible,
-[data-slot="number-input-control"]:focus-visible,
-[data-slot="date-picker-input"]:focus-visible,
-[data-slot="combobox-input"]:focus-visible,
-[data-slot="select-trigger"]:focus-visible {
+[data-slot="input"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="number-input-control"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="date-picker-input"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="combobox-input"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="select-trigger"]:is(:focus-visible, [data-preview~="focus"]) {
   box-shadow: var(--nd-shadow-focus), var(--nd-shadow-keyline);
 }
 

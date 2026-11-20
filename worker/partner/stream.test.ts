@@ -4,7 +4,8 @@ import { StreamFrameSchema, type StreamFrame } from "../../shared/schemas/search
 import { createClock, createFakeTimers, createIdGenerator, flushMicrotasks } from "../../shared/testing/helpers";
 import searchComplete from "../../fixtures/partner/search.complete.json";
 import { normalizeHotel } from "./normalize";
-import { HEARTBEAT_MS, IDLE_TIMEOUT_MS, clampProgress, createStreamProxy, parseBlock, parseSseFrames } from "./stream";
+import { PartnerFailureError, type PartnerFailure } from "./schemas";
+import { HEARTBEAT_MS, IDLE_TIMEOUT_MS, clampProgress, createStreamProxy, openStream, parseBlock, parseSseFrames } from "./stream";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -295,5 +296,147 @@ describe("properties", () => {
       ),
       { numRuns: 100 },
     );
+  });
+});
+
+async function drain(stream: ReadableStream<Uint8Array>): Promise<string> {
+  const reader = stream.getReader();
+  let text = "";
+  for (;;) {
+    const r = await reader.read();
+    if (r.done) return text;
+    text += decoder.decode(r.value, { stream: true });
+  }
+}
+async function failureOf(promise: Promise<unknown>): Promise<PartnerFailure> {
+  try {
+    await promise;
+  } catch (err) {
+    if (err instanceof PartnerFailureError) return err.failure;
+    throw err;
+  }
+  throw new Error("expected openStream to reject");
+}
+
+const timersFor = () => createFakeTimers(createClock());
+
+describe("openStream", () => {
+  it("waits past comments and unknown frames, then replays every byte", async () => {
+    const up = makeUpstream();
+    const pending = openStream(up.upstream, timersFor());
+    up.push(": connected\n\n");
+    up.push(sse("checked", { hotels: [] }));
+    up.push(sse("meta", { search_id: "s1" }));
+    up.push(sse("done", { total_count: 0 }));
+    up.close();
+    const ready = await pending;
+    expect(await drain(ready.body)).toBe(
+      `: connected\n\n${sse("checked", { hotels: [] })}${sse("meta", { search_id: "s1" })}${sse("done", { total_count: 0 })}`,
+    );
+  });
+
+  it("rejects when an error frame comes before the first frame, and aborts upstream", async () => {
+    const up = makeUpstream();
+    const pending = openStream(up.upstream, timersFor());
+    up.push(": connected\n\n");
+    up.push(sse("error", { message: "The search could not be completed" }));
+    expect(await failureOf(pending)).toMatchObject({ kind: "http", status: 502 });
+    expect(up.aborts()).toBe(1);
+  });
+
+  it("keeps the partner status of an error frame that carries one", async () => {
+    const up = makeUpstream();
+    const pending = openStream(up.upstream, timersFor());
+    up.push(sse("error", { httpStatus: 429, message: "slow down" }));
+    expect(await failureOf(pending)).toMatchObject({ kind: "http", status: 429 });
+  });
+
+  it("rejects with a network failure when the stream ends before a first frame", async () => {
+    const up = makeUpstream();
+    const pending = openStream(up.upstream, timersFor());
+    up.push(": connected\n\n");
+    up.close();
+    expect(await failureOf(pending)).toEqual({ kind: "network" });
+    expect(up.aborts()).toBe(1);
+  });
+
+  it("rejects with a timeout after 30 seconds without a first frame", async () => {
+    const up = makeUpstream();
+    const timers = timersFor();
+    const pending = openStream(up.upstream, timers);
+    up.push(": connected\n\n");
+    await flushMicrotasks();
+    timers.advance(IDLE_TIMEOUT_MS);
+    expect(await failureOf(pending)).toEqual({ kind: "timeout" });
+    expect(up.aborts()).toBe(1);
+    expect(timers.pending()).toBe(0);
+  });
+});
+
+describe("properties", () => {
+  const noise = fc.oneof(
+    fc.constant(": connected\n\n"),
+    fc.constant(": checking\n\n"),
+    fc.constant(sse("checked", { hotels: [] })),
+    fc.constant(sse("mystery", { n: 1 })),
+  );
+  const split = (text: string, cuts: readonly number[]): string[] => {
+    const points = [...new Set(cuts.map((c) => c % (text.length + 1)))].sort((a, b) => a - b);
+    const parts: string[] = [];
+    let last = 0;
+    for (const point of points) {
+      parts.push(text.slice(last, point));
+      last = point;
+    }
+    parts.push(text.slice(last));
+    return parts.filter((s) => s.length > 0);
+  };
+
+  // Feature: partner-proxy, Property 16: the first frame decides between a JSON error and a stream
+  it("P03.16 openStream returns the stream for a valid first frame and fails for an error frame, however the bytes are split", async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(noise, { maxLength: 4 }),
+        fc.constantFrom("meta", "results", "done", "error"),
+        fc.array(fc.nat(400), { maxLength: 6 }),
+        async (prefix, kind, cuts) => {
+          const first = kind === "error" ? sse("error", { message: "x" }) : sse(kind, { search_id: "s", results: [], total_count: 0 });
+          const text = prefix.join("") + first + sse("done", { total_count: 0 });
+          const up = makeUpstream();
+          const pending = openStream(up.upstream, timersFor());
+          for (const part of split(text, cuts)) up.push(part);
+          up.close();
+          if (kind === "error") {
+            expect(await failureOf(pending)).toMatchObject({ kind: "http" });
+            expect(up.aborts()).toBe(1);
+          } else {
+            expect(await drain((await pending).body)).toBe(text);
+          }
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+});
+
+describe("stream currency", () => {
+  it("labels hotels with the currency the meta frame reports", async () => {
+    const clock = createClock();
+    const timers = createFakeTimers(clock);
+    const up = makeUpstream();
+    const out = collect(
+      createStreamProxy({
+        upstream: up.upstream,
+        timers,
+        normalizeHotel: (i, currency) => normalizeHotel(i, { currency: currency ?? "USD" }),
+        genId: createIdGenerator(),
+      }),
+    );
+    up.push(sse("meta", { search_id: "s", currency: "eur" }));
+    up.push(sse("results", { results: [validHotel] }));
+    up.push(sse("done", { total_count: 1 }));
+    await flushMicrotasks(60);
+    const results = framesOf(out.chunks).find((f) => f.type === "results");
+    expect(results?.type === "results" ? results.hotels[0]?.total.currency : undefined).toBe("EUR");
   });
 });

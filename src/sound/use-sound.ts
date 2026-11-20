@@ -7,6 +7,7 @@ import { soundStateOf } from "./sound-state";
 import type { SoundChoice, SoundCue } from "./sound-state";
 
 export const SOUND_STORAGE_KEY = "nd-sound";
+const UNLOCK_GESTURES = ["pointerdown", "click", "keydown", "touchend"] as const;
 
 export interface SoundSnapshot {
   status: EngineStatus;
@@ -58,15 +59,17 @@ export function createSoundBridge(deps: SoundBridgeDeps): SoundBridge {
     for (const listener of [...listeners]) listener();
   };
 
-  const unlock = () => {
-    deps.gestureTarget?.removeEventListener("pointerdown", unlock, true);
-    deps.gestureTarget?.removeEventListener("keydown", unlock, true);
+  const removeGestureListeners = () => {
+    for (const type of UNLOCK_GESTURES) deps.gestureTarget?.removeEventListener(type, unlock, true);
+  };
+  const unlock = (event?: Event) => {
+    // A touch pointerdown is not user activation, so wait for touchend or click.
+    if (event?.type === "pointerdown" && (event as PointerEvent).pointerType === "touch") return;
+    removeGestureListeners();
     engine.unlock();
     sync();
   };
-
-  deps.gestureTarget?.addEventListener("pointerdown", unlock, { capture: true, once: true });
-  deps.gestureTarget?.addEventListener("keydown", unlock, { capture: true, once: true });
+  for (const type of UNLOCK_GESTURES) deps.gestureTarget?.addEventListener(type, unlock, true);
   deps.storageTarget?.addEventListener("storage", sync);
   const offLevel = deps.subscribeLevel(sync);
   const offEngine = engine.subscribe(sync);
@@ -92,8 +95,7 @@ export function createSoundBridge(deps: SoundBridgeDeps): SoundBridge {
       sync();
     },
     dispose() {
-      deps.gestureTarget?.removeEventListener("pointerdown", unlock, true);
-      deps.gestureTarget?.removeEventListener("keydown", unlock, true);
+      removeGestureListeners();
       deps.storageTarget?.removeEventListener("storage", sync);
       offLevel();
       offEngine();

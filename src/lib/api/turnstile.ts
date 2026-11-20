@@ -1,8 +1,10 @@
+import { SESSION_ACTION } from "../../../shared/turnstile";
 interface TurnstileApi {
   render(
     container: HTMLElement,
     options: {
       sitekey: string;
+      action?: string;
       callback: (token: string) => void;
       "error-callback": () => void;
       "expired-callback": () => void;
@@ -50,6 +52,7 @@ export async function getTurnstileToken(siteKey: string): Promise<string> {
     };
     const widgetId = api.render(container, {
       sitekey: siteKey,
+      action: SESSION_ACTION,
       appearance: "interaction-only",
       // The error callback removes the widget, so Turnstile's own auto-retry would throw "Nothing to reset".
       retry: "never",

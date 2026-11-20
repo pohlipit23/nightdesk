@@ -43,7 +43,8 @@ export function errorResponse(
       correlationId: id,
     },
   };
-  const headers: Record<string, string> = { "X-Correlation-Id": id };
+  // An error is never worth caching, and a cached 401 or 429 would outlive the condition that caused it.
+  const headers: Record<string, string> = { "X-Correlation-Id": id, "Cache-Control": "no-store" };
   if (retryAfter !== undefined) headers["Retry-After"] = String(retryAfter);
   return Response.json(body, { status, headers });
 }

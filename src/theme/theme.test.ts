@@ -46,6 +46,24 @@ describe("global.css mapping", () => {
     });
   }
 
+  it("does not double the namespace prefix in theme names", () => {
+    const theme = globalCss.slice(globalCss.indexOf("@theme"), globalCss.indexOf("@custom-variant"));
+    const doubled = [...theme.matchAll(/--(?:(?:radius|font|leading|tracking|shadow|ease)-(?:radius|font|leading|tracking|shadow|ease)|font-weight-weight)-[a-z-]+\s*:/g)];
+    expect(doubled.map((m) => m[0])).toEqual([]);
+    expect(theme).toContain("--radius-1:");
+    expect(theme).toContain("--font-ui:");
+  });
+  it("scopes shell layout selectors to the shell, not bare header and main", () => {
+    const base = globalCss.slice(globalCss.indexOf("@layer base"));
+    expect(base).not.toMatch(/^\s*(header|main)\b/m);
+  });
+  it.each(["tabs-tab", "toast-action", "carousel-indicator"])("gives %s a target-size width and height", (slot) => {
+    const css = stripComments(read("src/components/surfaces.css"));
+    const rule = css.match(new RegExp(`\\[data-slot="${slot}"\\]\\s*\\{([^}]*)\\}`));
+    expect(rule, slot).not.toBeNull();
+    expect(rule?.[1]).toMatch(/min-width:\s*var\(--nd-target-min\)/);
+    expect(rule?.[1]).toMatch(/min-height:\s*var\(--nd-target-min\)/);
+  });
   it("does not map --nd-blood-wet and never names --nd-neon", () => {
     expect(globalCss).not.toContain("--nd-blood-wet");
     expect(globalCss).not.toContain("--nd-neon");

@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Worker tests on save",
+      "trigger": "PostFileSave",
+      "description": "Runs the Worker test project when a file under worker/ or shared/ is saved.",
+      "matcher": "(worker|shared)[\\\\/].*\\.ts$",
+      "action": {
+        "type": "command",
+        "command": "node scripts/hook-run.mjs npm run test:worker",
+        "timeout": 300
+      }
+    }
+  ]
+}

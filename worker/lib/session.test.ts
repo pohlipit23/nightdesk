@@ -9,6 +9,7 @@ import {
   COOKIE_NAME,
   SESSION_TTL_SEC,
   buildCookie,
+  isLocalHost,
   newSessionPayload,
   sessionGuard,
   signSession,
@@ -56,6 +57,12 @@ describe("session", () => {
   });
 });
 
+describe("isLocalHost", () => {
+  it("accepts the three loopback names and nothing that merely contains them", () => {
+    for (const u of ["http://localhost:8787/x", "http://127.0.0.1/x", "http://[::1]:8787/x"]) expect(isLocalHost(u)).toBe(true);
+    for (const u of ["https://nightdesk.09-09-09.com/", "https://localhost.example.com/", "https://[2001:db8::1]/"]) expect(isLocalHost(u)).toBe(false);
+  });
+});
 describe("properties", () => {
   // Feature: foundation, Property 1: Session cookie round trip and tamper rejection
   it("P01.1 verify(sign(p)) = p", async () => {

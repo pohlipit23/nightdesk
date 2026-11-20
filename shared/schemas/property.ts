@@ -23,8 +23,15 @@ export const PropertyContentSchema = z.strictObject({
   checkOut: z.string().nullable(),
   descriptions: z.record(z.string(), z.string()),
   amenities: z.array(z.string()),
-  fees: z.array(z.string()),
-  onsitePayments: z.array(z.string()),
+  // The partner sends fees as text only, so each entry is one plain-text line such as "Resort fee: 50 per night".
+  fees: z.strictObject({
+    mandatory: z.array(z.string()),
+    optional: z.array(z.string()),
+  }),
+  onsitePayments: z.strictObject({
+    currency: z.string().regex(/^[A-Z]{3}$/).nullable(),
+    types: z.array(z.string()),
+  }),
   policies: z.array(z.string()),
   guestRating: GuestRatingSchema.nullable(),
 });

@@ -185,3 +185,30 @@ Conventions that apply to every task:
     - Append the closing row to `docs/kiro-log.md`, including anything Kiro got wrong and how it was corrected.
     - _Requirements: 2.1.1, 2.3.6, 2.8.14_
 
+
+## Follow-ups from 2026-11-20 audit
+
+- [x] F1. Gallery: show hover, focus, invalid and disabled states for every wrapper, and show Combobox, Date Picker and Alert Dialog open. _Requirements: R02.7.1_
+- [x] F2. Make marks at height 40 draw a glyph near 40 px by excluding padding and trail room from the height. _Requirements: R02.8.15_
+- [x] F3. Use `--nd-dur-walk` for the dialog backdrop fade, since it changes the whole viewport. _Requirements: R02.3.6_
+- [x] F4. Unlock audio on `click`, `keydown` or `touchend` as well as `pointerdown`. _Requirements: R02.4.4_
+- [x] F5. Give the carousel indicator a target size and tabs and toast actions a minimum width. _Requirements: R02.6.3_
+- [x] F6. Scope the global `header` and `main` selectors in `global.css` to the shell. _Requirements: R02.1.2_
+- [x] F7. Fix the double-prefixed Tailwind utility names (`--radius-radius-1`, `--font-font-ui`). Do this before features 04 to 06. _Requirements: R02.1.2_
+- [x] F8. Token lint gaps: scan test files and fixtures where possible, catch multi-line declarations, scan `.jsx`, and stop flagging HTML entities as hex. _Requirements: R02.9_
+- [x] F9. Let `DialogContent` omit its built-in Close button when the caller supplies one. _Requirements: R02.7_
+- [x] F10. Add a currency to the gallery toast "The total is now 412." _Requirements: R02.7.1_
+
+
+## Follow-ups from 2026-11-20 audit
+
+- [x] F1. Gallery: show hover, focus, invalid and disabled states for every wrapper, and show Combobox, Date Picker and Alert Dialog open. _Requirements: R02.7.1_
+- [x] F2. Make marks at height 40 draw a glyph near 40 px by excluding padding and trail room from the height. _Requirements: R02.8.15_
+- [x] F3. Use `--nd-dur-walk` for the dialog backdrop fade, since it changes the whole viewport. _Requirements: R02.3.6_
+- [x] F4. Unlock audio on `click`, `keydown` or `touchend` as well as `pointerdown`. _Requirements: R02.4.4_
+- [x] F5. Give the carousel indicator a target size and tabs and toast actions a minimum width. _Requirements: R02.6.3_
+- [x] F6. Scope the global `header` and `main` selectors in `global.css` to the shell. _Requirements: R02.1.2_
+- [x] F7. Fix the double-prefixed Tailwind utility names (`--radius-radius-1`, `--font-font-ui`). Do this before features 04 to 06. _Requirements: R02.1.2_
+- [x] F8. Token lint gaps: scan test files and fixtures where possible, catch multi-line declarations, scan `.jsx`, and stop flagging HTML entities as hex. _Requirements: R02.9_
+- [x] F9. Let `DialogContent` omit its built-in Close button when the caller supplies one. _Requirements: R02.7_
+- [x] F10. Add a currency to the gallery toast "The total is now 412." _Requirements: R02.7.1_

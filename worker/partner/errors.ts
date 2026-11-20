@@ -34,12 +34,20 @@ export interface MappedFailure {
   headers?: { "Retry-After": string };
 }
 
-export interface MapOptions {
-  route?: string;
-  log?: (entry: { event: string; route: string; partnerStatus: number; correlationId: string }) => void;
+export interface LogEntry {
+  event: string;
+  route: string;
+  partnerStatus?: number;
+  fieldPath?: string;
+  correlationId: string;
 }
 
-function defaultLog(entry: Record<string, unknown>): void {
+export interface MapOptions {
+  route?: string;
+  log?: (entry: LogEntry) => void;
+}
+
+function defaultLog(entry: LogEntry): void {
   console.error(JSON.stringify(entry));
 }
 
@@ -83,8 +91,13 @@ export function mapPartnerFailure(
       return build(504, "partner_timeout", id);
     case "network":
       return build(502, "partner_unavailable", id);
-    case "contract":
+    case "contract": {
+      // Route, field path and correlation id only. The payload and its values are never logged.
+      const entry: LogEntry = { event: "partner_contract_failure", route: options.route ?? "unknown", fieldPath: failure.fieldPath, correlationId: id };
+      if (options.log) options.log(entry);
+      else defaultLog(entry);
       return build(502, "partner_contract", id);
+    }
     case "config":
     case "fixture_missing":
       return build(500, "internal", id);

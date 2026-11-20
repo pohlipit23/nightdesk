@@ -39,23 +39,43 @@ function pathParameter(name: string): Json {
   return { name, in: "path", required: true, schema: { type: "string", minLength: 1, maxLength: 128 } };
 }
 
-const errorResponses: Json = {
-  "400": { description: "invalid_request", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorBody" } } } },
-  "401": { description: "session_required", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorBody" } } } },
-  "429": { description: "rate_limited", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorBody" } } } },
-  "502": { description: "partner_unavailable or partner_contract", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorBody" } } } },
-  "504": { description: "partner_timeout", content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorBody" } } } },
+const ref = (name: string): Json => ({ $ref: `#/components/headers/${name}` });
+
+const headers: Record<string, Json> = {
+  CacheControlNoStore: { description: "Always `no-store` on an error response.", schema: { type: "string", const: "no-store" } },
+  CorrelationId: { description: "Correlation id, equal to `error.correlationId` on an error.", schema: { type: "string" } },
+  RetryAfter: { description: "Whole seconds to wait, equal to `error.retryAfter`.", schema: { type: "integer", minimum: 1 } },
+  NightDeskFixture: { description: "`1` when the response was served from synthetic fixtures instead of the partner API.", schema: { type: "string", const: "1" } },
+  NightDeskStale: { description: "`1` when cached property content past its 24 hour freshness is served because the partner API is failing.", schema: { type: "string", const: "1" } },
 };
 
-function ok(name: string): Json {
+function error(description: string, extraHeaders: Record<string, Json> = {}): Json {
+  return {
+    description,
+    headers: { "Cache-Control": ref("CacheControlNoStore"), "X-Correlation-Id": ref("CorrelationId"), ...extraHeaders },
+    content: { "application/json": { schema: { $ref: "#/components/schemas/ErrorBody" } } },
+  };
+}
+
+const errorResponses: Record<string, Json> = {
+  "400": error("invalid_request"),
+  "401": error("session_required"),
+  "429": error("rate_limited", { "Retry-After": ref("RetryAfter") }),
+  "500": error("internal"),
+  "502": error("partner_unavailable or partner_contract"),
+  "504": error("partner_timeout"),
+};
+
+function ok(name: string, extraHeaders: Record<string, Json> = {}): Json {
   return {
     description: "Success",
+    headers: { "X-Night-Desk-Fixture": ref("NightDeskFixture"), ...extraHeaders },
     content: { "application/json": { schema: { type: "object", required: ["data"], properties: { data: { $ref: `#/components/schemas/${name}` } } } } },
   };
 }
 
-function responses(name: string, extra: Record<string, Json> = {}): Json {
-  return { "200": ok(name), ...(errorResponses as Record<string, Json>), ...extra };
+function responses(name: string, extra: Record<string, Json> = {}, okHeaders: Record<string, Json> = {}): Json {
+  return { "200": ok(name, okHeaders), ...errorResponses, ...extra };
 }
 
 const jsonBody = (name: string): Json => ({
@@ -80,7 +100,7 @@ export function buildOpenApiDocument(): Json {
       get: { operationId: "getPlaces", parameters: queryParameters(PlacesQuerySchema), responses: responses("PlacesResponse") },
     },
     "/api/search": {
-      post: { operationId: "postSearch", requestBody: jsonBody("SearchRequest"), responses: responses("SearchPage", { "410": { description: "search_expired" } }) },
+      post: { operationId: "postSearch", requestBody: jsonBody("SearchRequest"), responses: responses("SearchPage") },
     },
     "/api/search/stream": {
       post: {
@@ -89,27 +109,32 @@ export function buildOpenApiDocument(): Json {
         responses: {
           "200": {
             description: "Server-Sent Events. Each event carries one StreamFrame.",
+            headers: { "X-Night-Desk-Fixture": ref("NightDeskFixture") },
             content: { "text/event-stream": { schema: { $ref: "#/components/schemas/StreamFrame" } } },
           },
-          ...(errorResponses as Record<string, Json>),
+          ...errorResponses,
         },
       },
     },
     "/api/properties/{id}": {
-      get: { operationId: "getProperty", parameters: [pathParameter("id")], responses: responses("PropertyContent", { "404": { description: "not_found" } }) },
+      get: {
+        operationId: "getProperty",
+        parameters: [pathParameter("id")],
+        responses: responses("PropertyContent", { "404": error("not_found") }, { "X-Night-Desk-Stale": ref("NightDeskStale") }),
+      },
     },
     "/api/properties/{id}/images": {
       get: {
         operationId: "getPropertyImages",
         parameters: [pathParameter("id"), ...queryParameters(ImagesQuerySchema)],
-        responses: responses("ImagesResponse", { "404": { description: "not_found" } }),
+        responses: responses("ImagesResponse", { "404": error("not_found") }),
       },
     },
     "/api/search/{searchId}/rooms": {
       get: {
         operationId: "getRooms",
         parameters: [pathParameter("searchId"), ...queryParameters(RoomsQuerySchema)],
-        responses: responses("RoomsResponse", { "410": { description: "search_expired" } }),
+        responses: responses("RoomsResponse", { "410": error("search_expired") }),
       },
     },
   };
@@ -117,12 +142,18 @@ export function buildOpenApiDocument(): Json {
     openapi: "3.1.0",
     info: { title: "Night Desk API", version: "1.0.0" },
     paths,
-    components: { schemas },
+    components: { headers, schemas },
   });
 }
 
+// The document depends on constants only, so one serialization serves the life of the Worker instance.
+let serialized: string | undefined;
+
+
 export function getOpenApi(): Response {
-  return new Response(JSON.stringify(buildOpenApiDocument()), {
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  serialized ??= JSON.stringify(buildOpenApiDocument());
+
+  return new Response(serialized, {
+    headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=300" },
   });
 }

@@ -2,7 +2,9 @@ name: CI
 
 on:
   pull_request:
+  # main is built by deploy.yml, which calls this workflow; a push trigger here would run every job twice.
   push:
+    branches-ignore: [main]
   workflow_call:
 
 permissions:

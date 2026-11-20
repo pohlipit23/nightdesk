@@ -138,3 +138,24 @@ Build the Night Desk scaffold in dependency order: repo and config, shared error
 }
 ```
 
+
+## Follow-ups from 2026-11-20 audit
+
+- [x] F1. Add `/api/openapi.json` to `SESSION_EXEMPT`, cache the generated document, and rate-limit the route. _Requirements: R3, R4_
+- [x] F2. Add an e2e for Turnstile, then session, then retry. _Requirements: R3_
+- [x] F3. Build the guest-facing error states from design.md: Turnstile help after 3 failures, room key gone cold, the 429 countdown. _Requirements: R3, R4, R6_
+- [x] F4. Make the ErrorBoundary cover the Shell itself. _Requirements: R6_
+- [x] F5. Check hostname and action in the siteverify response. _Requirements: R3_
+- [x] F6. Make `isLocalHost` accept `[::1]`. _Requirements: R7_
+- [x] F7. Stop CI running twice on every push to main. _Requirements: R9_
+
+
+## Follow-ups from 2026-11-20 audit
+
+- [x] F1. Add `/api/openapi.json` to `SESSION_EXEMPT`, cache the generated document, and rate-limit the route. _Requirements: R3, R4_
+- [x] F2. Add an e2e for Turnstile, then session, then retry. _Requirements: R3_
+- [x] F3. Build the guest-facing error states from design.md: Turnstile help after 3 failures, room key gone cold, the 429 countdown. _Requirements: R3, R4, R6_
+- [x] F4. Make the ErrorBoundary cover the Shell itself. _Requirements: R6_
+- [x] F5. Check hostname and action in the siteverify response. _Requirements: R3_
+- [x] F6. Make `isLocalHost` accept `[::1]`. _Requirements: R7_
+- [x] F7. Stop CI running twice on every push to main. _Requirements: R9_

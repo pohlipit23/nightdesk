@@ -19,6 +19,7 @@
   "secrets": { "required": ["PARTNER_API_KEY", "PARTNER_API_BASE_URL", "TURNSTILE_SECRET_KEY", "SESSION_SECRET"] },
   "ratelimits": [
     { "name": "RL_SEARCH", "namespace_id": "1001", "simple": { "limit": 6, "period": 10 } },
+    { "name": "RL_PLACES", "namespace_id": "1004", "simple": { "limit": 10, "period": 10 } },
     { "name": "RL_GENERAL", "namespace_id": "1002", "simple": { "limit": 30, "period": 10 } },
     { "name": "RL_SESSION", "namespace_id": "1003", "simple": { "limit": 5, "period": 60 } }
   ],

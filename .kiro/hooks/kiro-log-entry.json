@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Kiro log entry",
+      "trigger": "PostTaskExec",
+      "description": "After each spec task, appends a row to docs/kiro-log.md with the date, spec, task id and the typecheck and test result.",
+      "action": {
+        "type": "command",
+        "command": "node scripts/kiro-log.mjs",
+        "timeout": 900
+      }
+    }
+  ]
+}

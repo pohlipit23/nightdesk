@@ -4,7 +4,7 @@ import type { CacheStore, Clock } from "./lib/cache";
 import { catchAll, correlationId, errorResponse, onError } from "./lib/errors";
 import { isApiPath } from "./lib/paths";
 import { defaultClientFactory, partnerContext, type ClientFactory } from "./lib/partner-context";
-import { ipRateLimit, rateLimit } from "./lib/rateLimit";
+import { ipRateLimit, openApiRateLimit, rateLimit } from "./lib/rateLimit";
 import { nowSec, sessionGuard, type Env } from "./lib/session";
 import type { PartnerClient } from "./partner/partner-client";
 import { health } from "./routes/health";
@@ -35,8 +35,8 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   app.use("*", catchAll());
   // Static assets get their headers from public/_headers; this covers every /api/* response.
   app.use("*", secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }));
-  // Registered before the session guard, so the document needs no session.
-  app.get("/api/openapi.json", () => getOpenApi());
+  // Registered before the session guard and listed in SESSION_EXEMPT. No session means no session key, so it is limited per IP.
+  app.get("/api/openapi.json", openApiRateLimit(), () => getOpenApi());
   app.use("/api/*", sessionGuard(now));
   app.use("/api/*", rateLimit());
   app.use("/api/session", ipRateLimit());

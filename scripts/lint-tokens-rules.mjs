@@ -1,6 +1,9 @@
 // Pure rules for the token lint: one line in, violations out. No file system.
 
-const SCANNED_EXTENSIONS = /\.(ts|tsx|css|html)$/;
+const SCANNED_EXTENSIONS = /\.(ts|tsx|jsx|css|html)$/;
+// Tests and fixtures name the restricted tokens and the UI SDK on purpose, to check for them.
+// They are still scanned for raw colours.
+const TEST_OR_FIXTURE = /(?:\.test\.[a-z]+$|(?:^|\/)fixtures\/)/;
 const RETIRED_EXEMPT = new Set(["src/theme/tokens.css", "src/theme/tokens.ts"]);
 const BLOOD_WET_EXEMPT = new Set([
   ...RETIRED_EXEMPT,
@@ -53,11 +56,12 @@ const BLOOD_WET = /--nd-blood-wet(?![\w-])|(?<![\w-])(?:bg|text|border|fill|stro
 export function scopeOf(path) {
   const p = path.replaceAll("\\", "/");
   const inSrc = p.startsWith("src/") && SCANNED_EXTENSIONS.test(p);
+  const named = !TEST_OR_FIXTURE.test(p);
   return {
     colours: inSrc && !p.startsWith("src/theme/"),
-    sdkImport: inSrc && !p.startsWith("src/components/"),
-    retired: inSrc && !RETIRED_EXEMPT.has(p),
-    bloodWet: inSrc && !BLOOD_WET_EXEMPT.has(p),
+    sdkImport: inSrc && named && !p.startsWith("src/components/"),
+    retired: inSrc && named && !RETIRED_EXEMPT.has(p),
+    bloodWet: inSrc && named && !BLOOD_WET_EXEMPT.has(p),
   };
 }
 
@@ -81,6 +85,7 @@ function colourViolations(line) {
   const found = [];
   for (const match of line.matchAll(HEX_COLOUR)) {
     if (ANCHOR_CONTEXT.test(line.slice(0, match.index))) continue;
+    if (line[match.index - 1] === "&") continue; // HTML numeric entity such as &#169;
     found.push(`raw colour ${match[0]}`);
   }
   const fn = line.match(COLOUR_FUNCTION);
@@ -110,4 +115,40 @@ export function checkLine(line, ctx) {
     messages.push("--nd-blood-wet is for raked marks only. Use RakedText or Tally.");
   }
   return messages.map((message) => ({ line: ctx.lineNo, message }));
+}
+
+function lineOf(text, index) {
+  let line = 1;
+  for (let i = 0; i < index; i++) if (text.charCodeAt(i) === 10) line++;
+  return line;
+}
+
+// Declarations and style values that continue onto a second line are invisible to checkLine.
+function multiLineColourViolations(text, path) {
+  const found = [];
+  if (path.endsWith(".css")) {
+    for (const match of text.matchAll(CSS_DECLARATION)) {
+      if (!match[0].includes("\n")) continue;
+      if (hasNamedColour(match[1])) found.push({ index: match.index, what: `named colour in "${match[0].trim().replace(/\s+/g, " ")}"` });
+    }
+  }
+  for (const match of text.matchAll(STYLE_OBJECT)) {
+    if (!match[0].includes("\n")) continue;
+    if (hasNamedColour(match[2])) found.push({ index: match.index, what: `named colour in style value "${match[2].trim().replace(/\s+/g, " ")}"` });
+  }
+  return found;
+}
+
+export function checkText(text, path) {
+  const scope = scopeOf(path);
+  const violations = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    for (const v of checkLine(line, { path, lineNo: i + 1 })) violations.push(v);
+  });
+  if (scope.colours) {
+    for (const { index, what } of multiLineColourViolations(text, path)) {
+      violations.push({ line: lineOf(text, index), message: `${what}. Use a token: var(--nd-...) or a themed utility.` });
+    }
+  }
+  return violations.sort((a, b) => a.line - b.line);
 }

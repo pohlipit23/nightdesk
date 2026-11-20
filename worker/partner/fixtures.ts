@@ -13,12 +13,19 @@ import {
   PartnerEnvelopeSchema,
   PartnerErrorObjectSchema,
   PartnerFailureError,
+  PartnerHotelResultSchema,
+  PartnerOfferSchema,
   PartnerImagesDataSchema,
   PartnerPlacesDataSchema,
   PartnerPropertySchema,
   PartnerRoomsDataSchema,
   PartnerSearchDataSchema,
   type PartnerFailure,
+  type PartnerHotelResult,
+  type PartnerImagesData,
+  type PartnerOffer,
+  type PartnerProperty,
+  type PartnerRoomsData,
   type PartnerStream,
 } from "./schemas";
 import { z } from "zod";
@@ -59,6 +66,69 @@ const StreamScriptSchema = z.object({
 });
 type ScriptFrame = z.infer<typeof StreamScriptSchema>["frames"][number];
 
+// Amounts stay in major units with two decimals, as the partner sends them.
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+
+// The template fixtures describe one hotel. These give each hotel in search.complete.json its own copy,
+// and make the first offer cost what the search said, so the hall and the room door agree.
+export function propertyFor(template: PartnerProperty, hotel: PartnerHotelResult): PartnerProperty {
+  return {
+    ...template,
+    id: hotel.id,
+    name: hotel.name,
+    star: hotel.star ?? null,
+    address: hotel.address ?? hotel.street_address ?? null,
+    location: hotel.location ?? null,
+    ratings: hotel.ratings ?? null,
+  };
+}
+
+function suffixOf(id: string): string {
+  return id.replace(/^nd-h-/, "");
+}
+
+export function imagesFor(template: PartnerImagesData, hotelId: string): PartnerImagesData {
+  const suffix = suffixOf(hotelId);
+  const move = (url: string | null | undefined) => (url ? url.replace("/p/", `/p/${suffix}/`) : url);
+  return {
+    ...template,
+    images: template.images.map((img) => ({
+      ...img,
+      id: img.id ? `${img.id}-${suffix}` : img.id,
+      ...(img.url === undefined ? {} : { url: move(img.url) ?? img.url }),
+      sm: move(img.sm),
+      md: move(img.md),
+      lg: move(img.lg),
+    })),
+  };
+}
+
+export function roomsFor(template: PartnerRoomsData, hotel: PartnerHotelResult): PartnerRoomsData {
+  const offers = template.data
+    .map((raw) => PartnerOfferSchema.safeParse(raw))
+    .filter((p) => p.success)
+    .map((p) => p.data);
+  const first = offers[0];
+  if (!first || first.price_info.total_amount <= 0) return template;
+  const ratio = hotel.price_info.total_amount / first.price_info.total_amount;
+  const suffix = suffixOf(hotel.id);
+  const scale = (offer: PartnerOffer, index: number): PartnerOffer => {
+    const total = index === 0 ? hotel.price_info.total_amount : round2(offer.price_info.total_amount * ratio);
+    const tax = offer.price_info.tax_amount;
+    return {
+      ...offer,
+      id: `${offer.id}-${suffix}`,
+      price_info: { total_amount: total, ...(typeof tax === "number" ? { tax_amount: round2(tax * ratio) } : {}) },
+      // A fee equal to the old total stays equal to the new one; the rest keep their ratio.
+      cancellations: (offer.cancellations ?? []).map((c) => ({
+        ...c,
+        amount: c.amount === offer.price_info.total_amount ? total : round2(c.amount * ratio),
+      })),
+    };
+  };
+  return { ...template, data: offers.map(scale) };
+}
+
 function fail(failure: PartnerFailure): never {
   throw new PartnerFailureError(failure);
 }
@@ -98,6 +168,15 @@ export function createFixtureClient(
       partnerError: parsed.data,
       ...(searchContext ? { searchContext: true } : {}),
     });
+  }
+
+  function searchHotel(id: string): PartnerHotelResult | undefined {
+    const page = parseWith(PartnerSearchDataSchema, data("search.complete.json"));
+    for (const raw of page.results) {
+      const hotel = PartnerHotelResultSchema.safeParse(raw);
+      if (hotel.success && hotel.data.id === id) return hotel.data;
+    }
+    return undefined;
   }
 
   function throwIfReserved(destination: string): void {
@@ -166,18 +245,21 @@ export function createFixtureClient(
       if (id === UNKNOWN_PROPERTY_ID) return fail({ kind: "http", status: 404 });
       if (etag === FIXTURE_ETAG) return { notModified: true, etag: FIXTURE_ETAG };
       const property = parseWith(PartnerPropertySchema, data("property.default.json"));
-      return { notModified: false, property: { ...property, id }, etag: FIXTURE_ETAG };
+      const hotel = searchHotel(id);
+      return { notModified: false, property: hotel ? propertyFor(property, hotel) : { ...property, id }, etag: FIXTURE_ETAG };
     },
 
     async images(id, page) {
       if (id === UNKNOWN_PROPERTY_ID) return fail({ kind: "http", status: 404 });
-      const images = parseWith(PartnerImagesDataSchema, data("images.page-1.json"));
+      const images = imagesFor(parseWith(PartnerImagesDataSchema, data("images.page-1.json")), id);
       return page > 1 ? { ...images, images: [], has_more: false } : images;
     },
 
-    async rooms(searchId) {
+    async rooms(searchId, propertyId) {
       if (searchId === EXPIRED_SEARCH_ID) return fail({ kind: "http", status: 410, searchContext: true });
-      return parseWith(PartnerRoomsDataSchema, data("rooms.refundable.json"));
+      const rooms = parseWith(PartnerRoomsDataSchema, data("rooms.refundable.json"));
+      const hotel = searchHotel(propertyId);
+      return hotel ? roomsFor(rooms, hotel) : rooms;
     },
   };
 }

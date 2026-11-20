@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { checkLine, scopeOf } from "./lint-tokens-rules.mjs";
+import { checkLine, checkText, scopeOf } from "./lint-tokens-rules.mjs";
 
 const hexDigit = fc.constantFrom(..."0123456789abcdefABCDEF".split(""));
 const hexColour = fc
@@ -190,5 +190,38 @@ describe("examples", () => {
 
   it("names the rule in the message", () => {
     expect(at("src/components/x.css", "color: #fff;")[0]?.message).toMatch(/raw colour #fff/);
+  });
+});
+
+describe("checkText gaps closed by F8", () => {
+  it("catches a named colour on the continuation line of a CSS declaration", () => {
+    const css = ".x {\n  box-shadow: var(--nd-shadow-1),\n    0 0 0 2px red;\n}\n";
+    const found = checkText(css, "src/components/x.css");
+    expect(found).toHaveLength(1);
+    expect(found[0]?.line).toBe(2);
+  });
+  it("does not flag a multi-line declaration made of tokens", () => {
+    const css = ".x {\n  box-shadow: var(--nd-shadow-1),\n    var(--nd-shadow-focus);\n}\n";
+    expect(checkText(css, "src/components/x.css")).toEqual([]);
+  });
+  it("scans .jsx files", () => {
+    expect(checkText('<div style={{ color: "red" }} />', "src/features/a.jsx").length).toBeGreaterThan(0);
+  });
+  it("scans test files and fixtures for raw colours but lets them name restricted tokens", () => {
+    expect(scopeOf("src/components/x.test.tsx")).toMatchObject({ colours: true, retired: false, bloodWet: false, sdkImport: false });
+    expect(scopeOf("src/features/fixtures/a.ts")).toMatchObject({ colours: true, retired: false });
+    expect(checkText('expect(x).toBe("#fff");', "src/components/x.test.tsx")).toHaveLength(1);
+    expect(checkText('expect(css).not.toContain("--nd-neon");', "src/components/x.test.tsx")).toEqual([]);
+  });
+  it("does not read an HTML numeric entity as a hex colour", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 100, max: 999 }), (n) => {
+        expect(checkLine(`<p>Tom &#${n}; Jerry</p>`, { path: "src/features/a.tsx", lineNo: 1 })).toEqual([]);
+      }),
+      { numRuns: 100 },
+    );
+  });
+  it("still flags a real hex colour next to an entity", () => {
+    expect(checkLine("<p style={{ color: '#fff' }}>&#169;</p>", { path: "src/features/a.tsx", lineNo: 1 }).length).toBeGreaterThan(0);
   });
 });

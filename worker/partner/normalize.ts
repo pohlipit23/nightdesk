@@ -1,9 +1,9 @@
 import type { Offer, OfferRoom, RoomsResponse } from "../../shared/schemas/offer";
-import type { Place, PlaceProperty, PlacesResponse } from "../../shared/schemas/place";
+import type { Place, PlacesResponse } from "../../shared/schemas/place";
 import type { ImagesResponse, PropertyContent, PropertyImage } from "../../shared/schemas/property";
 import type { HotelSummary, Money, SearchPage } from "../../shared/schemas/search";
 import { mapPlaceType } from "./place-type-map";
-import { CAPTION_CAP, TEXT_CAP, toPlainText } from "./sanitize";
+import { CAPTION_CAP, TEXT_CAP, toPlainText, toPlainTextItems } from "./sanitize";
 import {
   PartnerHotelResultSchema,
   PartnerOfferSchema,
@@ -31,6 +31,11 @@ export function toMinorUnits(amount: number, currency: string): number {
   const scaled = Number((Math.abs(amount) * factor).toPrecision(15));
   const rounded = Math.round(scaled);
   return amount < 0 && rounded !== 0 ? -rounded : rounded;
+}
+
+// The currency the partner says its amounts are in, when it says so in a usable form.
+export function partnerCurrency(value: string | null | undefined): string | undefined {
+  return typeof value === "string" && /^[A-Za-z]{3}$/.test(value) ? value.toUpperCase() : undefined;
 }
 
 function money(amount: number, currency: string): Money {
@@ -123,10 +128,11 @@ export function clamp01(n: number): number {
 }
 
 export function normalizeSearchPage(data: PartnerSearchData, ctx: HotelContext): SearchPage {
+  const currency = partnerCurrency(data.currency) ?? ctx.currency;
   return {
     searchId: data.search_id,
     progress: clamp01(data.progress),
-    results: normalizeHotels(data.results, ctx),
+    results: normalizeHotels(data.results, { ...ctx, currency }),
     totalCount: Math.max(0, Math.round(data.total_count)),
     page: Math.max(1, Math.round(data.page)),
     perPage: Math.max(1, Math.round(data.per_page)),
@@ -171,7 +177,7 @@ export function normalizeOffer(input: unknown, currency: string): Offer | null {
   const o = parsed.data;
   const refundable = !(o.non_refundable ?? false);
   const cancellations = (o.cancellations ?? [])
-    .map((c) => ({ from: c.from_date, to: c.to_date ?? "", fee: money(c.amount, currency) }))
+    .map((c) => ({ from: c.from_date, to: c.to_date && c.to_date.length > 0 ? c.to_date : null, fee: money(c.amount, currency) }))
     .sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
   const valueAdds = (o.value_adds ?? [])
     .map((v) => toPlainText([v.title, v.body].filter((s): s is string => !!s).join(": "), TEXT_CAP))
@@ -223,8 +229,14 @@ export function normalizeProperty(p: PartnerProperty): PropertyContent {
     checkOut: p.checkout?.time ?? null,
     descriptions,
     amenities: textList((p.amenities ?? []).map((a) => a.name)),
-    fees: textList([p.fees?.mandatory, p.fees?.optional]),
-    onsitePayments: textList((p.onsite_payments?.types ?? []).map((t) => t.name)),
+    fees: {
+      mandatory: p.fees?.mandatory ? toPlainTextItems(p.fees.mandatory, TEXT_CAP) : [],
+      optional: p.fees?.optional ? toPlainTextItems(p.fees.optional, TEXT_CAP) : [],
+    },
+    onsitePayments: {
+      currency: partnerCurrency(p.onsite_payments?.currency) ?? null,
+      types: textList((p.onsite_payments?.types ?? []).map((t) => t.name)),
+    },
     policies: textList([p.policies?.know_before_you_go]),
     guestRating: guestRating(p.ratings),
   };
@@ -260,9 +272,6 @@ export function normalizePlaces(data: PartnerPlacesData): PlacesResponse {
     if (!mapped) continue;
     places.push({ id: mapped.id, name: toPlainText(parsed.data.name, CAPTION_CAP), locationType: mapped.locationType });
   }
-  const properties: PlaceProperty[] = data.properties.map((p) => ({
-    id: p.id,
-    name: toPlainText(p.name, CAPTION_CAP),
-  }));
-  return { places, properties };
+  // The partner `properties` list is single hotels, which Night Desk does not offer as a search target.
+  return { places };
 }

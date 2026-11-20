@@ -83,20 +83,27 @@ exports[`fixture contract > matches the stored snapshots of normalized output > 
     "location": "A short walk from the old harbour wall and the Thursday market.",
     "rooms": "Quiet rooms with deep windows, a writing desk and a reading lamp.",
   },
-  "fees": [
-    "A cleaning fee of 12.00 per stay is payable at the property.",
-    "Parking is available for 15.00 per night.",
-  ],
+  "fees": {
+    "mandatory": [
+      "A cleaning fee of 12.00 per stay is payable at the property.",
+    ],
+    "optional": [
+      "Parking is available for 15.00 per night.",
+    ],
+  },
   "guestRating": {
     "count": 412,
     "overall": 8.6,
   },
   "id": "nd-h-1001",
   "name": "Alder Quay Hotel",
-  "onsitePayments": [
-    "Credit card",
-    "Cash",
-  ],
+  "onsitePayments": {
+    "currency": "USD",
+    "types": [
+      "Credit card",
+      "Cash",
+    ],
+  },
   "policies": [
     "Photo identification is required at check-in. Quiet hours begin at 10:00 pm.",
   ],
@@ -192,7 +199,7 @@ exports[`fixture contract > matches the stored snapshots of normalized output > 
             "currency": "USD",
           },
           "from": "2026-12-09T12:00:00Z",
-          "to": "2026-12-10T15:00:00Z",
+          "to": null,
         },
       ],
       "freeCancellation": true,

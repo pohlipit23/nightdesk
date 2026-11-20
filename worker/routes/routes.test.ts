@@ -5,10 +5,10 @@ import { PlacesResponseSchema } from "../../shared/schemas/place";
 import { ImagesResponseSchema, PropertyContentSchema } from "../../shared/schemas/property";
 import { SearchPageSchema, StreamFrameSchema } from "../../shared/schemas/search";
 import { COOKIE_NAME, signSession } from "../lib/session";
-import { EMPTY_DESTINATION, EXPIRED_SEARCH_ID, RESERVED_DESTINATIONS, UNKNOWN_PROPERTY_ID } from "../partner/fixtures";
+import { EMPTY_DESTINATION, RESERVED_DESTINATIONS, UNKNOWN_PROPERTY_ID } from "../partner/fixtures";
 import { PartnerFailureError } from "../partner/schemas";
 import { buildOpenApiDocument } from "./openapi";
-import { SID, deny, fixtureClient, harness, searchBody, stubEnv, throwingStore } from "./test-utils";
+import { EXPIRED_BOUND_ID, SEARCH_ID_0001, SECRET, SID, deny, fixtureClient, harness, searchBody, stubEnv, throwingStore } from "./test-utils";
 
 const errorOf = async (res: Response) => ((await res.json()) as ApiErrorBody).error;
 
@@ -55,7 +55,7 @@ describe("GET /api/places", () => {
     });
     const body = PlacesResponseSchema.parse(((await (await h.get("/api/places?q=bee")).json()) as { data: unknown }).data);
     expect(body.places).toEqual([{ id: "BBB", name: "Bee", locationType: "city_code" }]);
-    expect(body.properties).toEqual([]);
+    expect(body).not.toHaveProperty("properties");
   });
 
   it("stores nothing when the partner fails", async () => {
@@ -259,7 +259,7 @@ describe("GET /api/properties/:id/images", () => {
 describe("GET /api/search/:searchId/rooms", () => {
   it("returns offers with no-store and writes no cache entry", async () => {
     const h = harness();
-    const res = await h.get("/api/search/nd-search-0001/rooms?propertyId=nd-h-1001");
+    const res = await h.get(`/api/search/${SEARCH_ID_0001}/rooms?propertyId=nd-h-1001`);
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = RoomsResponseSchema.parse(((await res.json()) as { data: unknown }).data);
@@ -269,7 +269,7 @@ describe("GET /api/search/:searchId/rooms", () => {
   });
 
   it("returns 410 search_expired for an expired search", async () => {
-    const res = await harness().get(`/api/search/${EXPIRED_SEARCH_ID}/rooms?propertyId=nd-h-1001`);
+    const res = await harness().get(`/api/search/${EXPIRED_BOUND_ID}/rooms?propertyId=nd-h-1001`);
     expect(res.status).toBe(410);
     expect((await errorOf(res)).code).toBe("search_expired");
   });
@@ -277,7 +277,7 @@ describe("GET /api/search/:searchId/rooms", () => {
   it("returns an empty offers array with the same headers when there are none", async () => {
     const clock = harness().clock;
     const h = harness({ clock, client: { ...fixtureClient(clock), rooms: async () => ({ data: [], meta: null }) } });
-    const res = await h.get("/api/search/nd-search-0001/rooms?propertyId=nd-h-1001");
+    const res = await h.get(`/api/search/${SEARCH_ID_0001}/rooms?propertyId=nd-h-1001`);
     const body = RoomsResponseSchema.parse(((await res.json()) as { data: unknown }).data);
     expect(res.status).toBe(200);
     expect(body.offers).toEqual([]);
@@ -288,7 +288,7 @@ describe("GET /api/search/:searchId/rooms", () => {
     "rejects query %j without a partner call",
     async (q) => {
       const h = harness();
-      const res = await h.get(`/api/search/nd-search-0001/rooms${q}`);
+      const res = await h.get(`/api/search/${SEARCH_ID_0001}/rooms${q}`);
       expect(res.status).toBe(400);
       expect(h.client.calls).toEqual([]);
     },
@@ -319,7 +319,7 @@ describe("partner call budget", () => {
     h.clock.advance(25 * 3600_000);
     await run(() => h.get("/api/properties/nd-h-1001"));
     await run(() => h.get("/api/properties/nd-h-1001/images"));
-    await run(() => h.get("/api/search/nd-search-0001/rooms?propertyId=nd-h-1001"));
+    await run(() => h.get(`/api/search/${SEARCH_ID_0001}/rooms?propertyId=nd-h-1001`));
   });
 });
 
@@ -330,7 +330,7 @@ describe("session and rate limit", () => {
     ["POST", "/api/search/stream"],
     ["GET", "/api/properties/nd-h-1001"],
     ["GET", "/api/properties/nd-h-1001/images"],
-    ["GET", "/api/search/nd-search-0001/rooms?propertyId=nd-h-1001"],
+    ["GET", `/api/search/${SEARCH_ID_0001}/rooms?propertyId=nd-h-1001`],
   ];
 
   it("makes zero partner calls without a cookie or with a bad cookie", async () => {
@@ -350,13 +350,13 @@ describe("session and rate limit", () => {
     expect(h.client.calls).toEqual([]);
   });
 
-  it("returns whole-second retryAfter before any partner call when RL_SEARCH denies", async () => {
+  it("returns whole-second retryAfter before any partner call when the route bucket denies", async () => {
     const h = harness();
     for (const [method, path] of paths) {
       const res = await h.app.request(
         `https://example.com${path}`,
         { method, headers: { Cookie: await h.cookie(), "content-type": "application/json" }, ...(method === "POST" ? { body: JSON.stringify(searchBody()) } : {}) },
-        stubEnv({ RL_SEARCH: deny, RL_GENERAL: deny }),
+        stubEnv({ RL_SEARCH: deny, RL_PLACES: deny, RL_GENERAL: deny }),
       );
       const error = await errorOf(res);
       expect(res.status).toBe(429);
@@ -386,11 +386,122 @@ describe("GET /api/openapi.json", () => {
     expect(h.client.calls).toEqual([]);
   });
 
+  it("is rate limited per IP in the general bucket and sets a short public cache", async () => {
+    const h = harness();
+    const seen: string[] = [];
+    const spy: RateLimit = { limit: async ({ key }) => (seen.push(key ?? ""), { success: true }) };
+    const ok = await h.app.request(
+      "https://example.com/api/openapi.json",
+      { headers: { "CF-Connecting-IP": "203.0.113.9" } },
+      stubEnv({ RL_GENERAL: spy }),
+    );
+    expect(ok.headers.get("Cache-Control")).toBe("public, max-age=300");
+    expect(seen).toEqual(["ip:203.0.113.9"]);
+    const res = await h.app.request("https://example.com/api/openapi.json", {}, stubEnv({ RL_GENERAL: deny }));
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("10");
+    const body = (await res.json()) as ApiErrorBody;
+    expect(body.error).toMatchObject({ code: "rate_limited", retryAfter: 10 });
+  });
+
   it("serializes to identical bytes on every build", async () => {
     const h = harness();
     const a = await (await h.app.request("https://example.com/api/openapi.json", {}, stubEnv())).text();
     const b = await (await h.app.request("https://example.com/api/openapi.json", {}, stubEnv())).text();
     expect(a).toBe(b);
     expect(JSON.stringify(buildOpenApiDocument())).toBe(JSON.stringify(buildOpenApiDocument()));
+  });
+});
+
+describe("search id binding", () => {
+  const roomsPath = (id: string) => `/api/search/${id}/rooms?propertyId=nd-h-1001`;
+  const idOf = async (res: Response) => ((await res.json()) as { data: { searchId: string } }).data.searchId;
+
+  it("hands out a search id that the same session can use for rooms", async () => {
+    const h = harness();
+    const searchId = await idOf(await h.post("/api/search", searchBody()));
+    expect(searchId).not.toBe("nd-search-0001");
+    expect((await h.get(roomsPath(searchId))).status).toBe(200);
+  });
+
+  it("answers 410 search_expired, with no partner call, for a search id from another session", async () => {
+    const h = harness();
+    const searchId = await idOf(await h.post("/api/search", searchBody()));
+    const other = harness();
+    const callsBefore = other.client.calls.length;
+    const res = await other.app.request(
+      `https://example.com${roomsPath(searchId)}`,
+      { headers: { Cookie: `${COOKIE_NAME}=${await signSession({ sid: "cd".repeat(16), iat: other.nowSec }, SECRET)}` } },
+      stubEnv(),
+    );
+    expect(res.status).toBe(410);
+    expect((await errorOf(res)).code).toBe("search_expired");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(other.client.calls.length).toBe(callsBefore);
+  });
+
+  it("answers 410 search_expired for a bare partner search id", async () => {
+    const h = harness();
+    const res = await h.get(roomsPath("nd-search-0001"));
+    expect(res.status).toBe(410);
+    expect(h.client.calls).toEqual([]);
+  });
+});
+
+describe("no-store on errors from middleware and the error handler", () => {
+  it("sends no-store on 401, 429 and 500", async () => {
+    const h = harness();
+    const unauthenticated = await h.app.request("https://example.com/api/places?q=park", {}, stubEnv());
+    expect(unauthenticated.status).toBe(401);
+    expect(unauthenticated.headers.get("Cache-Control")).toBe("no-store");
+
+    const limited = await h.get("/api/places?q=park", { RL_PLACES: deny });
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Cache-Control")).toBe("no-store");
+
+    const clock = h.clock;
+    const broken = harness({
+      clock,
+      client: {
+        ...fixtureClient(clock),
+        places: async () => {
+          throw new Error("unexpected");
+        },
+      },
+    });
+    const failed = await broken.get("/api/places?q=park");
+    expect(failed.status).toBe(500);
+    expect(failed.headers.get("Cache-Control")).toBe("no-store");
+  });
+});
+
+describe("OpenAPI accuracy", () => {
+  type Op = { responses: Record<string, { headers?: Record<string, { $ref: string }> }> };
+  const doc = buildOpenApiDocument() as unknown as {
+    paths: Record<string, Record<string, Op>>;
+    components: { headers: Record<string, unknown> };
+  };
+  const ops = Object.entries(doc.paths).flatMap(([path, methods]) => Object.values(methods).map((op) => ({ path, op })));
+
+  it("does not list 410 for POST /api/search, which never returns it", () => {
+    expect(doc.paths["/api/search"]?.post?.responses).not.toHaveProperty("410");
+    expect(doc.paths["/api/search/{searchId}/rooms"]?.get?.responses).toHaveProperty("410");
+  });
+
+  it("lists 500, and Retry-After on 429, for every route", () => {
+    for (const { op } of ops) {
+      expect(op.responses).toHaveProperty("500");
+      expect(op.responses["429"]?.headers?.["Retry-After"]).toEqual({ $ref: "#/components/headers/RetryAfter" });
+    }
+  });
+
+  it("documents the fixture header on every success and the stale header on property content", () => {
+    for (const { op } of ops) expect(op.responses["200"]?.headers).toHaveProperty("X-Night-Desk-Fixture");
+    expect(doc.paths["/api/properties/{id}"]?.get?.responses["200"]?.headers).toHaveProperty("X-Night-Desk-Stale");
+  });
+
+  it("resolves every header reference", () => {
+    const refs = JSON.stringify(doc).match(/#\/components\/headers\/[A-Za-z]+/g) ?? [];
+    for (const r of refs) expect(doc.components.headers).toHaveProperty(r.split("/").pop() ?? "");
   });
 });

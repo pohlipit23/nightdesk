@@ -55,15 +55,15 @@
   box-shadow: inset var(--nd-space-1) 0 0 var(--nd-brass-bright);
 }
 
-[data-slot="select-item"]:focus-visible,
-[data-slot="combobox-item"]:focus-visible,
-[data-slot="listbox-item"]:focus-visible {
+[data-slot="select-item"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="combobox-item"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="listbox-item"]:is(:focus-visible, [data-preview~="focus"]) {
   box-shadow: var(--nd-shadow-focus);
 }
 
-[data-slot="select-item"][data-selected]:focus-visible,
-[data-slot="combobox-item"][data-selected]:focus-visible,
-[data-slot="listbox-item"][data-selected]:focus-visible {
+[data-slot="select-item"][data-selected]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="combobox-item"][data-selected]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="listbox-item"][data-selected]:is(:focus-visible, [data-preview~="focus"]) {
   box-shadow: var(--nd-shadow-focus), inset var(--nd-space-1) 0 0 var(--nd-brass-bright);
 }
 
@@ -110,8 +110,8 @@
   cursor: pointer;
 }
 
-[data-slot="calendar-previous"]:focus-visible,
-[data-slot="calendar-next"]:focus-visible {
+[data-slot="calendar-previous"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="calendar-next"]:is(:focus-visible, [data-preview~="focus"]) {
   box-shadow: var(--nd-shadow-focus), var(--nd-shadow-bevel), var(--nd-shadow-2);
 }
 
@@ -136,7 +136,7 @@
   opacity: var(--nd-opacity-struck);
 }
 
-[data-slot="calendar-day"]:hover {
+[data-slot="calendar-day"]:is(:hover, [data-preview~="hover"]) {
   background: color-mix(in srgb, var(--nd-lamp) 16%, transparent);
 }
 
@@ -157,7 +157,7 @@
   cursor: not-allowed;
 }
 
-[data-slot="calendar-day"]:focus-visible {
+[data-slot="calendar-day"]:is(:focus-visible, [data-preview~="focus"]) {
   box-shadow: var(--nd-shadow-focus);
 }
 
@@ -170,11 +170,11 @@
   cursor: pointer;
 }
 
-[data-slot="date-picker-preset"]:focus-visible {
+[data-slot="date-picker-preset"]:is(:focus-visible, [data-preview~="focus"]) {
   box-shadow: var(--nd-shadow-focus);
 }
 
-[data-slot="date-picker-preset"][data-selected]:focus-visible {
+[data-slot="date-picker-preset"][data-selected]:is(:focus-visible, [data-preview~="focus"]) {
   box-shadow: var(--nd-shadow-focus), inset var(--nd-space-1) 0 0 var(--nd-brass-bright);
 }
 

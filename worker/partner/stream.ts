@@ -1,11 +1,13 @@
 import type { HotelSummary, StreamFrame } from "../../shared/schemas/search";
 import { mapPartnerFailure } from "./errors";
+import { partnerCurrency } from "./normalize";
 import type { Timers } from "./partner-client";
 import {
   PartnerErrorObjectSchema,
   PartnerStreamDoneSchema,
   PartnerStreamMetaSchema,
   PartnerStreamResultsSchema,
+  PartnerFailureError,
   type PartnerStream,
 } from "./schemas";
 
@@ -44,7 +46,7 @@ export async function* parseSseFrames(body: ReadableStream<Uint8Array>): AsyncGe
   }
 }
 
-function findBoundary(text: string): { index: number; length: number } | undefined {
+export function findBoundary(text: string): { index: number; length: number } | undefined {
   const m = /\r\n\r\n|\n\n|\r\r/.exec(text);
   return m ? { index: m.index, length: m[0].length } : undefined;
 }
@@ -74,8 +76,11 @@ export function clampProgress(prev: number, next: number): number {
 export interface StreamProxyOptions {
   upstream: PartnerStream;
   timers: Timers;
-  normalizeHotel: (input: unknown) => HotelSummary | null;
+  // currency is the one the partner meta frame reported, when it reported one.
+  normalizeHotel: (input: unknown, currency?: string) => HotelSummary | null;
   genId: () => string;
+  // Maps the partner search id to the id the browser sees. Defaults to the partner id unchanged.
+  mapSearchId?: (partnerId: string) => Promise<string>;
 }
 
 const encoder = new TextEncoder();
@@ -98,13 +103,92 @@ function frameType(raw: RawFrame, json: unknown): string {
   return "";
 }
 
+const FIRST_FRAME_TYPES = new Set(["meta", "results", "done"]);
+
+// Reads upstream until the first meta, results or done frame, so a failure before it can still be a JSON
+// error response. Comments and unknown frames do not count. Every byte read is replayed to the proxy.
+export async function openStream(upstream: PartnerStream, timers: Timers): Promise<PartnerStream> {
+  const reader = upstream.body.getReader();
+  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let timer: unknown;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = timers.set(() => reject(new PartnerFailureError({ kind: "timeout" })), IDLE_TIMEOUT_MS);
+  });
+  // A rejected race loser must not surface as an unhandled rejection.
+  timeout.catch(() => undefined);
+
+  function abandon(): void {
+    upstream.abort();
+    reader.cancel().catch(() => undefined);
+  }
+
+  try {
+    for (;;) {
+      const next = await Promise.race([reader.read(), timeout]);
+      if (next.done) throw new PartnerFailureError({ kind: "network" });
+      chunks.push(next.value);
+      buffer += decoder.decode(next.value, { stream: true });
+      for (let b = findBoundary(buffer); b; b = findBoundary(buffer)) {
+        const raw = parseBlock(buffer.slice(0, b.index));
+        buffer = buffer.slice(b.index + b.length);
+        if (!raw) continue;
+        const json = toJson(raw.data);
+        const type = frameType(raw, json);
+        if (type === "error") {
+          const p = PartnerErrorObjectSchema.safeParse(json);
+          throw new PartnerFailureError({
+            kind: "http",
+            status: p.success ? (p.data.httpStatus ?? 502) : 502,
+            ...(p.success ? { partnerError: p.data } : {}),
+          });
+        }
+        if (FIRST_FRAME_TYPES.has(type)) return replay(chunks, reader, upstream);
+      }
+    }
+  } catch (err) {
+    abandon();
+    throw err instanceof PartnerFailureError ? err : new PartnerFailureError({ kind: "network" });
+  } finally {
+    timers.clear(timer);
+  }
+}
+
+function replay(
+  chunks: readonly Uint8Array[],
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  upstream: PartnerStream,
+): PartnerStream {
+  let index = 0;
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const buffered = chunks[index];
+      if (buffered) {
+        index += 1;
+        controller.enqueue(buffered);
+        return;
+      }
+      const next = await reader.read();
+      if (next.done) controller.close();
+      else controller.enqueue(next.value);
+    },
+    cancel(reason) {
+      return reader.cancel(reason);
+    },
+  });
+  return { body, abort: () => upstream.abort() };
+}
+
 export function createStreamProxy(options: StreamProxyOptions): ReadableStream<Uint8Array> {
   const { upstream, timers, normalizeHotel, genId } = options;
+  const mapSearchId = options.mapSearchId ?? (async (id: string) => id);
   let controllerRef: ReadableStreamDefaultController<Uint8Array> | undefined;
   let heartbeat: unknown;
   let idle: unknown;
   let finished = false;
   let progress = 0;
+  let currency: string | undefined;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 
   function clearTimers(): void {
@@ -158,13 +242,17 @@ export function createStreamProxy(options: StreamProxyOptions): ReadableStream<U
     finish();
   }
 
-  function handle(raw: RawFrame): void {
+  async function handle(raw: RawFrame): Promise<void> {
     const json = toJson(raw.data);
     if (json === undefined) return;
     switch (frameType(raw, json)) {
       case "meta": {
         const p = PartnerStreamMetaSchema.safeParse(json);
-        if (p.success) send({ type: "meta", searchId: p.data.search_id });
+        if (p.success) {
+          currency = partnerCurrency(p.data.currency);
+          const searchId = await mapSearchId(p.data.search_id);
+          send({ type: "meta", searchId });
+        }
         return;
       }
       case "results": {
@@ -172,7 +260,7 @@ export function createStreamProxy(options: StreamProxyOptions): ReadableStream<U
         if (!p.success) return;
         const hotels: HotelSummary[] = [];
         for (const item of p.data.results) {
-          const hotel = normalizeHotel(item);
+          const hotel = normalizeHotel(item, currency);
           if (hotel) hotels.push(hotel);
         }
         if (p.data.progress === undefined) {
@@ -217,12 +305,12 @@ export function createStreamProxy(options: StreamProxyOptions): ReadableStream<U
           const block = buffer.slice(0, b.index);
           buffer = buffer.slice(b.index + b.length);
           const raw = parseBlock(block);
-          if (raw) handle(raw);
+          if (raw) await handle(raw);
         }
       }
       if (!finished) {
         const tail = parseBlock(buffer + decoder.decode());
-        if (tail) handle(tail);
+        if (tail) await handle(tail);
       }
       // Upstream closed without a done frame.
       if (!finished) fail({ kind: "network" });

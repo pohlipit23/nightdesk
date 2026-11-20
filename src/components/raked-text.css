@@ -24,7 +24,10 @@
 
 [data-slot="raked"][data-mode="drawn"] svg {
   display: block;
+  position: absolute;
+  inset-inline-start: 0;
   overflow: visible;
+  pointer-events: none;
 }
 
 [data-slot="raked"] [data-part="shadow"] {

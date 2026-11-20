@@ -20,6 +20,7 @@ export interface Env {
   DEFAULT_CURRENCY: string;
   STAY_SESSION: DurableObjectNamespace;
   RL_SEARCH: RateLimit;
+  RL_PLACES: RateLimit;
   RL_GENERAL: RateLimit;
   RL_SESSION: RateLimit;
   ASSETS: Fetcher;
@@ -89,7 +90,7 @@ export function buildCookie(token: string, opts: { secure: boolean }): string {
 
 export function isLocalHost(url: string): boolean {
   const host = new URL(url).hostname;
-  return host === "localhost" || host === "127.0.0.1";
+  return host === "localhost" || host === "127.0.0.1" || host === "[::1]";
 }
 
 export function sessionGuard(now: () => number = nowSec): MiddlewareHandler<AppEnv> {

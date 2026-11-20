@@ -1,0 +1,16 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Deploy gate",
+      "trigger": "PreToolUse",
+      "description": "Blocks wrangler deploy and npm run deploy unless typecheck and the full test suite pass.",
+      "matcher": "^execute_pwsh$",
+      "action": {
+        "type": "command",
+        "command": "node scripts/deploy-gate.mjs",
+        "timeout": 900
+      }
+    }
+  ]
+}

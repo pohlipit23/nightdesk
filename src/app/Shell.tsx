@@ -8,7 +8,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 export default function Shell() {
   return (
     <>
-      <header>
+      <header data-shell="header">
         <a className="skip-link" href="#main">
           Skip to content
         </a>
@@ -20,7 +20,7 @@ export default function Shell() {
           <SoundToggle />
         </div>
       </header>
-      <main id="main" tabIndex={-1}>
+      <main data-shell="main" id="main" tabIndex={-1}>
         <ErrorBoundary>
           <Suspense fallback={<p>Loading</p>}>
             <Outlet />

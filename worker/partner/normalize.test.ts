@@ -138,8 +138,8 @@ describe("properties", () => {
           }),
         );
         expect(PropertyContentSchema.safeParse(prop).success).toBe(true);
-        expect(prop.fees).toEqual([]);
-        expect(prop.onsitePayments).toEqual([]);
+        expect(prop.fees).toEqual({ mandatory: [], optional: [] });
+        expect(prop.onsitePayments).toEqual({ currency: null, types: [] });
         const images = normalizeImages(PartnerImagesDataSchema.parse({ images: urls.map((u) => ({ url: u, lg: u })), total_count: urls.length }), 50);
         expect(ImagesResponseSchema.safeParse(images).success).toBe(true);
         const places = normalizePlaces(PartnerPlacesDataSchema.parse({ places: [{ id: "1", type: "airport", code: "ABC", name }, { id: "2", type: "airport", name }] }));
@@ -187,6 +187,161 @@ describe("properties", () => {
         expect(out.totalCount).toBe(totalCount);
       }),
       { numRuns: 150 },
+    );
+  });
+});
+
+describe("normalizePlaces scope", () => {
+  it("keeps an unknown type as place_id and drops a property row and the partner properties list", () => {
+    const out = normalizePlaces(
+      PartnerPlacesDataSchema.parse({
+        places: [
+          { id: "p-1", type: "administrative_area_level_4", name: "Fenmarch" },
+          { id: "p-2", type: "property", name: "Single Hotel" },
+          { id: "p-3", code: "FNM", type: "airport", name: "Fenmarch Airport" },
+        ],
+        properties: [{ id: "h-1", name: "Another Hotel" }],
+      }),
+    );
+    expect(out).toEqual({
+      places: [
+        { id: "p-1", name: "Fenmarch", locationType: "place_id" },
+        { id: "FNM", name: "Fenmarch Airport", locationType: "airport_code" },
+      ],
+    });
+  });
+});
+
+describe("properties", () => {
+  // Feature: partner-proxy, Property 20: places offers destinations only, and unknown types search by place id
+  it("P03.20 no place is a single property, unknown types become place_id, and order is kept", () => {
+    const known = fc.constantFrom("airport", "city", "multi_city_vicinity", "property");
+    const unknown = fc.stringMatching(/^[a-z_0-9]{1,24}$/).filter((t) => !["airport", "city", "multi_city_vicinity", "property"].includes(t));
+    const row = fc.record({
+      id: fc.stringMatching(/^[a-z0-9-]{1,12}$/),
+      code: fc.option(fc.stringMatching(/^[A-Z]{3}$/), { nil: null }),
+      type: fc.oneof(known, unknown),
+      name: word,
+    });
+    fc.assert(
+      fc.property(fc.array(row, { maxLength: 12 }), (rows) => {
+        const out = normalizePlaces(PartnerPlacesDataSchema.parse({ places: rows, properties: [{ id: "h", name: "H" }] }));
+        expect(PlacesResponseSchema.safeParse(out).success).toBe(true);
+        const kept = rows.filter((r) => r.type !== "property" && !(r.type === "airport" && !r.code));
+        expect(out.places).toHaveLength(kept.length);
+        out.places.forEach((place, i) => {
+          const source = kept[i];
+          if (!source) throw new Error("missing source row");
+          expect(place.locationType).not.toBe("property_id");
+          if (!["airport", "city", "multi_city_vicinity"].includes(source.type)) {
+            expect(place).toMatchObject({ id: source.id, locationType: "place_id" });
+          }
+        });
+      }),
+      { numRuns: 200 },
+    );
+  });
+});
+describe("rooms and property normalization follow-ups", () => {
+  it("gives an open-ended cancellation step a null end", () => {
+    const offer = normalizeOffer(
+      {
+        id: "o",
+        price_info: { total_amount: 100 },
+        cancellations: [
+          { from_date: "2026-12-01T00:00:00Z", to_date: "2026-12-05T00:00:00Z", amount: 0 },
+          { from_date: "2026-12-05T00:00:00Z", amount: 50 },
+          { from_date: "2026-12-06T00:00:00Z", to_date: "", amount: 100 },
+        ],
+        rooms: [],
+      },
+      "USD",
+    );
+    expect(offer?.cancellations.map((c) => c.to)).toEqual(["2026-12-05T00:00:00Z", null, null]);
+  });
+
+  it("keeps mandatory and optional fees apart, one line per list item, with the on-site currency", () => {
+    const prop = normalizeProperty(
+      PartnerPropertySchema.parse({
+        id: "p",
+        fees: {
+          mandatory: "<ul><li>Resort fee: 50 per night</li><li>City tax: 2.50 per person</li></ul>",
+          optional: "<p>Breakfast: about 18 per person</p><p>Parking: 15 per night</p>",
+        },
+        onsite_payments: { currency: "eur", types: [{ name: "Card" }] },
+      }),
+    );
+    expect(prop.fees).toEqual({
+      mandatory: ["Resort fee: 50 per night", "City tax: 2.50 per person"],
+      optional: ["Breakfast: about 18 per person", "Parking: 15 per night"],
+    });
+    expect(prop.onsitePayments).toEqual({ currency: "EUR", types: ["Card"] });
+  });
+
+  it("drops an on-site currency that is not a three-letter code", () => {
+    const prop = normalizeProperty(PartnerPropertySchema.parse({ id: "p", onsite_payments: { currency: "dollars" } }));
+    expect(prop.onsitePayments.currency).toBeNull();
+  });
+});
+
+describe("properties", () => {
+  const code = fc.stringMatching(/^[A-Za-z]{3}$/);
+  const hotel = fc.record({ id: fc.stringMatching(/^[a-z0-9-]{1,10}$/), name: word, price_info: fc.record({ total_amount: money }) });
+
+  // Feature: partner-proxy, Property 22: every amount is labelled with the currency the partner reports
+  it("P03.22 search amounts carry the partner's reported currency, and the requested one only when none is reported", () => {
+    fc.assert(
+      fc.property(fc.array(hotel, { maxLength: 6 }), fc.option(code, { nil: undefined }), code, (results, reported, requested) => {
+        const page = normalizeSearchPage(
+          PartnerSearchDataSchema.parse({ search_id: "s", results, ...(reported ? { currency: reported } : {}) }),
+          { currency: requested.toUpperCase() },
+        );
+        const expected = (reported ?? requested).toUpperCase();
+        for (const h of page.results) expect(h.total.currency).toBe(expected);
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  // Feature: partner-proxy, Property 23: a cancellation step has a null end exactly when the partner gives no end
+  it("P03.23 a step's end is null iff the partner end is missing, null or empty, and otherwise unchanged", () => {
+    const end = fc.oneof(fc.constant(undefined), fc.constant(null), fc.constant(""), fc.constant("2026-12-10T15:00:00Z"));
+    fc.assert(
+      fc.property(fc.array(fc.tuple(fc.integer({ min: 1, max: 28 }), end, money), { maxLength: 5 }), (steps) => {
+        const offer = normalizeOffer(
+          {
+            id: "o",
+            price_info: { total_amount: 1 },
+            cancellations: steps.map(([day, to, amount]) => ({
+              from_date: `2026-12-${String(day).padStart(2, "0")}T00:00:00Z`,
+              ...(to === undefined ? {} : { to_date: to }),
+              amount,
+            })),
+            rooms: [],
+          },
+          "USD",
+        );
+        expect(OfferSchema.safeParse(offer).success).toBe(true);
+        const ends = [...steps].sort((a, b) => a[0] - b[0]).map(([, to]) => (to ? to : null));
+        expect(offer?.cancellations.map((c) => c.to).sort()).toEqual(ends.sort());
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  // Feature: partner-proxy, Property 24: fee lines are plain text and none is lost or invented
+  it("P03.24 each fee list item becomes one plain-text line, in order, in the matching group", () => {
+    const item = fc.stringMatching(/^[A-Za-z0-9:., ]{1,40}$/).filter((s) => s.trim().length > 0);
+    fc.assert(
+      fc.property(fc.array(item, { maxLength: 5 }), fc.array(item, { maxLength: 5 }), (mandatory, optional) => {
+        const list = (xs: string[]) => (xs.length > 0 ? `<ul>${xs.map((x) => `<li>${x}</li>`).join("")}</ul>` : null);
+        const prop = normalizeProperty(PartnerPropertySchema.parse({ id: "p", fees: { mandatory: list(mandatory), optional: list(optional) } }));
+        const tidy = (s: string) => s.replace(/\s+/g, " ").trim();
+        expect(prop.fees.mandatory).toEqual(mandatory.map(tidy));
+        expect(prop.fees.optional).toEqual(optional.map(tidy));
+        for (const line of [...prop.fees.mandatory, ...prop.fees.optional]) expect(line).not.toMatch(/<[A-Za-z]/);
+      }),
+      { numRuns: 100 },
     );
   });
 });

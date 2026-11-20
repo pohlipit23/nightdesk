@@ -44,7 +44,13 @@ export const SearchRequestShape = z.strictObject({
   sort: z.enum(SORT_VALUES).optional(),
   filter: z
     .strictObject({
-      priceMax: z.number().positive().optional(),
+      priceMax: z
+        .number()
+        .positive()
+        .optional()
+        .describe(
+          "Highest price for the whole stay, all rooms together, in major units of the search currency (800 means USD 800.00, not cents). Sent to the partner unchanged.",
+        ),
       stars: z.array(z.number().int().min(1).max(5)).optional(),
       name: z.string().max(80).optional(),
     })

@@ -16,7 +16,7 @@ describe("paths", () => {
     for (const p of ["/api/session", "/api/health", "/api/searching", "/api/placesx"]) {
       expect(isSearchPath(p)).toBe(false);
     }
-    expect(SESSION_EXEMPT).toEqual(["/api/session", "/api/health"]);
+    expect(SESSION_EXEMPT).toEqual(["/api/session", "/api/health", "/api/openapi.json"]);
   });
 });
 

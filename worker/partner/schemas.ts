@@ -23,14 +23,8 @@ export const PartnerPlaceSchema = z.object({
   name: z.string(),
 });
 
-export const PartnerPlacePropertySchema = z.object({
-  id: z.string().min(1),
-  name: z.string(),
-});
-
 export const PartnerPlacesDataSchema = z.object({
   places: z.array(PartnerPlaceSchema).default([]),
-  properties: z.array(PartnerPlacePropertySchema).default([]),
 });
 export type PartnerPlacesData = z.infer<typeof PartnerPlacesDataSchema>;
 
@@ -73,6 +67,7 @@ export type PartnerHotelResult = z.infer<typeof PartnerHotelResultSchema>;
 // Results stay unknown here so one bad hotel is dropped by the normalizer instead of failing the page.
 export const PartnerSearchDataSchema = z.object({
   search_id: z.string(),
+  currency: z.string().optional(),
   results: z.array(z.unknown()).default([]),
   total_count: z.number().default(0),
   page: z.number().default(1),
@@ -83,7 +78,7 @@ export const PartnerSearchDataSchema = z.object({
 });
 export type PartnerSearchData = z.infer<typeof PartnerSearchDataSchema>;
 
-export const PartnerStreamMetaSchema = z.object({ search_id: z.string() });
+export const PartnerStreamMetaSchema = z.object({ search_id: z.string(), currency: z.string().optional() });
 export const PartnerStreamResultsSchema = z.object({
   search_id: z.string().optional(),
   progress: z.number().optional(),

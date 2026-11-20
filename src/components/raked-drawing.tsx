@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Runnel, Stroke } from "./raked-strokes";
-import { sliversOf } from "./raked-strokes";
+import { CELL_H, PAD, sliversOf } from "./raked-strokes";
 
 export type RakedState = "rest" | "chosen" | "struck";
 
@@ -20,7 +20,9 @@ const indexStyle = (index: number) => ({ "--i": index }) as CSSProperties;
 
 export default function RakedDrawing({ value, strokes, runnels, strike, box, height, state, arrive, run }: RakedDrawingProps) {
   const all = strike ? [...strokes, strike] : strokes;
-  const width = (box.width / box.height) * height;
+  // `height` is the glyph height. The padding and the room for trails sit outside it.
+  const scale = height / CELL_H;
+  const width = box.width * scale;
   return (
     <span
       data-slot="raked"
@@ -33,7 +35,15 @@ export default function RakedDrawing({ value, strokes, runnels, strike, box, hei
       <span className="sr-only" data-slot="raked-value">
         {value}
       </span>
-      <svg key={value} aria-hidden="true" focusable="false" viewBox={`0 0 ${box.width} ${box.height}`} width="100%" height="100%">
+      <svg
+        key={value}
+        aria-hidden="true"
+        focusable="false"
+        viewBox={`0 0 ${box.width} ${box.height}`}
+        width={width}
+        height={box.height * scale}
+        style={{ top: -PAD * scale }}
+      >
         {all.map((stroke) => (
           <g key={stroke.index} data-part="stroke" style={indexStyle(stroke.index)}>
             {sliversOf(stroke).map((sliver, i) => (

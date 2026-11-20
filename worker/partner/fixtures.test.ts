@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createClock, createIdGenerator, createSleep } from "../../shared/testing/helpers";
 import { mapPartnerFailure } from "./errors";
@@ -10,6 +11,7 @@ import {
   UNKNOWN_PROPERTY_ID,
   bundledFixtureLoader,
   createFixtureClient,
+  roomsFor,
 } from "./fixtures";
 import {
   normalizeHotels,
@@ -23,6 +25,7 @@ import type { PartnerCallContext } from "./partner-client";
 import {
   PartnerErrorObjectSchema,
   PartnerFailureError,
+  PartnerHotelResultSchema,
   PartnerImagesDataSchema,
   PartnerPlacesDataSchema,
   PartnerPropertySchema,
@@ -206,5 +209,67 @@ describe("fixture client", () => {
     expect(sleep.calls.every((ms) => ms === 400)).toBe(true);
     expect(chunks[0]?.text).toContain("event: meta");
     expect(chunks.at(-1)?.text).toContain("event: done");
+  });
+});
+
+describe("per-hotel fixtures", () => {
+  const clock = createClock();
+  const client = createFixtureClient(bundledFixtureLoader, clock, createSleep(clock));
+  const hotels = PartnerSearchDataSchema.parse((searchFixture() as { data: unknown }).data).results.map((r) => PartnerHotelResultSchema.parse(r));
+
+  function searchFixture(): unknown {
+    return bundledFixtureLoader("search.complete.json");
+  }
+
+  it("gives every hotel its own content, image paths and offer ids, and a first offer that costs what the search said", async () => {
+    const offerIds = new Set<string>();
+    const imageUrls = new Set<string>();
+    for (const hotel of hotels) {
+      const content = await client.property(hotel.id, ctx);
+      if (content.notModified) throw new Error("unexpected 304");
+      expect(normalizeProperty(content.property)).toMatchObject({ id: hotel.id, name: hotel.name, stars: hotel.star ?? null });
+
+      const rooms = normalizeRooms(await client.rooms("nd-search-0001", hotel.id, ctx), "USD");
+      const search = normalizeHotels([hotel], { currency: "USD" })[0];
+      expect(rooms.offers[0]?.total).toEqual(search?.total);
+      expect(rooms.offers[0]?.refundable).toBe(true);
+      expect(rooms.offers.some((o) => !o.refundable)).toBe(true);
+      for (const o of rooms.offers) offerIds.add(o.id);
+
+      const images = normalizeImages(await client.images(hotel.id, 1, 20, ctx), 20);
+      for (const img of images.images) imageUrls.add(img.urls.lg ?? "");
+    }
+    expect(hotels.length).toBe(8);
+    expect(offerIds.size).toBe(hotels.length * 3);
+    expect(imageUrls.size).toBe(hotels.length * 6);
+  });
+});
+
+describe("properties", () => {
+  // Feature: partner-proxy, Property 26: fixture offers keep their ratios and the first offer matches the search total
+  it("P03.26 for any search total, the first offer equals it and every other amount keeps its ratio within one cent", () => {
+    const template = PartnerRoomsDataSchema.parse((bundledFixtureLoader("rooms.refundable.json") as { data: unknown }).data);
+    const base = PartnerHotelResultSchema.parse(PartnerSearchDataSchema.parse((bundledFixtureLoader("search.complete.json") as { data: unknown }).data).results[0]);
+    const offers = template.data.map((o) => o as { price_info: { total_amount: number; tax_amount?: number }; cancellations?: { amount: number }[] });
+    const firstTotal = offers[0]?.price_info.total_amount ?? 1;
+    fc.assert(
+      fc.property(fc.integer({ min: 1, max: 5_000_000 }).map((n) => n / 100), (total) => {
+        const out = roomsFor(template, { ...base, price_info: { total_amount: total } });
+        const scaled = out.data as typeof offers;
+        expect(scaled[0]?.price_info.total_amount).toBe(total);
+        const ratio = total / firstTotal;
+        scaled.forEach((offer, i) => {
+          const before = offers[i];
+          if (!before) throw new Error("offer count changed");
+          if (i > 0) expect(Math.abs(offer.price_info.total_amount - before.price_info.total_amount * ratio)).toBeLessThanOrEqual(0.005);
+          for (const [j, step] of (offer.cancellations ?? []).entries()) {
+            expect(step.amount).toBeGreaterThanOrEqual(0);
+            expect(step.amount).toBeLessThanOrEqual(offer.price_info.total_amount);
+            expect(Math.abs(step.amount - (before.cancellations?.[j]?.amount ?? 0) * ratio)).toBeLessThanOrEqual(0.005);
+          }
+        });
+      }),
+      { numRuns: 100 },
+    );
   });
 });

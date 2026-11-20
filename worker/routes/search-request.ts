@@ -1,6 +1,6 @@
 import { resolveCurrency } from "../../shared/currency";
 import { createSearchRequestSchema, type SearchRequest } from "../../shared/schemas/search";
-import { parseIsoDate } from "../../shared/search-request-rules";
+import { earliestTodayIso, parseIsoDate } from "../../shared/search-request-rules";
 import type { HotelContext } from "../partner/normalize";
 import type { PartnerSearchBody } from "../partner/schemas";
 import { invalidRequest, type Ctx } from "./respond";
@@ -13,9 +13,10 @@ export interface ReadSearch {
 
 const DAY_MS = 86_400_000;
 
-function toPartnerBody(req: SearchRequest): PartnerSearchBody {
+export function toPartnerBody(req: SearchRequest): PartnerSearchBody {
   const filter: Record<string, unknown> = {};
-  if (req.filter?.priceMax !== undefined) filter.price_max = req.filter.priceMax;
+  // The partner key is `priceMax` (HotelSearchFilter on https://developers.altovo.io); an unknown key is silently ignored.
+  if (req.filter?.priceMax !== undefined) filter.priceMax = req.filter.priceMax;
   if (req.filter?.stars !== undefined) filter.stars = req.filter.stars;
   if (req.filter?.name !== undefined) filter.name = req.filter.name;
   return {
@@ -34,7 +35,7 @@ function toPartnerBody(req: SearchRequest): PartnerSearchBody {
 // Validates the strict request before any partner call. Returns the 400 response on failure.
 export async function readSearchRequest(c: Ctx): Promise<ReadSearch | Response> {
   const raw: unknown = await c.req.json().catch(() => undefined);
-  const today = new Date(c.get("clock").now()).toISOString().slice(0, 10);
+  const today = earliestTodayIso(c.get("clock").now());
   const parsed = createSearchRequestSchema(() => today).safeParse(raw);
   if (!parsed.success) return invalidRequest(c, parsed.error);
   const req = parsed.data;

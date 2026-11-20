@@ -28,7 +28,8 @@ export type OfferRoom = z.infer<typeof OfferRoomSchema>;
 
 export const CancellationStepSchema = z.strictObject({
   from: z.string(),
-  to: z.string(),
+  // null when the step runs until check-in with no end date from the partner.
+  to: z.string().nullable(),
   fee: MoneySchema,
 });
 export type CancellationStep = z.infer<typeof CancellationStepSchema>;

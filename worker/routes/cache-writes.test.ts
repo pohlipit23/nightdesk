@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { EMPTY_DESTINATION, EXPIRED_SEARCH_ID, RESERVED_DESTINATIONS, UNKNOWN_PROPERTY_ID } from "../partner/fixtures";
-import { harness, searchBody, type Harness } from "./test-utils";
+import { EMPTY_DESTINATION, RESERVED_DESTINATIONS, UNKNOWN_PROPERTY_ID } from "../partner/fixtures";
+import { EXPIRED_BOUND_ID, SEARCH_ID_0001, harness, searchBody, type Harness } from "./test-utils";
 
 const CACHE_ORIGIN = "https://nightdesk.cache.internal/";
 const ALLOWED_KINDS = ["places", "property", "images"];
@@ -21,8 +21,8 @@ const ops: Op[] = [
   { name: "property 404", run: (h) => h.get(`/api/properties/${UNKNOWN_PROPERTY_ID}`), writes: false },
   { name: "images ok", run: (h) => h.get("/api/properties/nd-h-1001/images"), writes: true },
   { name: "images 404", run: (h) => h.get(`/api/properties/${UNKNOWN_PROPERTY_ID}/images`), writes: false },
-  { name: "rooms ok", run: (h) => h.get("/api/search/nd-search-0001/rooms?propertyId=nd-h-1001"), writes: false },
-  { name: "rooms expired", run: (h) => h.get(`/api/search/${EXPIRED_SEARCH_ID}/rooms?propertyId=nd-h-1001`), writes: false },
+  { name: "rooms ok", run: (h) => h.get(`/api/search/${SEARCH_ID_0001}/rooms?propertyId=nd-h-1001`), writes: false },
+  { name: "rooms expired", run: (h) => h.get(`/api/search/${EXPIRED_BOUND_ID}/rooms?propertyId=nd-h-1001`), writes: false },
 ];
 
 describe("cache writes", () => {

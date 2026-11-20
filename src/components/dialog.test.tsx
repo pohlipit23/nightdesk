@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import * as Sdk from "@ui-sdk/react/dialog";
 import { describe, expect, it, vi } from "vitest";
 import { ariaSignature } from "./aria-signature";
-import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./dialog";
+import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "./dialog";
 
 function Example() {
   return (
@@ -30,6 +30,22 @@ describe("Dialog", () => {
     expect(trigger).toHaveFocus();
   });
 
+  it("omits the built-in close control when the caller supplies its own", async () => {
+    render(
+      <Dialog>
+        <DialogTrigger>View photograph</DialogTrigger>
+        <DialogBackdrop />
+        <DialogContent withoutClose>
+          <DialogTitle>Photograph</DialogTitle>
+          <DialogClose>Back to the room</DialogClose>
+        </DialogContent>
+      </Dialog>,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "View photograph" }));
+    await screen.findByRole("dialog", { name: "Photograph" });
+    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Back to the room" })).toHaveLength(1);
+  });
   it("closes with Escape", async () => {
     render(<Example />);
     await userEvent.click(screen.getByRole("button", { name: "View photograph" }));

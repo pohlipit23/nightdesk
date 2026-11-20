@@ -29,7 +29,7 @@ Constraints from workspace steering that apply to every requirement below:
 - **Error_Mapper**: The module that converts a Partner_Error, a timeout or a network failure into an Api_Error.
 - **Supported_Currencies**: The allowlist constant `SUPPORTED_CURRENCIES` of currency codes the Proxy accepts.
 - **Default_Currency**: The constant `DEFAULT_CURRENCY`, with value USD.
-- **Place**: A destination suggestion with an id, a name and a `locationType` of `place_id`, `city_code`, `airport_code` or `property_id`.
+- **Place**: A destination suggestion with an id, a name and a `locationType` of `place_id`, `city_code` or `airport_code`. Night Desk searches destinations, never a single property.
 - **Search_Request**: The validated browser request to search hotels, with location, dates, rooms, paging, sort and filter.
 - **Search_Page**: The normalized search response with `searchId`, `progress`, results, paging data and `ignoredFilters`.
 - **Hotel_Summary**: The normalized search result for one hotel.
@@ -127,10 +127,10 @@ The error table:
 
 #### Acceptance Criteria
 
-1. WHEN `GET /api/places?q=` is called with `q` of 3 to 80 characters after trimming leading and trailing whitespace, THE Proxy SHALL call `GET /hotels/places` and return `{places: Place[], properties: PlaceProperty[]}`, with an empty array for each list that has no matches.
+1. WHEN `GET /api/places?q=` is called with `q` of 3 to 80 characters after trimming leading and trailing whitespace, THE Proxy SHALL call `GET /hotels/places` and return `{places: Place[]}`, with an empty array when nothing matches. The partner `properties` list is not returned.
 2. IF `q` is missing, is shorter than 3 characters, or is longer than 80 characters after trimming, THEN THE Proxy SHALL respond 400 with code `invalid_request` without calling the Partner_API.
-3. THE Proxy SHALL translate each partner place `type` into a search `locationType` of `place_id`, `city_code`, `airport_code` or `property_id` on the server, using the mapping confirmed on the developer portal.
-4. IF a partner place row has a `type` the mapping does not cover, THEN THE Proxy SHALL omit that row from the response and still return the remaining rows.
+3. THE Proxy SHALL translate each partner place `type` into a search `locationType` of `place_id`, `city_code` or `airport_code` on the server, using the mapping confirmed on the developer portal: `airport` with a code becomes `airport_code`, `city` or `multi_city_vicinity` with a code becomes `city_code`, and every other type, including types the mapping does not name, becomes `place_id`.
+4. IF a partner place row has type `property`, or is an `airport` without a code, THEN THE Proxy SHALL omit that row from the response and still return the remaining rows (property P03.20).
 5. WHEN a places call to the Partner_API succeeds, THE Cache_Layer SHALL store the response for 1 hour (3600 seconds) keyed on the trimmed, lowercased query and the language `en-US`.
 6. WHEN a places request has a cached response younger than 1 hour for its key, THE Proxy SHALL return the cached response without calling the Partner_API.
 7. IF the Partner_API call fails or does not answer within 10 seconds, THEN THE Proxy SHALL respond with the matching error code from the Api_Error code list, SHALL NOT store anything in the Cache_Layer for that query, and SHALL NOT include the Partner_Key or raw upstream text in the response.
@@ -142,7 +142,7 @@ The error table:
 #### Acceptance Criteria
 
 1. WHEN `POST /api/search` receives a valid Search_Request, THE Proxy SHALL call `POST /hotels/search` with `location_id`, `location_type`, `check_in_date`, `check_out_date`, `rooms`, `page`, `per_page`, `sort` and `filter`, and return a Search_Page containing the Hotel_Summary list, the `progress` value, the page number and `ignoredFilters`.
-2. IF check-in is earlier than the current calendar date, THEN THE Proxy SHALL reject the Search_Request with code `invalid_request`, SHALL NOT call the Partner_API, and SHALL NOT create or modify any stay state.
+2. IF check-in is earlier than the current calendar date in the westernmost time zone in use (UTC-12), so that a check-in on the guest's own local today is accepted in every time zone, THEN THE Proxy SHALL reject the Search_Request with code `invalid_request`, SHALL NOT call the Partner_API, and SHALL NOT create or modify any stay state.
 3. IF check-out is not after check-in, or the stay exceeds 30 nights, THEN THE Proxy SHALL reject the Search_Request with code `invalid_request`, SHALL NOT call the Partner_API, and SHALL NOT create or modify any stay state.
 4. IF the Search_Request has fewer than 1 or more than 4 rooms, any room with fewer than 1 or more than 6 adults, any room with more than 4 children, or any child age outside 0 to 17, THEN THE Proxy SHALL reject the Search_Request with code `invalid_request` and SHALL NOT call the Partner_API.
 5. IF `perPage` is less than 1 or exceeds 50, or `page` is less than 1, THEN THE Proxy SHALL reject the Search_Request with code `invalid_request` and SHALL NOT call the Partner_API.
@@ -155,6 +155,9 @@ The error table:
 12. FOR ALL Search_Requests the client builds, THE Proxy SHALL treat check-out as strictly after check-in.
 13. IF the Partner_API call fails or times out, THEN THE Proxy SHALL return a single code from the Api_Error code list, SHALL NOT include the Partner_Key or raw upstream text in the response, and SHALL leave the client free to repeat the same request.
 14. IF the Partner_API returns an empty result list with `progress` equal to 1, THEN THE Proxy SHALL return a Search_Page with zero Hotel_Summary entries and a success response.
+15. THE Search_Request `filter.priceMax` SHALL be the highest price for the whole stay, all rooms together, in major units of the search currency, and THE Proxy SHALL send it to the Partner_API unchanged under the partner filter key `priceMax` (property P03.21).
+16. THE Search_Request `location.type` SHALL be `place_id`, `city_code` or `airport_code`; IF it is any other value, including `property_id`, THEN THE Proxy SHALL reject the request with code `invalid_request` and SHALL NOT call the Partner_API.
+17. THE Proxy SHALL label every search and stream amount with the currency the Partner_API reports (`currency` on the search response or on the stream `meta` frame) when it is a three-letter code, and with the requested currency only when the Partner_API reports none (property P03.22).
 
 ### Requirement 6: Search stream
 
@@ -171,6 +174,7 @@ The error table:
 7. WHILE the Search_Stream is open and no frame has been sent for 15 seconds, THE Proxy SHALL send an SSE comment line as a heartbeat, and SHALL repeat it after every further 15 seconds without a frame.
 8. WHEN the browser disconnects, THE Proxy SHALL abort the upstream partner request within 1 second and send no further frames.
 9. IF the upstream fails before the first frame is sent, THEN THE Proxy SHALL respond with a JSON Api_Error and no event stream, so the client can fall back to `POST /api/search`.
+   The first frame is the first complete upstream frame of type `meta`, `results` or `done`. Comment lines and frames of other types do not count. IF an `error` frame, the end of the stream, or a 30 second wait comes before the first frame, THEN THE Proxy SHALL respond with the JSON Api_Error for that failure and open no event stream.
 10. IF the upstream fails, or sends no data for 30 seconds, after the first frame is sent, THEN THE Proxy SHALL emit exactly one `error` frame carrying an Api_Error, abort the upstream request, and close the stream. Heartbeat comment lines sent by the Proxy do not count as upstream data.
 11. WHEN the Partner_API sends a `done` frame, THE Proxy SHALL forward it and then close the stream.
 12. FOR ALL non-decreasing sequences of partner `progress` values, THE Proxy SHALL forward `progress` values that are non-decreasing, so that the count of lit letters on the VACANCY sign is monotonic.
@@ -192,6 +196,7 @@ The error table:
 9. THE Proxy SHALL convert every description, policy and fee text to plain text with markup stripped and cap each at 4000 characters.
 10. FOR ALL input texts, THE sanitizer SHALL produce output with no `<` followed by a tag name and a length no greater than 4000 characters (property P03.5).
 11. IF the Partner_API reports the property as not found, THEN THE Proxy SHALL respond 404 with code `not_found` and SHALL NOT store a cache entry for that property id.
+12. THE Proxy SHALL return property fees as `{mandatory: string[], optional: string[]}`, one plain-text line per partner list item, paragraph or line, and on-site payment as `{currency, types}`, where `currency` is the partner `onsite_payments.currency` as an upper-case three-letter code or null. The partner sends fees as text only, so THE Proxy SHALL NOT derive fee amounts from that text (property P03.24).
 12. WHEN a Property_Content is returned, THE Proxy SHALL return coordinates as `{lat, lon}` with lat in -90 to 90 and lon in -180 to 180, and SHALL return fees and on-site payments as separate lists, each list being empty rather than absent when the partner supplies none.
 
 ### Requirement 8: Property images
@@ -217,13 +222,15 @@ The error table:
 
 1. WHEN `GET /api/search/:searchId/rooms?propertyId=` is called with a non-empty `propertyId` of at most 128 characters, THE Proxy SHALL call `GET /hotels/search/{search_id}/rooms?hotel_id=` and return `{offers: Offer[], boardLabels}`.
 2. THE Proxy SHALL normalize each partner offer to an Offer, set `refundable` to the negation of the partner `non_refundable` flag, and keep each room `idx` unchanged from the partner value.
-3. THE Proxy SHALL convert each partner cancellation entry into a CancellationStep with `from`, `to` and a Money fee, where each Money value is an integer amount in minor units with a currency code, and THE Proxy SHALL return the steps of one Offer ordered by `from` ascending.
+3. THE Proxy SHALL convert each partner cancellation entry into a CancellationStep with `from`, `to` (null when the partner gives no end, or an empty one) and a Money fee, where each Money value is an integer amount in minor units with a currency code, and THE Proxy SHALL return the steps of one Offer ordered by `from` ascending.
 4. THE Proxy SHALL send `Cache-Control: no-store` on room offer responses and SHALL NOT store offers in the Cache_Layer.
 5. IF the Partner_API reports the search as unknown or expired, THEN THE Proxy SHALL respond 410 with code `search_expired` and SHALL NOT return any offers.
 6. IF `propertyId` is missing, empty, or longer than 128 characters, THEN THE Proxy SHALL respond 400 with code `invalid_request` and SHALL NOT call the Partner_API.
 7. FOR ALL request sequences, THE Cache_Layer SHALL receive writes only for places, property content and property image responses (property P03.7).
 8. IF the Partner_API returns zero offers for the hotel, THEN THE Proxy SHALL respond with `offers` as an empty array and the same response headers as a non-empty result.
 9. IF the Partner_API call fails for any reason other than an unknown or expired search, or if a partner offer fails schema validation, THEN THE Proxy SHALL respond with exactly one code from the Api_Error code list, and the response SHALL NOT contain the Partner_Key or raw upstream text.
+10. THE Proxy SHALL bind every `searchId` it returns (from `POST /api/search` and the stream `meta` frame) to the session that ran the search, and IF the rooms route receives a `searchId` that was not issued to the current session, THEN THE Proxy SHALL respond 410 with code `search_expired` and SHALL NOT call the Partner_API (property P03.18).
+11. THE Proxy SHALL label room offer amounts with the currency it sent as `X-Currency`, because the rooms response carries no currency of its own and the portal states its amounts are in the request currency.
 
 ### Requirement 10: Caching behavior
 
@@ -259,6 +266,7 @@ The error table:
 10. WHEN any test runs, THE test suite SHALL run with `FIXTURE_MODE` equal to `true` and make no live partner call.
 11. IF Fixture_Mode is on and a request needs a fixture file that does not exist, THEN THE Fixture_Store SHALL return an error indicating the fixture is missing, SHALL NOT fall back to a live partner call, and SHALL NOT include the Partner_Key or raw upstream text in the response.
 12. IF `FIXTURE_MODE` is set to any value other than `true` while a test runs, THEN THE test suite SHALL fail before making any partner call and SHALL report that fixture mode is required.
+13. WHEN the Fixture_Store serves property content, images or room offers for a hotel listed in `search.complete.json`, THE Fixture_Store SHALL use that hotel's own name, stars, address, coordinates and image paths and offer ids unique to that hotel, and the first offer's total SHALL equal that hotel's search total, with the other offers, taxes and cancellation fees keeping their ratio to it (property P03.26).
 
 ### Requirement 12: Contract tests and logging
 
@@ -292,6 +300,7 @@ The error table:
 5. THE Proxy SHALL return partner text such as hotel names, descriptions and policies as JSON string values, so that the SPA renders them as text and never as HTML.
 6. THE Proxy SHALL include in each response only the normalized fields defined for that route, SHALL omit every other field of the Partner_API response, and SHALL NOT include the Partner_Key or any raw Partner_API response body.
 7. IF a Partner_API response fails validation against the expected schema, THEN THE Proxy SHALL return an error with code `partner_contract`, SHALL NOT forward any part of the invalid response body to the browser, and SHALL NOT include the Partner_Key or raw upstream text in the error.
+8. THE Proxy SHALL send `Cache-Control: no-store` on every error response under `/api/`, including 401 `session_required`, 404 `not_found`, 429 `rate_limited` from the Rate Limiting binding and 500 `internal`, so that no browser or intermediate cache keeps an error (property P03.25).
 
 ### Requirement 14: Performance
 

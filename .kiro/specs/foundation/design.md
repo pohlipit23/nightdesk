@@ -170,17 +170,17 @@ export function verifyTurnstile(token: string | undefined, secret: string, remot
                                 fetchImpl?: typeof fetch): Promise<TurnstileResult>;
 ```
 
-**Responsibilities**: POST `secret`, `response`, `remoteip` to `https://challenges.cloudflare.com/turnstile/v0/siteverify`; treat a network failure or non-200 as `unavailable`, which maps to 403 `session_rejected` (fail closed). Token and secret are never logged.
+**Responsibilities**: POST `secret`, `response`, `remoteip` to `https://challenges.cloudflare.com/turnstile/v0/siteverify`; treat a network failure or non-200 as `unavailable`, which maps to 403 `session_rejected` (fail closed). Token and secret are never logged. With a non-test secret it also requires `hostname` to equal the request hostname and `action` to equal `session` (R01.3.7); the widget renders with that action. Cloudflare's test secrets answer `example.com` and no action, so the check is skipped for them.
 
 ### Component 4: Rate limiting (`worker/lib/rateLimit.ts`)
 
 ```ts
-export function rateLimit(): MiddlewareHandler<AppEnv>;                 // keyed on sid; picks RL_SEARCH or RL_GENERAL
+export function rateLimit(): MiddlewareHandler<AppEnv>;                 // keyed on sid; picks RL_PLACES, RL_SEARCH or RL_GENERAL
 export function ipRateLimit(): MiddlewareHandler<AppEnv>;               // POST /api/session, keyed on CF-Connecting-IP
 export function retryAfterFor(period: 10 | 60): number;                 // whole seconds, = period
 ```
 
-**Responsibilities**: Search-type routes (`/api/places`, `/api/search`, `/api/search/stream`, `/api/search/:id/rooms`) use `RL_SEARCH`; all others use `RL_GENERAL` (R01.4.1). On failure respond 429 `rate_limited` with `Retry-After` and `retryAfter` equal (R01.4.3). The binding gives no remaining-window value, so `retryAfter` is the binding period, a safe upper bound.
+**Responsibilities**: `/api/places` uses `RL_PLACES` (10 per 10 s, so typing in the destination box cannot starve a search). The other search-type routes (`/api/search`, `/api/search/stream`, `/api/search/:id/rooms`) use `RL_SEARCH`; all others use `RL_GENERAL` (R01.4.1). On failure respond 429 `rate_limited` with `Retry-After` and `retryAfter` equal (R01.4.3). The binding gives no remaining-window value, so `retryAfter` is the binding period, a safe upper bound.
 
 ### Component 5: Errors (`shared/errors.ts`, `worker/lib/errors.ts`)
 
@@ -263,7 +263,7 @@ export interface SessionPayload { sid: string; iat: number }   // sid: 32 hex ch
 export interface Env {
   PARTNER_API_KEY: string; TURNSTILE_SECRET_KEY: string; SESSION_SECRET: string;
   PARTNER_API_BASE_URL: string; FIXTURE_MODE: string; TURNSTILE_SITE_KEY: string; DEFAULT_CURRENCY: string;
-  STAY_SESSION: DurableObjectNamespace; RL_SEARCH: RateLimit; RL_GENERAL: RateLimit; ASSETS: Fetcher;
+  STAY_SESSION: DurableObjectNamespace; RL_SEARCH: RateLimit; RL_PLACES: RateLimit; RL_GENERAL: RateLimit; ASSETS: Fetcher;
 }
 ```
 
@@ -294,7 +294,8 @@ export interface Env {
   "secrets": { "required": ["PARTNER_API_KEY", "TURNSTILE_SECRET_KEY", "SESSION_SECRET"] },
   "ratelimits": [
     { "name": "RL_SEARCH",  "namespace_id": "1001", "simple": { "limit": 6,  "period": 10 } },
-    { "name": "RL_GENERAL", "namespace_id": "1002", "simple": { "limit": 30, "period": 10 } },
+    { "name": "RL_PLACES",  "namespace_id": "1004", "simple": { "limit": 10, "period": 10 } },
+  { "name": "RL_GENERAL", "namespace_id": "1002", "simple": { "limit": 30, "period": 10 } },
     { "name": "RL_SESSION", "namespace_id": "1003", "simple": { "limit": 5,  "period": 60 } }
   ],
   "durable_objects": { "bindings": [{ "name": "STAY_SESSION", "class_name": "StaySession" }] },
@@ -387,7 +388,7 @@ const sessionGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
 const rateLimit = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const path = new URL(c.req.url).pathname;
   if (SESSION_EXEMPT.includes(path)) return next();
-  const limiter = isSearchPath(path) ? c.env.RL_SEARCH : c.env.RL_GENERAL;
+  const limiter = isPlacesPath(path) ? c.env.RL_PLACES : isSearchPath(path) ? c.env.RL_SEARCH : c.env.RL_GENERAL;
   const { success } = await limiter.limit({ key: c.get("sid") });
   if (!success) return rateLimited(c, 10);          // sets Retry-After header and body.retryAfter to the same integer
   return next();

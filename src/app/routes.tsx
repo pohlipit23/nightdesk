@@ -1,5 +1,6 @@
 import { lazy } from "react";
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from "react-router";
+import { ErrorBoundary, ErrorPage } from "./ErrorBoundary";
 import NotFound from "./NotFound";
 import Shell from "./Shell";
 
@@ -12,7 +13,13 @@ const GalleryPage = lazy(() => import("../features/gallery/gallery"));
 
 export const routeObjects: RouteObject[] = [
   {
-    element: <Shell />,
+    // The boundary sits outside the Shell, so a failing header control or provider still shows the way home.
+    element: (
+      <ErrorBoundary standalone>
+        <Shell />
+      </ErrorBoundary>
+    ),
+    errorElement: <ErrorPage standalone />,
     children: [
       { path: "/", element: <SearchPage /> },
       { path: "/results", element: <ResultsPage /> },

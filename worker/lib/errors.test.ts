@@ -59,3 +59,24 @@ describe("properties", () => {
   });
 });
 
+
+describe("properties", () => {
+  // Feature: partner-proxy, Property 25: every error response is marked no-store
+  it("P03.25 errorResponse always sends Cache-Control: no-store, whatever the status and code", async () => {
+    const statuses = fc.constantFrom(400, 401, 403, 404, 429, 500) as fc.Arbitrary<400 | 401 | 403 | 404 | 429 | 500>;
+    const codes = fc.constantFrom("invalid_request", "session_required", "not_found", "rate_limited", "internal") as fc.Arbitrary<
+      "invalid_request" | "session_required" | "not_found" | "rate_limited" | "internal"
+    >;
+    await fc.assert(
+      fc.asyncProperty(statuses, codes, fc.option(fc.integer({ min: 1, max: 3600 }), { nil: undefined }), async (status, code, retry) => {
+        const app = new Hono<AppEnv>();
+        app.use("*", correlationId());
+        app.get("/x", (c) => errorResponse(c, status, code, "m", retry));
+        const res = await app.request("/x");
+        expect(res.status).toBe(status);
+        expect(res.headers.get("Cache-Control")).toBe("no-store");
+      }),
+      { numRuns: 100 },
+    );
+  });
+});

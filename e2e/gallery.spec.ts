@@ -78,6 +78,62 @@ for (const level of FRIGHT_LEVELS) {
       }
     });
 
+    test("shows the combobox and date picker open, and the alert dialog open from the URL with no axe violations", async ({ page }) => {
+      await openGallery(page, level);
+      await expect(page.locator('[data-slot="combobox-content"]:visible')).toHaveCount(1);
+      await page.addInitScript((value) => window.localStorage.setItem("nd-fright", value), level);
+      await page.goto("/gallery?open=date-picker");
+      await expect(page.locator('[data-slot="date-picker-content"]:visible')).toHaveCount(1);
+      await page.goto("/gallery?open=alert-dialog");
+      const alert = page.getByRole("alertdialog", { name: "Cancel this booking?" });
+      await expect(alert).toBeVisible();
+      const results = await new AxeBuilder({ page }).analyze();
+      const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      expect(bad.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join("; ")})`)).toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(alert).toBeHidden();
+    });
+
+    test("gives tabs, carousel indicators and toast actions a 44 by 44 target", async ({ page }) => {
+      await openGallery(page, level);
+      await page.getByRole("button", { name: "Show notice" }).click();
+      const targets = [
+        page.locator('[data-slot="tabs-tab"]').first(),
+        page.locator('[data-slot="carousel-indicator"]').first(),
+        page.locator('[data-slot="toast-action"]').first(),
+      ];
+      for (const target of targets) {
+        await expect(target).toBeVisible();
+        const box = await target.boundingBox();
+        expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      }
+    });
+
+    test("fades the dialog backdrop over the walk duration", async ({ page }) => {
+      await openGallery(page, level);
+      const backdrop = page.locator('[data-slot="dialog-backdrop"]').first();
+      const [duration, walk] = await backdrop.evaluate((el) => [
+        getComputedStyle(el).transitionDuration,
+        getComputedStyle(document.documentElement).getPropertyValue("--nd-dur-walk"),
+      ]);
+      expect(toMs(duration)).toBe(toMs(walk));
+    });
+
+    test("draws the glyph of a raked mark at the stated height", async ({ page }) => {
+      await openGallery(page, level);
+      const drawn = page.locator('[data-slot="gallery-wood"] [data-slot="raked"][data-mode="drawn"]');
+      if (FLAGS[level].presentation === "plain") {
+        expect(await drawn.count()).toBe(0);
+        return;
+      }
+      const first = drawn.first();
+      const height = await first.evaluate((el) => el.getBoundingClientRect().height);
+      expect(height).toBeCloseTo(56, 0);
+      const svgHeight = await first.locator("svg").evaluate((el) => el.getBoundingClientRect().height);
+      expect(svgHeight).toBeGreaterThan(height);
+    });
+
     test("styles the select popup instead of the browser default", async ({ page }) => {
       await openGallery(page, level);
       const content = page.locator('[data-slot="select-content"]').first();

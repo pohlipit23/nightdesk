@@ -6,6 +6,8 @@ export interface MappedLocation {
 }
 
 // Mapping from the "Resolve the destination" table of the hotels guide on https://developers.altovo.io.
+// Unknown types follow the portal's "anything else" row and search by place id: most cities come back as
+// `administrative_area_level_4`. A `property` row is dropped because Night Desk searches destinations only.
 export function mapPlaceType(
   type: string,
   id: string,
@@ -20,7 +22,7 @@ export function mapPlaceType(
     case "multi_city_vicinity":
       return hasCode ? { id: code, locationType: "city_code" } : { id, locationType: "place_id" };
     case "property":
-      return { id, locationType: "property_id" };
+      return undefined;
     default:
       return { id, locationType: "place_id" };
   }

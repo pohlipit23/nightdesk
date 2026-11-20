@@ -18,6 +18,7 @@ function stubEnv(over: Partial<Env> = {}): Env {
     TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
     FIXTURE_MODE: "true",
     RL_SEARCH: allow,
+    RL_PLACES: allow,
     RL_GENERAL: allow,
     RL_SESSION: allow,
     ...over,
@@ -88,6 +89,21 @@ describe("POST /api/session", () => {
     expect(body.error.retryAfter).toBe(60);
   });
 
+  it("with a non-test secret requires the request hostname and the session action", async () => {
+    const live = stubEnv({ TURNSTILE_SECRET_KEY: "live-secret-placeholder" });
+    const answer = (body: Record<string, unknown>) =>
+      vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ success: true, ...body }));
+    answer({ hostname: "example.com", action: "session" });
+    const ok = await createApp({ now: () => NOW }).request("https://example.com/api/session", post("tok"), live);
+    expect(ok.status).toBe(204);
+    for (const body of [{ hostname: "other.test", action: "session" }, { hostname: "example.com", action: "login" }, { hostname: "example.com" }]) {
+      vi.restoreAllMocks();
+      answer(body);
+      const res = await createApp({ now: () => NOW }).request("https://example.com/api/session", post("tok"), live);
+      expect(res.status).toBe(403);
+      expect(res.headers.get("Set-Cookie")).toBeNull();
+    }
+  });
   it("is limited by the real binding at 5 per 60 s per IP", async () => {
     mockTurnstile("pass");
     const statuses: number[] = [];
@@ -95,7 +111,7 @@ describe("POST /api/session", () => {
       const r = await createApp().request(
         "https://example.com/api/session",
         { ...post("tok"), headers: { "content-type": "application/json", "CF-Connecting-IP": "203.0.113.9" } },
-        { ...(env as unknown as Env), TURNSTILE_SECRET_KEY: "x", SESSION_SECRET: SECRET },
+        { ...(env as unknown as Env), TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA", SESSION_SECRET: SECRET },
       );
       statuses.push(r.status);
     }
@@ -135,16 +151,16 @@ describe("session guard and rate limit", () => {
     expect(body.error.correlationId).toBeTruthy();
   });
 
-  it("uses RL_SEARCH for search paths and RL_GENERAL otherwise, keyed on the session id", async () => {
+  it("uses RL_PLACES for places, RL_SEARCH for other search paths and RL_GENERAL otherwise, keyed on the session id", async () => {
     const keys: string[] = [];
     const spy = (name: string): RateLimit => ({ limit: async ({ key }) => (keys.push(`${name}:${key}`), { success: true }) });
-    const e = stubEnv({ RL_SEARCH: spy("search"), RL_GENERAL: spy("general") });
+    const e = stubEnv({ RL_SEARCH: spy("search"), RL_PLACES: spy("places"), RL_GENERAL: spy("general") });
     const app = createApp({ now: () => NOW });
     const headers = { Cookie: await cookie() };
     for (const p of ["/api/places", "/api/search", "/api/search/stream", "/api/search/x/rooms", "/api/stays"]) {
       await app.request(`https://example.com${p}`, { headers }, e);
     }
-    expect(keys).toEqual([`search:${sid}`, `search:${sid}`, `search:${sid}`, `search:${sid}`, `general:${sid}`]);
+    expect(keys).toEqual([`places:${sid}`, `search:${sid}`, `search:${sid}`, `search:${sid}`, `general:${sid}`]);
   });
 });
 

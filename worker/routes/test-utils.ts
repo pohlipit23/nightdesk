@@ -5,10 +5,15 @@ import { createApp, type AppEnv } from "../index";
 import type { CacheStore, StoredEntry } from "../lib/cache";
 import { COOKIE_NAME, signSession, type Env } from "../lib/session";
 import { bundledFixtureLoader, createFixtureClient } from "../partner/fixtures";
+import { bindSearchId } from "../lib/search-binding";
+import { EXPIRED_SEARCH_ID } from "../partner/fixtures";
 import type { PartnerClient } from "../partner/partner-client";
 
 export const SECRET = "test-session-secret-0123456789abcdef";
 export const SID = "ab".repeat(16);
+// Search ids as the browser sees them: bound to the test session.
+export const SEARCH_ID_0001 = await bindSearchId("nd-search-0001", SID, SECRET);
+export const EXPIRED_BOUND_ID = await bindSearchId(EXPIRED_SEARCH_ID, SID, SECRET);
 export const CHECK_IN = "2026-12-10";
 export const CHECK_OUT = "2026-12-12";
 
@@ -21,6 +26,7 @@ export function stubEnv(over: Partial<Env> = {}): Env {
     SESSION_SECRET: SECRET,
     FIXTURE_MODE: "true",
     RL_SEARCH: allow,
+    RL_PLACES: allow,
     RL_GENERAL: allow,
     RL_SESSION: allow,
     ...over,

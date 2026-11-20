@@ -55,17 +55,17 @@
   --spacing-6: var(--nd-space-6);
   --spacing-7: var(--nd-space-7);
   --spacing-8: var(--nd-space-8);
-  --radius-radius-1: var(--nd-radius-1);
-  --radius-radius-2: var(--nd-radius-2);
-  --radius-radius-3: var(--nd-radius-3);
-  --radius-radius-pill: var(--nd-radius-pill);
-  --font-font-display: var(--nd-font-display);
-  --font-font-ui: var(--nd-font-ui);
-  --font-font-mono: var(--nd-font-mono);
-  --font-weight-weight-regular: var(--nd-weight-regular);
-  --font-weight-weight-medium: var(--nd-weight-medium);
-  --font-weight-weight-semibold: var(--nd-weight-semibold);
-  --font-weight-weight-bold: var(--nd-weight-bold);
+  --radius-1: var(--nd-radius-1);
+  --radius-2: var(--nd-radius-2);
+  --radius-3: var(--nd-radius-3);
+  --radius-pill: var(--nd-radius-pill);
+  --font-display: var(--nd-font-display);
+  --font-ui: var(--nd-font-ui);
+  --font-mono: var(--nd-font-mono);
+  --font-weight-regular: var(--nd-weight-regular);
+  --font-weight-medium: var(--nd-weight-medium);
+  --font-weight-semibold: var(--nd-weight-semibold);
+  --font-weight-bold: var(--nd-weight-bold);
   --text-1: var(--nd-text-1);
   --text-2: var(--nd-text-2);
   --text-3: var(--nd-text-3);
@@ -74,25 +74,25 @@
   --text-6: var(--nd-text-6);
   --text-7: var(--nd-text-7);
   --text-8: var(--nd-text-8);
-  --leading-leading-tight: var(--nd-leading-tight);
-  --leading-leading-snug: var(--nd-leading-snug);
-  --leading-leading-body: var(--nd-leading-body);
-  --tracking-tracking-caps: var(--nd-tracking-caps);
-  --tracking-tracking-label: var(--nd-tracking-label);
-  --shadow-shadow-1: var(--nd-shadow-1);
-  --shadow-shadow-2: var(--nd-shadow-2);
-  --shadow-shadow-3: var(--nd-shadow-3);
-  --shadow-shadow-4: var(--nd-shadow-4);
-  --shadow-shadow-up: var(--nd-shadow-up);
-  --shadow-shadow-bevel: var(--nd-shadow-bevel);
-  --shadow-shadow-keyline: var(--nd-shadow-keyline);
-  --shadow-shadow-panel: var(--nd-shadow-panel);
-  --shadow-shadow-ring: var(--nd-shadow-ring);
-  --shadow-shadow-focus: var(--nd-shadow-focus);
-  --ease-ease-out: var(--nd-ease-out);
-  --ease-ease-in-out: var(--nd-ease-in-out);
-  --ease-ease-walk: var(--nd-ease-walk);
-  --ease-ease-swing: var(--nd-ease-swing);
+  --leading-tight: var(--nd-leading-tight);
+  --leading-snug: var(--nd-leading-snug);
+  --leading-body: var(--nd-leading-body);
+  --tracking-caps: var(--nd-tracking-caps);
+  --tracking-label: var(--nd-tracking-label);
+  --shadow-1: var(--nd-shadow-1);
+  --shadow-2: var(--nd-shadow-2);
+  --shadow-3: var(--nd-shadow-3);
+  --shadow-4: var(--nd-shadow-4);
+  --shadow-up: var(--nd-shadow-up);
+  --shadow-bevel: var(--nd-shadow-bevel);
+  --shadow-keyline: var(--nd-shadow-keyline);
+  --shadow-panel: var(--nd-shadow-panel);
+  --shadow-ring: var(--nd-shadow-ring);
+  --shadow-focus: var(--nd-shadow-focus);
+  --ease-out: var(--nd-ease-out);
+  --ease-in-out: var(--nd-ease-in-out);
+  --ease-walk: var(--nd-ease-walk);
+  --ease-swing: var(--nd-ease-swing);
 }
 
 @custom-variant nd-hover (&:hover, &[data-preview~="hover"]);
@@ -124,7 +124,7 @@
     box-shadow: var(--nd-shadow-focus);
   }
 
-  header {
+  [data-shell="header"] {
     position: relative;
     z-index: var(--nd-z-bar);
     display: flex;
@@ -136,7 +136,7 @@
     box-shadow: var(--nd-shadow-keyline);
   }
 
-  header > span {
+  [data-shell="header"] > span {
     font-family: var(--nd-font-display);
     font-size: var(--nd-text-4);
     font-weight: var(--nd-weight-bold);
@@ -156,7 +156,7 @@
     inset-block-start: var(--nd-space-2);
   }
 
-  main {
+  [data-shell="main"] {
     padding: var(--nd-space-5) var(--nd-space-4);
   }
 }

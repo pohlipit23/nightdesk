@@ -1,3 +1,5 @@
+> **Superseded.** This is the original umbrella draft. It is replaced by the per-brief specs in `.kiro/specs/` (foundation, design-system, partner-proxy, and later ones). Do not implement from it. In particular, its Req 18.6 (fee sums) conflicts with brief 05 and must not be implemented.
+
 # Requirements Document
 
 Revised 2026-11-19 by the owner for the design direction "The Residential Floor, raked" (see `.kiro/steering/night-desk-design.md`). Requirement numbers and acceptance criterion numbers are unchanged. Criteria whose text changed end with "(changed 2026-11-19)". Criteria added in this revision are at the end of their requirement and end with "(new 2026-11-19)". Backend, API, security, payment and test mechanics are as they were.

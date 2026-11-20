@@ -242,7 +242,7 @@ Shared route schemas (`shared/schemas/`), each exporting a request schema, a res
 Validation behavior:
 
 - Request validation failure returns 400 `invalid_request`. The message names the path of the first failing issue in schema order, or the unknown key for strict-object failures. It never echoes the rejected value (R3.3, R3.7). Implemented by `formatFirstIssue(zodError)`, which only uses `issue.path` and, for `unrecognized_keys`, the key names.
-- `SearchRequest` is `z.strictObject` with refinements in `shared/search-request-rules.ts`: check-in not before today (today is injected as `todayIso`), check-out after check-in, at most 30 nights, 1 to 4 rooms, adults 1 to 6, children at most 4 per room, child ages integer 0 to 17, `perPage` 1 to 50, `page` at least 1. The rules are a pure function `validateSearchRequest(req, todayIso): Result`, and the Zod schema calls it, so the SPA and the Worker apply identical rules (R5.2 to R5.5, R5.11).
+- `SearchRequest` is `z.strictObject` with refinements in `shared/search-request-rules.ts`: check-in not before today (today is injected as `todayIso`; the Worker passes `earliestTodayIso(now)`, the date at UTC-12, and the SPA passes the guest's local date), check-out after check-in, at most 30 nights, 1 to 4 rooms, adults 1 to 6, children at most 4 per room, child ages integer 0 to 17, `perPage` 1 to 50, `page` at least 1. The rules are a pure function `validateSearchRequest(req, todayIso): Result`, and the Zod schema calls it, so the SPA and the Worker apply identical rules (R5.2 to R5.5, R5.11).
 - Partner schemas in `worker/partner/schemas.ts` use `z.object` (non-strict, unknown fields dropped) and require only fields Night Desk reads. A parse failure becomes `{kind: "contract", fieldPath}`, logged as route, path and correlation id only (R3.4, R3.5, R13.7).
 
 ### Normalization
@@ -351,15 +351,15 @@ Error handling is centralized in `app.onError` and a `respondFailure(c, failure)
 The shapes below are the shared response shapes from the brief. In code they are inferred from Zod schemas in `shared/schemas/`, not written by hand.
 
 ```ts
-export interface Place { id: string; name: string; locationType: "place_id" | "city_code" | "airport_code" | "property_id" }
-export interface PlaceProperty { id: string; name: string }
+export interface Place { id: string; name: string; locationType: "place_id" | "city_code" | "airport_code" }
+// No PlaceProperty: single properties are not search targets (R4.1, R4.4).
 export interface RoomOccupancy { adults: number; children: number[] }
 export interface SearchRequest {
   location: { id: string; type: Place["locationType"] };
   checkIn: string; checkOut: string;
   rooms: RoomOccupancy[]; page?: number; perPage?: number; currency?: string;
   sort?: "recommended" | "price_asc" | "price_desc" | "stars_desc" | "rating_desc";
-  filter?: { priceMax?: number; stars?: number[]; name?: string };
+  filter?: { priceMax?: number; stars?: number[]; name?: string }; // priceMax: whole stay, all rooms, major units of the search currency; partner key priceMax
 }
 export interface Money { amount: number; currency: string }  // integer minor units
 export interface HotelSummary {

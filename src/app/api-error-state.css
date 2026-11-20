@@ -1,0 +1,13 @@
+[data-slot="api-error"] {
+  display: grid;
+  gap: var(--nd-space-3);
+  justify-items: start;
+  padding: var(--nd-space-5);
+}
+[data-slot="api-error"] > h2,
+[data-slot="api-error"] > p {
+  margin: 0;
+}
+[data-slot="api-error-countdown"] {
+  font-variant-numeric: tabular-nums;
+}

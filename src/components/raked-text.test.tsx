@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("../theme/fright", () => ({ useFrightView: () => state.view }));
 
+import { CELL_H } from "./raked-strokes";
 import RakedText from "./raked-text";
 import Tally from "./tally";
 
@@ -58,6 +59,21 @@ describe("RakedText", () => {
     expect(el.style.width).toBe(before);
   });
 
+  it("draws the glyph at the stated height, with padding and trail room outside it", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 40, max: 200 }), (h) => {
+      const { container, unmount } = render(<RakedText text="1250" height={h} />);
+      const svg = container.querySelector("svg") as SVGSVGElement;
+      const [, , vbW, vbH] = (svg.getAttribute("viewBox") ?? "").split(" ").map(Number);
+      const scale = Number(svg.getAttribute("height")) / (vbH ?? 1);
+      expect(scale * CELL_H).toBeCloseTo(h, 5);
+      expect(Number(svg.getAttribute("width"))).toBeCloseTo((vbW ?? 0) * scale, 5);
+      expect(Number(svg.getAttribute("height"))).toBeGreaterThan(h);
+      unmount();
+      }),
+      { numRuns: 100 },
+    );
+  });
   it("raises a height below 40 to 40", () => {
     const { container } = render(<RakedText text="12" height={10} />);
     expect(slot(container).style.height).toBe("40px");
