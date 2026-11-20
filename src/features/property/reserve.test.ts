@@ -15,6 +15,7 @@ const view = (over: Partial<OfferView> = {}): OfferView => ({
   label: "Garden Twin, USD 412.37 total",
   board: null,
   groupName: "Garden Twin",
+  endedDeadline: null,
   ...over,
 });
 

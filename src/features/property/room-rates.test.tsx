@@ -44,6 +44,7 @@ function viewOf(id: string, amount: number, selectable = true): OfferView {
     label: `Garden Twin, room only, ${selectable ? "free cancellation until 8 Dec 2026, 18:00 UTC" : "non-refundable"}, USD ${amount / 100} total, ${id}`,
     board: "Room only",
     groupName: "Garden Twin",
+    endedDeadline: null,
   };
 }
 

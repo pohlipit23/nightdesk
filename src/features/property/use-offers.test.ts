@@ -65,6 +65,7 @@ const derive: DeriveOffers = (rooms, _now, expired) => ({
     label: o.id,
     board: null,
     groupName: "Garden Twin",
+    endedDeadline: null,
   })),
   groups: [],
 });
@@ -104,6 +105,7 @@ function setup(overrides: Partial<OffersDeps> = {}) {
     derive: vi.fn(derive),
     isExpired: (n, start, saw410) => saw410 || n - start > LIFETIME,
     msUntilExpiry: (n, start) => Math.max(0, start + LIFETIME - n),
+    loadStartOf: (n, start) => Math.min(start, n),
     api,
     clock,
     search,

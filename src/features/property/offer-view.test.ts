@@ -159,7 +159,15 @@ describe("offerLabel and toOfferView", () => {
   });
 
   it("makes every key unselectable while the offers are expired", () => {
-    expect(toOfferView(offer(), NOW, true, BOARD_LABELS)).toMatchObject({ selectable: false, blockedReason: "expired" });
+    expect(toOfferView(offer(), NOW, true, BOARD_LABELS)).toMatchObject({ selectable: false, blockedReason: "expired", endedDeadline: null });
+  });
+
+  it("names the ended deadline for the reason line with the label's clock, and only once it certainly ended", () => {
+    expect(toOfferView(offer(), NOW, false, BOARD_LABELS).endedDeadline).toBeNull();
+    const ended = toOfferView(offer(), Date.UTC(2026, 11, 9), false, BOARD_LABELS);
+    expect(ended).toMatchObject({ blockedReason: "deadline_passed", endedDeadline: "8 Dec 2026, 18:00 UTC" });
+    const unzoned = offer({ freeCancellationDeadline: "2026-12-08T18:00:00", cancellations: [] });
+    expect(toOfferView(unzoned, Date.UTC(2026, 11, 8, 4), false, BOARD_LABELS)).toMatchObject({ blockedReason: "deadline_passed", endedDeadline: null });
   });
 });
 
@@ -244,6 +252,10 @@ describe("properties", () => {
         if (o.refundable && !view.label.includes("free cancellation until")) {
           expect(toOfferView(o, nowMs, false, BOARD_LABELS).selectable).toBe(false);
         }
+        // The reason line names an ended deadline exactly when the label says the window ended.
+        if (view.blockedReason !== "deadline_passed") expect(view.endedDeadline).toBeNull();
+        else if (view.endedDeadline === null) expect(view.label).not.toContain("free cancellation ended");
+        else expect(view.label).toContain(`free cancellation ended ${view.endedDeadline}`);
       }),
       { numRuns: 300 },
     );

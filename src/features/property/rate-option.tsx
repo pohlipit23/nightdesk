@@ -6,31 +6,23 @@ import { freeWindowEnd } from "../../../shared/cancellation-timeline";
 import { formatMoney, majorWholeDigits, minorPart } from "../../../shared/money";
 import { formatPartnerTime } from "../../../shared/partner-time";
 import { useFrightView } from "../../theme/fright";
-import { blockedReasonText, DEMO_NOTE_REASONS, freeToCancelFob, labelPhrases, ratesCopy } from "./copy";
+import { blockedReasonText, DEMO_NOTE_REASONS, freeToCancelFob, ratesCopy } from "./copy";
 import DoorScenery from "./door-scenery";
 import { bedSummary } from "./offer-view";
 import type { OfferView, RateOptionProps } from "./types";
 import "./rates.css";
 
 /**
- * The formatted end of a free window that the key's label says has ended, else null. Read from the label,
- * which was worded with the clock when the view was derived, so the reason line never disagrees with it
- * (a deadline that could not be confirmed is never called ended).
+ * The fob of a key: its free window, or why it cannot be taken (R05.3.4, R05.3.14). A passed deadline is
+ * named from `view.endedDeadline` (`endedDeadlineOf`, worded with the clock the label used), so the reason
+ * line never disagrees with the label and a deadline that could not be confirmed is never called ended.
  */
-function endedDeadline(view: OfferView): string | null {
-  const end = freeWindowEnd(view.offer);
-  if (end === null) return null;
-  const formatted = formatPartnerTime(end);
-  return view.label.includes(labelPhrases.freeEnded(formatted)) ? formatted : null;
-}
-
-/** The fob of a key: its free window, or why it cannot be taken (R05.3.4, R05.3.14). */
 function fobText(view: OfferView): string {
   if (view.blockedReason === null) {
     const end = freeWindowEnd(view.offer);
     return end === null ? "" : freeToCancelFob(formatPartnerTime(end));
   }
-  return blockedReasonText(view.blockedReason, view.blockedReason === "deadline_passed" ? endedDeadline(view) : null);
+  return blockedReasonText(view.blockedReason, view.blockedReason === "deadline_passed" ? view.endedDeadline : null);
 }
 
 /** From this many drawn digits the total takes the whole first row of a key. */

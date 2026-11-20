@@ -322,9 +322,14 @@
   [data-slot="reserve-bar"] [data-part="total"] {
     font-size: var(--nd-text-6);
   }
+}
 
+/* Below 1024 px the words beside a key are narrow (768 px: about 150 px), so a long fob wraps: it drops
+   its tracking, and its ends round less, so two or three lines read as a tag and not as a lozenge. */
+@media (width < 64rem) {
   [data-part="key"] [data-part="fob"] {
     letter-spacing: normal;
+    border-radius: var(--nd-radius-3);
   }
 }
 

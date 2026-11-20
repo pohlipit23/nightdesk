@@ -117,5 +117,6 @@ export function toOfferView(offer: Offer, nowMs: number, expired: boolean, board
     label: labelOf(offer, groupName, board, nowMs),
     board,
     groupName,
+    endedDeadline: blockedReason === "deadline_passed" ? endedDeadlineOf(offer, nowMs) : null,
   };
 }

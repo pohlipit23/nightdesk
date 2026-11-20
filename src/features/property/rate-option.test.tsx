@@ -56,8 +56,12 @@ function viewOf(total: Money, blockedReason: BlockedReason | null = null, patch:
     label: `Garden Twin, breakfast included, 2 single beds, ${phrase}, ${formatMoney(total)} total`,
     board: "Breakfast included",
     groupName: "Garden Twin",
+    // As toOfferView words it: the deadline named only when the label says the window ended.
+    endedDeadline: blockedReason === "deadline_passed" && phrase.startsWith(ENDED) ? phrase.slice(ENDED.length) : null,
   };
 }
+
+const ENDED = "free cancellation ended ";
 
 const usd = (amount: number): Money => ({ amount, currency: "USD" });
 
@@ -159,7 +163,7 @@ describe("RateOption", () => {
     expect(option).toHaveAccessibleDescription("Non-refundable Night Desk only books free-cancellation rates during the demo period");
   });
 
-  it("a passed deadline names the deadline only when the label says it ended", () => {
+  it("a passed deadline names the deadline only when the view says it ended", () => {
     const ended = viewOf(usd(45000), "deadline_passed", { freeCancellationDeadline: "2026-11-01T18:00:00Z" }, "free cancellation ended 1 Nov 2026, 18:00 UTC");
     const { container, unmount } = renderKey(ended);
     expect(container.querySelector('[data-part="fob"]')?.textContent).toBe("Free cancellation ended 1 Nov 2026, 18:00 UTC");

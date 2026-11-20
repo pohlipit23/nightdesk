@@ -62,6 +62,8 @@ export interface OffersDeps {
   derive: DeriveOffers;
   isExpired: (nowMs: number, startedAtMs: number, saw410: boolean) => boolean;
   msUntilExpiry: (nowMs: number, startedAtMs: number) => number;
+  /** The start one load is measured from (`loadStartOf`): a start in the future counts as now. */
+  loadStartOf: (nowMs: number, startedAtMs: number) => number;
   api?: PropertyApi;
   clock?: Clock;
   search: SearchPort;
@@ -106,7 +108,7 @@ function failedLoad(key: string, status: Loaded["status"], error: ApiError | nul
 }
 
 export function useOffers(propertyId: string, context: SearchContext | null, deps: OffersDeps): OffersState {
-  const { derive, isExpired, msUntilExpiry, search, runSearch, onContext } = deps;
+  const { derive, isExpired, msUntilExpiry, loadStartOf, search, runSearch, onContext } = deps;
   const api = deps.api ?? defaultPropertyApi;
   const clock = deps.clock ?? systemClock;
 
@@ -142,14 +144,14 @@ export function useOffers(propertyId: string, context: SearchContext | null, dep
   // Contexts known dead: a 410 from rooms or reserve, or the lifetime timer. Keyed by the search, so no
   // reload of it can make its offers Selectable again; only a new search can.
   const deadContexts = useRef(new Set<string>());
-  // The start time each context is measured from, fixed on first use: a start in the future (clock skew)
-  // counts as that first moment, and a reload later cannot move the expiry on.
+  // The start time each context is measured from, fixed once on its first load (`loadStartOf`): a start in
+  // the future (clock skew) counts as that first moment, and a reload later cannot move the expiry on.
   const starts = useRef(new Map<string, number>());
   const startOf = (c: SearchContext): number => {
     const key = contextKeyOf(c);
     let start = starts.current.get(key);
     if (start === undefined) {
-      start = Math.min(c.startedAt, clock.now());
+      start = loadStartOf(clock.now(), c.startedAt);
       starts.current.set(key, start);
     }
     return start;

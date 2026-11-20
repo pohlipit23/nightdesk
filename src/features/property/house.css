@@ -172,12 +172,10 @@
     padding: var(--nd-space-2) var(--nd-space-3);
   }
 
+  /* The button and the name share one row on a phone, as in the mock; below about 360 px the name wraps
+     under the button. */
   [data-slot="door-top"] h1 {
     font-size: var(--nd-text-5);
-  }
-
-  [data-slot="door-top"] [data-part="title"] {
-    flex-basis: 100%;
   }
 }
 
