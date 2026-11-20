@@ -7,7 +7,7 @@ import { useId } from "react";
 import type { Ref } from "react";
 import { Button } from "../../components/button";
 import type { SearchState } from "../../lib/handoff/search-url";
-import { partySummaryText, plateSummary, resultsCopy } from "./copy";
+import { PLATE_SEPARATOR, partySummaryText, plateSummary, resultsCopy, stayRange } from "./copy";
 import { shortDate } from "./hotel-text";
 
 export interface BrassPlateProps {
@@ -18,26 +18,34 @@ export interface BrassPlateProps {
   ref?: Ref<HTMLButtonElement>;
 }
 
-/** "Brindle Bay, 10 Dec to 13 Dec, 2 adults, 1 room". */
-export function searchSummary(state: SearchState): string {
+/** "2 adults, 1 child, 1 room" for the whole search. */
+function partyText(state: SearchState): string {
   const adults = state.rooms.reduce((n, room) => n + room.adults, 0);
   const children = state.rooms.reduce((n, room) => n + room.children.length, 0);
-  return plateSummary(
-    state.location.name,
-    shortDate(state.checkIn),
-    shortDate(state.checkOut),
-    partySummaryText(adults, children, state.rooms.length),
-  );
+  return partySummaryText(adults, children, state.rooms.length);
+}
+
+/** "Brindle Bay, 10 Dec to 13 Dec, 2 adults, 1 room". */
+export function searchSummary(state: SearchState): string {
+  return plateSummary(state.location.name, shortDate(state.checkIn), shortDate(state.checkOut), partyText(state));
 }
 
 export function BrassPlate({ state, count, onOpen, ref }: BrassPlateProps) {
   const id = useId();
   const summaryId = `${id}-summary`;
   const countId = `${id}-count`;
+  // The same text as searchSummary, with the dates and the party each kept on one line when the plate
+  // wraps ("Brindle Bay, 11 Dec to 14 Dec," then "2 adults, 1 room", never "2" alone at a line end).
+  const party = partyText(state);
+  const dates = stayRange(shortDate(state.checkIn), shortDate(state.checkOut));
   return (
     <div data-slot="brass-plate">
       <span id={summaryId} data-part="summary">
-        {searchSummary(state)}
+        {state.location.name}
+        {PLATE_SEPARATOR}
+        <span data-part="keep">{dates}</span>
+        {PLATE_SEPARATOR}
+        <span data-part="keep">{party}</span>
       </span>
       <span data-part="action">
         <span id={countId}>{count}.</span>{" "}

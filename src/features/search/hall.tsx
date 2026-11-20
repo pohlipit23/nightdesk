@@ -150,6 +150,25 @@ export function Hall({
     };
   }, []);
 
+  // How far down the page the hall starts (the app header and anything above it), so the hall fills the
+  // screen under it and the bar of Buttons is never below the fold (HALL_BLOCK in hall-geometry.ts).
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const measure = () => {
+      const top = `${Math.max(0, Math.round(root.getBoundingClientRect().top + window.scrollY))}px`;
+      if (root.style.getPropertyValue("--hall-top") !== top) root.style.setProperty("--hall-top", top);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(document.body);
+    return () => {
+      window.removeEventListener("resize", measure);
+      observer?.disconnect();
+    };
+  }, []);
+
   const { creep, dip } = useCreep({
     enabled: view.scenery === "changing" && profile.travel > 0 && status === "complete" && !frozen && doors.length > 0,
     intervalMs: profile.durMs.ambient * 1.5,

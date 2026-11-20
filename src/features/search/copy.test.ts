@@ -14,6 +14,8 @@ import {
   partySummaryText,
   rangeError,
   rateLimitedCountdown,
+  sessionAnnouncement,
+  sessionAnnouncements,
   stayDatesError,
 } from "./copy";
 
@@ -102,6 +104,32 @@ describe("copy", () => {
       const notice = errorNotice({ code });
       if (notice) expect(notice.plain.endsWith(".")).toBe(true);
     }
+  });
+
+  it("gives every error code something to announce: its notice, or the session line", () => {
+    for (const code of API_ERROR_CODES) {
+      const said = errorNotice({ code })?.plain ?? sessionAnnouncement({ code });
+      expect(said, code).toEqual(expect.stringMatching(/\.$/));
+    }
+    expect(sessionAnnouncement({ code: "rate_limited" })).toBeNull();
+    // The fact, then the next step (copy-voice.md rule 2).
+    expect(sessionAnnouncements.session_rejected).toMatch(/ - press Try again\.$/);
+    expect(sessionAnnouncements.session_required).toMatch(/ - reload the page to get a new one\.$/);
+  });
+
+  it("names the stepper studs after their input", () => {
+    expect(copy.stepDown(copy.adultsLabel(1))).toBe("Decrease adults in room 1");
+    expect(copy.stepUp(copy.doorCopy.guests.rooms)).toBe("Increase rooms");
+    expect(copy.stepUp(copy.ageLabel(2, 1))).toBe("Increase age of child 2 in room 1");
+  });
+
+  it("keeps the plate summary as one string with its parts", () => {
+    expect(copy.plateSummary("Brindle Bay", "10 Dec", "13 Dec", "2 adults, 1 room")).toBe(
+      ["Brindle Bay", copy.stayRange("10 Dec", "13 Dec"), "2 adults, 1 room"].join(copy.PLATE_SEPARATOR),
+    );
+    expect(copy.plateSummary("Brindle Bay", "10 Dec", "13 Dec", "2 adults, 1 room")).toBe(
+      "Brindle Bay, 10 Dec to 13 Dec, 2 adults, 1 room",
+    );
   });
 
   it("names ignored filters in plain words", () => {

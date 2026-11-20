@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { ApiError } from "../../../shared/errors";
 import type { HotelSummary, SearchPage } from "../../../shared/schemas/search";
-import { foundText, notices, rateLimitedCountdown } from "./copy";
+import { foundText, notices, rateLimitedCountdown, sessionAnnouncements } from "./copy";
 import { litLamps } from "./lamps";
 import { completionEffects, initialRun, isTerminal, reduceRun } from "./search-run";
 import type { RunEvent } from "./search-run";
@@ -189,6 +189,15 @@ describe("completionEffects", () => {
       notices.rateLimited.plain,
     );
     expect(completionEffects(prev, reduceRun(prev, { type: "timeout" })).announcement).toBe(notices.lineQuiet.plain);
+  });
+
+  it("announces a session error, which has no notice of its own, with its fact and next step", () => {
+    const prev = started();
+    for (const code of ["session_rejected", "session_required"] as const) {
+      expect(completionEffects(prev, reduceRun(prev, { type: "error", error: apiError(code) })).announcement).toBe(
+        sessionAnnouncements[code],
+      );
+    }
   });
 
   it("says nothing on restore or when a door is opened", () => {

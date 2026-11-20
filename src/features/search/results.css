@@ -8,6 +8,12 @@
   min-inline-size: 0;
 }
 
+/* Selected text is brass, as on the search door, never the browser's blue. */
+[data-slot="results"] ::selection {
+  background: var(--nd-brass-dim);
+  color: var(--nd-bone);
+}
+
 [data-slot="results"] > [data-part="stage"] {
   display: grid;
   gap: var(--nd-space-4);
@@ -53,6 +59,11 @@
 [data-slot="brass-plate"] > [data-part="summary"] {
   font-weight: var(--nd-weight-semibold);
   overflow-wrap: anywhere;
+}
+
+/* The dates and the party each stay on one line when the summary wraps. */
+[data-slot="brass-plate"] [data-part="keep"] {
+  white-space: nowrap;
 }
 
 [data-slot="brass-plate"] > [data-part="action"] {
@@ -210,6 +221,13 @@
   justify-self: start;
   gap: var(--nd-space-1);
   margin: 0;
+}
+
+/* The h1 takes focus only from script (a new search, a route change); it is not in the tab order and not
+   operable, so it shows no ring, as the search door's plate. */
+[data-slot="results"] [data-part="heading"]:focus {
+  outline: none;
+  box-shadow: none;
 }
 
 [data-slot="results"][data-presentation="list"] [data-part="heading"] > [data-slot="costume-name"] {

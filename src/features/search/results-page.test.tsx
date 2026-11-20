@@ -11,6 +11,7 @@ import { resultsHref } from "../../lib/handoff/hotel-nav-state";
 import { searchKey } from "../../lib/handoff/search-url";
 import type { SearchState } from "../../lib/handoff/search-url";
 import type { FrightView } from "../../theme/fright";
+import { sessionAnnouncements } from "./copy";
 import { createHeldStore, holdRun } from "./held-run";
 import ResultsPage, { invalidParamsOf } from "./results-page";
 import { initialRun } from "./search-run";
@@ -143,6 +144,16 @@ describe("ResultsPage", () => {
     expect(region()).toHaveTextContent("3 hotels found");
     expect(play).toHaveBeenCalledTimes(1);
     expect(play).toHaveBeenCalledWith("door-knock");
+  });
+
+  it("announces a session error in the live region while the app shell's state shows the way out", async () => {
+    const { calls, region } = setup();
+    await act(async () => {
+      calls.at(-1)?.reject(new ApiClientError({ code: "session_rejected", message: "m", correlationId: "c" }, 403));
+      await flushMicrotasks();
+    });
+    expect(region()).toHaveTextContent(sessionAnnouncements.session_rejected);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
   it("focuses the h1 once per search, not on arrival", () => {

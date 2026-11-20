@@ -11,11 +11,25 @@ export const EYE_Z = 700;
 /** Height of the horizon in the view (`--oy`), wide and narrow. */
 /** On a short wide stage the horizon keeps the current door's blade sign inside the stage. */
 export const HORIZON_WIDE = "max(42%, 296px)";
-/** On a short narrow stage the horizon stays where the mock's phone frame has it (255 px into the view). */
-export const HORIZON_NARROW = "max(38%, 255px)";
-/** Block size of the hall: the mock's 800 px stage, and its narrow `clamp(560px, 100svh - 110px, 760px)`. */
-export const HALL_BLOCK = "clamp(35rem, calc(100svh - 7rem), 50rem)";
-export const HALL_BLOCK_NARROW = "clamp(560px, calc(100svh - 110px), 760px)";
+/**
+ * Between the narrow layout and 75rem the corridor is too narrow for the plate in the top corner to clear
+ * the current door's blade sign, so the horizon drops until the sign (about 276 px above it) starts under
+ * the plate (about 100 px tall). The mock overlaps them here; its brief asks for the sign to stay readable.
+ */
+export const HORIZON_MID = "max(42%, min(392px, 56%))";
+/**
+ * On a short narrow stage the horizon sits 284 px into the view, below the mock's 255 px: the current door's
+ * blade sign reaches about 276 px above the horizon (SIGN_Y at the sign's depth), so at 255 px its name went
+ * under the plate strip, as it does in the mock's own phone view. The mock's note asks for it to stay readable.
+ */
+export const HORIZON_NARROW = "max(38%, 284px)";
+/**
+ * Block size of the hall: the mock's 800 px stage, and its narrow `clamp(560px, 100svh - 110px, 760px)`. The
+ * mock's 7rem and 110 px are the chrome above its stage; here it is whatever sits above the hall (the app
+ * header is two rows tall on a phone), measured into `--hall-top` by the Hall, so the bar stays on screen.
+ */
+export const HALL_BLOCK = "clamp(35rem, calc(100svh - var(--hall-top, 7rem)), 50rem)";
+export const HALL_BLOCK_NARROW = "clamp(560px, calc(100svh - var(--hall-top, 110px)), 760px)";
 /** Half the corridor width (`--hw`). The hall root is an inline-size container. */
 export const HALF_WIDTH = "clamp(100px, 25cqi, 300px)";
 /** Blade sign width (`--sw`). */
@@ -199,6 +213,7 @@ export function hallStyle(): CSSProperties {
     "--hall-perspective": px(PERSPECTIVE),
     "--hall-eye-z": px(EYE_Z),
     "--hall-horizon-wide": HORIZON_WIDE,
+    "--hall-horizon-mid": HORIZON_MID,
     "--hall-horizon-narrow": HORIZON_NARROW,
     "--hall-block-wide": HALL_BLOCK,
     "--hall-block-narrow": HALL_BLOCK_NARROW,

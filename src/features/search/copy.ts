@@ -29,8 +29,11 @@ export interface CostumeButton {
 
 export const doorCopy = {
   routeName: "Search hotels",
-  /** The scene heading: h1 at `/`, h2 in place. */
-  plate: { title: "Night Desk", small: "Search hotels" },
+  /**
+   * The scene heading: h1 at `/`, h2 in place. It shows "Night Desk" over the small "Search hotels" (the
+   * mock's plate); its accessible name joins the two lines as two phrases.
+   */
+  plate: { title: "Night Desk", small: "Search hotels", name: "Night Desk, Search hotels" },
   destination: {
     costume: "Where",
     label: "Destination",
@@ -86,6 +89,12 @@ export const roomLegend = (room: number): string => `Room ${room}`;
 export const adultsLabel = (room: number): string => `Adults in room ${room}`;
 export const childrenLabel = (room: number): string => `Children in room ${room}`;
 export const ageLabel = (child: number, room: number): string => `Age of child ${child} in room ${room}`;
+
+const lowerFirst = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** Accessible names of the brass stepper studs beside a Number Input: "Decrease adults in room 1". */
+export const stepDown = (label: string): string => `Decrease ${lowerFirst(label)}`;
+export const stepUp = (label: string): string => `Increase ${lowerFirst(label)}`;
 
 /** "2 adults, 1 child, 1 room". Children are left out when there are none (R04.3.3). */
 export function partySummaryText(adults: number, children: number, rooms: number): string {
@@ -162,9 +171,15 @@ export const resultsCopy = {
   searching: "Searching for hotels",
 } as const;
 
+/** "10 Dec to 13 Dec" (dates already formatted). */
+export const stayRange = (checkIn: string, checkOut: string): string => `${checkIn} to ${checkOut}`;
+
+/** The separator between the parts of the brass plate summary. */
+export const PLATE_SEPARATOR = ", ";
+
 /** The brass plate summary: "Brindle Bay, 10 Dec to 13 Dec, 2 adults, 1 room" (dates already formatted). */
 export const plateSummary = (place: string, checkIn: string, checkOut: string, party: string): string =>
-  `${place}, ${checkIn} to ${checkOut}, ${party}`;
+  [place, stayRange(checkIn, checkOut), party].join(PLATE_SEPARATOR);
 
 /**
  * The count on the brass plate and the door (R04.8.7): "8 hotels so far" while running, "8 hotels found"
@@ -220,6 +235,26 @@ export function errorNotice(error: Pick<ApiError, "code">): NoticeText | null {
       return notices.cannotRead;
     default:
       return notices.switchboard;
+  }
+}
+
+/**
+ * What the live region says when a search fails for want of a session. The notice itself is the app shell's
+ * own state (the night clerk's check, or the cold room key); this is its plain fact and next step.
+ */
+export const sessionAnnouncements = {
+  session_rejected: "The night clerk could not verify you are human - press Try again.",
+  session_required: "Your room key has gone cold. A session could not be created - reload the page to get a new one.",
+} as const;
+
+/** The announcement for a session error, or null for any other error. */
+export function sessionAnnouncement(error: Pick<ApiError, "code">): string | null {
+  switch (error.code) {
+    case "session_rejected":
+    case "session_required":
+      return sessionAnnouncements[error.code];
+    default:
+      return null;
   }
 }
 

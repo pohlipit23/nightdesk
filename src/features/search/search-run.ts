@@ -2,7 +2,7 @@
 // search. ResultsPage and the hall read the run; only this file builds it.
 import type { ApiError } from "../../../shared/errors";
 import type { HotelSummary, SearchPage } from "../../../shared/schemas/search";
-import { errorNotice, foundText, notices, rateLimitedCountdown } from "./copy";
+import { errorNotice, foundText, notices, rateLimitedCountdown, sessionAnnouncement } from "./copy";
 import { litLamps } from "./lamps";
 import type { HeldRun, SearchRun, SearchStatus } from "./types";
 
@@ -171,7 +171,8 @@ export function completionEffects(prev: SearchRun, next: SearchRun): CompletionE
       if (hasCountdown(next.error) && !next.autoRetried) {
         return { cue: null, announcement: rateLimitedCountdown(next.error.retryAfter), notice: null };
       }
-      return { cue: null, announcement: errorNotice(next.error)?.plain ?? null, notice: null };
+      // A session error has no notice of ours (the app shell's state shows instead) but is still said.
+      return { cue: null, announcement: errorNotice(next.error)?.plain ?? sessionAnnouncement(next.error), notice: null };
     }
     default:
       // Stopped: the guest opened a door and is leaving the page.
