@@ -373,6 +373,38 @@ describe("PropertyPage", () => {
     expect(await screen.findByRole("button", { name: "Try again" })).not.toBe(retry);
   });
 
+  it("retires a rate-limit wait when the guest takes another key, which then needs its own press", async () => {
+    const user = userEvent.setup();
+    const createStay = vi.fn(() => Promise.reject(new ApiClientError({ code: "rate_limited", message: "x", correlationId: "t", retryAfter: 0 } as never, 429)));
+    const { ports } = portsWith({ createStay });
+    renderDoor(ports);
+    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /^Attic Single/ }));
+    await user.click(screen.getByRole("option", { name: /USD\s520\stotal/ }));
+    expect(screen.queryByRole("heading", { name: "The spirits are restless" })).toBeNull();
+    expect(createStay).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Take this key, reserve this room" })).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("shows an offer id the partner sent twice as one key, its first", async () => {
+    const { ports, api } = portsWith();
+    api.getRooms.mockReturnValue(Promise.resolve({ offers: [offer("dup", 100, { refundable: false }), offer("dup", 200)], boardLabels: {} }));
+    renderDoor(ports);
+    expect(await screen.findByText(/None of these rates can be booked here/)).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("tab", { name: /^Garden Twin/ }));
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+  });
+
+  it("keeps the hall's name when the details come with a blank name", async () => {
+    const { ports, api } = portsWith();
+    api.getProperty.mockReturnValue(Promise.resolve({ ...CONTENT, name: " " }));
+    renderDoor(ports);
+    await screen.findByText(/4 stars\. 12 Quay Lane\./);
+    expect(screen.getByRole("heading", { level: 1, name: "Alder Quay Hotel" })).toBeInTheDocument();
+  });
+
   it("takes the whole page for a session the stay could not get, and its Try again sends the stay for the same key", async () => {
     const user = userEvent.setup();
     const createStay = vi.fn().mockRejectedValueOnce(new Error("turnstile_failed")).mockResolvedValueOnce({ stayId: "stay-2" });

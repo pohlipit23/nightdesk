@@ -307,6 +307,26 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
     margin-inline: calc(var(--nd-space-3) * -1);
   }
 
+  /* A short room panel (one key, no photographs) still puts the bar at the foot of the viewport: the open
+     panel fills the rest of the door, and its last row (the foot) takes the space left under the keys. */
+  [data-slot="door-wall"]:has(> [data-part="door-tabs"]) {
+    align-content: stretch;
+  }
+
+  [data-slot="door-wall"] > [data-part="door-tabs"] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  [data-part="door-tabs"] > [data-part="door-panel"]:not([hidden]) {
+    flex: 1 0 auto;
+    display: grid;
+  }
+
+  [data-slot="door-panel"][data-kind="room"] {
+    grid-template-rows: auto auto minmax(0, 1fr);
+  }
+
   [data-slot="door-panel"] > [data-area="view"] [data-slot="photo-frame"] {
     inline-size: 100%;
   }
