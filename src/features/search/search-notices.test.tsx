@@ -183,10 +183,3 @@ describe("useLiveRegion", () => {
     expect(result.current.message).toBe("8 hotels found");
   });
 });
-
-describe("costume Button names", () => {
-  it("begin with the costume word and end with the plain meaning", async () => {
-    const { costumeName } = await import("./search-notices");
-    expect(costumeName("Knock again", "Search again")).toBe("Knock again, search again");
-  });
-});

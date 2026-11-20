@@ -18,24 +18,21 @@ import { HotelList } from "./hotel-list";
 import { statusLine } from "./hotel-text";
 import "./results.css";
 import { Hall as HallView } from "./hall";
-import { DoorPlaceholder } from "./results-slots";
-import type { InPlaceDoorProps } from "./results-slots";
+import { SearchDoor } from "./search-door";
 import { expectOutcome } from "./search-outcome";
 import { SearchNotices } from "./search-notices";
 import { SearchProgress } from "./search-progress";
 import { completionEffects, initialRun } from "./search-run";
-import type { HallProps, SearchOutcome } from "./types";
+import type { HallProps, SearchDoorProps, SearchOutcome } from "./types";
 import { useHotelSearch } from "./use-hotel-search";
 import type { HotelSearchDeps } from "./use-hotel-search";
 import { useLiveRegion } from "./use-live-region";
 import { useOpenDoor } from "./use-open-door";
 
-// Integration (task 5.1): the hall (lane C) is wired. The search door (lane A) still uses the stand-in;
-// wiring it is this one line plus its import:
-//   const InPlaceDoor: ComponentType<InPlaceDoorProps> = SearchDoor;   (import { SearchDoor } from "./search-door")
-// after which results-slots.tsx is deleted.
+// Integration (task 5.1): the search door (lane A) in place and the hall (lane C).
+type InPlaceDoorProps = Extract<SearchDoorProps, { mode: "in-place" }>;
 const Hall: ComponentType<HallProps> = HallView;
-const InPlaceDoor: ComponentType<InPlaceDoorProps> = DoorPlaceholder;
+const InPlaceDoor: ComponentType<InPlaceDoorProps> = SearchDoor;
 
 const DAY_MS = 86_400_000;
 const IDLE_RUN = initialRun();

@@ -5,9 +5,9 @@ import type { Page } from "@playwright/test";
 import { FRIGHT_LEVELS } from "../src/theme/tokens";
 import type { FrightLevel } from "../src/theme/tokens";
 
-// Front desk search, fixture mode. The /results URL is exactly what Knock on / navigates to
-// (resultsHref(state)); the leg from the search door at / joins this suite at integration (task 5.2),
-// once lane A's door is merged.
+// Front desk search, fixture mode: the search door at /, Knock, the hall or list at /results, the door
+// opened with its handoff to /hotel/:id, and the way back. Most tests open /results with the URL Knock
+// produces (resultsHref(state)); the first test walks the whole flow from /.
 
 // Stands in for Cloudflare's api.js; the token is Cloudflare's published dummy token for the test secret.
 const WIDGET_STUB = `
@@ -54,6 +54,66 @@ async function axe(page: Page) {
 const plate = (page: Page) => page.getByRole("button", { name: "Change search and filters" });
 const plateBox = (page: Page) => page.locator('[data-slot="brass-plate"]');
 const hotelOption = (page: Page, index: number) => page.getByRole("listbox", { name: "Hotels" }).getByRole("option").nth(index);
+
+/** "14/12/2026": the door's date fields read day, month, year (en-GB locale below). */
+function typed(days: number): string {
+  const [y, m, d] = iso(days).split("-");
+  return `${d}/${m}/${y}`;
+}
+
+test.describe("from the search door", () => {
+  test.use({ locale: "en-GB" });
+
+  for (const level of ["dusk", "lights-on"] as const) {
+    test(`${level}: / -> Knock -> /results -> open a hotel -> back -> in-place door`, async ({ page }) => {
+      const { streams } = await open(page, level);
+      await page.goto("/");
+      await expect(page.getByRole("heading", { level: 1, name: /search hotels/i })).toBeVisible();
+      expect(await axe(page), "/").toEqual([]);
+      await page.getByRole("combobox", { name: /destination/i }).click();
+      await page.keyboard.type("Bri");
+      await page.getByRole("option", { name: "Brindle Bay" }).click();
+      await page.getByRole("textbox", { name: "Check-in" }).click();
+      await page.keyboard.type(typed(20));
+      await page.keyboard.press("Enter");
+      await page.getByRole("textbox", { name: "Check-out" }).click();
+      await page.keyboard.type(typed(23));
+      await page.keyboard.press("Enter");
+      const knock = page.getByRole("button", { name: /search hotels/i });
+      await expect(knock).not.toHaveAttribute("aria-disabled", "true");
+      await knock.click();
+
+      await page.waitForURL(/\/results\?/);
+      const query = new URL(page.url()).search;
+      expect(new URLSearchParams(query).get("ln")).toBe("Brindle Bay");
+      await expect(plateBox(page)).toContainText("8 hotels found");
+      expect(await axe(page), "/results").toEqual([]);
+
+      await hotelOption(page, 0).focus();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/hotel\//);
+      expect(new URL(page.url()).pathname).toBe("/hotel/nd-h-1003");
+      expect(new URL(page.url()).search).toBe(query);
+      const nav = await page.evaluate(() => (window.history.state as { usr?: unknown } | null)?.usr);
+      expect(nav).toMatchObject({ v: 1, hotelName: "The Brindle House", doorIndex: 2 });
+
+      const before = streams.length;
+      await page.goBack();
+      await expect(hotelOption(page, 2)).toBeFocused();
+      expect(streams.length).toBe(before);
+
+      // The search door in place over the results, and back with no new search.
+      await plate(page).click();
+      await expect(page.getByRole("heading", { level: 2, name: /search hotels/i })).toBeFocused();
+      expect(await axe(page), "door in place").toEqual([]);
+      await page.getByRole("button", { name: /show results/i }).click();
+      await expect(plate(page)).toBeFocused();
+      expect(streams.length).toBe(before);
+    });
+  }
+});
 
 for (const level of FRIGHT_LEVELS) {
   test(`${level}: results, open door 3 from the list, hand off to /hotel/:id and come back`, async ({ page }) => {

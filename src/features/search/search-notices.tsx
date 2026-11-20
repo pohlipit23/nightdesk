@@ -29,17 +29,12 @@ export interface SearchNoticesProps {
   now?: () => number;
 }
 
-// "Knock again" with its plain meaning "Search again" as visible small text (R04.4.9). A costume Button is
-// named by the costume word, then the plain meaning: "Knock again, search again", so the name holds the
-// visible text in the order shown (WCAG 2.5.3, coordinator rule 2026-11-21).
-export function costumeName(text: string, small: string): string {
-  return `${text}, ${small.charAt(0).toLowerCase()}${small.slice(1)}`;
-}
-
+// "Knock again" with its plain meaning "Search again" as visible small text (R04.4.9), named costume word
+// first: "Knock again, search again" (WCAG 2.5.3; the name is in copy.ts).
 function KnockAgain({ onPress }: { onPress(): Promise<SearchOutcome> }) {
-  const { text, small } = resultsCopy.knockAgain;
+  const { text, small, name } = resultsCopy.knockAgain;
   return (
-    <Button data-part="knock-again" aria-label={costumeName(text, small)} onClick={async () => void (await onPress())}>
+    <Button data-part="knock-again" aria-label={name} onClick={async () => void (await onPress())}>
       <span>{text}</span>{" "}
       <small>{small}</small>
     </Button>

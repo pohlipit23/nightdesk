@@ -13,21 +13,22 @@ async function open(path: string) {
 
 describe("shell", () => {
   it.each([
-    ["/", "Front desk"],
+    ["/", "Night Desk Search hotels", "Search hotels"],
     ["/hotel/abc", "Hotel"],
     ["/ledger/s1", "Ledger"],
     ["/payment/s1", "Payment"],
-  ])("%s renders h1 %s, sets the title and focuses the h1", async (path, name) => {
+  ])("%s renders h1 %s, sets the title and focuses the h1", async (path, name, title = name) => {
     await open(path);
-    const h1 = await screen.findByRole("heading", { level: 1, name });
+    // The first lazy route import in a run (the search door is the largest) can take over a second in jsdom.
+    const h1 = await screen.findByRole("heading", { level: 1, name }, { timeout: 5000 });
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-    await waitFor(() => expect(document.title).toBe(`${name} - Night Desk`));
+    await waitFor(() => expect(document.title).toBe(`${title} - Night Desk`));
     await waitFor(() => expect(h1).toHaveFocus());
   });
 
   it("moves focus and title on navigation", async () => {
     const router = await open("/");
-    await screen.findByRole("heading", { name: "Front desk" });
+    await screen.findByRole("heading", { level: 1, name: "Night Desk Search hotels" });
     await router.navigate("/hotel/abc");
     const h1 = await screen.findByRole("heading", { name: "Hotel" });
     await waitFor(() => expect(h1).toHaveFocus());
@@ -48,7 +49,7 @@ describe("shell", () => {
 
   it("renders the skip link first, then name and both slots", async () => {
     const { container } = (await open("/"), { container: document.body });
-    await screen.findByRole("heading", { name: "Front desk" });
+    await screen.findByRole("heading", { level: 1, name: "Night Desk Search hotels" });
     const header = container.querySelector("header");
     expect(header?.firstElementChild).toHaveTextContent("Skip to content");
     expect(header?.firstElementChild).toHaveAttribute("href", "#main");
