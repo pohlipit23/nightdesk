@@ -4,6 +4,7 @@
 // formatted (see hotel-text.ts); nothing here is raked.
 import type { ApiError } from "../../../shared/errors";
 import { MAX_CHILD_AGE, MAX_NIGHTS } from "../../../shared/search-request-rules";
+import { MAX_HOTEL_NAME_FILTER, MAX_PRICE_FILTER } from "../../lib/handoff/search-url";
 import type { SearchParam, SortValue } from "../../lib/handoff/search-url";
 
 /** "1 night", "3 nights": the singular noun for 1, the plural otherwise. */
@@ -99,7 +100,7 @@ export const rangeError = (label: string, min: number, max: number): string =>
 
 /** An empty or out-of-range child age (R04.3.2). */
 export const ageError = (child: number, room: number): string =>
-  `${ageLabel(child, room)} - enter an age from 0 to ${MAX_CHILD_AGE}.`;
+  `${ageLabel(child, room)} - enter a whole number from 0 to ${MAX_CHILD_AGE}.`;
 
 /** The allowed stay, given the last allowed check-in already formatted ("20 Nov 2027"). */
 export const stayDatesRule = (lastCheckIn: string): string =>
@@ -111,8 +112,11 @@ export const stayDatesError = (lastCheckIn: string): string => `Stay dates - ${s
 /** Knock reason for a missing child age. */
 export const enterAgeReason = (child: number, room: number): string => `Enter the age of child ${child} in room ${room}.`;
 
-export const priceMaxError = "Maximum total price - enter a whole number from 1 to 999,999.";
-export const nameFilterError = "Hotel name contains - use 60 characters or fewer.";
+export const priceMaxError = rangeError("Maximum total price", 1, MAX_PRICE_FILTER).replace(
+  String(MAX_PRICE_FILTER),
+  MAX_PRICE_FILTER.toLocaleString("en-GB"),
+);
+export const nameFilterError = `Hotel name contains - use ${MAX_HOTEL_NAME_FILTER} characters or fewer.`;
 
 /** The caption beside the price ceiling: "USD, whole stay". */
 export const priceCaption = (currency: string): string => `${currency}, whole stay`;
@@ -163,16 +167,16 @@ export const plateSummary = (place: string, checkIn: string, checkOut: string, p
 
 /**
  * The count on the brass plate and the door (R04.8.7): "8 hotels so far" while running, "8 hotels found"
- * once complete, each ending "with your filters" while a filter is set. Singular for 1, "No hotels" for 0.
+ * once complete, each ending "with your filters" while a filter is set. Singular for 1; "0 hotels so far"
+ * before the first result.
  */
 export function countText(received: number, complete: boolean, filtered: boolean): string {
-  const hotels = received === 0 ? "No hotels" : counted(received, "hotel", "hotels");
-  const base = `${hotels} ${complete ? "found" : "so far"}`;
+  const base = `${counted(received, "hotel", "hotels")} ${complete ? "found" : "so far"}`;
   return filtered ? `${base} with your filters` : base;
 }
 
 /** The completion announcement: "8 hotels found", "1 hotel found", "No hotels found" (R04.5.6). */
-export const foundText = (hotels: number): string => countText(hotels, true, false);
+export const foundText = (hotels: number): string => (hotels === 0 ? "No hotels found" : countText(hotels, true, false));
 
 // Notices (the Error Handling table of the design).
 
@@ -227,7 +231,8 @@ export const FILTER_NAMES: Readonly<Record<string, string>> = {
 
 /** "The booking system ignored these filters: Maximum total price, Stars." (R04.8.4) */
 export function ignoredFiltersText(ignored: readonly string[]): string {
-  const names = [...new Set(ignored.map((f) => FILTER_NAMES[f] ?? f))];
+  // Own keys only: a partner name such as "constructor" must not find an inherited property.
+  const names = [...new Set(ignored.map((f) => (Object.hasOwn(FILTER_NAMES, f) ? (FILTER_NAMES[f] as string) : f)))];
   const noun = names.length === 1 ? "this filter" : "these filters";
   return `The booking system ignored ${noun}: ${names.join(", ")}.`;
 }

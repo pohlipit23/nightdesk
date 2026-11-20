@@ -1,6 +1,7 @@
 // Text for one hotel, shared by the list options, the blade signs and the status line, so every view says
 // the same thing. Each part appears only when the result has the field (P04.14). Nothing here says "left",
 // "sold out" or "unavailable" (R04.11.2). All text comes from copy.ts; this file only formats values.
+import { currencyExponent } from "../../../shared/currency";
 import type { HotelSummary, Money } from "../../../shared/schemas/search";
 import { parseIsoDate } from "../../../shared/search-request-rules";
 import { hotelCopy } from "./copy";
@@ -17,7 +18,8 @@ function moneyFormat(currency: string) {
   let format = moneyFormats.get(currency);
   if (!format) {
     const base = { style: "currency", currency, currencyDisplay: "code" } as const;
-    const digits = new Intl.NumberFormat("en-GB", base).resolvedOptions().maximumFractionDigits ?? 2;
+    // The Worker's exponent, not Intl's, so a total reads back exactly as the Worker stored it.
+    const digits = currencyExponent(currency);
     format = {
       digits,
       whole: new Intl.NumberFormat("en-GB", { ...base, minimumFractionDigits: 0, maximumFractionDigits: 0 }),
@@ -38,7 +40,8 @@ export function formatTotal(money: Money): string {
     const unit = 10 ** digits;
     return (money.amount % unit === 0 ? whole : exact).format(money.amount / unit);
   } catch {
-    return `${money.currency} ${(money.amount / 100).toFixed(2)}`;
+    const digits = currencyExponent(money.currency);
+    return `${money.currency} ${(money.amount / 10 ** digits).toFixed(digits)}`;
   }
 }
 
@@ -60,22 +63,31 @@ export function shortDate(iso: string): string {
   return d ? `${d.day} ${d.month}` : "";
 }
 
-function deadlineDate(deadline: string, at: number): string {
-  const calendar = dayMonth(deadline);
-  if (calendar) return `${calendar.day} ${calendar.month}`;
-  const local = new Date(at);
-  return `${local.getDate()} ${MONTHS[local.getMonth()]}`;
+/**
+ * When a free-cancellation deadline ends, as epoch ms, and the day and month to show for it; null when it
+ * cannot be read. A timestamp ends at its instant and shows the guest's local date of that instant. A
+ * date-only deadline means "until the end of that day" in the guest's local time and shows that date.
+ * The calendar part is checked first, so an impossible date such as 30 Feb is never rolled into March.
+ */
+function readDeadline(deadline: string): { endsAt: number; date: string } | null {
+  const calendar = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/.exec(deadline);
+  const parts = calendar ? dayMonth(deadline.slice(0, 10)) : null;
+  if (!calendar || !parts) return null;
+  if (deadline.length === 10) {
+    const endsAt = new Date(Number(calendar[1]), Number(calendar[2]) - 1, Number(calendar[3]) + 1).getTime();
+    return { endsAt, date: `${parts.day} ${parts.month}` };
+  }
+  const endsAt = Date.parse(deadline);
+  if (Number.isNaN(endsAt)) return null;
+  const local = new Date(endsAt);
+  return { endsAt, date: `${local.getDate()} ${MONTHS[local.getMonth()]}` };
 }
 
-/**
- * "Free cancellation until 29 Oct" when the deadline is after `now`, else "See cancellation terms".
- * The date is the guest's local date of the deadline.
- */
+/** "Free cancellation until 29 Oct" while the deadline is after `now`, else "See cancellation terms". */
 export function cancellationLine(hotel: Pick<HotelSummary, "freeCancellationDeadline">, now: number): string {
-  const deadline = hotel.freeCancellationDeadline;
-  const at = deadline === null ? Number.NaN : Date.parse(deadline);
-  if (deadline === null || Number.isNaN(at) || at <= now) return hotelCopy.seeTerms;
-  return hotelCopy.freeCancellation(deadlineDate(deadline, at));
+  const read = hotel.freeCancellationDeadline === null ? null : readDeadline(hotel.freeCancellationDeadline);
+  if (read === null || read.endsAt <= now) return hotelCopy.seeTerms;
+  return hotelCopy.freeCancellation(read.date);
 }
 
 function starsPart(hotel: HotelSummary): string | null {

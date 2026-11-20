@@ -30,10 +30,11 @@ const waiters = new Map<string, Set<Waiter>>();
  */
 export function expectOutcome(
   key: string,
-  clock: Partial<OutcomeClock> = {},
+  clock: OutcomeClock = realClock,
   timeoutMs: number = OUTCOME_TIMEOUT_MS,
 ): Promise<SearchOutcome> {
-  const { setTimer, clearTimer } = { ...realClock, ...clock };
+  // A whole clock or none, so a fake timer handle never reaches the real clearTimeout.
+  const { setTimer, clearTimer } = clock;
   return new Promise<SearchOutcome>((resolve) => {
     let set = waiters.get(key);
     if (!set) {
@@ -46,13 +47,21 @@ export function expectOutcome(
     const settle: Waiter = (outcome) => {
       if (timer.done) return;
       timer.done = true;
-      clearTimer(timer.id);
       waiting.delete(settle);
       if (waiting.size === 0 && waiters.get(key) === waiting) waiters.delete(key);
       resolve(outcome);
+      try {
+        clearTimer(timer.id);
+      } catch {
+        // A timer that cannot be cleared fires into a settled waiter, which ignores it.
+      }
     };
     waiting.add(settle);
-    timer.id = setTimer(() => settle({ kind: "error" }), timeoutMs);
+    try {
+      timer.id = setTimer(() => settle({ kind: "error" }), timeoutMs);
+    } catch {
+      settle({ kind: "error" });
+    }
   });
 }
 

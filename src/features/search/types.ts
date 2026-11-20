@@ -46,7 +46,7 @@ export interface HeldRun {
   run: SearchRun;
   /** 0-based index of the current door when the door was opened. */
   currentDoor: number;
-  /** How many hotels the list and the hall were showing (multiples of PAGE_SIZE). */
+  /** The reveal limit when the door was opened; same meaning as `HotelSearch.shown`. */
   shown: number;
 }
 
@@ -59,7 +59,11 @@ export type SearchOutcome = { kind: "results" | "empty" | "error" | "timeout" };
 /** What `useHotelSearch` returns to `ResultsPage`. */
 export interface HotelSearch {
   run: SearchRun;
-  /** Hotels shown in the list and the hall: multiples of PAGE_SIZE, at most `run.hotels.length`. */
+  /**
+   * The reveal limit: a multiple of PAGE_SIZE, raised by "Show more hotels". It can exceed the hotels
+   * received; the list and the hall show `run.hotels.slice(0, shown)`, that is
+   * `Math.min(shown, run.hotels.length)` hotels.
+   */
   shown: number;
   /** How this mount began: a new search, a held run restored, or an expired held run searched again. */
   restored: "no" | "fresh" | "expired";

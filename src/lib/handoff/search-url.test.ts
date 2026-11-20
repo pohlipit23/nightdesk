@@ -219,6 +219,14 @@ describe("decodeSearch", () => {
     expect(decodeSearch(long, TODAY)).toMatchObject({ ok: false, invalid: ["ln", "pmax", "name"] });
   });
 
+  it("round-trips the longest place name the places endpoint returns (200 characters)", () => {
+    for (const name of ["y".repeat(MAX_LOCATION_NAME), "\u{1F3E8}".repeat(MAX_LOCATION_NAME)]) {
+      const state = { ...BASE, location: { ...BASE.location, name } };
+      expect(decode(encodeSearch(state).toString())).toEqual({ ok: true, state });
+    }
+    expect(MAX_LOCATION_NAME).toBe(200);
+  });
+
   it("ignores unknown parameters", () => {
     expect(decode(`${encodeSearch(BASE).toString()}&utm=x&sid=abc`)).toEqual({ ok: true, state: BASE });
   });

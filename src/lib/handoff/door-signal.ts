@@ -21,13 +21,14 @@ const subscriptions: { listener: Listener }[] = [];
 
 /**
  * Calls every listener synchronously, in subscription order. A listener that throws does not stop the
- * others; its error is reported to the console. Listeners added or removed during an emit take effect
- * from the next emit.
+ * others; its error is reported to the console. An async listener is not awaited; its rejection is
+ * reported the same way. Listeners added or removed during an emit take effect from the next emit.
  */
 export function emitDoorOpened(signal: DoorOpened): void {
   for (const { listener } of [...subscriptions]) {
     try {
-      listener(signal);
+      const result: unknown = listener(signal);
+      if (result instanceof Promise) result.catch((error: unknown) => console.error(error));
     } catch (error) {
       console.error(error);
     }

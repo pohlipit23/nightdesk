@@ -56,7 +56,8 @@ describe("copy", () => {
     expect(countText(8, true, false)).toBe("8 hotels found");
     expect(countText(1, true, true)).toBe("1 hotel found with your filters");
     expect(countText(3, false, true)).toBe("3 hotels so far with your filters");
-    expect(countText(0, true, false)).toBe("No hotels found");
+    expect(countText(0, false, false)).toBe("0 hotels so far");
+    expect(countText(0, true, true)).toBe("0 hotels found with your filters");
     expect(foundText(8)).toBe("8 hotels found");
     expect(foundText(0)).toBe("No hotels found");
   });
@@ -73,7 +74,9 @@ describe("copy", () => {
 
   it("names the field and the fix in every validation message", () => {
     expect(rangeError("Adults in room 2", 1, 6)).toBe("Adults in room 2 - enter a whole number from 1 to 6.");
-    expect(ageError(1, 2)).toBe("Age of child 1 in room 2 - enter an age from 0 to 17.");
+    expect(ageError(1, 2)).toBe("Age of child 1 in room 2 - enter a whole number from 0 to 17.");
+    expect(copy.priceMaxError).toBe("Maximum total price - enter a whole number from 1 to 999,999.");
+    expect(copy.nameFilterError).toBe("Hotel name contains - use 60 characters or fewer.");
     expect(stayDatesError("20 Nov 2027")).toBe(
       "Stay dates - choose a check-in from today to 20 Nov 2027 and a stay of 1 to 30 nights.",
     );
@@ -107,6 +110,9 @@ describe("copy", () => {
     );
     expect(ignoredFiltersText(["name"])).toBe("The booking system ignored this filter: Hotel name contains.");
     expect(ignoredFiltersText(["breakfast"])).toBe("The booking system ignored this filter: breakfast.");
+    expect(ignoredFiltersText(["constructor", "toString"])).toBe(
+      "The booking system ignored these filters: constructor, toString.",
+    );
   });
 
   it("lists the five sort options in order", () => {

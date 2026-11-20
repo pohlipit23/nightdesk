@@ -63,6 +63,20 @@ describe("door signal", () => {
     expect(report).toHaveBeenCalledTimes(1);
   });
 
+  it("reports a rejected async listener without awaiting it", async () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    const after = vi.fn();
+    subscribe(async () => {
+      throw new Error("preload failed");
+    });
+    subscribe(after);
+    emitDoorOpened(SIGNAL);
+    expect(after).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
   it("counts the same function subscribed twice as two subscriptions", () => {
     const listener = vi.fn();
     const first = subscribe(listener);

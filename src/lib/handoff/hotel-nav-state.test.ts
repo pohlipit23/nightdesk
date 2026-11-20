@@ -55,6 +55,18 @@ describe("readHotelNavState", () => {
     for (const value of bad) expect(readHotelNavState(value), JSON.stringify(value)).toBeNull();
   });
 
+  it("returns null instead of throwing for a throwing getter or a revoked proxy", () => {
+    const throwing = Object.defineProperty({ ...NAV }, "searchId", {
+      get() {
+        throw new Error("no");
+      },
+    });
+    expect(readHotelNavState(throwing)).toBeNull();
+    const { proxy, revoke } = Proxy.revocable({ ...NAV }, {});
+    revoke();
+    expect(readHotelNavState(proxy)).toBeNull();
+  });
+
   it("never throws and returns null or a well-formed state for any value", () => {
     fc.assert(
       fc.property(fc.oneof(fc.anything(), fc.record({ v: fc.anything(), searchId: fc.anything(), searchStartedAt: fc.anything(), hotelName: fc.anything(), doorIndex: fc.anything() })), (value) => {
@@ -87,8 +99,13 @@ describe("hotelHref", () => {
     }
   });
 
+  it("never throws for an id with a lone surrogate", () => {
+    const href = hotelHref("a\uD800b", STATE);
+    expect(href.startsWith("/hotel/a%EF%BF%BDb?")).toBe(true);
+  });
+
   it("writes only the parameters of a partial state, which decode back as a partial with the same values", () => {
-    const partial = { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [5, 9] }], currency: "GBP" };
+    const partial: Partial<SearchState> = { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [5, 9] }], currency: "GBP" };
     const href = hotelHref("nd-h-1003", partial);
     expect(href).toBe("/hotel/nd-h-1003?in=2026-12-10&out=2026-12-13&rooms=2%3A5%2C9&cur=GBP");
     const decoded = decodeSearch(new URL(href, "https://nightdesk.test").searchParams, TODAY);

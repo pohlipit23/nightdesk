@@ -28,8 +28,8 @@ export interface SearchState {
   sort?: Exclude<SortValue, "recommended">;
   /** Absent when no filter is set. `priceMax` is the whole stay, all rooms, in major units of the currency. */
   filter?: { stars?: number[]; priceMax?: number; name?: string };
-  /** A value of SUPPORTED_CURRENCIES. Absent means DEFAULT_CURRENCY. */
-  currency?: string;
+  /** Absent means DEFAULT_CURRENCY. Typed as SupportedCurrency so it fits DoorOpened.currency as is. */
+  currency?: SupportedCurrency;
 }
 
 /** Every query parameter of a search, in canonical order. */
@@ -42,7 +42,11 @@ export type DecodeResult =
 
 /** Star values the Stars filter offers (R04.8.2). */
 export const STAR_FILTER_VALUES = [3, 4, 5] as const;
-export const MAX_LOCATION_NAME = 120;
+/**
+ * Longest display name (`ln`) in characters (code points). The places endpoint caps place names at 200
+ * (worker CAPTION_CAP), so any suggestion a guest can pick survives the URL.
+ */
+export const MAX_LOCATION_NAME = 200;
 export const MAX_HOTEL_NAME_FILTER = 60;
 export const MAX_PRICE_FILTER = 999_999;
 
@@ -189,7 +193,7 @@ export function decodeSearch(params: URLSearchParams, todayIso: string): DecodeR
   const type = raw.lt === undefined ? undefined : LocationTypeSchema.safeParse(raw.lt);
   if (type && !type.success) invalid.add("lt");
   const name = raw.ln;
-  if (name !== undefined && (name.trim() === "" || name.length > MAX_LOCATION_NAME)) invalid.add("ln");
+  if (name !== undefined && (name.trim() === "" || Array.from(name).length > MAX_LOCATION_NAME)) invalid.add("ln");
   if (id !== undefined && type?.success && name !== undefined && !invalid.has("loc") && !invalid.has("ln")) {
     partial.location = { id, type: type.data, name };
   }
@@ -259,10 +263,17 @@ export function decodeSearch(params: URLSearchParams, todayIso: string): DecodeR
   const whole = validateSearchRequest(state, todayIso);
   if (!whole.ok) {
     const rest: Partial<SearchState> = { ...state };
-    if (whole.path[0] === "checkIn") delete rest.checkIn;
-    else if (whole.path[0] === "checkOut") delete rest.checkOut;
-    else delete rest.rooms;
-    const param: SearchParam = whole.path[0] === "checkIn" ? "in" : whole.path[0] === "checkOut" ? "out" : "rooms";
+    let param: SearchParam;
+    if (whole.path[0] === "checkIn") {
+      delete rest.checkIn;
+      param = "in";
+    } else if (whole.path[0] === "checkOut") {
+      delete rest.checkOut;
+      param = "out";
+    } else {
+      delete rest.rooms;
+      param = "rooms";
+    }
     return { ok: false, invalid: [param], partial: rest };
   }
   return { ok: true, state: normalizeSearchState(state) };

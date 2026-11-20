@@ -14,7 +14,8 @@
   border-radius: var(--nd-radius-1);
   background: var(--nd-veil);
   color: var(--nd-bone-dim);
-  box-shadow: var(--nd-shadow-keyline);
+  /* A brass keyline: --nd-line alone is under 3:1 on the dark well, and a control boundary needs 3:1. */
+  box-shadow: inset 0 0 0 1px var(--nd-brass);
   cursor: pointer;
 }
 
@@ -23,17 +24,28 @@
 }
 
 [data-slot="checkbox"]:is(:focus-visible, [data-preview~="focus"]) {
-  box-shadow: var(--nd-shadow-focus), var(--nd-shadow-keyline);
+  box-shadow: var(--nd-shadow-focus), inset 0 0 0 1px var(--nd-brass);
+}
+
+/* Forced colours drop box shadows; keep a real border so the box stays visible. */
+@media (forced-colors: active) {
+  [data-slot="checkbox"] {
+    border: 1px solid ButtonText;
+  }
 }
 
 [data-slot="checkbox"][data-checked] {
   color: var(--nd-bone);
   background: color-mix(in srgb, var(--nd-blood) 40%, var(--nd-veil));
-  box-shadow: inset 0 0 0 var(--nd-focus-width) var(--nd-blood);
+  /* The brass keyline stays outermost so the boundary keeps its contrast; the red ring sits inside it. */
+  box-shadow: inset 0 0 0 1px var(--nd-brass), inset 0 0 0 calc(var(--nd-focus-width) + 1px) var(--nd-blood);
 }
 
 [data-slot="checkbox"][data-checked]:is(:focus-visible, [data-preview~="focus"]) {
-  box-shadow: var(--nd-shadow-focus), inset 0 0 0 var(--nd-focus-width) var(--nd-blood);
+  box-shadow:
+    var(--nd-shadow-focus),
+    inset 0 0 0 1px var(--nd-brass),
+    inset 0 0 0 calc(var(--nd-focus-width) + 1px) var(--nd-blood);
 }
 
 [data-slot="checkbox"][data-disabled] {

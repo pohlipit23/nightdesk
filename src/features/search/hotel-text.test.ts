@@ -51,6 +51,12 @@ describe("formatTotal", () => {
 
   it("divides by the currency's own digits", () => {
     expect(formatTotal({ amount: 412, currency: "JPY" })).toBe(`JPY${NBSP}412`);
+    expect(formatTotal({ amount: 41250, currency: "KWD" })).toBe(`KWD${NBSP}41.250`);
+  });
+
+  it("uses the Worker's exponent, not Intl's, for a partner currency outside the allowlist", () => {
+    // The Worker stores CLF 100 as 10000 (two digits); Intl would read it with four.
+    expect(formatTotal({ amount: 10000, currency: "CLF" })).toBe(`CLF${NBSP}100`);
   });
 
   it("never throws for a malformed currency code", () => {
@@ -79,8 +85,16 @@ describe("cancellationLine", () => {
     expect(cancellationLine({ freeCancellationDeadline: "soon" }, NOW)).toBe("See cancellation terms");
   });
 
-  it("uses the calendar date of a date-only deadline", () => {
-    expect(cancellationLine({ freeCancellationDeadline: "2026-10-29" }, NOW)).toBe("Free cancellation until 29 Oct");
+  it("never rolls an impossible calendar date into the next month", () => {
+    expect(cancellationLine({ freeCancellationDeadline: "2027-02-30T12:00:00Z" }, NOW)).toBe("See cancellation terms");
+    expect(cancellationLine({ freeCancellationDeadline: "2027-02-30" }, NOW)).toBe("See cancellation terms");
+  });
+
+  it("keeps a date-only deadline free until the end of that local day", () => {
+    const deadline = { freeCancellationDeadline: "2026-10-29" };
+    expect(cancellationLine(deadline, NOW)).toBe("Free cancellation until 29 Oct");
+    expect(cancellationLine(deadline, new Date(2026, 9, 29, 23, 59).getTime())).toBe("Free cancellation until 29 Oct");
+    expect(cancellationLine(deadline, new Date(2026, 9, 30, 0, 0).getTime())).toBe("See cancellation terms");
   });
 });
 

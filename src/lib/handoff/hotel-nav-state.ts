@@ -24,15 +24,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * other value (absent on a shared link, a new tab or a direct load).
  */
 export function readHotelNavState(value: unknown): HotelNavState | null {
-  if (!isRecord(value)) return null;
-  const { v, searchId, searchStartedAt, hotelName, doorIndex } = value;
-  if (v !== 1) return null;
-  if (typeof searchId !== "string" || searchId.length === 0) return null;
-  if (typeof searchStartedAt !== "number" || !Number.isFinite(searchStartedAt) || searchStartedAt < 0) return null;
-  if (typeof hotelName !== "string") return null;
-  if (typeof doorIndex !== "number" || !Number.isInteger(doorIndex) || doorIndex < 0) return null;
-  return { v: 1, searchId, searchStartedAt, hotelName, doorIndex };
+  // Never throws: a throwing getter or a revoked proxy reads as "no state".
+  try {
+    if (!isRecord(value)) return null;
+    const { v, searchId, searchStartedAt, hotelName, doorIndex } = value;
+    if (v !== 1) return null;
+    if (typeof searchId !== "string" || searchId.length === 0) return null;
+    if (typeof searchStartedAt !== "number" || !Number.isFinite(searchStartedAt) || searchStartedAt < 0) return null;
+    if (typeof hotelName !== "string") return null;
+    if (typeof doorIndex !== "number" || !Number.isInteger(doorIndex) || doorIndex < 0) return null;
+    return { v: 1, searchId, searchStartedAt, hotelName, doorIndex };
+  } catch {
+    return null;
+  }
 }
+
+// encodeURIComponent throws on a lone UTF-16 surrogate. Replace it with U+FFFD first, as URLSearchParams
+// does, so building a link never throws.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 
 function withQuery(path: string, params: URLSearchParams): string {
   const query = params.toString();
@@ -41,12 +50,15 @@ function withQuery(path: string, params: URLSearchParams): string {
 
 /**
  * `/hotel/:id?<query>`. The id is URL-encoded, so it cannot add a path segment, a query or a fragment.
+ * Precondition: the id is not "." or ".." (no encoding survives URL dot-segment rules for those; partner
+ * hotel ids are opaque codes, never dot-only).
  * A full state writes exactly the /results query (`encodeSearch`). A partial state (06's links back to a
  * hotel: dates, rooms, currency, no location) writes only the parameters it has, in canonical order; the
  * hotel page then decodes it as `{ ok: false, partial }` and shows its Check rates form prefilled.
  */
 export function hotelHref(propertyId: string, state: SearchState | Partial<SearchState>): string {
-  return withQuery(`/hotel/${encodeURIComponent(propertyId)}`, encodeSearchParts(state));
+  const id = encodeURIComponent(propertyId.replace(LONE_SURROGATE, "�"));
+  return withQuery(`/hotel/${id}`, encodeSearchParts(state));
 }
 
 /** `/results?<encodeSearch(state)>`, the way back to the hall when there is no history entry to return to. */
