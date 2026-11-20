@@ -1,0 +1,101 @@
+// One offer as one key: whether it can be taken, why not, and its full accessible label (R05.3.2, R05.3.4).
+// Pure; the clock arrives as `nowMs`.
+import { freeWindowEnd } from "../../../shared/cancellation-timeline";
+import { formatMoney } from "../../../shared/money";
+import { formatPartnerTime, partnerInstant } from "../../../shared/partner-time";
+import type { Offer, OfferRoom } from "../../../shared/schemas/offer";
+import { joinWithAnd, keyLabel, labelPhrases } from "./copy";
+import type { BlockedReason, OfferView } from "./types";
+
+export type { BlockedReason, OfferView };
+
+/** The offer's rooms in `idx` order (stable for equal indexes). */
+export const roomsInOrder = (rooms: readonly OfferRoom[]): OfferRoom[] => [...rooms].sort((a, b) => a.idx - b.idx);
+
+const present = (s: string | null | undefined): s is string => typeof s === "string" && s.trim() !== "";
+
+/**
+ * Why the offer cannot be taken, or null when it can (P05.3). First match wins: `expired`, `no_terms`,
+ * `non_refundable`, `no_free_window`, `deadline_passed` (an end that is not after now, or cannot be read).
+ */
+export function blockedReasonOf(offer: Offer, nowMs: number, expired: boolean): BlockedReason | null {
+  if (expired) return "expired";
+  if (!present(offer.freeCancellationDeadline) && offer.cancellations.length === 0) return "no_terms";
+  if (!offer.refundable) return "non_refundable";
+  const end = freeWindowEnd(offer);
+  if (end === null) return "no_free_window";
+  const endMs = partnerInstant(end);
+  if (endMs === null || !(endMs > nowMs)) return "deadline_passed";
+  return null;
+}
+
+/** The board basis of one room: its own text, else the label of its board code, else null. */
+export function boardOf(room: OfferRoom, boardLabels: Record<string, string>): string | null {
+  if (present(room.boardBasis)) return room.boardBasis.trim();
+  const code = room.boardCode;
+  // Own keys only: a code such as "constructor" must not read a prototype member.
+  if (code !== null && Object.hasOwn(boardLabels, code)) {
+    const label = boardLabels[code];
+    if (present(label)) return label.trim();
+  }
+  return null;
+}
+
+/** The board of the whole offer: each room's board in `idx` order, distinct values joined with " and ". */
+export function offerBoard(offer: Offer, boardLabels: Record<string, string>): string | null {
+  const boards = roomsInOrder(offer.rooms)
+    .map((room) => boardOf(room, boardLabels))
+    .filter((b): b is string => b !== null);
+  const joined = joinWithAnd([...new Set(boards)]);
+  return joined === "" ? null : joined;
+}
+
+/** Every room's beds in `idx` order joined with " and "; null when no room lists a bed. */
+export function bedSummary(rooms: OfferRoom[]): string | null {
+  const joined = joinWithAnd(roomsInOrder(rooms).flatMap((room) => room.beds));
+  return joined === "" ? null : joined;
+}
+
+/** The room group name: the room names in `idx` order joined with " and ". */
+export function groupNameOf(offer: Offer): string {
+  return joinWithAnd(roomsInOrder(offer.rooms).map((room) => room.name));
+}
+
+/** The cancellation phrase of the label (R05.3.2 criterion 4), from the terms and the clock. */
+function cancellationPhrase(offer: Offer, nowMs: number): string {
+  if (!offer.refundable) return labelPhrases.nonRefundable;
+  const end = freeWindowEnd(offer);
+  if (end === null) return labelPhrases.noFreeWindow;
+  const endMs = partnerInstant(end);
+  if (endMs === null) return labelPhrases.deadlineUnconfirmed;
+  const deadline = formatPartnerTime(end);
+  return endMs > nowMs ? labelPhrases.freeUntil(deadline) : labelPhrases.freeEnded(deadline);
+}
+
+/**
+ * The full accessible label of a key (R05.3.2, P05.6): group name, board, beds, cancellation phrase and
+ * "<total> total", separated by commas, leaving out the parts the offer does not have.
+ */
+export function offerLabel(offer: Offer, groupName: string, nowMs: number, boardLabels: Record<string, string>): string {
+  return keyLabel([
+    groupName,
+    offerBoard(offer, boardLabels),
+    bedSummary(offer.rooms),
+    cancellationPhrase(offer, nowMs),
+    labelPhrases.total(formatMoney(offer.total)),
+  ]);
+}
+
+/** One key's view of an offer. `expired` is true while the offers are Expired (R05.7.2). */
+export function toOfferView(offer: Offer, nowMs: number, expired: boolean, boardLabels: Record<string, string>): OfferView {
+  const blockedReason = blockedReasonOf(offer, nowMs, expired);
+  const groupName = groupNameOf(offer);
+  return {
+    offer,
+    selectable: blockedReason === null,
+    blockedReason,
+    label: offerLabel(offer, groupName, nowMs, boardLabels),
+    board: offerBoard(offer, boardLabels),
+    groupName,
+  };
+}
