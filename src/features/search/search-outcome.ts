@@ -14,8 +14,9 @@ export interface OutcomeClock {
 /** How long Knock waits for an answer before it settles with an error outcome. */
 export const OUTCOME_TIMEOUT_MS = 30_000;
 
+// Monotonic: only elapsed time matters here, so a wall-clock jump cannot expire a timely answer.
 const realClock: OutcomeClock = {
-  now: () => Date.now(),
+  now: () => performance.now(),
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (id) => clearTimeout(id as ReturnType<typeof setTimeout>),
 };
@@ -43,7 +44,15 @@ export function expectOutcome(
     }
     const waiting = set;
     // A timer can run late (a background tab), so a report after the deadline still counts as no answer.
-    const deadline = clock.now() + timeoutMs;
+    // A clock that throws reads as "past the deadline", so the Promise still resolves.
+    const now = (): number => {
+      try {
+        return clock.now();
+      } catch {
+        return Number.POSITIVE_INFINITY;
+      }
+    };
+    const deadline = now() + timeoutMs;
     // The timer id is set after `settle` exists, so a timer that fires at once still finds it.
     const timer: { id?: unknown; done: boolean } = { done: false };
     const settle: Waiter = (outcome) => {
@@ -51,7 +60,7 @@ export function expectOutcome(
       timer.done = true;
       waiting.delete(settle);
       if (waiting.size === 0 && waiters.get(key) === waiting) waiters.delete(key);
-      resolve(clock.now() >= deadline ? { kind: "error" } : outcome);
+      resolve(now() >= deadline ? { kind: "error" } : outcome);
       try {
         clock.clearTimer(timer.id);
       } catch {

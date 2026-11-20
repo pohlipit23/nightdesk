@@ -232,7 +232,9 @@ export const FILTER_NAMES: Readonly<Record<string, string>> = {
 /** "The booking system ignored these filters: Maximum total price, Stars." (R04.8.4) */
 export function ignoredFiltersText(ignored: readonly string[]): string {
   // Own keys only: a partner name such as "constructor" must not find an inherited property.
-  const names = [...new Set(ignored.map((f) => (Object.hasOwn(FILTER_NAMES, f) ? (FILTER_NAMES[f] as string) : f)))];
+  const usable = ignored.map((f) => f.trim()).filter((f) => f !== "");
+  if (usable.length === 0) return "The booking system ignored some filters.";
+  const names = [...new Set(usable.map((f) => (Object.hasOwn(FILTER_NAMES, f) ? (FILTER_NAMES[f] as string) : f)))];
   const noun = names.length === 1 ? "this filter" : "these filters";
   return `The booking system ignored ${noun}: ${names.join(", ")}.`;
 }

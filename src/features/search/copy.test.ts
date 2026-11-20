@@ -109,6 +109,8 @@ describe("copy", () => {
       "The booking system ignored these filters: Maximum total price, Stars.",
     );
     expect(ignoredFiltersText(["name"])).toBe("The booking system ignored this filter: Hotel name contains.");
+    expect(ignoredFiltersText([" stars ", "", "  "])).toBe("The booking system ignored this filter: Stars.");
+    expect(ignoredFiltersText([""])).toBe("The booking system ignored some filters.");
     expect(ignoredFiltersText(["breakfast"])).toBe("The booking system ignored this filter: breakfast.");
     expect(ignoredFiltersText(["constructor", "toString"])).toBe(
       "The booking system ignored these filters: constructor, toString.",

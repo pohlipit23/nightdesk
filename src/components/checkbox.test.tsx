@@ -56,4 +56,19 @@ describe("Checkbox", () => {
     await user.click(screen.getByRole("checkbox", { name: "3 stars" }));
     expect(screen.getByTestId("value")).toHaveTextContent("3,5");
   });
+
+  it("marks a kept-mounted indicator data-unchecked, which checkbox.css hides", async () => {
+    const user = userEvent.setup();
+    render(
+      <Checkbox aria-label="Kept" defaultChecked>
+        <CheckboxIndicator keepMounted />
+      </Checkbox>,
+    );
+    const box = screen.getByRole("checkbox", { name: "Kept" });
+    const indicator = () => box.querySelector('[data-slot="checkbox-indicator"]');
+    expect(indicator()).toHaveAttribute("data-checked");
+    await user.click(box);
+    await waitFor(() => expect(indicator()).toHaveAttribute("data-unchecked"));
+    expect(indicator()).not.toHaveAttribute("data-checked");
+  });
 });

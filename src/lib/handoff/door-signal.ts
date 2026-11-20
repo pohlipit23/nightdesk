@@ -14,7 +14,7 @@ export interface DoorOpened {
   currency: SupportedCurrency;
 }
 
-type Listener = (signal: DoorOpened) => void;
+type Listener = (signal: Readonly<DoorOpened>) => void;
 
 // One entry per subscription, so the same function subscribed twice is called twice and unsubscribed once.
 const subscriptions: { listener: Listener }[] = [];
@@ -23,15 +23,15 @@ const subscriptions: { listener: Listener }[] = [];
  * Calls every listener synchronously, in subscription order. A listener that throws does not stop the
  * others; its error is reported to the console. An async listener is not awaited; its rejection is
  * reported the same way. Listeners added or removed during an emit take effect from the next emit.
+ * Every listener gets the same frozen copy, so one listener cannot change what the next one sees.
  */
 export function emitDoorOpened(signal: DoorOpened): void {
+  const frozen: Readonly<DoorOpened> = Object.freeze({ ...signal });
   for (const { listener } of [...subscriptions]) {
     try {
-      const result: unknown = listener(signal);
-      // Any thenable (another realm's Promise included) is assimilated, not awaited.
-      if (typeof (result as { then?: unknown } | null)?.then === "function") {
-        Promise.resolve(result).catch((error: unknown) => console.error(error));
-      }
+      const result: unknown = listener(frozen);
+      // Promise.resolve inspects the result once and assimilates any thenable; nothing is awaited.
+      Promise.resolve(result).catch((error: unknown) => console.error(error));
     } catch (error) {
       console.error(error);
     }

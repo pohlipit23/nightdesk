@@ -24,10 +24,24 @@ afterEach(() => {
 
 describe("door signal", () => {
   it("calls a listener synchronously with the signal", () => {
-    const seen: DoorOpened[] = [];
+    const seen: Readonly<DoorOpened>[] = [];
     subscribe((s) => seen.push(s));
     emitDoorOpened(SIGNAL);
     expect(seen).toEqual([SIGNAL]);
+  });
+
+  it("gives every listener the same frozen copy, so none can change what the next one sees", () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    const seen: string[] = [];
+    subscribe((s) => {
+      (s as DoorOpened).propertyId = "other";
+    });
+    subscribe((s) => seen.push(s.propertyId));
+    const original = { ...SIGNAL };
+    emitDoorOpened(original);
+    expect(seen).toEqual([SIGNAL.propertyId]);
+    expect(original).toEqual(SIGNAL);
+    expect(report).toHaveBeenCalledTimes(1);
   });
 
   it("stops calling a listener after it unsubscribes, and a second unsubscribe does nothing", () => {

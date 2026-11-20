@@ -126,7 +126,9 @@ export function encodeSearchParts(state: Partial<SearchState>): URLSearchParams 
 
 /** The query of a search: always loc, lt, ln, in, out, rooms; sort, stars, pmax, name, cur only when set. */
 export function encodeSearch(state: SearchState): URLSearchParams {
-  return encodeSearchParts(normalizeSearchState(state));
+  // encodeSearchParts applies the same canonical form as normalizeSearchState, so full and partial links
+  // share one path.
+  return encodeSearchParts(state);
 }
 
 /** The identity of a search, filters included: `encodeSearch(normalize(state)).toString()`. */

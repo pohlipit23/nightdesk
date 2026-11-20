@@ -97,7 +97,10 @@ export type SearchDoorProps =
       onWalkTheHall(): void;
     };
 
-/** The hall: a picture of the same state as the list, `aria-hidden`, with its own bar of Buttons. */
+/**
+ * The hall: a picture of the same state as the list. Only the 3D scene (the view) is `aria-hidden`; the
+ * status line and the bar of Buttons sit outside that subtree and stay in the accessibility tree.
+ */
 export interface HallProps {
   /** The same slice as HotelList, in the same order. */
   hotels: HotelSummary[];
