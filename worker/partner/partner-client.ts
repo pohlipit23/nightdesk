@@ -178,6 +178,8 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
       };
 
       for (let attempt = 1; ; attempt += 1) {
+        // Each attempt is traced to its own response.
+        correlationId = spec.ctx.correlationHint ?? "";
         const controller = new AbortController();
         let timedOut = false;
         const timer = config.timers.set(() => {
@@ -222,8 +224,11 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
         if (!response.ok) {
           let partnerError;
           try {
-            const parsed = PartnerErrorObjectSchema.safeParse(await response.json());
+            const body: unknown = await response.json();
+            const parsed = PartnerErrorObjectSchema.safeParse(body);
             if (parsed.success) partnerError = parsed.data;
+            // Malformed metadata elsewhere must not lose the structured context (upstream code, field names).
+            else if (typeof body === "object" && body !== null && "context" in body) partnerError = { context: (body as { context: unknown }).context };
           } catch {
             partnerError = undefined;
           }
@@ -234,8 +239,9 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
             await config.sleep(RETRY_DELAY_MS);
             continue;
           }
-          // Any other error whose body ran past the deadline is a timeout, as the wait itself was.
-          if (timedOut && response.status !== 429) return fail({ kind: "timeout" });
+          // A server error whose body ran past the deadline is a timeout, as the wait itself was. A 4xx keeps its status:
+          // a 404 still means the cart is gone and a 400 or 422 still means the value was refused.
+          if (timedOut && response.status >= 500) return fail({ kind: "timeout" });
           return fail({
             kind: "http",
             status: response.status,

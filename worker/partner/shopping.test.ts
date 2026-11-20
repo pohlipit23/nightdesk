@@ -212,11 +212,13 @@ describe("properties", () => {
         const required = new Map<string, boolean>();
         for (const e of entries) {
           const hotel = e.product_condition?.products.hotel;
-          if (!FIELD_KEY_PATTERN.test(e.key) || expected.includes(e.key)) continue;
+          if (!FIELD_KEY_PATTERN.test(e.key)) continue;
           if (scope === "traveler" && RESERVED_TRAVELER_KEYS.includes(e.key)) continue;
           if (e.enabled === false || hotel?.enabled === false) continue;
-          expected.push(e.key);
-          required.set(e.key, (hotel?.importance ?? e.importance)?.toLowerCase() === "mandatory");
+          const mandatory = (hotel?.importance ?? e.importance)?.toLowerCase() === "mandatory";
+          // A repeated key keeps its first position and is mandatory when any enabled definition says so.
+          if (!expected.includes(e.key)) expected.push(e.key);
+          required.set(e.key, (required.get(e.key) ?? false) || mandatory);
         }
         if (expected.length > MAX_VALUE_KEYS) {
           expect(contractPath(() => normalizeOptions(entries, scope))).toBe("result");
@@ -279,5 +281,14 @@ describe("shopping review round 2", () => {
   it("keeps a field whose display label is malformed", () => {
     const fields = normalizeOptions([{ key: "first_name", importance: "mandatory", translation_label: { en: "x" }, group: 7 }], "traveler");
     expect(fields).toMatchObject([{ key: "first_name", label: "Given name", required: true }]);
+  });
+});
+
+describe("shopping review round 3", () => {
+  it("refuses a list in which a usable key has unreadable controls, and merges required across repeats", () => {
+    expect(contractPath(() => normalizeOptions([{ key: "first_name" }, { key: "last_name", enabled: "yes" }], "traveler"))).toBe("result");
+    expect(normalizeOptions([{ key: "first_name", importance: "optional" }, { key: "first_name", importance: "mandatory" }], "traveler")).toMatchObject([
+      { key: "first_name", required: true },
+    ]);
   });
 });

@@ -155,6 +155,8 @@ export function contextFieldRef(
   failure: PartnerFailure,
   known: readonly string[],
   scope: "traveler" | "contact" = "contact",
+  /** The travelers sent; a path naming a position outside them is skipped. */
+  travelerCount = Number.POSITIVE_INFINITY,
 ): ContextFieldRef | undefined {
   const context = contextOf(failure);
   if (context === undefined) return undefined;
@@ -173,6 +175,8 @@ export function contextFieldRef(
       candidates.push(...Object.keys(list).slice(0, 50));
     }
   }
+  // A field-keyed map sent as the context itself: its keys only, never its values.
+  candidates.push(...Object.keys(context).slice(0, 50));
   let bare: ContextFieldRef | undefined;
   for (const c of candidates) {
     if (typeof c !== "string" || c.length > 200) continue;
@@ -184,7 +188,9 @@ export function contextFieldRef(
       continue;
     }
     if (scope === "traveler" && parts.length === 3 && parts[0] === "travelers" && /^\d{1,3}$/.test(parts[1] ?? "")) {
-      return { key, index: Number(parts[1]) };
+      const index = Number(parts[1]);
+      if (index < travelerCount) return { key, index };
+      continue;
     }
     if (scope === "contact" && parts.length === 2 && parts[0] === "contact") return { key };
   }

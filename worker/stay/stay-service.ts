@@ -15,6 +15,7 @@ import {
   type StayState,
   type Traveler,
 } from "../../shared/schemas/stay";
+import { freeWindowStatus } from "../../shared/cancellation-timeline";
 import { moneyEquals } from "../../shared/stay-money";
 import { latestTodayIso, limitFieldErrors, offerFitsSearch, validateContact, validateTravelers } from "../../shared/stay-rules";
 import {
@@ -201,6 +202,10 @@ interface Rejection {
   undo?: () => void;
 }
 
+export const TOO_MANY_STAYS_MESSAGE = "The desk can only hold three rooms for you. Wait until a hold lapses.";
+/** The longest the cart call can take; the registry counts the slot from creation for this plus the longest hold. */
+export const CART_GRACE_MS = 60_000;
+const REGISTRY_REFUSED_RETRY_S = 60;
 export const SAVE_AGAIN_MESSAGE = "Save the guest details again before continuing.";
 
 export function createStayService(deps: StayDeps): StayService {
@@ -285,10 +290,22 @@ export function createStayService(deps: StayDeps): StayService {
     return true;
   }
 
-  async function persist(r: StayRecord, before: StayState): Promise<void> {
+  async function persist(r: StayRecord, before: StayState, closeSlot = true): Promise<void> {
     deps.store.save(r);
     await deps.scheduleAlarm(nextAlarmAt(r));
-    if (TERMINAL.has(r.state) && !TERMINAL.has(before)) await closeRegistry(r);
+    if (closeSlot && TERMINAL.has(r.state) && !TERMINAL.has(before)) await closeRegistry(r);
+  }
+
+  // After a partner call the clock may have passed a deadline while the alarm waited behind this call: the retention
+  // deadline drops the stay, the hold deadline expires it. Undefined when neither has passed.
+  async function deadlinePassed(r: StayRecord, correlationId: string): Promise<StayResult<never> | undefined> {
+    const now = deps.now();
+    if (now >= r.purgeAt) {
+      await deps.store.purge();
+      return err(404, "not_found", STAY_NOT_FOUND_MESSAGE, correlationId);
+    }
+    if (allows(r.state, "expire") && now >= r.expiresAt) return expireNow(r, correlationId);
+    return undefined;
   }
 
   type Begun = { record: StayRecord } | { result: StayResult<never> };
@@ -368,7 +385,7 @@ export function createStayService(deps: StayDeps): StayService {
     // The partner refused the replacement outright: what it held before still stands.
     if (rejection?.undo && (isRejection(f) || (f.kind === "http" && f.status === 429))) rejection.undo();
     if (rejection && isRejection(f)) {
-      const ref = contextFieldRef(f, fieldKeys(r.fields ?? [], rejection.scope), rejection.scope);
+      const ref = contextFieldRef(f, fieldKeys(r.fields ?? [], rejection.scope), rejection.scope, rejection.count);
       const inputKey = ref === undefined ? undefined : rejectionInputKey(rejection, ref);
       return err(400, "invalid_request", PARTNER_REJECTED_MESSAGE, correlationId, inputKey === undefined ? {} : {
         fields: { [inputKey]: PARTNER_REJECTED_FIELD_MESSAGE },
@@ -409,7 +426,8 @@ export function createStayService(deps: StayDeps): StayService {
       }
       const offer = offers.find((o) => o.id === req.offerId);
       if (!offer) return err(409, "offer_unavailable", GUEST_MESSAGES.offer_unavailable, cid);
-      if (!offer.refundable) return err(400, "invalid_request", NOT_REFUNDABLE_MESSAGE, cid);
+      // Refundable alone is not enough: a free-cancellation window that has already closed cannot be booked either.
+      if (!offer.refundable || freeWindowStatus(offer, deps.now()).kind === "ended") return err(400, "invalid_request", NOT_REFUNDABLE_MESSAGE, cid);
       // The offer as the view will publish it: anything the shared schema refuses is the partner's, refused before a hold.
       if (!OfferSchema.safeParse(offer).success) {
         return fromMapped(mapPartnerFailure({ kind: "contract", fieldPath: "offer", correlationId: cid }, () => cid, mapOptions("rooms")));
@@ -453,18 +471,23 @@ export function createStayService(deps: StayDeps): StayService {
         digests: {},
       };
       await persist(record, "created");
-      // Before the hold exists the registry counts this slot for the longest a hold can last, so a lost reconciliation
-      // later can only over-count, never let a fourth hold in. The real expiry shortens it once the cart answers.
-      await recordExpiry({ ...record, expiresAt: createdAt + HOLD_MAX_MS }, 1);
+      // Before the hold exists the registry must count this slot for the longest a hold can last (from the end of the
+      // cart call), so a lost reconciliation later can only over-count, never let a fourth hold in. Without that, no cart.
+      if (!(await recordExpiry({ ...record, expiresAt: createdAt + CART_GRACE_MS + HOLD_MAX_MS }, 1))) {
+        await deps.store.purge();
+        return err(429, "too_many_stays", TOO_MANY_STAYS_MESSAGE, cid, { retryAfter: REGISTRY_REFUSED_RETRY_S });
+      }
 
       let cart;
       try {
         cart = await deps.partner.openCart(req.propertyId, { searchId: cmd.partnerSearchId, offerId: req.offerId }, ctx);
       } catch (e) {
-        // No retry: a second cart could place a second hold (R06.2.7).
+        // No retry: a second cart could place a second hold (R06.2.7). Only a definite refusal (a 4xx) frees the slot:
+        // after a timeout, a network error or an unreadable reply the hold may exist, so the slot stays counted.
+        const f = asFailure(e);
         apply(record, { type: "HOLD_FAILED" }, cid);
-        await persist(record, "created");
-        return fromMapped(mapShoppingFailure(asFailure(e), () => cid, { ...mapOptions("cart"), route: "cart" }));
+        await persist(record, "created", f.kind === "http" && f.status >= 400 && f.status < 500);
+        return fromMapped(mapShoppingFailure(f, () => cid, { ...mapOptions("cart"), route: "cart" }));
       }
 
       const heldAt = deps.now();
@@ -500,12 +523,15 @@ export function createStayService(deps: StayDeps): StayService {
       let fields: FieldDef[];
       try {
         const travelers = await deps.partner.shoppingOptions("travelers", ctx);
+        const passed = await deadlinePassed(r, cid);
+        if (passed) return passed;
         const contact = await deps.partner.shoppingOptions("booking-contacts", ctx);
         fields = [...travelers, ...contact];
       } catch (e) {
         return laterFailure(r, e, "options", cid);
       }
-      if (deps.now() >= r.expiresAt) return expireNow(r, cid);
+      const late = await deadlinePassed(r, cid);
+      if (late) return late;
       const checked = FieldsResponseSchema.safeParse({ fields });
       if (!checked.success) {
         const fieldPath = checked.error.issues[0]?.path.map(String).join(".") ?? "fields";
@@ -530,6 +556,8 @@ export function createStayService(deps: StayDeps): StayService {
         values: trimmedValues(t.values),
       }));
       const digest = await deps.digest(canonicalJson(input));
+      const lapsed = await deadlinePassed(r, cid);
+      if (lapsed) return lapsed;
       if (r.travelers !== null && r.digests.travelers === digest && !r.unconfirmed?.travelers) return ok(toView(r));
 
       const problems = validateTravelers(fields, input, r.search, r.offer.rooms, { todayIso: latestTodayIso(deps.now()) });
@@ -543,7 +571,8 @@ export function createStayService(deps: StayDeps): StayService {
       } catch (e) {
         return laterFailure(r, e, "travelers", cid, { scope: "traveler", count: travelers.length, undo });
       }
-      if (deps.now() >= r.expiresAt) return expireNow(r, cid);
+      const late = await deadlinePassed(r, cid);
+      if (late) return late;
       const before = r.state;
       if (!apply(r, { type: "TRAVELERS_ACCEPTED" }, cid)) return err(409, "invalid_state", invalidStateMessage(r.state), cid);
       r.travelers = travelers;
@@ -562,6 +591,8 @@ export function createStayService(deps: StayDeps): StayService {
 
       const input: Contact = { values: trimmedValues(body.values) };
       const digest = await deps.digest(canonicalJson(input));
+      const lapsed = await deadlinePassed(r, cid);
+      if (lapsed) return lapsed;
       if (r.contact !== null && r.digests.contact === digest && !r.unconfirmed?.contact) return ok(toView(r));
 
       const problems = validateContact(fields, input, { todayIso: latestTodayIso(deps.now()) });
@@ -575,7 +606,8 @@ export function createStayService(deps: StayDeps): StayService {
       } catch (e) {
         return laterFailure(r, e, "contact", cid, { scope: "contact", count: 1, undo });
       }
-      if (deps.now() >= r.expiresAt) return expireNow(r, cid);
+      const late = await deadlinePassed(r, cid);
+      if (late) return late;
       const before = r.state;
       if (!apply(r, { type: "CONTACT_ACCEPTED" }, cid)) return err(409, "invalid_state", invalidStateMessage(r.state), cid);
       r.contact = contact;
@@ -601,7 +633,8 @@ export function createStayService(deps: StayDeps): StayService {
         return laterFailure(r, e, "prebook", cid);
       }
       // The check can finish after the hold ran out while the alarm waited behind it: the hold is gone either way.
-      if (deps.now() >= r.expiresAt) return expireNow(r, cid);
+      const late = await deadlinePassed(r, cid);
+      if (late) return late;
       const before = r.state;
       const event: StayEvent =
         result.errorItemCount > 0 ? { type: "PREBOOK_ERROR_ITEMS" } : { type: "PREBOOK_CONFIRMED", total: result.total ?? r.total };
@@ -616,6 +649,8 @@ export function createStayService(deps: StayDeps): StayService {
       if ("result" in owned) return owned.result;
       const r = owned.record;
       const digest = await deps.digest(canonicalJson({ amount: body.total.amount, currency: body.total.currency.toUpperCase() }));
+      const lapsed = await deadlinePassed(r, cid);
+      if (lapsed) return lapsed;
       // The same acknowledgement after it succeeded, while the stay rests where it resumed: the same answer.
       if (r.state === r.digests.acknowledgedTo && r.digests.acknowledge === digest) return ok(toView(r));
       if (!allows(r.state, "acknowledge")) return err(409, "invalid_state", invalidStateMessage(r.state), cid);
@@ -637,9 +672,11 @@ export function createStayService(deps: StayDeps): StayService {
       }
       const now = deps.now();
       if (now >= r.purgeAt) {
-        // Guest data first; the registry close is best effort and holds no guest data.
+        // Guest data first; the registry close is best effort and holds no guest data. A hold that may still be live
+        // (a long hold outlasts the retention deadline) keeps its slot until its own expiry; purging data cancels no cart.
         await deps.store.purge();
-        if (!TERMINAL.has(r.state)) await closeRegistry(r);
+        const holdLive = isExpirableState(r.state) && r.expiresAt > now;
+        if (!TERMINAL.has(r.state) && !holdLive) await closeRegistry(r);
         return;
       }
       if (allows(r.state, "expire") && now >= r.expiresAt) {

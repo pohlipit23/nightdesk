@@ -6,6 +6,8 @@ import { OfferSchema, type Offer } from "../../shared/schemas/offer";
 import type { Money } from "../../shared/schemas/search";
 import {
   ContactSchema,
+  FieldDefSchema,
+  StayFailureSchema,
   PriceChangeSchema,
   STAY_STATES,
   StaySearchSchema,
@@ -99,7 +101,11 @@ export function isStayRecord(value: unknown): value is StayRecord {
     time(r.purgeAt) &&
     typeof r.propertyId === "string" &&
     (r.hotelName === null || typeof r.hotelName === "string") &&
-    (r.dueAtHotel === null || Array.isArray(r.dueAtHotel)) &&
+    (r.dueAtHotel === null || z.array(z.string()).safeParse(r.dueAtHotel).success) &&
+    (r.heldAt === null || time(r.heldAt)) &&
+    (r.shoppingId === null || typeof r.shoppingId === "string") &&
+    (r.failure === null || StayFailureSchema.safeParse(r.failure).success) &&
+    (r.fields === null || z.array(FieldDefSchema).safeParse(r.fields).success) &&
     StaySearchSchema.safeParse(r.search).success &&
     OfferSchema.safeParse(r.offer).success &&
     (r.travelers === null || z.array(TravelerSchema).safeParse(r.travelers).success) &&

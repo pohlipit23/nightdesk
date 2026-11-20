@@ -219,3 +219,11 @@ describe("shopping failure details", () => {
     expect(contextFieldRef(http({ field: "first_name", fields: ["travelers.1.first_name"] }), ["first_name"], "traveler")).toEqual({ key: "first_name", index: 1 });
   });
 });
+
+describe("context review round 3", () => {
+  it("reads a field-keyed map sent as the context itself, and skips traveler positions outside the list", () => {
+    const http = (context: unknown): PartnerFailure => ({ kind: "http", status: 422, partnerError: { context } });
+    expect(contextFieldRef(http({ "contact.postcode": ["bad"] }), ["postcode"], "contact")).toEqual({ key: "postcode" });
+    expect(contextFieldRef(http({ fields: ["travelers.5.first_name", "travelers.1.first_name"] }), ["first_name"], "traveler", 2)).toEqual({ key: "first_name", index: 1 });
+  });
+});

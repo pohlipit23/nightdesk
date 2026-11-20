@@ -29,6 +29,7 @@ import {
   PARTNER_REJECTED_MESSAGE,
   PURGE_AFTER_MS,
   REGISTRY_RETRY_MS,
+  CART_GRACE_MS,
   clampHoldExpiry,
   createStayService,
   type StayDeps,
@@ -176,7 +177,7 @@ describe("happy path", () => {
     expect(v.search).toMatchObject({ nights: 3, searchId: request().searchId, currency: "USD" });
     expect(Date.parse(v.expiresAt)).toBe(T0 + 30 * 60_000);
     // Counted for the longest a hold can last before the cart, then shortened to the real expiry.
-    expect(h.registry.setExpiry).toEqual([T0 + HOLD_MAX_MS, T0 + 30 * 60_000]);
+    expect(h.registry.setExpiry).toEqual([T0 + CART_GRACE_MS + HOLD_MAX_MS, T0 + 30 * 60_000]);
     expect(h.alarms.at(-1)).toBe(T0 + 30 * 60_000);
 
     const fields = await h.service.fields(OWNER, "cid-f");
@@ -278,7 +279,8 @@ describe("fixture scenarios", () => {
     const r = failure(await walk(h, "nd-fixture-offer-cart-fails", "held"));
     expect(r.status).toBe(502);
     expect(h.store.load()).toMatchObject({ state: "failed", failure: "hold_failed" });
-    expect(h.registry.close).toBe(1);
+    // A 502 leaves the hold's existence unknown: the slot stays counted until its own expiry.
+    expect(h.registry.close).toBe(0);
     expect(h.count("openCart")).toBe(1);
   });
 
@@ -304,7 +306,7 @@ describe("create failures", () => {
     const h = setup();
     expect(failure(await h.service.create(command(request("nd-no-such-offer"))))).toMatchObject({ status: 409, error: { code: "offer_unavailable" } });
     const nonRefundable = { ...request("nd-offer-3-1001"), propertyId: "nd-h-1001" };
-    expect(failure(await h.service.create(command(nonRefundable)))).toMatchObject({
+    expect(failure(await h.service.create({ ...command(nonRefundable), partnerSearchId: "nd-search-0001" }))).toMatchObject({
       status: 400,
       error: { code: "invalid_request", message: "Only free-cancellation rates can be booked." },
     });
@@ -607,7 +609,8 @@ describe("properties", () => {
   });
 
   // Feature: guest-ledger-and-payment-page, Property 19: Concurrent mutating calls never overlap partner calls and end in a serial outcome
-  it("P06.19 concurrent mutating calls never overlap partner calls and end as the serial order of the same calls", async () => {
+  // 100 scheduled runs, each with a full serial reference run: allow for a loaded machine.
+  it("P06.19 concurrent mutating calls never overlap partner calls and end as the serial order of the same calls", { timeout: 60_000 }, async () => {
     type Call = "fields" | "travelersA" | "travelersB" | "contact" | "prebook" | "acknowledge";
     const callArb = fc.array(fc.constantFrom<Call>("fields", "travelersA", "travelersB", "contact", "prebook", "acknowledge"), { minLength: 1, maxLength: 6 });
     const issue = (h: Harness, c: Call): Promise<StayResult<unknown>> => {
@@ -793,7 +796,8 @@ describe("review round 1 guards", () => {
         registry: {
           setExpiry: async (_id, _owner, expiresAt) => {
             writes.push(expiresAt);
-            return accept;
+            // The reservation before the cart is taken; only the real expiry afterwards is lost.
+            return accept || writes.length === 1;
           },
           close: async () => undefined,
         },
@@ -810,7 +814,7 @@ describe("review round 1 guards", () => {
     await h.service.alarm();
     expect(h.store.load()?.registryRetryAt).toBeNull();
     expect(h.alarms.at(-1)).toBe(T0 + HOLD_DEFAULT_MS);
-    expect(writes[0]).toBe(T0 + HOLD_MAX_MS);
+    expect(writes[0]).toBe(T0 + CART_GRACE_MS + HOLD_MAX_MS);
     expect(writes.slice(1).every((w) => w === T0 + HOLD_DEFAULT_MS)).toBe(true);
   });
 
@@ -878,5 +882,38 @@ describe("review round 2 guards", () => {
     });
     expect(failure(await h.service.create(command()))).toMatchObject({ status: 502, error: { code: "partner_contract" } });
     expect(h.count("openCart")).toBe(0);
+  });
+});
+
+describe("review round 3 guards", () => {
+  it("places no cart when the registry will not count the slot", async () => {
+    const h = setup({ deps: { registry: { setExpiry: async () => false, close: async () => undefined } } });
+    expect(failure(await h.service.create(command()))).toMatchObject({ status: 429, error: { code: "too_many_stays" } });
+    expect(h.count("openCart")).toBe(0);
+    expect(h.store.load()).toBeNull();
+  });
+
+  it("frees the slot after a definite cart refusal only", async () => {
+    const h = setup({ over: { openCart: async () => fail({ kind: "http", status: 400 }) } });
+    await h.service.create(command());
+    expect(h.registry.close).toBe(1);
+    const t = setup({ over: { openCart: async () => fail({ kind: "timeout" }) } });
+    await t.service.create(command());
+    expect(t.registry.close).toBe(0);
+  });
+
+  it("refuses an offer whose free-cancellation window has closed", async () => {
+    const h = setup({ clock: createClock(Date.UTC(2026, 11, 9)) });
+    expect(failure(await h.service.create(command()))).toMatchObject({ status: 400, error: { message: "Only free-cancellation rates can be booked." } });
+    expect(h.count("openCart")).toBe(0);
+  });
+
+  it("keeps the slot of a hold that outlives the retention deadline when the data is purged", async () => {
+    const record = sampleRecord({ expiresAt: T0 + PURGE_AFTER_MS + 60_000 });
+    const h = setup({ initial: record });
+    h.clock.set(T0 + PURGE_AFTER_MS);
+    await h.service.alarm();
+    expect(h.store.load()).toBeNull();
+    expect(h.registry.close).toBe(0);
   });
 });

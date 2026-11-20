@@ -242,16 +242,28 @@ export function normalizeOptions(result: readonly unknown[], scope: FieldScope):
   const seen = new Set<string>();
   for (const raw of result) {
     const parsed = PartnerOptionSchema.safeParse(raw);
-    if (!parsed.success) continue;
+    if (!parsed.success) {
+      // A usable key whose controls (enabled, hotel condition) cannot be read might be mandatory: caching the form
+      // without it would leave the guest unable to supply it, so the list is refused instead.
+      const key = typeof raw === "object" && raw !== null ? (raw as { key?: unknown }).key : undefined;
+      if (typeof key === "string" && FIELD_KEY_PATTERN.test(key)) return contract("result");
+      continue;
+    }
     const entry = parsed.data;
     const key = entry.key;
-    if (!FIELD_KEY_PATTERN.test(key) || seen.has(key)) continue;
+    if (!FIELD_KEY_PATTERN.test(key)) continue;
     if (scope === "traveler" && RESERVED_TRAVELER_KEYS.includes(key)) continue;
     const hotel = entry.product_condition?.products?.hotel;
     if (entry.enabled === false || hotel?.enabled === false) continue;
-    seen.add(key);
     const importance = hotel?.importance ?? entry.importance;
     const required = typeof importance === "string" && importance.toLowerCase() === "mandatory";
+    if (seen.has(key)) {
+      // A repeated key keeps its first position; any definition that makes it mandatory makes it mandatory.
+      const first = out.find((f) => f.key === key);
+      if (first && required) first.required = true;
+      continue;
+    }
+    seen.add(key);
     const known = Object.hasOwn(KNOWN_FIELDS, key) ? KNOWN_FIELDS[key] : undefined;
     if (known) {
       const options = known.options ?? (COUNTRY_KEYS.has(key) ? COUNTRY_OPTIONS : undefined);

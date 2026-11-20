@@ -295,6 +295,8 @@ export function createFixtureClient(
     if (propertyId === TRIALS_HOTEL_ID) {
       return searchId === TRIALS_SEARCH_ID ? parseWith(PartnerRoomsDataSchema, data("rooms.trials.json")) : { data: [], meta: null };
     }
+    // The trials search listed only the trials hotel.
+    if (searchId === TRIALS_SEARCH_ID) return { data: [], meta: null };
     const rooms = parseWith(PartnerRoomsDataSchema, data("rooms.refundable.json"));
     const hotel = searchHotel(propertyId);
     return hotel ? roomsFor(rooms, hotel) : rooms;
@@ -425,7 +427,8 @@ export function createFixtureClient(
       const quoted = offerPrice(input.searchId, propertyId, input.offerId);
       const price = template.product?.price_info;
       const delta = (price?.total_amount ?? 0) - (price?.old_amount ?? price?.total_amount ?? 0);
-      const total = quoted === undefined ? price?.total_amount : Math.round((quoted + delta) * 100) / 100;
+      // Major units, rounded once by normalizeCart exactly as the rooms call's amounts are.
+      const total = quoted === undefined ? price?.total_amount : quoted + delta;
       const cart: PartnerCart = {
         ...template,
         shoppingId: `${FIXTURE_CART_PREFIX}${scenario}`,

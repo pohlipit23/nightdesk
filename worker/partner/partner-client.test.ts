@@ -392,3 +392,25 @@ describe("transport review round 2", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("transport review round 3", () => {
+  it("keeps a 404 or 422 status when the error body stalls, and salvages the context from a malformed error", async () => {
+    for (const status of [404, 422]) {
+      let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+      const stalled = new Response(new ReadableStream<Uint8Array>({ start(c) { body = c; } }), { status });
+      const { client, t } = setup([stalled]);
+      const pending = failureOf(client.setContact({ values: {} }, [], { language: "en-US", shoppingId: "shop-9" }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      t.fire();
+      body?.error(new Error("aborted"));
+      expect(await pending).toMatchObject({ kind: "http", status });
+    }
+    const malformed = Response.json({ message: null, httpStatus: "x", context: { upstream_error: "OfferExpired" } }, { status: 400 });
+    const { client } = setup([malformed]);
+    expect(await failureOf(client.openCart("h", { searchId: "s", offerId: "o" }, { language: "en-US" }))).toMatchObject({
+      kind: "http",
+      status: 400,
+      partnerError: { context: { upstream_error: "OfferExpired" } },
+    });
+  });
+});
