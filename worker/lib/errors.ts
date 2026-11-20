@@ -1,5 +1,11 @@
 import type { Context, ErrorHandler, MiddlewareHandler } from "hono";
-import type { ApiErrorBody, ApiErrorCode } from "../../shared/errors";
+import {
+  FIELD_ERROR_KEY_PATTERN,
+  MAX_FIELD_ERROR_MESSAGE,
+  MAX_FIELD_ERRORS,
+  type ApiErrorBody,
+  type ApiErrorCode,
+} from "../../shared/errors";
 import type { AppEnv } from "../index";
 
 export function newCorrelationId(): string {
@@ -27,19 +33,34 @@ export function catchAll(): MiddlewareHandler<AppEnv> {
   };
 }
 
+export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 410 | 429 | 500 | 502 | 504;
+
+// Keeps only entries the ApiError contract allows (key pattern, message length, at most 50), in order, so an error
+// body always passes ErrorBodySchema. Returns undefined when nothing is left.
+export function cleanFieldErrors(fields: Readonly<Record<string, string>> | undefined): Record<string, string> | undefined {
+  if (fields === undefined) return undefined;
+  const kept = Object.entries(fields)
+    .filter(([key, message]) => FIELD_ERROR_KEY_PATTERN.test(key) && message.length >= 1 && message.length <= MAX_FIELD_ERROR_MESSAGE)
+    .slice(0, MAX_FIELD_ERRORS);
+  return kept.length === 0 ? undefined : Object.fromEntries(kept);
+}
+
 export function errorResponse(
   c: Context<AppEnv>,
-  status: 400 | 401 | 403 | 404 | 429 | 500,
+  status: ErrorStatus,
   code: ApiErrorCode,
   message: string,
   retryAfter?: number,
+  fields?: Readonly<Record<string, string>>,
 ): Response {
   const id = c.get("correlationId") ?? newCorrelationId();
+  const cleaned = cleanFieldErrors(fields);
   const body: ApiErrorBody = {
     error: {
       code,
       message,
       ...(retryAfter === undefined ? {} : { retryAfter }),
+      ...(cleaned === undefined ? {} : { fields: cleaned }),
       correlationId: id,
     },
   };

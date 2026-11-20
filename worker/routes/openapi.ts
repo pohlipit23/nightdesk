@@ -4,6 +4,16 @@ import { RoomsQuerySchema, RoomsResponseSchema } from "../../shared/schemas/offe
 import { PlacesQuerySchema, PlacesResponseSchema } from "../../shared/schemas/place";
 import { ImagesQuerySchema, ImagesResponseSchema, PropertyContentSchema } from "../../shared/schemas/property";
 import { SearchPageSchema, SearchRequestShape, StreamFrameSchema } from "../../shared/schemas/search";
+import {
+  AcknowledgePriceRequestSchema,
+  CreateStayRequestSchema,
+  FieldsResponseSchema,
+  PrebookRequestSchema,
+  SaveContactRequestSchema,
+  SaveTravelersRequestSchema,
+  STAY_ID_PATTERN,
+  StayViewSchema,
+} from "../../shared/schemas/stay";
 
 // Zod 4 ships z.toJSONSchema, so the document comes straight from the route schemas with no extra package.
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -47,6 +57,7 @@ const headers: Record<string, Json> = {
   RetryAfter: { description: "Whole seconds to wait, equal to `error.retryAfter`.", schema: { type: "integer", minimum: 1 } },
   NightDeskFixture: { description: "`1` when the response was served from synthetic fixtures instead of the partner API.", schema: { type: "string", const: "1" } },
   NightDeskStale: { description: "`1` when cached property content past its 24 hour freshness is served because the partner API is failing.", schema: { type: "string", const: "1" } },
+  StayNoStore: { description: "Always `no-store` on every stay response, success or error.", schema: { type: "string", const: "no-store" } },
 };
 
 function error(description: string, extraHeaders: Record<string, Json> = {}): Json {
@@ -78,10 +89,104 @@ function responses(name: string, extra: Record<string, Json> = {}, okHeaders: Re
   return { "200": ok(name, okHeaders), ...errorResponses, ...extra };
 }
 
-const jsonBody = (name: string): Json => ({
-  required: true,
+const jsonBody = (name: string, required = true): Json => ({
+  required,
   content: { "application/json": { schema: { $ref: `#/components/schemas/${name}` } } },
 });
+
+function stayIdParameter(): Json {
+  return { name: "id", in: "path", required: true, schema: { type: "string", pattern: STAY_ID_PATTERN.source } };
+}
+
+// Stay routes: every response is no-store, success bodies are {data}, and the error set is per route.
+function stayResponses(name: string, okStatus: "200" | "201", errors: Record<string, string>): Json {
+  const out: Record<string, Json> = {
+    [okStatus]: {
+      description: "Success",
+      headers: { "Cache-Control": ref("StayNoStore"), "X-Night-Desk-Fixture": ref("NightDeskFixture") },
+      content: {
+        "application/json": { schema: { type: "object", required: ["data"], properties: { data: { $ref: `#/components/schemas/${name}` } } } },
+      },
+    },
+    "401": error("session_required"),
+    "500": error("internal"),
+  };
+  for (const [status, codes] of Object.entries(errors)) {
+    out[status] = error(codes, status === "429" ? { "Retry-After": ref("RetryAfter") } : {});
+  }
+  return out;
+}
+
+const STAY_CALL_ERRORS = {
+  "404": "not_found",
+  "409": "invalid_state",
+  "429": "rate_limited",
+  "502": "partner_unavailable or partner_contract",
+  "504": "partner_timeout",
+};
+
+function stayPaths(): Record<string, Json> {
+  const id = [stayIdParameter()];
+  return {
+    "/api/stays": {
+      post: {
+        operationId: "createStay",
+        requestBody: jsonBody("CreateStayRequest"),
+        responses: stayResponses("StayView", "201", {
+          "400": "invalid_request",
+          "409": "offer_unavailable",
+          "410": "search_expired",
+          "429": "too_many_stays or rate_limited",
+          "502": "partner_unavailable or partner_contract",
+          "504": "partner_timeout",
+        }),
+      },
+    },
+    "/api/stays/{id}": {
+      get: { operationId: "getStay", parameters: id, responses: stayResponses("StayView", "200", { "404": "not_found", "429": "rate_limited" }) },
+    },
+    "/api/stays/{id}/fields": {
+      get: { operationId: "getStayFields", parameters: id, responses: stayResponses("FieldsResponse", "200", STAY_CALL_ERRORS) },
+    },
+    "/api/stays/{id}/travelers": {
+      put: {
+        operationId: "saveTravelers",
+        parameters: id,
+        requestBody: jsonBody("SaveTravelersRequest"),
+        responses: stayResponses("StayView", "200", { "400": "invalid_request, with fields", ...STAY_CALL_ERRORS }),
+      },
+    },
+    "/api/stays/{id}/contact": {
+      put: {
+        operationId: "saveContact",
+        parameters: id,
+        requestBody: jsonBody("SaveContactRequest"),
+        responses: stayResponses("StayView", "200", { "400": "invalid_request, with fields", ...STAY_CALL_ERRORS }),
+      },
+    },
+    "/api/stays/{id}/prebook": {
+      post: {
+        operationId: "prebook",
+        parameters: id,
+        requestBody: jsonBody("PrebookRequest", false),
+        responses: stayResponses("StayView", "200", { "400": "invalid_request", ...STAY_CALL_ERRORS }),
+      },
+    },
+    "/api/stays/{id}/acknowledge-price": {
+      post: {
+        operationId: "acknowledgePrice",
+        parameters: id,
+        requestBody: jsonBody("AcknowledgePriceRequest"),
+        responses: stayResponses("StayView", "200", {
+          "400": "invalid_request",
+          "404": "not_found",
+          "409": "invalid_state",
+          "429": "rate_limited",
+        }),
+      },
+    },
+  };
+}
 
 // Built in a fixed order from constants only, so two builds are byte-identical.
 export function buildOpenApiDocument(): Json {
@@ -94,6 +199,13 @@ export function buildOpenApiDocument(): Json {
     SearchPage: schemaOf(SearchPageSchema, "output"),
     SearchRequest: schemaOf(SearchRequestShape, "input"),
     StreamFrame: schemaOf(StreamFrameSchema, "output"),
+    AcknowledgePriceRequest: schemaOf(AcknowledgePriceRequestSchema, "input"),
+    CreateStayRequest: schemaOf(CreateStayRequestSchema, "input"),
+    FieldsResponse: schemaOf(FieldsResponseSchema, "output"),
+    PrebookRequest: schemaOf(PrebookRequestSchema, "input"),
+    SaveContactRequest: schemaOf(SaveContactRequestSchema, "input"),
+    SaveTravelersRequest: schemaOf(SaveTravelersRequestSchema, "input"),
+    StayView: schemaOf(StayViewSchema, "output"),
   };
   const paths: Record<string, Json> = {
     "/api/places": {
@@ -137,6 +249,7 @@ export function buildOpenApiDocument(): Json {
         responses: responses("RoomsResponse", { "410": error("search_expired") }),
       },
     },
+    ...stayPaths(),
   };
   return canonical({
     openapi: "3.1.0",

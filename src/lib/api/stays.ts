@@ -1,0 +1,71 @@
+// The typed client for /api/stays. Brief 05's room door calls createStay; the ledger and payment page call the rest.
+// Every function unwraps {data}, parses it with the shared schema and throws ApiClientError on failure:
+// err.body.fields carries the field map, err.body.retryAfter the countdown.
+import type { ZodType } from "zod";
+import type { Money } from "../../../shared/schemas/search";
+import {
+  FieldsResponseSchema,
+  StayViewSchema,
+  type Contact,
+  type CreateStayRequest,
+  type FieldDef,
+  type StayView,
+  type Traveler,
+} from "../../../shared/schemas/stay";
+import { ApiClientError, apiFetch as defaultApiFetch } from "./client";
+
+/** Brief 05's CreateStayInput: exactly the POST /api/stays body. */
+export type CreateStayInput = CreateStayRequest;
+
+type ApiFetch = <T>(path: string, init?: RequestInit) => Promise<T>;
+
+const JSON_HEADERS = { "content-type": "application/json" };
+
+function unwrap<T>(schema: ZodType<T>, body: unknown): T {
+  const data = typeof body === "object" && body !== null ? (body as { data?: unknown }).data : undefined;
+  const parsed = schema.safeParse(data);
+  if (!parsed.success) {
+    throw new ApiClientError({ code: "internal", message: "Unexpected response.", correlationId: "unknown" }, 500);
+  }
+  return parsed.data;
+}
+
+const stayPath = (id: string, rest = "") => `/api/stays/${encodeURIComponent(id)}${rest}`;
+
+export function createStaysApi(apiFetch: ApiFetch = defaultApiFetch) {
+  const send = async <T>(schema: ZodType<T>, path: string, init?: RequestInit): Promise<T> =>
+    unwrap(schema, await apiFetch<unknown>(path, init));
+  const write = (method: string, body: unknown): RequestInit => ({ method, headers: JSON_HEADERS, body: JSON.stringify(body) });
+
+  return {
+    /** POST /api/stays. Places the supplier hold, so call it only from an explicit guest action. */
+    createStay: (input: CreateStayInput): Promise<StayView> => send(StayViewSchema, "/api/stays", write("POST", input)),
+
+    getStay: (id: string, signal?: AbortSignal): Promise<StayView> =>
+      send(StayViewSchema, stayPath(id), signal === undefined ? undefined : { signal }),
+
+    getStayFields: async (id: string): Promise<FieldDef[]> => (await send(FieldsResponseSchema, stayPath(id, "/fields"))).fields,
+
+    saveTravelers: (id: string, travelers: Traveler[]): Promise<StayView> =>
+      send(StayViewSchema, stayPath(id, "/travelers"), write("PUT", { travelers })),
+
+    saveContact: (id: string, contact: Contact): Promise<StayView> =>
+      send(StayViewSchema, stayPath(id, "/contact"), write("PUT", { values: contact.values })),
+
+    prebook: (id: string): Promise<StayView> => send(StayViewSchema, stayPath(id, "/prebook"), write("POST", {})),
+
+    acknowledgePrice: (id: string, total: Money): Promise<StayView> =>
+      send(StayViewSchema, stayPath(id, "/acknowledge-price"), write("POST", { total })),
+  };
+}
+
+export type StaysApi = ReturnType<typeof createStaysApi>;
+
+const api = createStaysApi();
+export const createStay = api.createStay;
+export const getStay = api.getStay;
+export const getStayFields = api.getStayFields;
+export const saveTravelers = api.saveTravelers;
+export const saveContact = api.saveContact;
+export const prebook = api.prebook;
+export const acknowledgePrice = api.acknowledgePrice;

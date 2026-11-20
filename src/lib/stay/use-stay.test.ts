@@ -1,0 +1,154 @@
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { StayView } from "../../../shared/schemas/stay";
+import { createClock, createFakeTimers } from "../../../shared/testing/helpers";
+import { SAMPLE_STAY_ID, sampleStayView } from "../../../shared/testing/stay-view";
+import { ApiClientError } from "../api/client";
+import { useStay, type UseStayDeps } from "./use-stay";
+
+const T0 = Date.UTC(2026, 10, 20, 12);
+const IN_30_MIN = new Date(T0 + 30 * 60_000).toISOString();
+
+function apiError(status: number, code: string, retryAfter?: number): ApiClientError {
+  return new ApiClientError({ code: code as never, message: "m", correlationId: "c", ...(retryAfter === undefined ? {} : { retryAfter }) }, status);
+}
+
+function setup(responses: Array<StayView | Error>, id = SAMPLE_STAY_ID) {
+  const clock = createClock(T0);
+  const timers = createFakeTimers(clock);
+  const queue = [...responses];
+  const getStay = vi.fn(async (...args: [string, AbortSignal?]) => {
+    void args;
+    const next = queue.shift();
+    if (next === undefined) throw new Error("unexpected getStay");
+    if (next instanceof Error) throw next;
+    return next;
+  });
+  const deps: UseStayDeps = { now: clock.now, getStay, timers };
+  const hook = renderHook(({ stayId }) => useStay(stayId, deps), { initialProps: { stayId: id } });
+  return { clock, timers, getStay, hook, queue };
+}
+
+afterEach(() => vi.restoreAllMocks());
+
+describe("useStay", () => {
+  it("starts loading, then routes by state", async () => {
+    const { hook, getStay } = setup([sampleStayView({ state: "travelers_saved", expiresAt: IN_30_MIN })]);
+    expect(hook.result.current.status).toBe("loading");
+    expect(hook.result.current.view).toBeNull();
+    await waitFor(() => expect(hook.result.current.status).toBe("ledger"));
+    expect(hook.result.current.view?.state).toBe("travelers_saved");
+    expect(getStay).toHaveBeenCalledWith(SAMPLE_STAY_ID, expect.any(AbortSignal));
+  });
+
+  it.each([
+    ["ready_for_payment", "payment"],
+    ["price_changed", "price"],
+    ["expired", "lapse"],
+    ["failed", "lapse"],
+  ] as const)("routes %s to %s", async (state, route) => {
+    const { hook } = setup([sampleStayView({ state, expiresAt: IN_30_MIN })]);
+    await waitFor(() => expect(hook.result.current.status).toBe(route));
+  });
+
+  it("treats a 404 as not_found", async () => {
+    const { hook } = setup([apiError(404, "not_found")]);
+    await waitFor(() => expect(hook.result.current.status).toBe("not_found"));
+    expect(hook.result.current.view).toBeNull();
+  });
+
+  it("reports other failures with their kind, and refresh recovers", async () => {
+    const { hook } = setup([apiError(429, "rate_limited", 8), sampleStayView({ expiresAt: IN_30_MIN })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("error"));
+    expect(hook.result.current.error).toEqual({ kind: "rate_limited", retryAfter: 8 });
+    await act(() => hook.result.current.refresh());
+    expect(hook.result.current.status).toBe("ledger");
+    expect(hook.result.current.error).toBeNull();
+  });
+
+  it("lapses at expiresAt on the injected clock and re-reads the stay", async () => {
+    const { hook, timers, getStay } = setup([
+      sampleStayView({ state: "ready_for_payment", expiresAt: IN_30_MIN }),
+      sampleStayView({ state: "expired", expiresAt: IN_30_MIN }),
+    ]);
+    await waitFor(() => expect(hook.result.current.status).toBe("payment"));
+    act(() => timers.advance(30 * 60_000 - 1));
+    expect(hook.result.current.status).toBe("payment");
+    act(() => timers.advance(1));
+    expect(hook.result.current.status).toBe("lapse");
+    await waitFor(() => expect(hook.result.current.view?.state).toBe("expired"));
+    expect(hook.result.current.status).toBe("lapse");
+    expect(getStay).toHaveBeenCalledTimes(2);
+    expect(timers.pending()).toBe(0);
+  });
+
+  it("stays lapsed when the server has not caught up yet", async () => {
+    const { hook, timers } = setup([sampleStayView({ expiresAt: IN_30_MIN }), sampleStayView({ expiresAt: IN_30_MIN })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("ledger"));
+    act(() => timers.advance(30 * 60_000));
+    await waitFor(() => expect(hook.result.current.view).not.toBeNull());
+    await act(async () => {});
+    expect(hook.result.current.status).toBe("lapse");
+    expect(timers.pending()).toBe(0);
+  });
+
+  it("is lapsed at once when the hold already passed on load", async () => {
+    const { hook, timers } = setup([sampleStayView({ expiresAt: new Date(T0 - 1).toISOString() })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("lapse"));
+    expect(timers.pending()).toBe(0);
+  });
+
+  it("sets no lapse timer for terminal states", async () => {
+    const { hook, timers } = setup([sampleStayView({ state: "failed", failure: "room_unavailable", expiresAt: IN_30_MIN })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("lapse"));
+    expect(timers.pending()).toBe(0);
+  });
+
+  it("apply takes a mutation result and wins over a read still in flight", async () => {
+    const { hook, getStay } = setup([sampleStayView({ expiresAt: IN_30_MIN })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("ledger"));
+    let release: (v: StayView) => void = () => {};
+    getStay.mockImplementationOnce(() => new Promise<StayView>((resolve) => (release = resolve)));
+    let pending: Promise<void> = Promise.resolve();
+    act(() => {
+      pending = hook.result.current.refresh();
+    });
+    act(() => hook.result.current.apply(sampleStayView({ state: "ready_for_payment", expiresAt: IN_30_MIN })));
+    expect(hook.result.current.status).toBe("payment");
+    await act(async () => {
+      release(sampleStayView({ state: "held", expiresAt: IN_30_MIN }));
+      await pending;
+    });
+    expect(hook.result.current.status).toBe("payment");
+  });
+
+  it("ignores a view for another stay", async () => {
+    const { hook } = setup([sampleStayView({ expiresAt: IN_30_MIN })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("ledger"));
+    act(() => hook.result.current.apply(sampleStayView({ stayId: "ffffffff-2222-4333-8444-555555555555", state: "expired" })));
+    expect(hook.result.current.status).toBe("ledger");
+  });
+
+  it("aborts the old read and loads the new stay when the id changes", async () => {
+    const other = "ffffffff-2222-4333-8444-555555555555";
+    const { hook, getStay, queue } = setup([sampleStayView({ expiresAt: IN_30_MIN })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("ledger"));
+    queue.push(sampleStayView({ stayId: other, state: "ready_for_payment", expiresAt: IN_30_MIN }));
+    hook.rerender({ stayId: other });
+    expect(hook.result.current.status).toBe("loading");
+    await waitFor(() => expect(hook.result.current.status).toBe("payment"));
+    const firstSignal = getStay.mock.calls[0]?.[1];
+    expect(firstSignal?.aborted).toBe(true);
+  });
+
+  it("writes nothing to storage or history", async () => {
+    const setItem = vi.spyOn(Storage.prototype, "setItem");
+    const push = vi.spyOn(history, "pushState");
+    const replace = vi.spyOn(history, "replaceState");
+    const { hook } = setup([sampleStayView({ expiresAt: IN_30_MIN, travelers: [{ room: 0, type: "adult", values: { first_name: "Ada" } }] })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("ledger"));
+    expect(setItem).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+    expect(replace).not.toHaveBeenCalled();
+  });
+});

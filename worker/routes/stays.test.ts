@@ -1,0 +1,352 @@
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import type { ApiErrorBody } from "../../shared/errors";
+import { ErrorBodySchema } from "../../shared/schemas/errors-body";
+import { StayViewSchema, type StayView } from "../../shared/schemas/stay";
+import { createClock } from "../../shared/testing/helpers";
+import { SAMPLE_STAY_ID, sampleStayView } from "../../shared/testing/stay-view";
+import { createApp } from "../index";
+import { bindSearchId } from "../lib/search-binding";
+import { COOKIE_NAME, sessionDigest, signSession, type Env } from "../lib/session";
+import { registryName, type CreateStayCommand, type StayResult, type StaySessionApi } from "../stay/api";
+import { PROVISIONAL_HOLD_MS } from "../stay/registry-core";
+import { buildOpenApiDocument } from "./openapi";
+import { SECRET, stubEnv } from "./test-utils";
+
+const T0 = Date.UTC(2026, 10, 20, 12);
+const STAY_PATHS = ["/api/stays/{id}", "/api/stays/{id}/fields", "/api/stays/{id}/travelers", "/api/stays/{id}/contact", "/api/stays/{id}/prebook", "/api/stays/{id}/acknowledge-price"];
+
+const errorOf = async (res: Response) => ((await res.json()) as ApiErrorBody).error;
+
+function newSid(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// A namespace that fails the test if a route reaches for a Durable Object.
+const untouchable = {
+  idFromName() {
+    throw new Error("Durable Object touched");
+  },
+  get() {
+    throw new Error("Durable Object touched");
+  },
+} as unknown as DurableObjectNamespace;
+
+interface FakeStay {
+  ns: DurableObjectNamespace;
+  names: string[];
+  calls: { method: string; args: unknown[] }[];
+}
+
+function fakeStay(impl: Partial<StaySessionApi>): FakeStay {
+  const names: string[] = [];
+  const calls: FakeStay["calls"] = [];
+  const stub = new Proxy(
+    {},
+    {
+      get(_t, method: string) {
+        return async (...args: unknown[]) => {
+          calls.push({ method, args });
+          const fn = (impl as Record<string, (...a: unknown[]) => Promise<unknown>>)[method];
+          if (!fn) throw new Error(`no fake for ${method}`);
+          return fn(...args);
+        };
+      },
+    },
+  );
+  const ns = {
+    idFromName(name: string) {
+      names.push(name);
+      return { name };
+    },
+    get() {
+      return stub;
+    },
+  } as unknown as DurableObjectNamespace;
+  return { ns, names, calls };
+}
+
+const ok = (data: StayView, status: 200 | 201 = 200): StayResult => ({ ok: true, status, data, fixture: true });
+
+function harness(over: Partial<Env> = {}, sid = newSid()) {
+  const clock = createClock(T0);
+  const nowSec = Math.floor(T0 / 1000);
+  let n = 0;
+  const ids = ["11111111-2222-4333-8444-555555555555", "21111111-2222-4333-8444-555555555555", "31111111-2222-4333-8444-555555555555", "41111111-2222-4333-8444-555555555555", "51111111-2222-4333-8444-555555555555"];
+  const app = createApp({ now: () => nowSec, clock, uuid: () => ids[n++ % ids.length] ?? "" });
+  const e = stubEnv(over);
+  async function request(method: string, path: string, body?: unknown, raw?: string): Promise<Response> {
+    const cookie = `${COOKIE_NAME}=${await signSession({ sid, iat: nowSec }, SECRET)}`;
+    const init: RequestInit = { method, headers: { Cookie: cookie, "content-type": "application/json" } };
+    if (raw !== undefined) init.body = raw;
+    else if (body !== undefined) init.body = JSON.stringify(body);
+    return app.request(`https://example.com${path}`, init, e);
+  }
+  return { sid, clock, request };
+}
+
+async function createBody(sid: string, over: Record<string, unknown> = {}) {
+  return {
+    propertyId: "nd-h-1001",
+    searchId: await bindSearchId("nd-search-0001", sid, SECRET),
+    offerId: "nd-offer-1",
+    search: { checkIn: "2026-12-10", checkOut: "2026-12-12", rooms: [{ adults: 2, children: [] }], currency: "USD" },
+    ...over,
+  };
+}
+
+async function registryFor(sid: string) {
+  const ns = env.STAY_REGISTRY;
+  return ns.get(ns.idFromName(registryName(await sessionDigest(sid))));
+}
+
+describe("paths that never reach a stay object", () => {
+  it.each([
+    ["an unknown top-level key", { extra: 1 }],
+    ["an unknown search key", { search: { checkIn: "2026-12-10", checkOut: "2026-12-12", rooms: [{ adults: 2, children: [] }], currency: "USD", sort: "x" } }],
+    ["a missing currency", { search: { checkIn: "2026-12-10", checkOut: "2026-12-12", rooms: [{ adults: 2, children: [] }] } }],
+    ["an unsupported currency", { search: { checkIn: "2026-12-10", checkOut: "2026-12-12", rooms: [{ adults: 2, children: [] }], currency: "XYZ" } }],
+    ["check-out before check-in", { search: { checkIn: "2026-12-12", checkOut: "2026-12-10", rooms: [{ adults: 2, children: [] }], currency: "USD" } }],
+    ["no rooms", { search: { checkIn: "2026-12-10", checkOut: "2026-12-12", rooms: [], currency: "USD" } }],
+  ])("POST /api/stays rejects %s with 400 and no-store", async (_name, over) => {
+    const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+    const res = await h.request("POST", "/api/stays", await createBody(h.sid, over));
+    expect(res.status).toBe(400);
+    expect((await errorOf(res)).code).toBe("invalid_request");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("POST /api/stays rejects a body that is not JSON", async () => {
+    const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+    const res = await h.request("POST", "/api/stays", undefined, "{not json");
+    expect(res.status).toBe(400);
+  });
+
+  it("answers 410 search_expired for a search id this session was not given", async () => {
+    const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+    for (const searchId of ["nd-search-0001", await bindSearchId("nd-search-0001", newSid(), SECRET)]) {
+      const res = await h.request("POST", "/api/stays", await createBody(h.sid, { searchId }));
+      expect(res.status).toBe(410);
+      expect((await errorOf(res)).code).toBe("search_expired");
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+    }
+  });
+
+  const routes: [string, (id: string) => string, unknown][] = [
+    ["GET", (id) => `/api/stays/${id}`, undefined],
+    ["GET", (id) => `/api/stays/${id}/fields`, undefined],
+    ["PUT", (id) => `/api/stays/${id}/travelers`, { travelers: [{ room: 0, type: "adult", values: {} }] }],
+    ["PUT", (id) => `/api/stays/${id}/contact`, { values: {} }],
+    ["POST", (id) => `/api/stays/${id}/prebook`, {}],
+    ["POST", (id) => `/api/stays/${id}/acknowledge-price`, { total: { amount: 1, currency: "USD" } }],
+  ];
+
+  it.each(["not-a-uuid", SAMPLE_STAY_ID.toUpperCase(), `${SAMPLE_STAY_ID}0`, "00000000-0000-0000-0000-00000000000g"])(
+    "answers 404 not_found for the malformed id %s on every stay route",
+    async (id) => {
+      const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+      for (const [method, path, body] of routes) {
+        const res = await h.request(method, path(encodeURIComponent(id)), body);
+        expect(res.status, `${method} ${path(id)}`).toBe(404);
+        expect((await errorOf(res)).code).toBe("not_found");
+        expect(res.headers.get("Cache-Control")).toBe("no-store");
+      }
+    },
+  );
+
+  it.each([
+    ["PUT", "travelers", { travelers: [{ room: 0, type: "adult", values: {}, shoppingId: "x" }] }],
+    ["PUT", "travelers", { travelers: [] }],
+    ["PUT", "travelers", { travelers: [{ room: 0, type: "adult", values: { "First Name": "x" } }] }],
+    ["PUT", "contact", { values: { email: "x".repeat(255) } }],
+    ["PUT", "contact", { values: Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`k${i}`, "v"])) }],
+    ["POST", "prebook", { go: true }],
+    ["POST", "acknowledge-price", { total: { amount: 1.5, currency: "USD" } }],
+  ])("%s %s rejects a body outside the schema with 400", async (method, path, body) => {
+    const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+    const res = await h.request(method, `/api/stays/${SAMPLE_STAY_ID}/${path}`, body);
+    expect(res.status).toBe(400);
+    expect((await errorOf(res)).code).toBe("invalid_request");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("answers 429 too_many_stays with Retry-After when three stays are open, and calls no stay object", async () => {
+    const sid = newSid();
+    const registry = await registryFor(sid);
+    for (const id of ["a", "b", "c"]) expect(await registry.reserve(id, T0)).toEqual({ ok: true });
+    await registry.setExpiry("b", T0 + 90_500, T0);
+    const h = harness({ STAY_SESSION: untouchable }, sid);
+    const res = await h.request("POST", "/api/stays", await createBody(sid));
+    expect(res.status).toBe(429);
+    const error = await errorOf(res);
+    expect(error.code).toBe("too_many_stays");
+    expect(error.retryAfter).toBe(91);
+    expect(res.headers.get("Retry-After")).toBe("91");
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(ErrorBodySchema.safeParse({ error }).success).toBe(true);
+  });
+
+  it("requires a session", async () => {
+    const res = await createApp().request("https://example.com/api/stays", { method: "POST", body: "{}" }, stubEnv());
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("create against the stay object interface", () => {
+  it("creates a stay: owner digest and unbound search id to the object, 201, fixture mark, slot kept until the hold lapses", async () => {
+    const sid = newSid();
+    const view = sampleStayView({ stayId: "11111111-2222-4333-8444-555555555555", expiresAt: new Date(T0 + 30 * 60_000).toISOString() });
+    const stay = fakeStay({ create: async () => ok(view, 201) });
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    const res = await h.request("POST", "/api/stays", await createBody(sid));
+    expect(res.status).toBe(201);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(res.headers.get("X-Night-Desk-Fixture")).toBe("1");
+    expect(StayViewSchema.parse(((await res.json()) as { data: unknown }).data)).toEqual(view);
+
+    expect(stay.names).toEqual(["11111111-2222-4333-8444-555555555555"]);
+    const cmd = stay.calls[0]?.args[0] as CreateStayCommand;
+    expect(cmd.ownerDigest).toBe(await sessionDigest(sid));
+    expect(cmd.ownerDigest).not.toContain(sid);
+    expect(cmd.partnerSearchId).toBe("nd-search-0001");
+    expect(cmd.stayId).toBe("11111111-2222-4333-8444-555555555555");
+    expect(cmd.correlationId).toBe(res.headers.get("X-Correlation-Id"));
+
+    // The slot now lasts until the hold's expiry, not the provisional two minutes.
+    const registry = await registryFor(sid);
+    for (const id of ["x", "y"]) expect(await registry.reserve(id, T0 + PROVISIONAL_HOLD_MS + 1)).toEqual({ ok: true });
+    expect(await registry.reserve("z", T0 + PROVISIONAL_HOLD_MS + 1)).toMatchObject({ ok: false });
+  });
+
+  it("releases the slot when the create fails, so failures never exhaust the session", async () => {
+    const sid = newSid();
+    const stay = fakeStay({
+      create: async () => ({ ok: false, status: 409, error: { code: "offer_unavailable", message: "That room is no longer available.", correlationId: "x" } }),
+    });
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    for (let i = 0; i < 4; i += 1) {
+      const res = await h.request("POST", "/api/stays", await createBody(sid));
+      expect(res.status).toBe(409);
+      const error = await errorOf(res);
+      expect(error.code).toBe("offer_unavailable");
+      expect(error.correlationId).toBe(res.headers.get("X-Correlation-Id"));
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+    }
+    expect(stay.calls).toHaveLength(4);
+  });
+
+  it("releases the slot and answers 500 when the stay object throws", async () => {
+    const sid = newSid();
+    const stay = fakeStay({
+      create: async () => {
+        throw new Error("object reset");
+      },
+    });
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    for (let i = 0; i < 4; i += 1) {
+      const res = await h.request("POST", "/api/stays", await createBody(sid));
+      expect(res.status).toBe(500);
+      expect((await errorOf(res)).code).toBe("internal");
+    }
+  });
+
+  it("never sends a view with keys outside the shared schema", async () => {
+    const leaky = { ...sampleStayView(), shoppingId: "nd-fixture-cart.happy" } as unknown as StayView;
+    const stay = fakeStay({ get: async () => ok(leaky) });
+    const h = harness({ STAY_SESSION: stay.ns });
+    const res = await h.request("GET", `/api/stays/${SAMPLE_STAY_ID}`);
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain("nd-fixture-cart");
+  });
+});
+
+describe("routes over the stay object interface", () => {
+  it("passes the owner digest, body and correlation id, and wraps fields", async () => {
+    const view = sampleStayView();
+    const stay = fakeStay({
+      get: async () => ok(view),
+      fields: async () => ({ ok: true, status: 200, data: [{ key: "first_name", label: "Given name", scope: "traveler", required: true, type: "text", maxLength: 60, autocomplete: "given-name" }], fixture: false }),
+      saveTravelers: async () => ok(view),
+      saveContact: async () => ok(view),
+      prebook: async () => ok(view),
+      acknowledge: async () => ok(view),
+    });
+    const h = harness({ STAY_SESSION: stay.ns });
+    const owner = await sessionDigest(h.sid);
+    const base = `/api/stays/${SAMPLE_STAY_ID}`;
+
+    const fields = await h.request("GET", `${base}/fields`);
+    expect(fields.status).toBe(200);
+    expect(fields.headers.get("X-Night-Desk-Fixture")).toBeNull();
+    expect(((await fields.json()) as { data: { fields: unknown[] } }).data.fields).toHaveLength(1);
+
+    const responses = [
+      await h.request("GET", base),
+      await h.request("PUT", `${base}/travelers`, { travelers: [{ room: 0, type: "adult", values: { first_name: "Ada" } }] }),
+      await h.request("PUT", `${base}/contact`, { values: { email: "ada@example.test" } }),
+      await h.request("POST", `${base}/prebook`, undefined, ""),
+      await h.request("POST", `${base}/prebook`, {}),
+      await h.request("POST", `${base}/acknowledge-price`, { total: { amount: 48600, currency: "USD" } }),
+    ];
+    for (const res of responses) {
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+    }
+    expect(new Set(stay.names)).toEqual(new Set([SAMPLE_STAY_ID]));
+    expect(stay.calls.map((c) => c.method)).toEqual(["fields", "get", "saveTravelers", "saveContact", "prebook", "prebook", "acknowledge"]);
+    for (const call of stay.calls) expect(call.args[0]).toBe(owner);
+    expect(stay.calls[2]?.args[1]).toEqual({ travelers: [{ room: 0, type: "adult", values: { first_name: "Ada" } }] });
+    expect(stay.calls[2]?.args[2]).toBe(responses[1]?.headers.get("X-Correlation-Id"));
+  });
+
+  it("passes field errors and Retry-After through the error envelope", async () => {
+    const stay = fakeStay({
+      saveContact: async () => ({
+        ok: false,
+        status: 400,
+        error: { code: "invalid_request", message: "Check the marked details.", fields: { "c.email": "Enter a valid email address", "not a key": "dropped" }, correlationId: "x" },
+      }),
+      prebook: async () => ({ ok: false, status: 429, error: { code: "rate_limited", message: "Too many requests.", correlationId: "x" }, retryAfter: 8 }),
+      get: async () => ({ ok: false, status: 404, error: { code: "not_found", message: "No such door on this floor.", correlationId: "x" } }),
+    });
+    const h = harness({ STAY_SESSION: stay.ns });
+    const base = `/api/stays/${SAMPLE_STAY_ID}`;
+
+    const rejected = await h.request("PUT", `${base}/contact`, { values: { email: "nope" } });
+    expect(rejected.status).toBe(400);
+    const body = (await rejected.json()) as ApiErrorBody;
+    expect(ErrorBodySchema.safeParse(body).success).toBe(true);
+    expect(body.error.fields).toEqual({ "c.email": "Enter a valid email address" });
+    expect(JSON.stringify(body)).not.toContain("nope");
+
+    const busy = await h.request("POST", `${base}/prebook`);
+    expect(busy.status).toBe(429);
+    expect(busy.headers.get("Retry-After")).toBe("8");
+    expect((await errorOf(busy)).retryAfter).toBe(8);
+
+    const gone = await h.request("GET", base);
+    expect(gone.status).toBe(404);
+    expect(gone.headers.get("Cache-Control")).toBe("no-store");
+  });
+});
+
+describe("OpenAPI", () => {
+  it("lists the seven stay routes with their methods", () => {
+    const doc = buildOpenApiDocument() as { paths: Record<string, Record<string, unknown>>; components: { schemas: Record<string, unknown> } };
+    expect(Object.keys(doc.paths["/api/stays"] ?? {})).toEqual(["post"]);
+    const methods: Record<string, string> = {
+      "/api/stays/{id}": "get",
+      "/api/stays/{id}/fields": "get",
+      "/api/stays/{id}/travelers": "put",
+      "/api/stays/{id}/contact": "put",
+      "/api/stays/{id}/prebook": "post",
+      "/api/stays/{id}/acknowledge-price": "post",
+    };
+    for (const path of STAY_PATHS) expect(Object.keys(doc.paths[path] ?? {})).toEqual([methods[path]]);
+    for (const name of ["StayView", "CreateStayRequest", "SaveTravelersRequest", "SaveContactRequest", "AcknowledgePriceRequest", "FieldsResponse"]) {
+      expect(doc.components.schemas).toHaveProperty(name);
+    }
+    const create = (doc.paths["/api/stays"]?.post as { responses: Record<string, unknown> }).responses;
+    expect(Object.keys(create)).toEqual(expect.arrayContaining(["201", "400", "409", "410", "429"]));
+  });
+});

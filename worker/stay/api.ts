@@ -1,0 +1,70 @@
+// The RPC contracts between the stay routes and the two Durable Objects. Plain serializable values only: the routes
+// turn results into HTTP responses, the objects never see a Request.
+import type { ApiError } from "../../shared/errors";
+import type {
+  AcknowledgePriceRequest,
+  CreateStayRequest,
+  FieldDef,
+  SaveContactRequest,
+  SaveTravelersRequest,
+  StayView,
+} from "../../shared/schemas/stay";
+
+export interface CreateStayCommand {
+  /** Fresh crypto.randomUUID(); the StaySession object is addressed by idFromName(stayId). */
+  stayId: string;
+  /** SHA-256 hex of the session id (sessionDigest). The raw sid never reaches the object. */
+  ownerDigest: string;
+  /** The partner's search id, unbound from request.searchId by the route. */
+  partnerSearchId: string;
+  /** The validated request as the browser sent it, including the session-bound searchId. */
+  request: CreateStayRequest;
+  correlationId: string;
+}
+
+export type StayOkStatus = 200 | 201;
+export type StayErrorStatus = 400 | 404 | 409 | 410 | 429 | 500 | 502 | 504;
+
+export type StayResult<T = StayView> =
+  | { ok: true; status: StayOkStatus; data: T; fixture: boolean }
+  | {
+      ok: false;
+      status: StayErrorStatus;
+      /** code, message, optional fields and retryAfter; the route re-stamps the correlation id of the request. */
+      error: ApiError;
+      retryAfter?: number;
+      fixture?: boolean;
+    };
+
+/**
+ * One StaySession object per stay. `owner` is always the caller's session digest; a mismatch answers 404
+ * `not_found` exactly as an unknown stay does (R06.1.3). `correlationId` ties partner call logs and transition logs
+ * to the request.
+ */
+export interface StaySessionApi {
+  create(cmd: CreateStayCommand): Promise<StayResult>;
+  get(owner: string): Promise<StayResult>;
+  fields(owner: string, correlationId: string): Promise<StayResult<FieldDef[]>>;
+  saveTravelers(owner: string, body: SaveTravelersRequest, correlationId: string): Promise<StayResult>;
+  saveContact(owner: string, body: SaveContactRequest, correlationId: string): Promise<StayResult>;
+  prebook(owner: string, correlationId: string): Promise<StayResult>;
+  acknowledge(owner: string, body: AcknowledgePriceRequest, correlationId: string): Promise<StayResult>;
+}
+
+export type ReserveResult = { ok: true } | { ok: false; retryAfter: number };
+
+/**
+ * One StayRegistry object per browser session, addressed by idFromName(registryName(ownerDigest)). It counts open
+ * stays for R06.2.6 and holds no guest data. Times are epoch ms from the caller's clock.
+ */
+export interface StayRegistryApi {
+  reserve(stayId: string, now: number): ReserveResult;
+  setExpiry(stayId: string, expiresAt: number, now: number): void;
+  /** The stay failed or expired: it no longer counts as open. */
+  close(stayId: string, now: number): void;
+}
+
+/** The registry object name for a session. Built from the digest so a StaySession can close its own entry. */
+export function registryName(ownerDigest: string): string {
+  return `session:${ownerDigest}`;
+}

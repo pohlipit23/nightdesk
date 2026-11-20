@@ -1,0 +1,115 @@
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import type { SupportedCurrency } from "../../../shared/currency";
+import { SAMPLE_STAY_ID, sampleStayView } from "../../../shared/testing/stay-view";
+import { ApiClientError, createApiClient } from "./client";
+import { createStaysApi, type CreateStayInput } from "./stays";
+
+interface Sent {
+  url: string;
+  method: string;
+  body: unknown;
+  contentType: string | null;
+  signal: AbortSignal | null | undefined;
+}
+
+function setup(respond: () => Response) {
+  const sent: Sent[] = [];
+  const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    sent.push({
+      url: String(input),
+      method: init?.method ?? "GET",
+      body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+      contentType: new Headers(init?.headers).get("content-type"),
+      signal: init?.signal,
+    });
+    return respond();
+  }) as unknown as typeof fetch;
+  const client = createApiClient({ fetchImpl, getToken: async () => "tok", siteKey: "site" });
+  return { api: createStaysApi(client.apiFetch), sent };
+}
+
+const view = sampleStayView();
+const okView = () => Response.json({ data: view });
+
+const input: CreateStayInput = {
+  propertyId: "nd-h-1001",
+  searchId: "nd-search-0001.sig",
+  offerId: "nd-offer-1",
+  search: { checkIn: "2026-12-10", checkOut: "2026-12-12", rooms: [{ adults: 2, children: [7] }], currency: "USD" },
+};
+
+describe("stays client", () => {
+  it("createStay posts the brief 05 shape and returns the parsed view", async () => {
+    const { api, sent } = setup(() => Response.json({ data: view }, { status: 201 }));
+    expect(await api.createStay(input)).toEqual(view);
+    expect(sent).toEqual([{ url: "/api/stays", method: "POST", body: input, contentType: "application/json", signal: undefined }]);
+  });
+
+  it("CreateStayInput is exactly brief 05's CreateStayInput", () => {
+    // Copied from the property-and-key-rack design (Ports): the two must stay interchangeable.
+    interface Brief05CreateStayInput {
+      propertyId: string;
+      searchId: string;
+      offerId: string;
+      search: { checkIn: string; checkOut: string; rooms: { adults: number; children: number[] }[]; currency: SupportedCurrency };
+    }
+    expectTypeOf<CreateStayInput>().toEqualTypeOf<Brief05CreateStayInput>();
+  });
+
+  it("getStay reads the stay by id and passes the abort signal", async () => {
+    const { api, sent } = setup(okView);
+    const controller = new AbortController();
+    expect(await api.getStay(SAMPLE_STAY_ID, controller.signal)).toEqual(view);
+    expect(sent[0]).toMatchObject({ url: `/api/stays/${SAMPLE_STAY_ID}`, method: "GET", signal: controller.signal });
+  });
+
+  it("encodes the id so it cannot add a path segment", async () => {
+    const { api, sent } = setup(okView);
+    await api.getStay("../session");
+    expect(sent[0]?.url).toBe("/api/stays/..%2Fsession");
+  });
+
+  it("getStayFields unwraps the field list", async () => {
+    const fields = [{ key: "first_name", label: "Given name", scope: "traveler", required: true, type: "text", maxLength: 60, autocomplete: "given-name" }];
+    const { api, sent } = setup(() => Response.json({ data: { fields } }));
+    expect(await api.getStayFields(SAMPLE_STAY_ID)).toEqual(fields);
+    expect(sent[0]?.url).toBe(`/api/stays/${SAMPLE_STAY_ID}/fields`);
+  });
+
+  it("sends travelers, contact, prebook and acknowledgement with the right method and body", async () => {
+    const { api, sent } = setup(okView);
+    const travelers = [{ room: 0, type: "adult" as const, values: { first_name: "Ada" } }];
+    await api.saveTravelers(SAMPLE_STAY_ID, travelers);
+    await api.saveContact(SAMPLE_STAY_ID, { values: { email: "ada@example.test" } });
+    await api.prebook(SAMPLE_STAY_ID);
+    await api.acknowledgePrice(SAMPLE_STAY_ID, { amount: 52000, currency: "USD" });
+    expect(sent.map(({ url, method, body, contentType }) => ({ url, method, body, contentType }))).toEqual([
+      { url: `/api/stays/${SAMPLE_STAY_ID}/travelers`, method: "PUT", body: { travelers }, contentType: "application/json" },
+      { url: `/api/stays/${SAMPLE_STAY_ID}/contact`, method: "PUT", body: { values: { email: "ada@example.test" } }, contentType: "application/json" },
+      { url: `/api/stays/${SAMPLE_STAY_ID}/prebook`, method: "POST", body: {}, contentType: "application/json" },
+      { url: `/api/stays/${SAMPLE_STAY_ID}/acknowledge-price`, method: "POST", body: { total: { amount: 52000, currency: "USD" } }, contentType: "application/json" },
+    ]);
+  });
+
+  it("throws ApiClientError carrying the field map", async () => {
+    const error = { code: "invalid_request", message: "Check the marked details.", fields: { "c.email": "Enter a valid email address" }, correlationId: "c1" };
+    const { api } = setup(() => Response.json({ error }, { status: 400 }));
+    const err = await api.saveContact(SAMPLE_STAY_ID, { values: { email: "x" } }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiClientError);
+    expect((err as ApiClientError).status).toBe(400);
+    expect((err as ApiClientError).body.fields).toEqual({ "c.email": "Enter a valid email address" });
+  });
+
+  it("throws ApiClientError with retryAfter on 429 and too_many_stays", async () => {
+    const error = { code: "too_many_stays", message: "m", retryAfter: 91, correlationId: "c1" };
+    const { api } = setup(() => Response.json({ error }, { status: 429 }));
+    await expect(api.createStay(input)).rejects.toMatchObject({ status: 429, body: { code: "too_many_stays", retryAfter: 91 } });
+  });
+
+  it("treats a body that does not match the shared schema as an internal failure", async () => {
+    for (const body of [{}, { data: { ...view, shoppingId: "x" } }, { data: { ...view, state: "teleported" } }]) {
+      const { api } = setup(() => Response.json(body));
+      await expect(api.getStay(SAMPLE_STAY_ID)).rejects.toMatchObject({ body: { code: "internal" } });
+    }
+  });
+});

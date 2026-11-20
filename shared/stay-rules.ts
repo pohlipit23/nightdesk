@@ -1,0 +1,233 @@
+// Field rules shared by the Ledger (on blur and on submit) and the Worker (before the partner call), so the two
+// always agree on validity (P06.9). Messages are built from the field label and the rule only, never from the
+// value (R06.9.3).
+import { MAX_FIELD_ERRORS } from "./errors";
+import type { OfferRoom } from "./schemas/offer";
+import type { Contact, FieldDef, FieldOption, FieldType, StayRoom, Traveler } from "./schemas/stay";
+import { parseIsoDate } from "./search-request-rules";
+
+export const NAME_KEYS: readonly string[] = ["first_name", "last_name", "given_name", "family_name"];
+export const NAME_MIN = 1;
+export const NAME_MAX = 60;
+export const EMAIL_MAX = 254;
+export const PHONE_MIN_DIGITS = 7;
+export const PHONE_MAX_DIGITS = 15;
+
+// Keys of the traveler envelope sent to the partner. Never rendered as a field, never accepted in a value map.
+export const RESERVED_TRAVELER_KEYS: readonly string[] = ["type", "room", "age", "shopping_item_id"];
+
+export const TITLE_OPTIONS: readonly FieldOption[] = ["Mr", "Ms", "Mrs", "Mx", "Dr"].map((t) => ({ value: t, label: t }));
+
+export interface KnownField {
+  label: string;
+  type: FieldType;
+  maxLength?: number;
+  options?: readonly FieldOption[];
+  autocomplete: string;
+}
+
+// Labels, types, limits and autocomplete tokens for the partner keys Night Desk knows (R06.4.2, R06.10.5). The
+// partner sends no label text. Country options are attached by the Worker's option normalizer from its frozen
+// ISO 3166-1 list; a select without options accepts any non-empty value here.
+export const KNOWN_FIELDS: Readonly<Record<string, KnownField>> = {
+  title: { label: "Title", type: "select", options: TITLE_OPTIONS, autocomplete: "honorific-prefix" },
+  first_name: { label: "Given name", type: "text", maxLength: 60, autocomplete: "given-name" },
+  given_name: { label: "Given name", type: "text", maxLength: 60, autocomplete: "given-name" },
+  last_name: { label: "Family name", type: "text", maxLength: 60, autocomplete: "family-name" },
+  family_name: { label: "Family name", type: "text", maxLength: 60, autocomplete: "family-name" },
+  email: { label: "Email address", type: "email", maxLength: 254, autocomplete: "email" },
+  phone: { label: "Phone number", type: "tel", maxLength: 20, autocomplete: "tel" },
+  phone_number: { label: "Phone number", type: "tel", maxLength: 20, autocomplete: "tel" },
+  country_code: { label: "Country", type: "select", autocomplete: "country" },
+  nationality: { label: "Country", type: "select", autocomplete: "country" },
+  address: { label: "Street address", type: "text", maxLength: 120, autocomplete: "street-address" },
+  city: { label: "Town or city", type: "text", maxLength: 60, autocomplete: "address-level2" },
+  postcode: { label: "Postcode", type: "text", maxLength: 16, autocomplete: "postal-code" },
+  postal_code: { label: "Postcode", type: "text", maxLength: 16, autocomplete: "postal-code" },
+  birthday: { label: "Date of birth", type: "date", autocomplete: "bday" },
+  date_of_birth: { label: "Date of birth", type: "date", autocomplete: "bday" },
+};
+
+export function autocompleteFor(key: string): string | undefined {
+  return Object.hasOwn(KNOWN_FIELDS, key) ? KNOWN_FIELDS[key]?.autocomplete : undefined;
+}
+
+// The fixed message table (design, Shared rules). Each names the field and the fix.
+export const MESSAGES = {
+  required: (label: string) => `${label} - enter this detail.`,
+  name: (label: string) => `${label} - use ${NAME_MIN} to ${NAME_MAX} characters.`,
+  email: () => "Enter a valid email address",
+  tel: (label: string) => `${label} - use ${PHONE_MIN_DIGITS} to ${PHONE_MAX_DIGITS} digits, with + for the country code if you like.`,
+  select: (label: string) => `${label} - choose one from the list.`,
+  date: (label: string) => `${label} - enter a date like 1990-04-21.`,
+  number: (label: string) => `${label} - enter a number.`,
+  maxLength: (label: string, max: number) => `${label} - use at most ${max} characters.`,
+  childAge: () => "Child age must match the search. Start again to change the party.",
+  party: () => "The guests do not match this booking. Reload the page.",
+  unknownKey: () => "This detail is not asked for on this booking.",
+} as const;
+
+// A form-level party mismatch is reported under the reserved envelope key `room` of the first traveler, a key that
+// is never a rendered field, so it fits the ApiError `fields` key pattern and the Ledger shows it at section level.
+export const PARTY_MISMATCH_KEY = "t0.room";
+
+/** True for keys that belong to the traveler envelope rather than to a rendered input. */
+export function isEnvelopeErrorKey(key: string): boolean {
+  const dot = key.indexOf(".");
+  return dot > 0 && RESERVED_TRAVELER_KEYS.includes(key.slice(dot + 1));
+}
+
+// Local part 1 to 64 of [A-Za-z0-9._%+-], one @, then at least two dot-separated labels of letters, digits and
+// inner hyphens. A fixed, documented pattern, not a full RFC 5322 parser. Length is checked before the pattern.
+const EMAIL_PATTERN =
+  /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const PHONE_PATTERN = /^\+?\d+$/;
+const NUMBER_PATTERN = /^-?\d{1,15}(?:\.\d{1,6})?$/;
+
+export interface RuleContext {
+  /**
+   * Today's date (YYYY-MM-DD) for the "not in the future" date rule. The Ledger passes the guest's local date; the
+   * Worker passes `latestTodayIso(now)`, so it never rejects a date that is already today somewhere. Without it the
+   * date rule checks the format only.
+   */
+  todayIso?: string;
+}
+
+// UTC+14 is the easternmost offset in use, so its date is the latest "today" any guest can have.
+const EASTERNMOST_OFFSET_MS = 14 * 60 * 60 * 1000;
+export function latestTodayIso(nowMs: number): string {
+  return new Date(nowMs + EASTERNMOST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function typeRule(field: FieldDef, value: string, ctx: RuleContext): string | null {
+  const label = field.label;
+  if (NAME_KEYS.includes(field.key) && (value.length < NAME_MIN || value.length > NAME_MAX)) return MESSAGES.name(label);
+  switch (field.type) {
+    case "email":
+      return value.length <= EMAIL_MAX && EMAIL_PATTERN.test(value) ? null : MESSAGES.email();
+    case "tel": {
+      const digits = value.replace(/[\s-]/g, "");
+      const count = digits.replace(/^\+/, "").length;
+      return PHONE_PATTERN.test(digits) && count >= PHONE_MIN_DIGITS && count <= PHONE_MAX_DIGITS ? null : MESSAGES.tel(label);
+    }
+    case "select":
+      if (field.options === undefined || field.options.length === 0) return null;
+      return field.options.some((o) => o.value === value) ? null : MESSAGES.select(label);
+    case "date": {
+      const day = parseIsoDate(value);
+      if (day === undefined) return MESSAGES.date(label);
+      const today = ctx.todayIso === undefined ? undefined : parseIsoDate(ctx.todayIso);
+      return today !== undefined && day > today ? MESSAGES.date(label) : null;
+    }
+    case "number":
+      return NUMBER_PATTERN.test(value) ? null : MESSAGES.number(label);
+    case "text":
+      return null;
+  }
+}
+
+/**
+ * Validates one value after trimming. Returns null when valid, else the plain message. An empty optional field is
+ * valid. Lengths count UTF-16 code units, as the HTML maxlength attribute and the request schema do.
+ */
+export function validateValue(field: FieldDef, raw: string, ctx: RuleContext = {}): string | null {
+  const value = raw.trim();
+  if (value.length === 0) return field.required ? MESSAGES.required(field.label) : null;
+  const typed = typeRule(field, value, ctx);
+  if (typed !== null) return typed;
+  if (field.maxLength !== undefined && value.length > field.maxLength) return MESSAGES.maxLength(field.label, field.maxLength);
+  return null;
+}
+
+type OfferRoomRef = Pick<OfferRoom, "idx">;
+
+// Search room i is booked as offer room i. When the offer lists fewer rooms than the search, the remaining search
+// rooms have no offer room, which makes the party not match the booking.
+function roomIdx(offerRooms: readonly OfferRoomRef[], i: number): number | undefined {
+  return offerRooms[i]?.idx;
+}
+
+/**
+ * One empty traveler per adult and per child of the search, room by room in search order: the adults of a room
+ * first, then its children with their searched ages. `room` is the offer's rooms[].idx (R06.5.1).
+ */
+export function expectedTravelers(search: { rooms: readonly StayRoom[] }, offerRooms: readonly OfferRoomRef[]): Traveler[] {
+  const out: Traveler[] = [];
+  search.rooms.forEach((room, i) => {
+    const idx = roomIdx(offerRooms, i) ?? i;
+    for (let a = 0; a < room.adults; a += 1) out.push({ room: idx, type: "adult", values: {} });
+    for (const age of room.children) out.push({ room: idx, type: "child", age, values: {} });
+  });
+  return out;
+}
+
+function partyMatches(search: { rooms: readonly StayRoom[] }, offerRooms: readonly OfferRoomRef[], travelers: readonly Traveler[]): boolean {
+  if (offerRooms.length < search.rooms.length) return false;
+  const expected = expectedTravelers(search, offerRooms);
+  if (expected.length !== travelers.length) return false;
+  return expected.every((e, i) => {
+    const t = travelers[i];
+    // An age belongs to a child only; an adult carrying one is not the searched party.
+    return t !== undefined && t.room === e.room && t.type === e.type && (t.type === "child" || t.age === undefined);
+  });
+}
+
+function validateValues(
+  fields: readonly FieldDef[],
+  values: Readonly<Record<string, string>>,
+  prefix: string,
+  ctx: RuleContext,
+  out: Record<string, string>,
+): void {
+  const known = new Set(fields.map((f) => f.key));
+  for (const key of Object.keys(values)) {
+    if (!known.has(key)) out[`${prefix}.${key}`] = MESSAGES.unknownKey();
+  }
+  for (const field of fields) {
+    const raw = Object.hasOwn(values, field.key) ? (values[field.key] ?? "") : "";
+    const message = validateValue(field, raw, ctx);
+    if (message !== null) out[`${prefix}.${field.key}`] = message;
+  }
+}
+
+/**
+ * Server and submit-time check of the whole travelers list. Keys are "t<i>.<key>". A list that does not match the
+ * search occupancy and the offer rooms answers one form-level message under PARTY_MISMATCH_KEY and nothing else.
+ * Every traveler, adult or child, gets the same traveler fields (coordinator decision 2026-11-20).
+ */
+export function validateTravelers(
+  fields: readonly FieldDef[],
+  travelers: readonly Traveler[],
+  search: { rooms: readonly StayRoom[] },
+  offerRooms: readonly OfferRoomRef[],
+  ctx: RuleContext = {},
+): Record<string, string> {
+  if (!partyMatches(search, offerRooms, travelers)) return { [PARTY_MISMATCH_KEY]: MESSAGES.party() };
+  const expected = expectedTravelers(search, offerRooms);
+  const travelerFields = fields.filter((f) => f.scope === "traveler");
+  const out: Record<string, string> = {};
+  travelers.forEach((t, i) => {
+    const want = expected[i];
+    if (t.type === "child" && t.age !== want?.age) out[`t${i}.age`] = MESSAGES.childAge();
+    validateValues(travelerFields, t.values, `t${i}`, ctx, out);
+  });
+  return out;
+}
+
+/** Server and submit-time check of the booking contact. Keys are "c.<key>". */
+export function validateContact(fields: readonly FieldDef[], contact: Contact, ctx: RuleContext = {}): Record<string, string> {
+  const out: Record<string, string> = {};
+  validateValues(
+    fields.filter((f) => f.scope === "contact"),
+    contact.values,
+    "c",
+    ctx,
+    out,
+  );
+  return out;
+}
+
+/** The first MAX_FIELD_ERRORS entries in order, so an error body always fits the ApiError `fields` limit. */
+export function limitFieldErrors(fields: Readonly<Record<string, string>>, max = MAX_FIELD_ERRORS): Record<string, string> {
+  return Object.fromEntries(Object.entries(fields).slice(0, max));
+}

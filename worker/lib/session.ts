@@ -1,6 +1,7 @@
 import type { MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import type { AppEnv } from "../index";
+import type { StayRegistry } from "../stay/StayRegistry";
 import { b64urlEncode, tryB64urlDecode, utf8 } from "./base64url";
 import { errorResponse } from "./errors";
 import { SESSION_EXEMPT } from "./paths";
@@ -19,6 +20,7 @@ export interface Env {
   TURNSTILE_SITE_KEY: string;
   DEFAULT_CURRENCY: string;
   STAY_SESSION: DurableObjectNamespace;
+  STAY_REGISTRY: DurableObjectNamespace<StayRegistry>;
   RL_SEARCH: RateLimit;
   RL_PLACES: RateLimit;
   RL_GENERAL: RateLimit;
@@ -74,6 +76,12 @@ export async function verifySession(token: string, secret: string, now: number):
   } catch {
     return null;
   }
+}
+
+// SHA-256 hex of the session id. Stays and the stay registry keep only this, never the sid itself (R06.10.14).
+export async function sessionDigest(sid: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", utf8(sid)));
+  return Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export function newSessionPayload(now: number): SessionPayload {

@@ -15,6 +15,7 @@ import { getRooms } from "./routes/rooms";
 import { postSearch } from "./routes/search";
 import { postSearchStream } from "./routes/search-stream";
 import { postSession } from "./routes/session";
+import { createStayRoutes } from "./routes/stays";
 
 export type AppEnv = {
   Bindings: Env;
@@ -26,6 +27,8 @@ export interface AppOptions {
   clientFactory?: ClientFactory;
   cacheStore?: CacheStore;
   clock?: Clock;
+  /** Stay id generator for POST /api/stays. */
+  uuid?: () => string;
 }
 
 export function createApp(options: AppOptions = {}): Hono<AppEnv> {
@@ -54,6 +57,14 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   app.get("/api/search/:searchId/rooms", getRooms);
   app.get("/api/properties/:id", getProperty);
   app.get("/api/properties/:id/images", getPropertyImages);
+  const clock = options.clock;
+  app.route(
+    "/api/stays",
+    createStayRoutes({
+      now: clock ? () => clock.now() : () => Date.now(),
+      ...(options.uuid ? { uuid: options.uuid } : {}),
+    }),
+  );
   app.notFound((c) => errorResponse(c, 404, "not_found", "This corridor leads nowhere."));
   app.onError(onError);
   return app;
@@ -69,3 +80,4 @@ export default {
 };
 
 export { StaySession } from "./stay/StaySession";
+export { StayRegistry } from "./stay/StayRegistry";
