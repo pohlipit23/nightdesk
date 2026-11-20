@@ -357,6 +357,22 @@ describe("create against the stay object interface", () => {
     log.mockRestore();
   });
 
+  it("answers 404, not 400, for a bad body sent to another session's stay", async () => {
+    const stay = fakeStay({ get: async () => ({ ok: false, status: 404, error: { code: "not_found", message: "No such door on this floor.", correlationId: "x" } }) });
+    const h = harness({ STAY_SESSION: stay.ns });
+    const res = await h.request("PUT", `/api/stays/${SAMPLE_STAY_ID}/contact`, { values: { email: 7 } });
+    expect(res.status).toBe(404);
+  });
+
+  it("keeps the slot counted and answers 500 when create replies with something that is not a result", async () => {
+    const sid = newSid();
+    const stay = fakeStay({ create: async () => ({}) as unknown as StayResult });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    for (let i = 0; i < 3; i += 1) expect((await h.request("POST", "/api/stays", await createBody(sid))).status).toBe(500);
+    expect((await h.request("POST", "/api/stays", await createBody(sid))).status).toBe(429);
+    log.mockRestore();
+  });
   it("answers 404 for a malformed id before looking at an oversized body", async () => {
     const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
     const res = await h.request("PUT", "/api/stays/nope/contact", undefined, JSON.stringify({ values: { a: "x".repeat(MAX_STAY_BODY_BYTES) } }));

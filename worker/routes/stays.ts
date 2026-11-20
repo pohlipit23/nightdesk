@@ -1,7 +1,7 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { ZodError } from "zod";
-import { FIELD_ERROR_KEY_PATTERN } from "../../shared/errors";
+import { API_ERROR_CODES, FIELD_ERROR_KEY_PATTERN } from "../../shared/errors";
 import {
   AcknowledgePriceRequestSchema,
   CreateStayRequestSchema,
@@ -31,9 +31,14 @@ export const FIELD_TOO_LONG_MESSAGE = `Use at most ${MAX_VALUE_LENGTH} character
 export const FIELD_UNREADABLE_MESSAGE = "This detail cannot be read. Enter it again.";
 export const CHECK_FIELDS_MESSAGE = "Check the marked details.";
 
-// The largest schema-valid body, encoded at worst: a full travelers list where every value character is escaped by
-// JSON (6 bytes per UTF-16 unit), plus keys and punctuation. Anything bigger is refused before it is buffered.
-export const MAX_STAY_BODY_BYTES = MAX_TRAVELERS * (MAX_VALUE_KEYS * (64 + 8 + MAX_VALUE_LENGTH * 6) + 64) + 1024;
+// The largest schema-valid bodies, encoded at worst: every key and value character escaped by JSON (6 bytes per
+// UTF-16 unit), plus punctuation. Anything bigger is refused before it is buffered.
+const VALUE_MAP_BYTES = MAX_VALUE_KEYS * (64 * 6 + MAX_VALUE_LENGTH * 6 + 8) + 64;
+export const TRAVELERS_BODY_BYTES = MAX_TRAVELERS * (VALUE_MAP_BYTES + 64) + 1024;
+// Contact, create, prebook and acknowledge carry at most one value map or a few short strings.
+export const SMALL_BODY_BYTES = VALUE_MAP_BYTES + 8 * 1024;
+/** The largest body any stay route accepts. */
+export const MAX_STAY_BODY_BYTES = TRAVELERS_BODY_BYTES;
 
 export interface StayRouteOptions {
   /** Epoch ms. */
@@ -142,6 +147,23 @@ function fixtureHeaders(result: StayResult<unknown>): Record<string, string> {
   return result.fixture ? { "X-Night-Desk-Fixture": "1" } : {};
 }
 
+const ERROR_STATUSES: ReadonlySet<number> = new Set([400, 404, 409, 410, 429, 500, 502, 504]);
+const ERROR_CODES: ReadonlySet<string> = new Set(API_ERROR_CODES);
+
+// Only a well-formed failure is a confirmed failure. Anything else from the object is a contract break whose outcome
+// (a hold or not) is unknown.
+function isFailure(result: unknown): result is Extract<StayResult<unknown>, { ok: false }> {
+  if (typeof result !== "object" || result === null) return false;
+  const r = result as Record<string, unknown>;
+  if (r.ok !== false || typeof r.status !== "number" || !ERROR_STATUSES.has(r.status)) return false;
+  const e = r.error as Record<string, unknown> | null | undefined;
+  return typeof e === "object" && e !== null && typeof e.code === "string" && ERROR_CODES.has(e.code) && typeof e.message === "string";
+}
+
+function isSuccess(result: unknown): result is Extract<StayResult<unknown>, { ok: true }> {
+  return typeof result === "object" && result !== null && (result as { ok?: unknown }).ok === true;
+}
+
 function errorFrom(c: Ctx, result: Extract<StayResult<unknown>, { ok: false }>): Response {
   const retryAfter =
     result.status === 429 ? parseRetryAfter(String(result.retryAfter ?? result.error.retryAfter ?? "")) : undefined;
@@ -169,11 +191,25 @@ async function checkView(c: Ctx, data: unknown, stayId: string): Promise<{ view:
   return { view: parsed.data };
 }
 
+// The route owns the success status: 200 for every call but create.
 async function respondView(c: Ctx, result: StayResult, stayId: string): Promise<Response> {
-  if (!result.ok) return errorFrom(c, result);
+  if (isFailure(result)) return errorFrom(c, result);
+  if (!isSuccess(result)) return contractFailure(c, "result");
   const checked = await checkView(c, result.data, stayId);
   if ("failure" in checked) return contractFailure(c, checked.failure);
-  return dataFrom(c, result, result.status, checked.view);
+  return dataFrom(c, result, 200, checked.view);
+}
+
+// A body that fails the schema on a valid id: a stay of another session still answers 404 (R06.1.3), so the owner
+// is checked before the 400 is given. If the object cannot be asked, the 400 stands.
+async function rejectBody(c: Ctx, id: string, error: ZodError, scope?: "travelers" | "contact"): Promise<Response> {
+  try {
+    const owned = await staySession(c.env, id).get(await sessionDigest(c.get("sid")));
+    if (isFailure(owned) && owned.status === 404) return notFound(c);
+  } catch {
+    // Fall through to the validation answer.
+  }
+  return stayInvalidRequest(c, error, scope);
 }
 
 async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<Response> {
@@ -200,13 +236,14 @@ async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<
     correlationId: c.get("correlationId"),
   });
 
-  if (!result.ok) {
+  if (isFailure(result)) {
     // A confirmed failure: no hold is held for this stay, so the slot is released.
     await stayRegistry(c.env, owner)
       .close(stayId, now())
       .catch(() => logEvent(c, "stay_registry_failure", { op: "close" }));
     return errorFrom(c, result);
   }
+  if (!isSuccess(result)) return contractFailure(c, "result");
 
   const checked = await checkView(c, result.data, stayId);
   if ("failure" in checked) return contractFailure(c, checked.failure);
@@ -227,7 +264,7 @@ async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<
     }
     if (!recorded) logEvent(c, "stay_registry_failure", { op: "setExpiry" });
   }
-  return dataFrom(c, result, result.status, view);
+  return dataFrom(c, result, 201, view);
 }
 
 /** The seven stay routes, mounted at /api/stays behind the session guard and RL_GENERAL. */
@@ -244,15 +281,10 @@ export function createStayRoutes(options: StayRouteOptions = {}): Hono<AppEnv> {
   // A malformed id is an unknown stay whatever the body, so it is answered before the body is looked at.
   app.use("/:id", requireStayId);
   app.use("/:id/*", requireStayId);
-  app.use(
-    "*",
-    bodyLimit({
-      maxSize: MAX_STAY_BODY_BYTES,
-      onError: (c) => errorResponse(c as Ctx, 400, "invalid_request", "The request is too large."),
-    }),
-  );
+  const limit = (maxSize: number) =>
+    bodyLimit({ maxSize, onError: (c) => errorResponse(c as Ctx, 400, "invalid_request", "The request is too large.") });
 
-  app.post("/", (c) => postStay(c, now, uuid));
+  app.post("/", limit(SMALL_BODY_BYTES), (c) => postStay(c, now, uuid));
 
   app.get("/:id", async (c) => {
     const id = stayIdOf(c) ?? "";
@@ -264,40 +296,50 @@ export function createStayRoutes(options: StayRouteOptions = {}): Hono<AppEnv> {
     const id = stayIdOf(c) ?? "";
     const owner = await sessionDigest(c.get("sid"));
     const result = await staySession(c.env, id).fields(owner, c.get("correlationId"));
-    if (!result.ok) return errorFrom(c, result);
+    if (isFailure(result)) return errorFrom(c, result);
+    if (!isSuccess(result)) return contractFailure(c, "result");
     const parsed = FieldsResponseSchema.safeParse({ fields: result.data });
     if (!parsed.success) return contractFailure(c, safePath(parsed.error.issues[0]?.path ?? []));
-    return dataFrom(c, result, result.status, parsed.data);
+    return dataFrom(c, result, 200, parsed.data);
   });
 
-  app.put("/:id/travelers", async (c) => {
+  app.put("/:id/travelers", limit(TRAVELERS_BODY_BYTES), async (c) => {
     const id = stayIdOf(c) ?? "";
-    const body = SaveTravelersRequestSchema.safeParse(await readJson(c));
-    if (!body.success) return stayInvalidRequest(c, body.error, "travelers");
+    const raw = await readJson(c);
+    // Counted before the schema runs, so an oversized list costs one check, not one issue per element.
+    const list = typeof raw === "object" && raw !== null ? (raw as { travelers?: unknown }).travelers : undefined;
+    if (Array.isArray(list) && list.length > MAX_TRAVELERS) return errorResponse(c, 400, "invalid_request", "Invalid field: travelers");
+    const body = SaveTravelersRequestSchema.safeParse(raw);
+    if (!body.success) return rejectBody(c, id, body.error, "travelers");
     const owner = await sessionDigest(c.get("sid"));
     return respondView(c, await staySession(c.env, id).saveTravelers(owner, body.data, c.get("correlationId")), id);
   });
 
-  app.put("/:id/contact", async (c) => {
+  app.put("/:id/contact", limit(SMALL_BODY_BYTES), async (c) => {
     const id = stayIdOf(c) ?? "";
-    const body = SaveContactRequestSchema.safeParse(await readJson(c));
-    if (!body.success) return stayInvalidRequest(c, body.error, "contact");
+    const raw = await readJson(c);
+    const values = typeof raw === "object" && raw !== null ? (raw as { values?: unknown }).values : undefined;
+    if (typeof values === "object" && values !== null && Object.keys(values).length > MAX_VALUE_KEYS) {
+      return errorResponse(c, 400, "invalid_request", "Invalid field: values");
+    }
+    const body = SaveContactRequestSchema.safeParse(raw);
+    if (!body.success) return rejectBody(c, id, body.error, "contact");
     const owner = await sessionDigest(c.get("sid"));
     return respondView(c, await staySession(c.env, id).saveContact(owner, body.data, c.get("correlationId")), id);
   });
 
-  app.post("/:id/prebook", async (c) => {
+  app.post("/:id/prebook", limit(SMALL_BODY_BYTES), async (c) => {
     const id = stayIdOf(c) ?? "";
     const body = PrebookRequestSchema.safeParse(await readOptionalJson(c));
-    if (!body.success) return stayInvalidRequest(c, body.error);
+    if (!body.success) return rejectBody(c, id, body.error);
     const owner = await sessionDigest(c.get("sid"));
     return respondView(c, await staySession(c.env, id).prebook(owner, c.get("correlationId")), id);
   });
 
-  app.post("/:id/acknowledge-price", async (c) => {
+  app.post("/:id/acknowledge-price", limit(SMALL_BODY_BYTES), async (c) => {
     const id = stayIdOf(c) ?? "";
     const body = AcknowledgePriceRequestSchema.safeParse(await readJson(c));
-    if (!body.success) return stayInvalidRequest(c, body.error);
+    if (!body.success) return rejectBody(c, id, body.error);
     const owner = await sessionDigest(c.get("sid"));
     return respondView(c, await staySession(c.env, id).acknowledge(owner, body.data, c.get("correlationId")), id);
   });

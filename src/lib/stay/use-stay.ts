@@ -44,6 +44,21 @@ export const RECONCILE_MS = 5_000;
 // The stay API's own limit for retryAfter (R06.10.8), kept whole instead of the shorter shell-wide cap.
 const MAX_STAY_RETRY_AFTER_SEC = 3600;
 
+// One visit to one stay: the signal every read of it uses, and its single reconciling read (the pending handle and
+// the deadlines already reconciled), so nothing carries over to the next visit.
+interface Visit {
+  id: string;
+  visit: number;
+  signal: AbortSignal;
+  reconcile: unknown;
+  reconciled: Set<string>;
+}
+
+function cancelReconcile(v: Visit, timers: StayTimers): void {
+  if (v.reconcile !== null) timers.clear(v.reconcile);
+  v.reconcile = null;
+}
+
 // `lapsed` is the hold clock's verdict on the guest's side; once true it wins over a failed re-read.
 type Snapshot =
   | { id: string; kind: "ready"; view: StayView; lapsed: boolean }
@@ -82,23 +97,27 @@ export function useStay(stayId: string, deps: UseStayDeps = {}): UseStayResult {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   // A new stay id starts from loading: nothing from an earlier visit to any stay is shown while it loads.
   const [shownId, setShownId] = useState(stayId);
+  // Each visit to a stay id gets its own number, so callbacks from an earlier visit to the same id are told apart.
+  const [visit, setVisit] = useState(0);
   if (shownId !== stayId) {
     setShownId(stayId);
     setSnap(null);
+    setVisit((v) => v + 1);
   }
   const seq = useRef(0);
   // One lifecycle per shown stay: its id and the signal every read of it uses. Cleanup aborts all of them, so no
   // callback from an earlier stay or an unmounted page can change state or start a read.
-  const life = useRef<{ id: string; signal: AbortSignal } | null>(null);
-  const reconciled = useRef(new Set<string>());
+  const life = useRef<Visit | null>(null);
 
   const load = useCallback(
-    (first: string): Promise<void> => {
+    (first: string, forVisit: number): Promise<void> => {
       // Named inner function so the one reconciling read can call it again.
       const run = (id: string): Promise<void> => {
         const current = life.current;
-        if (current === null || current.id !== id || current.signal.aborted) return Promise.resolve();
+        if (current === null || current.id !== id || current.visit !== forVisit || current.signal.aborted) return Promise.resolve();
         const { signal } = current;
+        // A newer read supersedes a reconciling read still waiting.
+        cancelReconcile(current, d.timers);
         const n = ++seq.current;
         const stale = () => n !== seq.current || signal.aborted;
         // The executor runs getStay at once; a synchronous throw becomes a rejection like any other failure.
@@ -109,11 +128,14 @@ export function useStay(stayId: string, deps: UseStayDeps = {}): UseStayResult {
             setSnap({ id, kind: "ready", view, lapsed });
             // The guest's clock says lapsed but the server still says open: ask once more for its verdict, once per
             // deadline, so an alarm that is a moment late is still reflected without a polling loop.
-            const key = `${id}|${view.expiresAt}`;
-            if (lapsed && !reconciled.current.has(key)) {
-              reconciled.current.add(key);
-              const handle = d.timers.set(() => void run(id), RECONCILE_MS);
-              signal.addEventListener("abort", () => d.timers.clear(handle), { once: true });
+            // The deadline counts as reconciled only once that read has actually run.
+            const key = view.expiresAt;
+            if (lapsed && !current.reconciled.has(key) && current.reconcile === null) {
+              current.reconcile = d.timers.set(() => {
+                current.reconcile = null;
+                current.reconciled.add(key);
+                void run(id);
+              }, RECONCILE_MS);
             }
           },
           (err: unknown) => {
@@ -139,14 +161,15 @@ export function useStay(stayId: string, deps: UseStayDeps = {}): UseStayResult {
 
   useEffect(() => {
     const controller = new AbortController();
-    const current = { id: stayId, signal: controller.signal };
+    const current: Visit = { id: stayId, visit, signal: controller.signal, reconcile: null, reconciled: new Set() };
     life.current = current;
-    void load(stayId);
+    void load(stayId, visit);
     return () => {
       controller.abort();
+      cancelReconcile(current, d.timers);
       if (life.current === current) life.current = null;
     };
-  }, [stayId, load]);
+  }, [stayId, visit, load, d]);
 
   const current = snap?.id === stayId ? snap : null;
   const shown = current && current.kind !== "not_found" ? current : null;
@@ -165,29 +188,31 @@ export function useStay(stayId: string, deps: UseStayDeps = {}): UseStayResult {
           return;
         }
         setSnap((prev) => (prev?.id === stayId && prev.kind !== "not_found" ? { ...prev, lapsed: true } : prev));
-        void load(stayId);
+        void load(stayId, visit);
       }, Math.min(ms, HOLD_CHECK_MS));
     };
     arm();
     return () => d.timers.clear(handle);
-  }, [watchedExpiry, stayId, load, d]);
+  }, [watchedExpiry, stayId, visit, load, d]);
 
-  const refresh = useCallback(() => load(stayId), [load, stayId]);
+  const refresh = useCallback(() => load(stayId, visit), [load, stayId, visit]);
 
   const apply = useCallback(
     (view: StayView) => {
-      if (view.stayId !== stayId || life.current?.id !== stayId) return;
+      const current = life.current;
+      if (view.stayId !== stayId || current?.id !== stayId || current.visit !== visit) return;
+      cancelReconcile(current, d.timers);
       if (isLapsed(view, d.now())) {
         // The hold ran out while the mutation was on its way: show the lapse and ask the server for its verdict.
         setSnap({ id: stayId, kind: "ready", view, lapsed: true });
-        void load(stayId);
+        void load(stayId, visit);
         return;
       }
       // A mutation result is newer than any read still in flight.
       seq.current += 1;
       setSnap({ id: stayId, kind: "ready", view, lapsed: false });
     },
-    [d, load, stayId],
+    [d, load, stayId, visit],
   );
 
   let status: StayRoute = "loading";

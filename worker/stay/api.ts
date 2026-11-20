@@ -22,6 +22,7 @@ export interface CreateStayCommand {
   correlationId: string;
 }
 
+/** Informational only: the route sets the HTTP status itself (201 for create, 200 for everything else). */
 export type StayOkStatus = 200 | 201;
 export type StayErrorStatus = 400 | 404 | 409 | 410 | 429 | 500 | 502 | 504;
 
@@ -60,9 +61,10 @@ export type ReserveResult = { ok: true } | { ok: false; retryAfter: number };
 export interface StayRegistryApi {
   reserve(stayId: string, now: number): ReserveResult;
   /**
-   * Answers whether the stay is now counted with its real expiry. The route calls it after a 201; StaySession.create
-   * should also call it (registryName(ownerDigest)) before it answers, so the slot is reconciled durably even if the
-   * route's call is lost. Repeating it with the same expiry is harmless.
+   * Answers whether the stay is now counted with its real expiry. StaySession.create MUST call it on its own registry
+   * entry (registryName(ownerDigest)) after the hold is placed and before it answers success, retrying while it
+   * answers; this is the durable reconciliation of the slot. The route repeats the call as a second write; repeating it
+   * with the same expiry is harmless.
    */
   setExpiry(stayId: string, expiresAt: number, now: number): boolean;
   /** The stay failed or expired: it no longer counts as open. */

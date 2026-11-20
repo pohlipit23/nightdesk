@@ -57,6 +57,11 @@ describe("registry core", () => {
     expect(setExpiry(open, "zzz", T0 + 30 * MIN, T0)).toEqual({ entries: open, recorded: false });
     expect(setExpiry(open, "b", Number.NaN, T0)).toEqual({ entries: open, recorded: false });
     expect(setExpiry(open, "b", T0 + 30 * MIN, T0).recorded).toBe(true);
+    // A hold that already lapsed frees its slot at once.
+    let full: RegistryEntry[] = [];
+    for (const id of ["c", "d", "e"]) full = reserve(full, id, T0).entries;
+    full = setExpiry(full, "c", T0 - 1, T0).entries;
+    expect(reserve(full, "f", T0).result).toEqual({ ok: true });
   });
 
   it("keeps a bounded history and never drops an open entry", () => {

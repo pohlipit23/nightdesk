@@ -60,13 +60,13 @@ const TRIMMED = /^\S(?:[\s\S]*\S)?$/;
 
 export const FieldOptionSchema = z.strictObject({
   value: z.string().min(1).max(64).regex(TRIMMED),
-  label: z.string().min(1).max(120),
+  label: z.string().min(1).max(120).regex(TRIMMED),
 });
 export type FieldOption = z.infer<typeof FieldOptionSchema>;
 
 export const FieldDefSchema = z.strictObject({
   key: FieldKeySchema,
-  label: z.string().min(1).max(120),
+  label: z.string().min(1).max(120).regex(TRIMMED),
   scope: z.enum(FIELD_SCOPES),
   required: z.boolean(),
   type: z.enum(FIELD_TYPES),
@@ -152,7 +152,7 @@ export const CreateStayRequestSchema = z.strictObject({
   // Session-bound form issued by the search routes.
   searchId: z.string().min(1).max(512),
   // Partner offer ids are opaque; the rooms endpoint publishes them unbounded, so allow generous length here.
-  offerId: z.string().min(1).max(1024),
+  offerId: z.string().min(1).max(4096),
   search: CreateStaySearchSchema,
 });
 export type CreateStayRequest = z.infer<typeof CreateStayRequestSchema>;
@@ -197,6 +197,9 @@ export const FieldsResponseSchema = z
       if (f.type === "select" && !(f.options ?? []).some((o) => o.value.length <= limit)) {
         ctx.addIssue({ code: "custom", path: ["fields", i, "options"], message: "no_options" });
       }
+      // A limit shorter than the shortest value the rules accept would make a required field impossible to fill.
+      const shortest = { tel: 7, email: 6, date: 10, select: 1, text: 1, number: 1 }[f.type];
+      if (limit < shortest) ctx.addIssue({ code: "custom", path: ["fields", i, "maxLength"], message: "unfillable" });
     });
     for (const scope of FIELD_SCOPES) {
       if (perScope[scope] > MAX_VALUE_KEYS) ctx.addIssue({ code: "custom", path: ["fields"], message: `too_many_${scope}_fields` });
@@ -246,6 +249,15 @@ export const StayViewSchema = z.strictObject({
       else if (!same(v.priceChange.current, v.total) || !same(v.priceChange.previous, v.acknowledgedTotal)) {
         ctx.addIssue({ code: "custom", path: ["priceChange"], message: "totals" });
       }
+    }
+    if (v.total.currency.toUpperCase() !== v.search.currency) {
+      ctx.addIssue({ code: "custom", path: ["total", "currency"], message: "not_stay_currency" });
+    }
+    if (v.state === "failed" && v.failure === null) ctx.addIssue({ code: "custom", path: ["failure"], message: "missing" });
+    const checkIn = parseIsoDate(v.search.checkIn);
+    const checkOut = parseIsoDate(v.search.checkOut);
+    if (checkIn === undefined || checkOut === undefined || Math.round((checkOut - checkIn) / DAY_MS) !== v.search.nights) {
+      ctx.addIssue({ code: "custom", path: ["search", "nights"], message: "dates" });
     }
     if (v.state === "ready_for_payment" && !same(v.total, v.acknowledgedTotal)) {
       ctx.addIssue({ code: "custom", path: ["acknowledgedTotal"], message: "unacknowledged" });

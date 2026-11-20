@@ -30,8 +30,8 @@ export function openEntries(entries: readonly RegistryEntry[], now: number): Reg
 }
 
 /**
- * Drops closed entries and entries created 24 hours ago or more (no stay holds longer), then keeps at most
- * MAX_ENTRIES by dropping the oldest entries that no longer count. Open entries are never dropped.
+ * Drops closed entries and lapsed entries created 24 hours ago or more, then trims the oldest lapsed entries to
+ * MAX_ENTRIES. Open entries are never dropped: a hold can start after its reservation and last 24 hours from then.
  */
 export function prune(entries: readonly RegistryEntry[], now: number): RegistryEntry[] {
   // Age alone never drops an open entry: a hold can be placed after its reservation and last 24 hours from then.
@@ -83,8 +83,9 @@ export function setExpiry(
 ): RegistryStep & { recorded: boolean } {
   const kept = prune(entries, now);
   const entry = kept.find((e) => e.stayId === stayId);
-  // A hold that has already lapsed does not count, so there is nothing to record.
-  if (!Number.isFinite(expiresAt) || expiresAt <= now || !entry) return { entries: kept, recorded: false };
+  if (!Number.isFinite(expiresAt) || !entry) return { entries: kept, recorded: false };
+  // A hold known to have lapsed already does not count: free its slot now rather than at the provisional deadline.
+  if (expiresAt <= now) return { entries: close(kept, stayId, now).entries, recorded: false };
   if (!isOpen(entry, now) && openEntries(kept, now).length >= MAX_OPEN_STAYS) return { entries: kept, recorded: false };
   return { entries: kept.map((e) => (e === entry ? { ...e, expiresAt } : e)), recorded: true };
 }
