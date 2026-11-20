@@ -109,7 +109,7 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
 
           <section data-part="total">
             <p data-part="tot">
-              <span>{copy.total.label}</span>
+              <span data-part="k">{copy.total.label}</span>
               <b>{total}</b>
             </p>
             <p data-part="for">{copy.total.perNight(formatMoney(breakdown.perNightAverage), breakdown.nights)}</p>
@@ -142,7 +142,8 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
         </div>
 
         <div data-part="fare">
-          <h2 data-part="k">
+          {/* On a narrow screen the fare's foot is a bar pinned to the bottom edge; its heading is then for screen readers. */}
+          <h2 data-part="k" className="max-md:sr-only">
             {copy.pay.heading} <small>{copy.pay.sub}</small>
           </h2>
           <div data-part="foot">
