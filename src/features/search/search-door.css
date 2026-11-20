@@ -17,6 +17,13 @@
   line-height: var(--nd-leading-snug);
 }
 
+/* Selected text (a number input selects its value on focus) is brass, not the browser's blue: no blue
+   belongs to this house but the focus ring. --nd-bone on --nd-brass-dim is above 4.5:1. */
+[data-slot="search-door"] ::selection {
+  background: var(--nd-brass-dim);
+  color: var(--nd-bone);
+}
+
 /* At `/` the door is the whole scene: it bleeds to the edges of the main area and fills the screen under
    the header (the header is one control row tall: a 44 px control with 12 px above and below). */
 [data-slot="search-door"][data-mode="page"] {
