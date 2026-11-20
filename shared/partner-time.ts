@@ -123,23 +123,42 @@ export function partnerInstant(raw: string): number | null {
 }
 
 /**
- * The instants a string can mean: one instant (`earliest === latest`) when it has an offset; for a string
- * with none, from its reading at UTC+14 (earliest) to its reading at UTC-12 (latest). `zoned` says which.
- * Null when the string cannot be read.
+ * The instants a string can mean, in whole milliseconds: one instant (`earliest === latest`) when it has an
+ * offset; for a string with none, from its reading at UTC+14 (earliest) to its reading at UTC-12 (latest).
+ * `zoned` says which. `beyondMs` is true when fraction digits after the millisecond are not all zero, so
+ * the real instants lie just after the whole milliseconds given. Null when the string cannot be read.
  */
-export function partnerInstantRange(raw: string): { earliest: number; latest: number; zoned: boolean } | null {
+export function partnerInstantRange(
+  raw: string,
+): { earliest: number; latest: number; zoned: boolean; beyondMs: boolean } | null {
   const p = parse(raw);
   if (p === null) return null;
   const wall = wallAsUtc(p);
+  const beyondMs = p.subMillisecond !== "";
   if (p.offsetMinutes !== null) {
     const at = wall - p.offsetMinutes * MINUTE_MS;
-    return { earliest: at, latest: at, zoned: true };
+    return { earliest: at, latest: at, zoned: true, beyondMs };
   }
   return {
     earliest: wall - EARLIEST_OFFSET_MINUTES * MINUTE_MS,
     latest: wall - LATEST_OFFSET_MINUTES * MINUTE_MS,
     zoned: false,
+    beyondMs,
   };
+}
+
+/** True when the time is certainly after the whole-millisecond instant `nowMs` (every reading of it). */
+export function certainlyAfter(raw: string, nowMs: number): boolean {
+  const r = partnerInstantRange(raw);
+  if (r === null) return false;
+  return r.earliest > nowMs || (r.earliest === nowMs && r.beyondMs);
+}
+
+/** True when the time is certainly at or before the whole-millisecond instant `nowMs` (every reading of it). */
+export function certainlyNotAfter(raw: string, nowMs: number): boolean {
+  const r = partnerInstantRange(raw);
+  if (r === null) return false;
+  return r.latest < nowMs || (r.latest === nowMs && !r.beyondMs);
 }
 
 /** Compares two fraction digit strings after the millisecond ("" is zero). */
@@ -152,22 +171,22 @@ function compareFraction(a: string, b: string): number {
 }
 
 /**
- * True when `a` is certainly at or after `b`. Two strings with offsets compare as instants, to the last
- * fraction digit sent. A string without an offset may mean any instant of its range, and wall times of one
- * zone are not ordered across a daylight saving change, so it is certain only when every reading of `a` is
- * at or after every reading of `b`, or when both are the same string. False when either cannot be read.
+ * True when `a` is certainly at or after `b`, to the last fraction digit sent. Two strings with offsets
+ * compare as instants. Two strings without one are read in the same unknown zone and compare as wall
+ * times (OQ2; a daylight saving fall-back hour could reorder them, which is accepted until the partner's
+ * zone is known). A mix is certain only when every reading of `a` is at or after every reading of `b`.
+ * False when either cannot be read.
  */
 export function certainlyNotBefore(a: string, b: string): boolean {
   const pa = parse(a);
   const pb = parse(b);
-  if (pa === null || pb === null) return false;
-  if (a.trim() === b.trim()) return true;
   const ra = partnerInstantRange(a);
   const rb = partnerInstantRange(b);
-  if (ra === null || rb === null) return false;
-  if (ra.zoned && rb.zoned) {
-    if (ra.earliest !== rb.earliest) return ra.earliest > rb.earliest;
-    return compareFraction(pa.subMillisecond, pb.subMillisecond) >= 0;
-  }
-  return ra.earliest >= rb.latest;
+  if (pa === null || pb === null || ra === null || rb === null) return false;
+  // Both zoned: the instants. Both unzoned: the wall times (earliest readings shift both alike).
+  // Mixed: a's earliest reading against b's latest.
+  const left = ra.earliest;
+  const right = ra.zoned === rb.zoned ? rb.earliest : rb.latest;
+  if (left !== right) return left > right;
+  return compareFraction(pa.subMillisecond, pb.subMillisecond) >= 0;
 }

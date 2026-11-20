@@ -101,6 +101,13 @@ describe("groupOffers occupancy", () => {
     expect(second.label).toBe(b.label.replace(/^Twin Room, /, "Garden Twin, "));
     expect(g?.offers[0]).toBe(a);
   });
+
+  it("gives an offer id that arrives twice one key, its first arrival", () => {
+    const first = view(offer("dup", 100, { rooms: [room({ propertyRoomId: "a" })] }));
+    const again = view(offer("dup", 50, { rooms: [room({ propertyRoomId: "b" })] }));
+    const groups = groupOffers([first, again]);
+    expect(groups.flatMap((g) => g.offers)).toEqual([first]);
+  });
 });
 
 describe("groupOffers", () => {

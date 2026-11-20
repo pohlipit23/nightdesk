@@ -4,7 +4,14 @@
 import { formatMoney } from "./money";
 import { offerTermsCopy } from "./offer-terms";
 import type { TimelineStep } from "./offer-terms";
-import { certainlyNotBefore, formatPartnerTime, partnerInstant, partnerInstantRange } from "./partner-time";
+import {
+  certainlyAfter,
+  certainlyNotAfter,
+  certainlyNotBefore,
+  formatPartnerTime,
+  partnerInstant,
+  partnerInstantRange,
+} from "./partner-time";
 import type { CancellationStep, Offer } from "./schemas/offer";
 
 /** A start time that cannot be read sorts after every one that can. */
@@ -64,12 +71,20 @@ export type FreeWindowStatus =
 export function freeWindowStatus(offer: Terms, nowMs: number): FreeWindowStatus {
   const end = freeWindowEnd(offer);
   if (end === null) return { kind: "none" };
-  const range = partnerInstantRange(end);
-  if (range === null) return { kind: "unconfirmed", end };
-  if (range.latest <= nowMs) return { kind: "ended", end };
-  const contradicted = offer.cancellations.some((e) => e.fee.amount > 0 && !certainlyNotBefore(e.from, end));
-  if (contradicted || !(range.earliest > nowMs)) return { kind: "unconfirmed", end };
-  return { kind: "open", end };
+  // Contradictory terms stay unconfirmed on both sides of the deadline: the window was never confirmed.
+  if (!confirmedWindowEnd(offer, end)) return { kind: "unconfirmed", end };
+  if (certainlyNotAfter(end, nowMs)) return { kind: "ended", end };
+  if (certainlyAfter(end, nowMs)) return { kind: "open", end };
+  return { kind: "unconfirmed", end };
+}
+
+/**
+ * True when `end` can be read and no paid entry may start before it, so the free window it closes does not
+ * contradict a fee the partner also lists.
+ */
+function confirmedWindowEnd(offer: Terms, end: string): boolean {
+  if (partnerInstantRange(end) === null) return false;
+  return offer.cancellations.every((e) => e.fee.amount <= 0 || certainlyNotBefore(e.from, end));
 }
 
 let clampLogged = false;
@@ -96,8 +111,10 @@ export function toTimeline(offer: Pick<Offer, "freeCancellationDeadline" | "canc
   const copy = offerTermsCopy.curseClause;
   const steps: TimelineStep[] = [];
   const end = freeWindowEnd(offer);
-  // A blank deadline says nothing to show; the offer is still blocked (`freeWindowStatus`).
-  if (end !== null && !isBlank(end)) {
+  // A blank deadline says nothing to show, and a deadline a paid entry contradicts is not promised as free;
+  // either way the offer is blocked (`freeWindowStatus`). An unreadable deadline is shown as sent.
+  const contradicted = end !== null && partnerInstantRange(end) !== null && !confirmedWindowEnd(offer, end);
+  if (end !== null && !isBlank(end) && !contradicted) {
     steps.push({ kind: "free", from: null, to: end, fee: null, text: copy.freeUntil(formatPartnerTime(end)) });
   }
   const fees = offer.cancellations

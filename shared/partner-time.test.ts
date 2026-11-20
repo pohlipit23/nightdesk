@@ -1,6 +1,8 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
+  certainlyAfter,
+  certainlyNotAfter,
   certainlyNotBefore,
   formatPartnerTime,
   parsePartnerTime,
@@ -94,20 +96,36 @@ describe("partnerInstantRange and certainlyNotBefore", () => {
       earliest: Date.UTC(2026, 11, 8, 4),
       latest: Date.UTC(2026, 11, 9, 6),
       zoned: false,
+      beyondMs: false,
     });
     const at = Date.UTC(2026, 11, 8, 17);
-    expect(partnerInstantRange("2026-12-08T18:00:00+01:00")).toEqual({ earliest: at, latest: at, zoned: true });
+    expect(partnerInstantRange("2026-12-08T18:00:00+01:00")).toEqual({ earliest: at, latest: at, zoned: true, beyondMs: false });
+    expect(partnerInstantRange("2026-12-08T18:00:00.1239Z")?.beyondMs).toBe(true);
     expect(partnerInstantRange("later")).toBeNull();
+  });
+
+  it("compares with the clock to the last fraction digit", () => {
+    const at = Date.UTC(2026, 11, 8, 18, 0, 0, 123);
+    expect(certainlyAfter("2026-12-08T18:00:00.1239Z", at)).toBe(true);
+    expect(certainlyNotAfter("2026-12-08T18:00:00.1239Z", at)).toBe(false);
+    expect(certainlyNotAfter("2026-12-08T18:00:00.123Z", at)).toBe(true);
+    expect(certainlyAfter("2026-12-08T18:00:00.123Z", at)).toBe(false);
+    expect(certainlyAfter("2026-12-08T18:00:00", Date.UTC(2026, 11, 8, 4))).toBe(false);
+    expect(certainlyNotAfter("2026-12-08T18:00:00", Date.UTC(2026, 11, 9, 5))).toBe(false);
   });
 
   it("is certain only when every reading agrees", () => {
     expect(certainlyNotBefore("2026-12-08T18:00:00Z", "2026-12-08T18:00:00+00:00")).toBe(true);
     expect(certainlyNotBefore("2026-12-08T18:00:00", "2026-12-08T18:00:00")).toBe(true);
-    // Two different wall times without an offset are not ordered (a daylight saving change may sit between).
-    expect(certainlyNotBefore("2026-11-01T01:15:00", "2026-11-01T01:10:00")).toBe(false);
-    // Inside one millisecond, the fraction digits decide.
+    // Two times without an offset are read in the same unknown zone: their wall times decide, whatever the spelling.
+    expect(certainlyNotBefore("2026-12-08 18:00", "2026-12-08T18:00:00")).toBe(true);
+    expect(certainlyNotBefore("2026-12-08T18:00:00", "2026-12-08T08:00:00")).toBe(true);
+    expect(certainlyNotBefore("2026-12-08T08:00:00", "2026-12-08T18:00:00")).toBe(false);
+    // Inside one millisecond, the fraction digits decide, for mixed readings too.
     expect(certainlyNotBefore("2026-12-08T18:00:00.1231Z", "2026-12-08T18:00:00.1239Z")).toBe(false);
     expect(certainlyNotBefore("2026-12-08T18:00:00.1239Z", "2026-12-08T18:00:00.12390Z")).toBe(true);
+    expect(certainlyNotBefore("2026-12-08T04:00:00.1239Z", "2026-12-07T16:00:00.1231")).toBe(true);
+    expect(certainlyNotBefore("2026-12-08T04:00:00.1231Z", "2026-12-07T16:00:00.1239")).toBe(false);
     expect(certainlyNotBefore("2026-12-08T12:00:00Z", "2026-12-08T18:00:00")).toBe(false);
     expect(certainlyNotBefore("2026-12-08T18:00:00", "2026-12-08T12:00:00Z")).toBe(false);
     expect(certainlyNotBefore("2026-12-10T18:00:00", "2026-12-08T12:00:00Z")).toBe(true);

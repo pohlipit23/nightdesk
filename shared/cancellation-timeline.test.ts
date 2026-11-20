@@ -122,6 +122,14 @@ describe("freeWindowStatus", () => {
       cancellations: [{ from: "2026-12-08T00:00:00Z", to: null, fee: usd(100) }],
     };
     expect(freeWindowStatus(contradicted, now).kind).toBe("unconfirmed");
+    // Still unconfirmed after the deadline: the window was never confirmed, so it never "ended".
+    expect(freeWindowStatus(contradicted, Date.UTC(2026, 11, 11)).kind).toBe("unconfirmed");
+  });
+
+  it("compares the deadline with the clock to the last fraction digit", () => {
+    const terms = { freeCancellationDeadline: "2026-12-08T18:00:00.1239Z", cancellations: [] };
+    expect(freeWindowStatus(terms, Date.UTC(2026, 11, 8, 18, 0, 0, 123)).kind).toBe("open");
+    expect(freeWindowStatus(terms, Date.UTC(2026, 11, 8, 18, 0, 0, 124)).kind).toBe("ended");
   });
 });
 
@@ -222,6 +230,24 @@ describe("toTimeline", () => {
     expect(toTimeline({ total: usd(1000), freeCancellationDeadline: null, cancellations: [] })).toEqual([]);
   });
 
+  it("shows no free step for a deadline that a paid entry contradicts", () => {
+    const steps = toTimeline({
+      total: usd(1000),
+      freeCancellationDeadline: "2026-12-10T00:00:00Z",
+      cancellations: [{ from: "2026-12-08T00:00:00Z", to: null, fee: usd(100) }],
+    });
+    expect(steps.map((s) => s.kind)).toEqual(["fee"]);
+  });
+
+  it("infers a window from a lone zero-fee entry without offsets", () => {
+    const terms = {
+      freeCancellationDeadline: null,
+      cancellations: [{ from: "2026-12-08T08:00:00", to: "2026-12-08T18:00:00", fee: usd(0) }],
+    };
+    expect(freeWindowEnd(terms)).toBe("2026-12-08T18:00:00");
+    expect(freeWindowStatus(terms, Date.UTC(2026, 11, 7)).kind).toBe("open");
+  });
+
   it("shows no free step for a blank deadline", () => {
     expect(toTimeline({ total: usd(1000), freeCancellationDeadline: " ", cancellations: [] })).toEqual([]);
   });
@@ -290,15 +316,17 @@ describe("properties", () => {
   });
 
   // Feature: property-and-key-rack, Property 5: Timeline steps are ordered, one free step first, no fee above the total
-  it("P05.5: there is one step per entry with a fee, plus one when a free window exists", () => {
+  it("P05.5: there is one step per entry with a fee, plus one when a free window exists that no fee contradicts", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     fc.assert(
       fc.property(terms, (offer) => {
         const steps = toTimeline(offer);
         const paid = offer.cancellations.filter((c) => c.fee.amount > 0).length;
         const end = freeWindowEnd(offer);
-        expect(steps).toHaveLength(paid + (end === null ? 0 : 1));
-        if (end !== null) expect(steps[0]?.text).toBe(`Free to cancel until ${formatPartnerTime(end)}`);
+        // At the start of time every readable, uncontradicted window is still open.
+        const free = end !== null && freeWindowStatus(offer, 0).kind === "open";
+        expect(steps).toHaveLength(paid + (free ? 1 : 0));
+        if (free) expect(steps[0]?.text).toBe(`Free to cancel until ${formatPartnerTime(end)}`);
       }),
       { numRuns: 200 },
     );

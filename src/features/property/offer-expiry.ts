@@ -7,6 +7,8 @@
 
 /** The start time to use for one load: the search start, or now when the start lies in the future. */
 export function loadStartOf(nowMs: number, startedAtMs: number): number {
+  // An unreadable start stays unreadable, so the checks below still treat it as expired.
+  if (!Number.isFinite(startedAtMs) || !Number.isFinite(nowMs)) return startedAtMs;
   return Math.min(startedAtMs, nowMs);
 }
 

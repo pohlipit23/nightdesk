@@ -54,11 +54,15 @@ function withGroupName(view: OfferView, name: string): OfferView {
  * Buckets the keys by `groupKeyOf` (P05.4, P05.7). Each group keeps its first offer's rooms in `idx` order,
  * lists its keys by total ascending (ties in arrival order), and has `fromTotal`, the lowest Selectable
  * total. Groups are ordered by `fromTotal` ascending with groups that have none last; ties go to the lower
- * total of any key, then to the group that arrived first.
+ * total of any key, then to the group that arrived first. An offer id that arrives twice keeps its first
+ * arrival only, so no offer ever has two keys (P05.9).
  */
 export function groupOffers(views: OfferView[]): RoomGroup[] {
   const buckets = new Map<string, OfferView[]>();
+  const seen = new Set<string>();
   for (const view of views) {
+    if (seen.has(view.offer.id)) continue;
+    seen.add(view.offer.id);
     const key = groupKeyOf(view.offer);
     const bucket = buckets.get(key);
     if (bucket === undefined) buckets.set(key, [view]);

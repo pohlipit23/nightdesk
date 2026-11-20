@@ -50,6 +50,10 @@ describe("isExpired and msUntilExpiry", () => {
     expect(msUntilExpiry(Number.NaN, 0, LIFETIME)).toBe(0);
     expect(isExpired(1000, Number.POSITIVE_INFINITY, false, LIFETIME)).toBe(true);
     expect(msUntilExpiry(1000, Number.POSITIVE_INFINITY, LIFETIME)).toBe(0);
+    // Through the per-load start too.
+    const start = loadStartOf(1000, Number.POSITIVE_INFINITY);
+    expect(isExpired(1000, start, false, LIFETIME)).toBe(true);
+    expect(msUntilExpiry(1000, start, LIFETIME)).toBe(0);
   });
 
   it("fix a future start at now once per load, so the timer lands on expiry", () => {
