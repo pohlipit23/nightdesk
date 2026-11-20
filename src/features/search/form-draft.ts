@@ -44,9 +44,14 @@ export interface FormDraft {
   sort: SortValue;
   stars: number[];
   priceMax: number | null;
+  /** The price field holds text it refuses: Knock is blocked and `priceMax` keeps the last valid value. */
+  priceInvalid: boolean;
   name: string;
   currency?: SupportedCurrency;
 }
+
+/** The sort and filter fields of the draft. */
+export type FilterFields = Pick<FormDraft, "sort" | "stars" | "priceMax" | "name">;
 
 export const DEFAULT_ADULTS = 2;
 const DAY_MS = 86_400_000;
@@ -73,6 +78,7 @@ export function draftFrom(partial: Partial<SearchState>): FormDraft {
     sort: partial.sort ?? "recommended",
     stars: [...(partial.filter?.stars ?? [])],
     priceMax: partial.filter?.priceMax ?? null,
+    priceInvalid: false,
     name: partial.filter?.name ?? "",
   };
   if (partial.currency !== undefined) draft.currency = partial.currency;
@@ -165,8 +171,8 @@ export const priceValid = (n: number | null): boolean => n === null || isWhole(n
 export const nameValid = (name: string): boolean => Array.from(name.trim()).length <= MAX_HOTEL_NAME_FILTER;
 
 /** The sort and filter part of a search, from the draft; null while a filter value is not valid. */
-function sortAndFilter(d: FormDraft): Pick<SearchState, "sort" | "filter"> | null {
-  if (!priceValid(d.priceMax) || !nameValid(d.name)) return null;
+function sortAndFilter(d: FilterFields & { priceInvalid?: boolean }): Pick<SearchState, "sort" | "filter"> | null {
+  if (d.priceInvalid === true || !priceValid(d.priceMax) || !nameValid(d.name)) return null;
   const out: Pick<SearchState, "sort" | "filter"> = {};
   if (d.sort !== "recommended") out.sort = d.sort;
   // Empty parts are dropped by normalizeSearchState.
@@ -221,7 +227,7 @@ export function toState(d: FormDraft, todayIso: string): DraftResult {
     });
   });
 
-  if (!priceValid(d.priceMax)) reasons.push(priceMaxError);
+  if (d.priceInvalid || !priceValid(d.priceMax)) reasons.push(priceMaxError);
   if (!nameValid(d.name)) reasons.push(nameFilterError);
 
   const filters = sortAndFilter(d);
@@ -244,7 +250,7 @@ export function toState(d: FormDraft, todayIso: string): DraftResult {
  * The search `base` with the draft's sort and filters (the in-place door applies these at once, R04.8.3),
  * or null while a filter value is not valid (R04.8.12: the last valid filter stays in force).
  */
-export function withSortAndFilters(base: SearchState, d: FormDraft): SearchState | null {
+export function withSortAndFilters(base: SearchState, d: FilterFields & { priceInvalid?: boolean }): SearchState | null {
   const filters = sortAndFilter(d);
   if (filters === null) return null;
   const next: SearchState = { ...base };
@@ -252,6 +258,16 @@ export function withSortAndFilters(base: SearchState, d: FormDraft): SearchState
   delete next.filter;
   return normalizeSearchState({ ...next, ...filters });
 }
+/** The sort and filter fields of a search, as the door shows them. */
+export function filterFieldsOf(state: SearchState): FilterFields {
+  return {
+    sort: state.sort ?? "recommended",
+    stars: [...(state.filter?.stars ?? [])],
+    priceMax: state.filter?.priceMax ?? null,
+    name: state.filter?.name ?? "",
+  };
+}
+
 /** True while any filter is set (Clear filters shows, R04.8.6). */
 export function hasFilters(d: Pick<FormDraft, "stars" | "priceMax" | "name">): boolean {
   return d.stars.length > 0 || d.priceMax !== null || d.name.trim() !== "";
@@ -259,5 +275,5 @@ export function hasFilters(d: Pick<FormDraft, "stars" | "priceMax" | "name">): b
 
 /** The draft with every filter removed and the sort kept. */
 export function clearFilters(d: FormDraft): FormDraft {
-  return { ...d, stars: [], priceMax: null, name: "" };
+  return { ...d, stars: [], priceMax: null, priceInvalid: false, name: "" };
 }

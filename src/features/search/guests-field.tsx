@@ -6,7 +6,8 @@ import { MAX_ADULTS, MAX_CHILD_AGE, MAX_CHILDREN, MAX_ROOMS } from "../../../sha
 import { useFrightView } from "../../theme/fright";
 import { MAX_TALLY_MARKS } from "../../components/raked-strokes";
 import { mark } from "../../theme/tokens";
-import { adultsLabel, ageError, ageLabel, childrenLabel, doorCopy, roomLegend } from "./copy";
+import { useRef, useState } from "react";
+import { adultsLabel, ageError, ageLabel, childrenLabel, doorCopy, rangeError, roomLegend } from "./copy";
 import { CostumeLabel } from "./costume-label";
 import { guestCount, partySummary, setAdults, setAge, setChildren, setRoomCount } from "./form-draft";
 import type { FormDraft } from "./form-draft";
@@ -27,19 +28,49 @@ interface CountInputProps {
   onValue: (value: number | null) => void;
 }
 
-/** One whole-number input with the brass studs either side (the mock's `.s-st`). */
+const wholeText = (text: string, min: number, max: number): boolean =>
+  /^\d{1,2}$/.test(text.trim()) && Number(text.trim()) >= min && Number(text.trim()) <= max;
+
+/**
+ * One whole-number input with the brass studs either side (the mock's `.s-st`). The Number Input clamps typed
+ * text into range when it commits, so the text is checked first: text out of range is refused with the error
+ * naming the input and its range (R04.3.4). A refused age is emptied, so Knock waits for a valid one.
+ */
 function CountInput({ label, value, min, max, required, error, onValue }: CountInputProps) {
+  const text = useRef(value === null ? "" : String(value));
+  const [refused, setRefused] = useState(false);
+  const shown = error ?? (refused ? rangeError(label, min, max) : null);
   return (
-    <Field data-part="count-field" invalid={error ? true : undefined}>
+    <Field data-part="count-field" invalid={shown ? true : undefined}>
       <FieldLabel>{label}</FieldLabel>
-      <NumberInput value={value} min={min} max={max} step={1} required={required} onValueChange={(v) => onValue(v)}>
+      <NumberInput
+        value={value}
+        min={min}
+        max={max}
+        step={1}
+        required={required}
+        onValueChange={(v, details) => {
+          if (details.reason === "input-commit" && !wholeText(text.current, min, max) && !(required && text.current.trim() === "")) {
+            setRefused(true);
+            if (required) onValue(null);
+            return;
+          }
+          text.current = v === null ? "" : String(v);
+          setRefused(false);
+          onValue(v);
+        }}
+      >
         <NumberInputGroup data-part="stepper">
           <NumberInputDecrement aria-label={stepDown(label)}>-</NumberInputDecrement>
-          <NumberInputControl />
+          <NumberInputControl
+            onInput={(event) => {
+              text.current = event.currentTarget.value;
+            }}
+          />
           <NumberInputIncrement aria-label={stepUp(label)}>+</NumberInputIncrement>
         </NumberInputGroup>
       </NumberInput>
-      {error && <FieldError match>{error}</FieldError>}
+      {shown && <FieldError match>{shown}</FieldError>}
     </Field>
   );
 }
@@ -59,7 +90,8 @@ function GuestsCell({ draft }: Pick<GuestsFieldProps, "draft">) {
           party over 20 as a number). */}
       <CostumeLabel
         costume={copy.costume}
-        label={<span>{presentation === "full" && guests <= MAX_TALLY_MARKS ? copy.small : copy.legend}</span>}
+        plain={presentation === "full" && guests <= MAX_TALLY_MARKS ? copy.small : copy.legend}
+        as={(children) => <span>{children}</span>}
       />
       <div data-part="value">
         <SearchEcho kind="tally" count={guests} height={ECHO} />

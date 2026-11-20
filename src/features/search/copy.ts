@@ -60,9 +60,10 @@ export const doorCopy = {
   name: { costume: "Are called", label: "Hotel name contains" },
   sort: { costume: "In the order", label: "Sort by" },
   clearFilters: "Clear filters",
-  knock: { text: "Knock", small: "Search hotels", name: "Search hotels" } satisfies CostumeButton,
-  knockAgain: { text: "Knock again", small: "Search again", name: "Search again" } satisfies CostumeButton,
-  walkTheHall: { text: "Walk the hall", small: "Show results", name: "Show results" } satisfies CostumeButton,
+  // Each name begins with the visible costume words, then the plain meaning (WCAG 2.5.3 label in name).
+  knock: { text: "Knock", small: "Search hotels", name: "Knock, search hotels" } satisfies CostumeButton,
+  knockAgain: { text: "Knock again", small: "Search again", name: "Knock again, search again" } satisfies CostumeButton,
+  walkTheHall: { text: "Walk the hall", small: "Show results", name: "Walk the hall, show results" } satisfies CostumeButton,
   reasons: {
     chooseDestination: "Choose a destination from the list.",
     chooseDates: "Choose check-in and check-out dates.",

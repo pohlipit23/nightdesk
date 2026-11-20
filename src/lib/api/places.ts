@@ -36,7 +36,8 @@ export const placeKey = (place: Pick<Place, "id" | "locationType">): string => `
  */
 export async function fetchPlaces(q: string, signal: AbortSignal, get: Fetcher = apiFetch): Promise<Place[]> {
   const query = placesQuery(q);
-  const body = await get<unknown>(`/api/places?q=${encodeURIComponent(query)}`, { signal });
+  // URLSearchParams replaces a lone surrogate instead of throwing, as encodeURIComponent would.
+  const body = await get<unknown>(`/api/places?${new URLSearchParams({ q: query })}`, { signal });
   const parsed = PlacesEnvelopeSchema.safeParse(body);
   if (!parsed.success) throw new Error("The places response was not a list of places.");
   const seen = new Set<string>();

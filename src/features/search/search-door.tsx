@@ -43,8 +43,9 @@ export function SearchDoor(props: SearchDoorProps) {
     const section = sectionRef.current;
     if (!section || !walk) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      // A held key repeats: the repeat that follows a popup closing must not also close the door.
-      if (event.key !== "Escape" || event.repeat || popupOpen(section, event)) return;
+      // A held key repeats: the repeat that follows a popup closing must not also close the door. An input
+      // method editor uses Escape to cancel its own composition.
+      if (event.key !== "Escape" || event.repeat || event.isComposing || popupOpen(section, event)) return;
       event.preventDefault();
       walk();
     };

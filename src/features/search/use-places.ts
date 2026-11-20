@@ -2,7 +2,7 @@
 // (Non-functional 2): a newer text aborts the older request, and an aborted request's answer is dropped.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Place } from "../../../shared/schemas/place";
-import { fetchPlaces as realFetchPlaces, MIN_PLACES_QUERY } from "../../lib/api/places";
+import { fetchPlaces as realFetchPlaces, MIN_PLACES_QUERY, placesQuery } from "../../lib/api/places";
 
 export type PlacesStatus = "idle" | "loading" | "error";
 
@@ -32,8 +32,8 @@ export interface PlacesLookup {
   retry: () => void;
 }
 
-/** True when `text` is long enough to look up. */
-export const canLookUp = (text: string): boolean => Array.from(text.trim()).length >= MIN_PLACES_QUERY;
+/** True when `text`, as it will be sent (trimmed and capped), is long enough to look up. */
+export const canLookUp = (text: string): boolean => Array.from(placesQuery(text).trim()).length >= MIN_PLACES_QUERY;
 
 interface Answers {
   places: Place[];
@@ -70,8 +70,12 @@ export function usePlaces(text: string, deps: PlacesDeps = realDeps): PlacesLook
       cancel();
       const controller = new AbortController();
       inflight.current = controller;
-      setAnswers((a) => (a.failed === gen ? { ...a, failed: -1 } : a));
-      deps.fetchPlaces(q, controller.signal).then(
+      // A repeated lookup is not answered until its own answer arrives.
+      setAnswers((a) => (a.failed === gen || a.answered === gen ? { ...a, failed: -1, answered: -1 } : a));
+      // Started inside a promise, so a lookup that throws at once still ends in the error state.
+      Promise.resolve()
+        .then(() => deps.fetchPlaces(q, controller.signal))
+        .then(
         (places) => {
           if (controller.signal.aborted) return;
           inflight.current = null;

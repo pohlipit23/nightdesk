@@ -101,7 +101,8 @@ export function DestinationField({ text, location, onChange, placesDeps }: Desti
       >
         <CostumeLabel
           costume={copy.costume}
-          label={<ComboboxLabel>{copy.label}</ComboboxLabel>}
+          plain={copy.label}
+          as={(children) => <ComboboxLabel>{children}</ComboboxLabel>}
           after={presentation === "full" ? <span data-part="helper">. {copy.helper}</span> : null}
         />
         <ComboboxInput ref={input} autoComplete="off" spellCheck={false} aria-describedby={places.status === "error" ? "destination-error" : undefined} />

@@ -41,7 +41,7 @@ export function StayDatesField({ range, showError, today, onRangeChange, onInval
   const describedBy = showError ? "stay-error" : undefined;
   return (
     <div data-part="cell" data-field="stay-dates">
-      <CostumeLabel costume={copy.costume} label={<span id="stay-label">{copy.label}</span>} />
+      <CostumeLabel costume={copy.costume} plain={copy.label} as={(children) => <span id="stay-label">{children}</span>} />
       <DatePicker
         mode="range"
         role="group"

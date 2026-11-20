@@ -102,20 +102,24 @@
 
 /* ---- Labels (mock `.s-lab`): a costume line in Bodoni caps over a small plain line. ---- */
 [data-slot="search-door"] [data-part="label"] {
-  display: grid;
-  gap: 0;
+  display: block;
   min-inline-size: 0;
 }
 
+/* The real label element holds both lines; it lays out as its two lines (and any helper after it). */
+[data-slot="search-door"] [data-part="label"] > :is([data-slot="field-label"], [data-slot="combobox-label"], [data-slot="select-label"], span) {
+  display: contents;
+}
+
 [data-slot="search-door"] [data-part="label"] [data-part="costume"] {
+  display: block;
   font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
   letter-spacing: var(--nd-tracking-caps);
   text-transform: uppercase;
   color: var(--nd-brass-bright);
 }
 
-[data-slot="search-door"] [data-part="label"] [data-part="plain"],
-[data-slot="search-door"] [data-part="label"] [data-part="plain"] :is([data-slot="field-label"], [data-slot="combobox-label"], [data-slot="select-label"]) {
+[data-slot="search-door"] [data-part="label"] :is([data-part="plain"], [data-part="helper"]) {
   font-family: var(--nd-font-ui);
   font-size: var(--nd-text-1);
   font-weight: var(--nd-weight-regular);
@@ -148,7 +152,8 @@
   padding-block: 0;
   padding-inline: var(--nd-space-2);
   border: 0;
-  border-block-end: var(--nd-focus-width) solid var(--nd-brass-dim);
+  /* The field's only boundary: --nd-brass holds 3:1 on the dark well, --nd-brass-dim does not. */
+  border-block-end: var(--nd-focus-width) solid var(--nd-brass);
   border-radius: 0;
   background: var(--nd-veil);
   color: var(--nd-bone);
@@ -219,6 +224,7 @@
 [data-slot="search-door"] [data-part="date-echo"] {
   display: flex;
   justify-content: center;
+  justify-self: stretch;
   min-inline-size: 0;
 }
 
@@ -264,6 +270,12 @@
   color: var(--nd-ink);
   font: var(--nd-weight-semibold) var(--nd-text-6) / 1 var(--nd-font-ui);
   box-shadow: var(--nd-shadow-1);
+}
+
+[data-slot="search-door"] :is([data-part="dates"] [data-slot="date-picker-trigger"], [data-slot="number-input-decrement"], [data-slot="number-input-increment"]):not([data-disabled]):hover {
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-brass-bright) 40%, transparent), color-mix(in srgb, var(--nd-brass-bright) 40%, transparent)),
+    var(--nd-brass-plate);
 }
 
 [data-slot="search-door"] [data-part="dates"] [data-slot="date-picker-trigger"] svg {
@@ -381,10 +393,13 @@
   gap: var(--nd-space-1);
 }
 
+/* The echo wells span their track, so a drawing measures the room it really has. */
 [data-slot="search-door"] [data-part="price-echo"] {
   display: flex;
   justify-content: center;
+  justify-self: stretch;
   min-block-size: 0;
+  min-inline-size: 0;
 }
 
 /* The drawing reaches 15% past the glyph above and below, so the box is the glyph plus that. */
@@ -469,6 +484,11 @@
   box-shadow: inset 0 0 0 1px var(--nd-brass);
 }
 
+[data-slot="search-door"] [data-part="go"] [data-slot="button"]:not([data-variant="primary"], [data-disabled]):hover {
+  background: color-mix(in srgb, var(--nd-brass) 18%, var(--nd-ground-raised));
+  box-shadow: inset 0 0 0 1px var(--nd-brass-bright);
+}
+
 [data-slot="search-door"] [data-part="go"] [data-slot="button"]:not([data-variant="primary"], [data-disabled]):focus-visible {
   box-shadow: var(--nd-shadow-focus), inset 0 0 0 1px var(--nd-brass);
 }
@@ -482,10 +502,6 @@
   display: block;
   font-size: var(--nd-text-1);
   font-weight: var(--nd-weight-regular);
-}
-
-[data-slot="search-door"] [data-part="go"] [data-slot="button"][data-pending]::after {
-  content: none;
 }
 
 [data-slot="search-door"] [data-part="reasons"] {

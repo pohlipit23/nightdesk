@@ -1,7 +1,7 @@
 // Sort and filters on the search door (Requirement 8): Maximum total price with its raked echo, Stars,
 // Hotel name contains, Sort by, and Clear filters while any filter is set. In place, a sort or Stars change
 // applies at once, and a price or name value applies after 400 ms unchanged or on Enter (R04.8.3).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { KeyboardEvent } from "react";
 import { DEFAULT_CURRENCY } from "../../../shared/currency";
 import { Button } from "../../components/button";
@@ -16,7 +16,7 @@ import { mark } from "../../theme/tokens";
 import { doorCopy, nameFilterError, priceCaption, priceMaxError, SORT_OPTIONS, starsOptionLabel } from "./copy";
 import { CostumeLabel } from "./costume-label";
 import { clearFilters, hasFilters, nameValid, priceValid } from "./form-draft";
-import type { FormDraft } from "./form-draft";
+import type { FilterFields, FormDraft } from "./form-draft";
 import { SearchEcho } from "./search-echo";
 
 // The mock draws these at about 40 px inside a 68 px value well; --nd-mark-2 would overflow the well.
@@ -27,8 +27,11 @@ export const FILTER_QUIET_MS = 400;
 export interface SortAndFiltersProps {
   draft: FormDraft;
   onDraft: (next: (d: FormDraft) => FormDraft) => void;
-  /** In place only: apply the draft's sort and filters to the running search. */
-  onApply?: (d: FormDraft) => void;
+  /**
+   * In place only: apply one field's new value to the running search. Each field applies on its own, so a
+   * Stars click never publishes a name still being typed.
+   */
+  onApply?: (patch: Partial<FilterFields>) => void;
 }
 
 /** The typed price text: empty (no filter) or a whole number in range. Anything else is refused (R04.8.12). */
@@ -36,6 +39,7 @@ const priceTextValid = (text: string): boolean => {
   const t = text.trim();
   return t === "" || (/^\d{1,7}$/.test(t) && priceValid(Number(t)));
 };
+const priceOfText = (text: string): number | null => (text.trim() === "" ? null : Number(text.trim()));
 
 /** "3 stars" split for the cell: the number large, the noun small. */
 function starsParts(stars: number): [string, string] {
@@ -44,63 +48,85 @@ function starsParts(stars: number): [string, string] {
   return [label.slice(0, space), label.slice(space)];
 }
 
+type Timer = ReturnType<typeof setTimeout> | null;
+
 export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps) {
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Price and name each wait for their own quiet period.
+  const priceTimer = useRef<Timer>(null);
+  const nameTimer = useRef<Timer>(null);
   const sortCell = useRef<HTMLDivElement>(null);
   // The price as typed. The Number Input clamps a typed value into range when it commits, so the text is
-  // checked first: an out-of-range entry shows the error and keeps the last valid ceiling in force.
-  const priceText = useRef("");
-  const [priceRefused, setPriceRefused] = useState(false);
+  // checked first: an out-of-range entry shows the error, blocks Knock and keeps the last ceiling in force.
+  const priceText = useRef(draft.priceMax === null ? "" : String(draft.priceMax));
   // An input method editor is composing the name: the draft follows, but nothing applies until it ends.
   const composing = useRef(false);
-  const stopTimer = () => {
+  const stop = (timer: { current: Timer }) => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
   };
-  useEffect(() => stopTimer, []);
+  useEffect(
+    () => () => {
+      stop(priceTimer);
+      stop(nameTimer);
+    },
+    [],
+  );
 
-  const applyNow = (next: FormDraft) => {
-    stopTimer();
-    onApply?.(next);
-  };
-  const applySoon = (next: FormDraft) => {
-    stopTimer();
+  const soon = (timer: { current: Timer }, patch: Partial<FilterFields>) => {
+    stop(timer);
     if (!onApply) return;
     timer.current = setTimeout(() => {
       timer.current = null;
-      onApply(next);
+      onApply(patch);
     }, FILTER_QUIET_MS);
   };
-  const change = (edit: (d: FormDraft) => FormDraft, when: "now" | "soon") => {
-    const next = edit(draft);
-    onDraft(() => next);
-    if (when === "now") applyNow(next);
-    else applySoon(next);
+  const now = (timer: { current: Timer } | null, patch: Partial<FilterFields>) => {
+    if (timer) stop(timer);
+    onApply?.(patch);
   };
-  const onEnter = (event: KeyboardEvent) => {
-    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-    event.preventDefault();
-    applyNow(draft);
+
+  const setPrice = (text: string) => {
+    priceText.current = text;
+    if (!priceTextValid(text)) {
+      stop(priceTimer);
+      onDraft((d) => ({ ...d, priceInvalid: true }));
+      return;
+    }
+    const priceMax = priceOfText(text);
+    onDraft((d) => ({ ...d, priceMax, priceInvalid: false }));
+    if (priceMax !== draft.priceMax || draft.priceInvalid) soon(priceTimer, { priceMax });
   };
   const onPriceEnter = (event: KeyboardEvent) => {
     if (event.key !== "Enter") return;
+    event.preventDefault();
     if (!priceTextValid(priceText.current)) {
-      event.preventDefault();
-      setPriceRefused(true);
+      onDraft((d) => ({ ...d, priceInvalid: true }));
       return;
     }
-    onEnter(event);
+    now(priceTimer, { priceMax: priceOfText(priceText.current) });
   };
-
+  const setName = (name: string) => {
+    onDraft((d) => ({ ...d, name }));
+    if (!composing.current) soon(nameTimer, { name });
+  };
+  const onNameEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    if (nameValid(event.currentTarget.value)) now(nameTimer, { name: event.currentTarget.value });
+  };
   const currency = draft.currency ?? DEFAULT_CURRENCY;
-  const priceOk = priceValid(draft.priceMax) && !priceRefused;
+  const priceOk = priceValid(draft.priceMax) && !draft.priceInvalid;
   const nameOk = nameValid(draft.name);
 
   return (
     <>
       <div data-part="cell" data-field="price">
         <Field invalid={priceOk ? undefined : true}>
-          <CostumeLabel costume={doorCopy.priceMax.costume} label={<FieldLabel>{doorCopy.priceMax.label}</FieldLabel>} />
+          <CostumeLabel
+            costume={doorCopy.priceMax.costume}
+            plain={doorCopy.priceMax.label}
+            as={(children) => <FieldLabel>{children}</FieldLabel>}
+          />
           <div data-part="value">
             <span data-part="price-echo">
               {draft.priceMax !== null && priceOk && (
@@ -116,43 +142,37 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
             step={1}
             format={{ useGrouping: false, maximumFractionDigits: 0 }}
             onValueChange={(v, details) => {
-              if (details.reason === "input-commit" && !priceTextValid(priceText.current)) {
-                setPriceRefused(true);
-                return;
+              // Steppers and committed text: a commit of refused text is ignored (the SDK clamped it).
+              if (details.reason === "input-commit" && !priceTextValid(priceText.current)) return;
+              if (details.reason !== "input-change" && details.reason !== "input-commit") {
+                setPrice(v === null ? "" : String(v));
               }
-              setPriceRefused(false);
-              if (v !== draft.priceMax) change((d) => ({ ...d, priceMax: v }), "soon");
             }}
           >
-            <NumberInputControl
-              onInput={(event) => {
-                priceText.current = event.currentTarget.value;
-              }}
-              onKeyDown={onPriceEnter}
-            />
+            <NumberInputControl onInput={(event) => setPrice(event.currentTarget.value)} onKeyDown={onPriceEnter} />
           </NumberInput>
           {!priceOk && <FieldError match>{priceMaxError}</FieldError>}
         </Field>
       </div>
 
       <div data-part="cell" data-field="stars">
-        <CostumeLabel costume={doorCopy.stars.costume} label={<span id="stars-label">{doorCopy.stars.label}</span>} />
+        <CostumeLabel
+          costume={doorCopy.stars.costume}
+          plain={doorCopy.stars.label}
+          as={(children) => <span id="stars-label">{children}</span>}
+        />
         <CheckboxGroup
           data-part="stars"
           aria-labelledby="stars-label"
           value={draft.stars.map(String)}
-          onValueChange={(values) =>
-            change(
-              (d) => ({
-                ...d,
-                stars: values
-                  .map(Number)
-                  .filter((n) => (STAR_FILTER_VALUES as readonly number[]).includes(n))
-                  .sort((a, b) => a - b),
-              }),
-              "now",
-            )
-          }
+          onValueChange={(values) => {
+            const stars = values
+              .map(Number)
+              .filter((n) => (STAR_FILTER_VALUES as readonly number[]).includes(n))
+              .sort((a, b) => a - b);
+            onDraft((d) => ({ ...d, stars }));
+            now(null, { stars });
+          }}
         >
           {STAR_FILTER_VALUES.map((stars) => {
             const [big, small] = starsParts(stars);
@@ -171,26 +191,25 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
 
       <div data-part="cell" data-field="name">
         <Field invalid={nameOk ? undefined : true}>
-          <CostumeLabel costume={doorCopy.name.costume} label={<FieldLabel>{doorCopy.name.label}</FieldLabel>} />
+          <CostumeLabel
+            costume={doorCopy.name.costume}
+            plain={doorCopy.name.label}
+            as={(children) => <FieldLabel>{children}</FieldLabel>}
+          />
           <Input
             value={draft.name}
             maxLength={MAX_HOTEL_NAME_FILTER}
             autoComplete="off"
-            onChange={(event) => {
-              const name = event.currentTarget.value;
-              if (composing.current) onDraft((d) => ({ ...d, name }));
-              else change((d) => ({ ...d, name }), "soon");
-            }}
+            onChange={(event) => setName(event.currentTarget.value)}
             onCompositionStart={() => {
               composing.current = true;
-              stopTimer();
+              stop(nameTimer);
             }}
             onCompositionEnd={(event) => {
               composing.current = false;
-              const name = event.currentTarget.value;
-              change((d) => ({ ...d, name }), "soon");
+              setName(event.currentTarget.value);
             }}
-            onKeyDown={onEnter}
+            onKeyDown={onNameEnter}
           />
           {!nameOk && <FieldError match>{nameFilterError}</FieldError>}
         </Field>
@@ -201,10 +220,16 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
           value={draft.sort}
           items={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
           onValueChange={(value) => {
-            if (value !== null) change((d) => ({ ...d, sort: value }), "now");
+            if (value === null) return;
+            onDraft((d) => ({ ...d, sort: value }));
+            now(null, { sort: value });
           }}
         >
-          <CostumeLabel costume={doorCopy.sort.costume} label={<SelectLabel>{doorCopy.sort.label}</SelectLabel>} />
+          <CostumeLabel
+            costume={doorCopy.sort.costume}
+            plain={doorCopy.sort.label}
+            as={(children) => <SelectLabel>{children}</SelectLabel>}
+          />
           <SelectTrigger>
             <SelectValue />
           </SelectTrigger>
@@ -224,8 +249,11 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
             onClick={() => {
               // The button leaves once nothing is filtered, so focus moves to Sort by, the next control.
               sortCell.current?.querySelector<HTMLElement>('[data-slot="select-trigger"]')?.focus();
-              setPriceRefused(false);
-              change(clearFilters, "now");
+              priceText.current = "";
+              stop(priceTimer);
+              stop(nameTimer);
+              onDraft(clearFilters);
+              now(null, { stars: [], priceMax: null, name: "" });
             }}
           >
             {doorCopy.clearFilters}

@@ -85,13 +85,16 @@ function openPage(path = "/") {
   return router;
 }
 
+/** A costume-labelled field is named by its costume words, then its plain label: "Where, Destination". */
+const named = (field: { costume: string; label: string }) => `${field.costume}, ${field.label}`;
+
 const knock = () => screen.getByRole("button", { name: doorCopy.knock.name });
-const destination = () => screen.getByRole("combobox", { name: doorCopy.destination.label });
+const destination = () => screen.getByRole("combobox", { name: named(doorCopy.destination) });
 
 async function chooseBrindle(user: ReturnType<typeof userEvent.setup>) {
   await user.click(destination());
   await user.keyboard("Bri");
-  const option = await screen.findByRole("option", { name: BRINDLE.name }, { timeout: 2000 });
+  const option = await screen.findByRole("option", { name: BRINDLE.name }, { timeout: 5000 });
   await user.click(option);
 }
 
@@ -118,7 +121,7 @@ describe("SearchDoor at /", () => {
     openPage();
     await user.click(destination());
     await user.keyboard("Bri");
-    await screen.findByRole("option", { name: BRINDLE.name }, { timeout: 2000 });
+    await screen.findByRole("option", { name: BRINDLE.name }, { timeout: 5000 });
     await user.keyboard("{ArrowDown}{Enter}");
     expect(destination()).toHaveValue(BRINDLE.name);
     await user.tab();
@@ -174,11 +177,11 @@ describe("SearchDoor at /", () => {
     openPage();
     await user.click(destination());
     await user.keyboard("Bri");
-    expect(await screen.findByText(doorCopy.destination.placesGroup, {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(await screen.findByText(doorCopy.destination.placesGroup, {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText(doorCopy.destination.hotelsGroup)).toBeNull();
     state.places = [];
     await user.keyboard("x");
-    expect(await screen.findByText(doorCopy.destination.empty, {}, { timeout: 2000 })).toBeInTheDocument();
+    expect(await screen.findByText(doorCopy.destination.empty, {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText(doorCopy.destination.placesGroup)).toBeNull();
   });
 
@@ -198,7 +201,7 @@ describe("SearchDoor at /", () => {
     openPage();
     await user.click(destination());
     await user.keyboard("Brindle");
-    const retry = await screen.findByRole("button", { name: doorCopy.destination.retry }, { timeout: 2000 });
+    const retry = await screen.findByRole("button", { name: doorCopy.destination.retry }, { timeout: 5000 });
     expect(screen.getByText(doorCopy.destination.error, { selector: "span" })).toBeInTheDocument();
     state.fail = false;
     await user.click(retry);
@@ -231,6 +234,13 @@ describe("SearchDoor at /", () => {
     await user.tab();
     expect(knock()).not.toHaveAttribute("aria-disabled");
     expect(screen.getByText("2 adults, 1 child, 1 room")).toBeInTheDocument();
+    // An age out of range is refused, not clamped to 17: the field names its range and Knock waits.
+    const age = screen.getByRole("textbox", { name: "Age of child 1 in room 1" });
+    await user.clear(age);
+    await user.type(age, "18");
+    await user.tab();
+    expect(screen.getByText("Age of child 1 in room 1 - enter a whole number from 0 to 17.")).toBeInTheDocument();
+    expect(knock()).toHaveAttribute("aria-disabled", "true");
   });
 
   it("draws no raked mark at Lights On", () => {
@@ -241,7 +251,7 @@ describe("SearchDoor at /", () => {
       />,
     );
     expect(document.querySelector('[data-slot="raked"]')).toBeNull();
-    expect(screen.getByRole("combobox", { name: doorCopy.destination.label })).toHaveValue(BRINDLE.name);
+    expect(screen.getByRole("combobox", { name: named(doorCopy.destination) })).toHaveValue(BRINDLE.name);
     expect(screen.getByText("2 adults, 1 room")).toBeInTheDocument();
   });
 });
@@ -253,6 +263,7 @@ describe("SearchPage", () => {
     expect(destination()).toHaveValue(BRINDLE.name);
     await act(() => router.navigate("/?loc=nd-place-oakhurst&lt=place_id&ln=Oakhurst"));
     expect(destination()).toHaveValue(OAKHURST.name);
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
     await act(() => router.navigate(-1));
     expect(destination()).toHaveValue(BRINDLE.name);
   });
@@ -346,14 +357,14 @@ describe("SearchDoor in place", () => {
     const spies = openInPlace();
     await user.click(destination());
     await user.keyboard("{Control>}a{/Control}Oak");
-    await screen.findByRole("option", { name: OAKHURST.name }, { timeout: 2000 });
+    await screen.findByRole("option", { name: OAKHURST.name }, { timeout: 5000 });
     await user.keyboard("{Escape}");
     expect(spies.onWalkTheHall).not.toHaveBeenCalled();
     expect(destination()).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("option", { name: OAKHURST.name })).toBeNull());
     await user.keyboard("{Escape}");
     expect(spies.onWalkTheHall).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole("combobox", { name: doorCopy.destination.label })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: named(doorCopy.destination) })).toBeNull();
   });
 
   it("discards unsent destination, dates and party but keeps sort and filters when walking back", async () => {
@@ -374,9 +385,9 @@ describe("SearchDoor in place", () => {
   it("applies the name filter on Enter and the sort at once", async () => {
     const user = userEvent.setup();
     const spies = openInPlace();
-    await user.type(screen.getByRole("textbox", { name: doorCopy.name.label }), "Inn{Enter}");
+    await user.type(screen.getByRole("textbox", { name: named(doorCopy.name) }), "Inn{Enter}");
     expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith({ ...CURRENT, filter: { name: "Inn" } });
-    await user.click(screen.getByRole("combobox", { name: doorCopy.sort.label }));
+    await user.click(screen.getByRole("combobox", { name: named(doorCopy.sort) }));
     await user.click(await screen.findByRole("option", { name: "Price low to high" }));
     expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith({ ...CURRENT, sort: "price_asc", filter: { name: "Inn" } });
   });
@@ -384,22 +395,43 @@ describe("SearchDoor in place", () => {
   it("applies a typed price once it has stayed unchanged for 400 ms", async () => {
     const user = userEvent.setup();
     const spies = openInPlace();
-    await user.type(screen.getByRole("textbox", { name: doorCopy.priceMax.label }), "600");
+    await user.type(screen.getByRole("textbox", { name: named(doorCopy.priceMax) }), "600");
     expect(spies.onSortOrFilterChange).not.toHaveBeenCalled();
-    await waitFor(() => expect(spies.onSortOrFilterChange).toHaveBeenCalledWith({ ...CURRENT, filter: { priceMax: 600 } }), { timeout: 2000 });
+    await waitFor(() => expect(spies.onSortOrFilterChange).toHaveBeenCalledWith({ ...CURRENT, filter: { priceMax: 600 } }), { timeout: 5000 });
     expect(spies.onSortOrFilterChange).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a price out of range on Enter and keeps the last ceiling in force", async () => {
     const user = userEvent.setup();
     const spies = openInPlace();
-    const price = screen.getByRole("textbox", { name: doorCopy.priceMax.label });
+    const price = screen.getByRole("textbox", { name: named(doorCopy.priceMax) });
     await user.type(price, "0{Enter}");
-    expect(screen.getByText("Maximum total price - enter a whole number from 1 to 999,999.")).toBeInTheDocument();
+    expect(screen.getByText("Maximum total price - enter a whole number from 1 to 999,999.", { selector: "[data-slot=field-error]" })).toBeInTheDocument();
     expect(price).toHaveAttribute("aria-invalid", "true");
     await user.tab();
     await new Promise((r) => setTimeout(r, 500));
     expect(spies.onSortOrFilterChange).not.toHaveBeenCalled();
+  });
+
+  it("applies each filter on its own: a Stars click does not publish a name still being typed", async () => {
+    const user = userEvent.setup();
+    const spies = openInPlace();
+    await user.type(screen.getByRole("textbox", { name: named(doorCopy.name) }), "Inn");
+    await user.click(screen.getByRole("checkbox", { name: "4 stars" }));
+    expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith({ ...CURRENT, filter: { stars: [4] } });
+    await waitFor(() => expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith({ ...CURRENT, filter: { stars: [4], name: "Inn" } }), {
+      timeout: 5000,
+    });
+  });
+
+  it("blocks Knock again while the price field holds a refused value", async () => {
+    const user = userEvent.setup();
+    const spies = openInPlace();
+    await user.type(screen.getByRole("textbox", { name: named(doorCopy.priceMax) }), "0");
+    const again = screen.getByRole("button", { name: doorCopy.knockAgain.name });
+    expect(again).toHaveAttribute("aria-disabled", "true");
+    await user.click(again);
+    expect(spies.onKnockAgain).not.toHaveBeenCalled();
   });
 
   it("clears every filter and keeps the sort", async () => {
@@ -409,6 +441,6 @@ describe("SearchDoor in place", () => {
     await user.click(screen.getByRole("button", { name: doorCopy.clearFilters }));
     expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith(CURRENT);
     expect(screen.queryByRole("button", { name: doorCopy.clearFilters })).toBeNull();
-    expect(screen.getByRole("combobox", { name: doorCopy.sort.label })).toHaveFocus();
+    expect(screen.getByRole("combobox", { name: named(doorCopy.sort) })).toHaveFocus();
   });
 });

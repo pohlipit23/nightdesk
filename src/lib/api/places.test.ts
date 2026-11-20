@@ -16,7 +16,7 @@ describe("fetchPlaces", () => {
     const get = fetcher({ data: { places: [place("a")] } });
     const signal = new AbortController().signal;
     await fetchPlaces("  São & Co ", signal, get);
-    expect(get).toHaveBeenCalledWith(`/api/places?q=${encodeURIComponent("São & Co")}`, { signal });
+    expect(get).toHaveBeenCalledWith(`/api/places?${new URLSearchParams({ q: "São & Co" })}`, { signal });
   });
 
   it("keeps the response order, drops blank rows and repeated ids, and lists at most 8", async () => {
@@ -36,6 +36,12 @@ describe("fetchPlaces", () => {
   it("caps the query at 80 UTF-16 code units without splitting a pair", () => {
     expect(placesQuery(`${"x".repeat(79)}😀`)).toBe("x".repeat(79));
     expect(placesQuery(`${"x".repeat(78)}😀y`)).toBe(`${"x".repeat(78)}😀`);
+  });
+
+  it("sends a lone surrogate replaced, never throwing", async () => {
+    const get = fetcher({ data: { places: [] } });
+    await fetchPlaces("ab\uD800c", new AbortController().signal, get);
+    expect(get.mock.calls[0]?.[0]).toBe(`/api/places?q=ab${encodeURIComponent("\uFFFD")}c`);
   });
 
   it("caps the query at 80 characters", async () => {

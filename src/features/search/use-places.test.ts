@@ -29,8 +29,9 @@ function harness() {
       timers.delete(id as number);
     }),
   };
+  // Async: the lookup starts inside a promise, so the request is made a microtask after its timer fires.
   const flush = () =>
-    act(() => {
+    act(async () => {
       const pending = [...timers.values()];
       timers.clear();
       for (const fn of pending) fn();
@@ -39,7 +40,7 @@ function harness() {
 }
 
 describe("usePlaces", () => {
-  it("sends no request and stays idle under 3 characters", () => {
+  it("sends no request and stays idle under 3 characters", async () => {
     const h = harness();
     const { result } = renderHook(({ text }) => usePlaces(text, h.deps), { initialProps: { text: "Br" } });
     expect(h.timers.size).toBe(0);
@@ -53,7 +54,7 @@ describe("usePlaces", () => {
     expect(result.current.status).toBe("loading");
     rerender({ text: "Brin" });
     expect(h.timers.size).toBe(1);
-    h.flush();
+    await h.flush();
     expect(h.calls.map((c) => c.q)).toEqual(["Brin"]);
     await act(async () => h.calls[0]?.resolve([BRINDLE]));
     expect(result.current).toMatchObject({ places: [BRINDLE], status: "idle", answered: true });
@@ -62,10 +63,10 @@ describe("usePlaces", () => {
   it("aborts the earlier request and drops its late answer", async () => {
     const h = harness();
     const { result, rerender } = renderHook(({ text }) => usePlaces(text, h.deps), { initialProps: { text: "Bri" } });
-    h.flush();
+    await h.flush();
     rerender({ text: "Salt" });
     expect(h.calls[0]?.signal.aborted).toBe(true);
-    h.flush();
+    await h.flush();
     await act(async () => h.calls[1]?.resolve([SALTMERE]));
     await act(async () => h.calls[0]?.resolve([BRINDLE]));
     expect(result.current.places).toEqual([SALTMERE]);
@@ -74,21 +75,21 @@ describe("usePlaces", () => {
   it("does not count an answer for an earlier visit of the same text as current", async () => {
     const h = harness();
     const { result, rerender } = renderHook(({ text }) => usePlaces(text, h.deps), { initialProps: { text: "Bri" } });
-    h.flush();
+    await h.flush();
     await act(async () => h.calls[0]?.resolve([BRINDLE]));
     expect(result.current.answered).toBe(true);
     rerender({ text: "Sal" });
     rerender({ text: "Bri" });
     expect(result.current).toMatchObject({ status: "loading", answered: false });
-    h.flush();
+    await h.flush();
     await act(async () => h.calls[1]?.resolve([SALTMERE]));
     expect(result.current).toMatchObject({ places: [SALTMERE], status: "idle", answered: true });
   });
 
-  it("aborts an unfinished request when the text falls under 3 characters", () => {
+  it("aborts an unfinished request when the text falls under 3 characters", async () => {
     const h = harness();
     const { result, rerender } = renderHook(({ text }) => usePlaces(text, h.deps), { initialProps: { text: "Bri" } });
-    h.flush();
+    await h.flush();
     rerender({ text: "Br" });
     expect(h.calls[0]?.signal.aborted).toBe(true);
     expect(result.current).toMatchObject({ places: [], status: "idle" });
@@ -97,10 +98,10 @@ describe("usePlaces", () => {
   it("reports a failed lookup and repeats it with the current text on retry", async () => {
     const h = harness();
     const { result } = renderHook(({ text }) => usePlaces(text, h.deps), { initialProps: { text: "Brindle" } });
-    h.flush();
+    await h.flush();
     await act(async () => h.calls[0]?.reject(new Error("offline")));
     expect(result.current.status).toBe("error");
-    act(() => result.current.retry());
+    await act(async () => result.current.retry());
     expect(h.calls.map((c) => c.q)).toEqual(["Brindle", "Brindle"]);
     expect(result.current.status).toBe("loading");
     await act(async () => h.calls[1]?.resolve([BRINDLE]));
@@ -110,16 +111,16 @@ describe("usePlaces", () => {
   it("does not report an aborted request as a failure", async () => {
     const h = harness();
     const { result, rerender } = renderHook(({ text }) => usePlaces(text, h.deps), { initialProps: { text: "Bri" } });
-    h.flush();
+    await h.flush();
     rerender({ text: "Brin" });
     await act(async () => h.calls[0]?.reject(new DOMException("aborted", "AbortError")));
     expect(result.current.status).toBe("loading");
   });
 
-  it("aborts on unmount", () => {
+  it("aborts on unmount", async () => {
     const h = harness();
     const { unmount } = renderHook(() => usePlaces("Bri", h.deps));
-    h.flush();
+    await h.flush();
     unmount();
     expect(h.calls[0]?.signal.aborted).toBe(true);
   });
