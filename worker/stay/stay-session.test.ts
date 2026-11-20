@@ -29,11 +29,12 @@ function client(sid = newSid()) {
     return res;
   }
   async function create(offerId = "nd-trials-offer-1", propertyId = TRIALS_HOTEL_ID): Promise<Response> {
+    const search = { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [] }], currency: "USD" };
     return call("POST", "/api/stays", {
       propertyId,
-      searchId: await bindSearchId("nd-search-trials", sid, SECRET),
+      searchId: await bindSearchId("nd-search-trials", sid, SECRET, search),
       offerId,
-      search: { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [] }], currency: "USD" },
+      search,
     });
   }
   return { sid, call, create };
@@ -145,10 +146,37 @@ describe("stay flow through the routes and both objects", () => {
     expect(retryAfter).toBeLessThanOrEqual(30 * 60);
   });
 
-  it("frees the slot of a failed hold", async () => {
+  it("keeps the slot of a hold whose outcome is unknown", async () => {
     const c = client();
+    // A cart 502 says nothing about whether the supplier placed the hold, nor for how long.
     for (let i = 0; i < 3; i += 1) expect((await c.create("nd-fixture-offer-cart-fails")).status).toBe(502);
+    expect((await c.create()).status).toBe(429);
+  });
+
+  it("frees the slot of a stay refused before any cart", async () => {
+    const c = client();
+    for (let i = 0; i < 3; i += 1) expect((await c.create("nd-no-such-offer")).status).toBe(409);
     expect((await c.create()).status).toBe(201);
+  });
+
+  it("answers 410 to a stay whose dates, party or currency differ from the search", async () => {
+    const c = client();
+    const issued = { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [] }], currency: "USD" };
+    const searchId = await bindSearchId("nd-search-trials", c.sid, SECRET, issued);
+    for (const search of [
+      { ...issued, checkOut: "2026-12-14" },
+      { ...issued, rooms: [{ adults: 1, children: [5] }] },
+      { ...issued, currency: "EUR" },
+    ]) {
+      const res = await c.call("POST", "/api/stays", { propertyId: TRIALS_HOTEL_ID, searchId, offerId: "nd-trials-offer-1", search });
+      expect(res.status).toBe(410);
+      expect((await errorOf(res)).code).toBe("search_expired");
+    }
+    // A search id issued before criteria were bound is refused the same way.
+    const plain = await bindSearchId("nd-search-trials", c.sid, SECRET);
+    expect((await c.call("POST", "/api/stays", { propertyId: TRIALS_HOTEL_ID, searchId: plain, offerId: "nd-trials-offer-1", search: issued })).status).toBe(410);
+    // The issued criteria themselves are accepted, child ages in any order.
+    expect((await c.call("POST", "/api/stays", { propertyId: TRIALS_HOTEL_ID, searchId, offerId: "nd-trials-offer-1", search: issued })).status).toBe(201);
   });
 });
 
@@ -253,5 +281,34 @@ describe("alarms", () => {
       expect([...state.storage.kv.list()]).toEqual([]);
       expect(await state.storage.getAlarm()).toBeNull();
     });
+  });
+});
+
+describe("search ids issued by the search routes", () => {
+  const search = { checkIn: "2026-12-10", checkOut: "2026-12-12", rooms: [{ adults: 2, children: [] as number[] }], currency: "USD" };
+  const searchBody = { location: { id: "nd-place-brindle", type: "place_id" }, checkIn: search.checkIn, checkOut: search.checkOut, rooms: search.rooms };
+
+  async function stayWith(c: ReturnType<typeof client>, searchId: string, criteria = search) {
+    return c.call("POST", "/api/stays", { propertyId: "nd-h-1001", searchId, offerId: "nd-offer-1-1001", search: criteria });
+  }
+
+  it("POST /api/search issues an id a stay with the same criteria can use, and no other", async () => {
+    const c = client();
+    const res = await c.call("POST", "/api/search", searchBody);
+    expect(res.status).toBe(200);
+    const { searchId } = await data<{ searchId: string }>(res);
+    expect((await stayWith(c, searchId, { ...search, rooms: [{ adults: 3, children: [] }] })).status).toBe(410);
+    expect((await stayWith(c, searchId)).status).toBe(201);
+  });
+
+  it("POST /api/search/stream issues the same kind of id in its meta frame", async () => {
+    const c = client();
+    const res = await c.call("POST", "/api/search/stream", searchBody);
+    expect(res.status).toBe(200);
+    const text = await res.text();
+    const searchId = /"searchId":"([^"]+)"/.exec(text)?.[1] ?? "";
+    expect(searchId.length).toBeGreaterThan(0);
+    expect((await stayWith(c, searchId, { ...search, checkOut: "2026-12-13" })).status).toBe(410);
+    expect((await stayWith(c, searchId)).status).toBe(201);
   });
 });

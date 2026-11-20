@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ErrorBodySchema } from "../../shared/schemas/errors-body";
-import { RoomsQuerySchema, RoomsResponseSchema } from "../../shared/schemas/offer";
+import { RoomsParamsSchema, RoomsQuerySchema, RoomsResponseSchema } from "../../shared/schemas/offer";
 import { PlacesQuerySchema, PlacesResponseSchema } from "../../shared/schemas/place";
 import { ImagesQuerySchema, ImagesResponseSchema, PropertyContentSchema } from "../../shared/schemas/property";
 import { SearchPageSchema, SearchRequestShape, StreamFrameSchema } from "../../shared/schemas/search";
@@ -45,8 +45,8 @@ function queryParameters(schema: z.ZodType): Json[] {
   }));
 }
 
-function pathParameter(name: string): Json {
-  return { name, in: "path", required: true, schema: { type: "string", minLength: 1, maxLength: 128 } };
+function pathParameter(name: string, maxLength = 128): Json {
+  return { name, in: "path", required: true, schema: { type: "string", minLength: 1, maxLength } };
 }
 
 const ref = (name: string): Json => ({ $ref: `#/components/headers/${name}` });
@@ -253,7 +253,7 @@ export function buildOpenApiDocument(): Json {
     "/api/search/{searchId}/rooms": {
       get: {
         operationId: "getRooms",
-        parameters: [pathParameter("searchId"), ...queryParameters(RoomsQuerySchema)],
+        parameters: [pathParameter("searchId", RoomsParamsSchema.shape.searchId.maxLength ?? 512), ...queryParameters(RoomsQuerySchema)],
         responses: responses("RoomsResponse", { "410": error("search_expired") }),
       },
     },

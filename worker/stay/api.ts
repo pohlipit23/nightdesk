@@ -35,6 +35,11 @@ export type StayResult<T = StayView> =
       error: ApiError;
       retryAfter?: number;
       fixture?: boolean;
+      /**
+       * Create only: the cart call ended without a definite answer (timeout, network, unreadable reply), so a supplier
+       * hold may exist. The route then keeps the registry slot counted instead of freeing it.
+       */
+      holdUnknown?: boolean;
     };
 
 /**
