@@ -543,6 +543,15 @@ exports[`shopping fixtures > matches the stored snapshots of the new normalized 
     "type": "select",
   },
   {
+    "autocomplete": "bday",
+    "key": "birthday",
+    "label": "Date of birth",
+    "options": undefined,
+    "required": false,
+    "scope": "traveler",
+    "type": "date",
+  },
+  {
     "autocomplete": "given-name",
     "key": "first_name",
     "label": "Given name",

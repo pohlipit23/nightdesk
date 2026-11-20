@@ -1,17 +1,148 @@
 {
   "data": {
     "result": [
-      { "key": "title", "group": "booking-contacts", "enabled": true, "importance": "optional", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "mandatory", "route_type": "any" } } } },
-      { "key": "first_name", "group": "booking-contacts", "enabled": true, "importance": "mandatory", "data_type": "string", "translation_label": null, "product_condition": null },
-      { "key": "last_name", "group": "booking-contacts", "enabled": true, "importance": "mandatory", "data_type": "string", "translation_label": null, "product_condition": null },
-      { "key": "email", "group": "booking-contacts", "enabled": true, "importance": "mandatory", "data_type": "email", "translation_label": null, "product_condition": null },
-      { "key": "phone", "group": "booking-contacts", "enabled": true, "importance": "mandatory", "data_type": "string", "translation_label": null, "product_condition": null },
-      { "key": "country_code", "group": "booking-contacts", "enabled": true, "importance": "mandatory", "data_type": "string", "translation_label": null, "product_condition": null },
-      { "key": "address", "group": "booking-contacts", "enabled": true, "importance": "optional", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "mandatory", "route_type": "any" } } } },
-      { "key": "city", "group": "booking-contacts", "enabled": true, "importance": "optional", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "mandatory", "route_type": "any" } } } },
-      { "key": "postcode", "group": "booking-contacts", "enabled": true, "importance": "optional", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "mandatory", "route_type": "any" } } } }
+      {
+        "key": "title",
+        "group": "booking-contacts",
+        "enabled": true,
+        "importance": "optional",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "mandatory",
+              "route_type": "any"
+            }
+          }
+        }
+      },
+      {
+        "key": "first_name",
+        "group": "booking-contacts",
+        "enabled": true,
+        "importance": "mandatory",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": null
+      },
+      {
+        "key": "last_name",
+        "group": "booking-contacts",
+        "enabled": true,
+        "importance": "mandatory",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": null
+      },
+      {
+        "key": "email",
+        "group": "booking-contacts",
+        "enabled": true,
+        "importance": "mandatory",
+        "data_type": "email",
+        "translation_label": null,
+        "product_condition": null
+      },
+      {
+        "key": "phone",
+        "group": "booking-contacts",
+        "enabled": true,
+        "importance": "optional",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "optional",
+              "route_type": "all"
+            }
+          }
+        }
+      },
+      {
+        "key": "country_code",
+        "group": "booking-contacts",
+        "enabled": true,
+        "importance": "mandatory",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": null
+      },
+      {
+        "key": "address",
+        "group": "booking-contacts",
+        "enabled": true,
+        "importance": "optional",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "mandatory",
+              "route_type": "any"
+            }
+          }
+        }
+      },
+      {
+        "key": "city",
+        "group": "booking-contacts",
+        "enabled": true,
+        "importance": "optional",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "mandatory",
+              "route_type": "any"
+            }
+          }
+        }
+      },
+      {
+        "key": "postcode",
+        "group": "booking-contacts",
+        "enabled": true,
+        "importance": "optional",
+        "data_type": "string",
+        "translation_label": null,
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "mandatory",
+              "route_type": "any"
+            }
+          }
+        }
+      },
+      {
+        "key": "Nationality",
+        "group": "booking-contacts",
+        "enabled": true,
+        "importance": "mandatory",
+        "data_type": "str",
+        "translation_label": "Nationality",
+        "product_condition": {
+          "products": {
+            "hotel": {
+              "enabled": true,
+              "importance": "",
+              "route_type": "all"
+            }
+          }
+        }
+      }
     ],
-    "product_codes": ["hotel"],
+    "product_codes": [
+      "hotel"
+    ],
     "has_international": false
   }
 }

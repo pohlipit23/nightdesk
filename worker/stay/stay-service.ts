@@ -13,6 +13,7 @@ import {
   type SaveContactRequest,
   type SaveTravelersRequest,
   type StayState,
+  type StayView,
   type Traveler,
 } from "../../shared/schemas/stay";
 import { freeWindowStatus } from "../../shared/cancellation-timeline";
@@ -486,8 +487,15 @@ export function createStayService(deps: StayDeps): StayService {
         // after a timeout, a network error or an unreadable reply the hold may exist, so the slot stays counted.
         const f = asFailure(e);
         apply(record, { type: "HOLD_FAILED" }, cid);
-        await persist(record, "created", f.kind === "http" && f.status >= 400 && f.status < 500);
-        return fromMapped(mapShoppingFailure(f, () => cid, { ...mapOptions("cart"), route: "cart" }));
+        // Definite: the partner refused (a 4xx), or the call never left (configuration, a missing fixture).
+        // Anything else, a plain error thrown after the request left included, may hide a hold.
+        const definite =
+          e instanceof PartnerFailureError &&
+          (f.kind === "config" || f.kind === "fixture_missing" || (f.kind === "http" && f.status >= 400 && f.status < 500));
+        await persist(record, "created", definite);
+        const mapped = fromMapped<StayView>(mapShoppingFailure(f, () => cid, { ...mapOptions("cart"), route: "cart" }));
+        // A hold may exist with an expiry nobody knows: the slot keeps the longest reservation made before the cart.
+        return definite ? mapped : { ...mapped, holdUnknown: true };
       }
 
       const heldAt = deps.now();
