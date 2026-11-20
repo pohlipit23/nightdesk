@@ -337,6 +337,12 @@
   color: var(--nd-bone-dim);
 }
 
+/* At Lights On the results section is as tall as the list: the door in place starts at its top, so its
+   form is in view rather than centred far down a long page. */
+[data-slot="results"][data-presentation="list"] > [data-slot="search-door"] {
+  place-items: start center;
+}
+
 /* ---------- Narrow (the mock's phone layout below 720 px; 48rem as in hall.css) ---------- */
 
 @media (width < 48rem) {
