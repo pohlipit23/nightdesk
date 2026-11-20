@@ -11,3 +11,4 @@ Requests from Kiro for tokens that do not exist yet. Tokens are supplied by the 
 | 2026-11-21 | Kiro, guest-ledger-and-payment-page lane B | Flat key-fob colours for the hold badge (mock `.d-fob.ok`: #8a6a2c ground, #fff7e6 text). | `--nd-brass-plate` with `--nd-ink` | Open |
 | 2026-11-21 | Kiro, guest-ledger-and-payment-page lane B | A warning surface for a hold under five minutes and for the price shift banner. | None: the words carry the urgency, the banner uses parchment with a `--nd-blood` rule; no new hue | Open |
 | 2026-11-21 | Kiro, guest-ledger-and-payment-page lane B | A rule width for the 3px double and solid rules (summary foot `.d-foot`, section messages, banner edge). | Raw `3px` as in the mock | Open |
+| 2026-11-21 | Kiro, guest-ledger-and-payment-page lane B | A nail-head size for the nail on brass plates (3px head, 1px soft edge), shared with the search door plate. | `calc(var(--nd-space-1) - 1px)` inside `var(--nd-space-1)` | Open |
