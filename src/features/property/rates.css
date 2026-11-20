@@ -1,0 +1,317 @@
+/* The rates side of the room door: the rates heading, the keys, the selected terms, the reserve bar and the
+   handprint. Raw values of the mockup map to tokens per design.md "Token mapping". */
+
+/* Rates heading */
+[data-slot="room-rates"] {
+  display: grid;
+  gap: var(--nd-space-3);
+  align-content: start;
+  min-width: 0;
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+}
+
+[data-slot="room-rates"] > [data-slot="costume-heading"] {
+  display: grid;
+  gap: 0;
+}
+
+[data-slot="room-rates"] > [data-slot="costume-heading"] [data-slot="costume-name"] {
+  color: var(--nd-brass-bright);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="room-rates"] > [data-slot="costume-heading"] [data-slot="costume-plain"] {
+  color: var(--nd-bone-dim);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+}
+
+/* The keys: the list itself is bare wood, not a popup surface. Its columns are shared by every key
+   (subgrid), so the names line up however wide each total is. */
+[data-slot="listbox"][data-part="keys"] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) var(--nd-space-4);
+  gap: var(--nd-space-1) var(--nd-space-4);
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+
+[data-slot="listbox-item"][data-part="key"] {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  grid-template-areas:
+    "num name key"
+    "num rt rt";
+  align-items: center;
+  justify-content: stretch;
+  gap: var(--nd-space-1) var(--nd-space-4);
+  min-height: var(--nd-target-min);
+  padding: var(--nd-space-1) var(--nd-space-1) var(--nd-space-3);
+  border-radius: var(--nd-radius-1);
+  background: none;
+  box-shadow: none;
+  color: var(--nd-bone);
+  font-weight: var(--nd-weight-regular);
+  opacity: 1;
+  cursor: pointer;
+}
+
+[data-slot="listbox-item"][data-part="key"][data-highlighted] {
+  background: none;
+}
+
+[data-slot="listbox-item"][data-part="key"][data-highlighted]:focus-visible {
+  background: color-mix(in srgb, var(--nd-lamp) 8%, transparent);
+}
+
+[data-slot="listbox-item"][data-part="key"][data-selected] {
+  font-weight: var(--nd-weight-regular);
+  box-shadow: none;
+}
+
+[data-slot="listbox-item"][data-part="key"]:is(:focus-visible, [data-preview~="focus"]) {
+  box-shadow: var(--nd-shadow-focus);
+}
+
+/* A key that cannot be taken stays readable: dimmed type, never a dimmed whole (contrast). */
+[data-slot="listbox-item"][data-part="key"][data-disabled] {
+  color: var(--nd-bone-dim);
+  opacity: 1;
+  cursor: default;
+}
+
+[data-part="key"] [data-part="total"] {
+  grid-area: num;
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  min-width: 0;
+}
+
+[data-part="key"] [data-part="currency"] {
+  color: var(--nd-bone-dim);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  letter-spacing: var(--nd-tracking-caps);
+}
+
+/* The drawing overshoots its box (padding round the strokes), so the figure keeps clear of the words. */
+[data-part="key"] [data-part="figure"] {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: var(--nd-space-1);
+  padding-block: var(--nd-space-3);
+}
+
+[data-part="key"] [data-part="minor"] {
+  color: var(--nd-bone-dim);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-4);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+[data-part="key"] [data-part="total-type"] {
+  color: var(--nd-bone);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-5);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+[data-part="key"] [data-part="total-type"][data-state="chosen"] {
+  text-decoration: underline;
+  text-underline-offset: var(--nd-space-1);
+}
+
+[data-part="key"] [data-part="total-type"][data-state="struck"] {
+  color: var(--nd-bone-dim);
+  text-decoration: line-through;
+}
+
+[data-part="key"] [data-part="state"] {
+  color: var(--nd-bone-dim);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  line-height: var(--nd-leading-snug);
+}
+
+[data-part="key"] [data-part="name"] {
+  grid-area: name;
+  align-self: end;
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+}
+
+[data-part="key"] [data-part="key-icon"] {
+  grid-area: key;
+  align-self: start;
+  width: var(--nd-space-4);
+  height: var(--nd-mark-1);
+  color: var(--nd-brass);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+}
+
+[data-part="key"][data-selected] [data-part="key-icon"] {
+  color: var(--nd-brass-bright);
+}
+
+[data-part="key"] [data-part="terms"] {
+  grid-area: rt;
+  align-self: start;
+  display: grid;
+  justify-items: start;
+  gap: var(--nd-space-1);
+  font-size: var(--nd-text-1);
+  line-height: var(--nd-leading-snug);
+}
+
+[data-part="key"] [data-part="fob"] {
+  padding: var(--nd-space-1) var(--nd-space-2);
+  border-radius: var(--nd-radius-pill);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  letter-spacing: var(--nd-tracking-label);
+  font-variant-numeric: lining-nums;
+}
+
+[data-part="key"] [data-part="fob"][data-ok="true"] {
+  background: var(--nd-brass-plate);
+  color: var(--nd-ink);
+}
+
+[data-part="key"] [data-part="fob"][data-ok="false"] {
+  background: var(--nd-ground-sunken);
+  box-shadow: var(--nd-shadow-keyline);
+  color: var(--nd-bone-dim);
+}
+
+[data-part="key"] [data-part="reason"] {
+  color: var(--nd-bone-dim);
+  font-style: normal;
+}
+
+/* The handprint beside the chosen key: scenery under the key's content, fading in, never moving. */
+[data-slot="door-scenery"] {
+  position: absolute;
+  z-index: var(--nd-z-below);
+  inset-inline-end: var(--nd-space-5);
+  top: 50%;
+  width: calc(var(--nd-mark-2) + var(--nd-space-3));
+  height: calc(var(--nd-mark-3) + var(--nd-space-3));
+  translate: 0 -50%;
+  rotate: 16deg;
+  fill: var(--nd-blood-dry);
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity var(--nd-dur-2) var(--nd-ease-out);
+}
+
+@starting-style {
+  [data-slot="door-scenery"] {
+    opacity: 0;
+  }
+}
+
+/* More rates: a plain text action under the keys. */
+[data-slot="button"][data-part="more-rates"] {
+  justify-self: start;
+}
+
+/* The terms of the selected key: a dark well with a blood rule. */
+[data-slot="offer-terms"] {
+  display: grid;
+  gap: var(--nd-space-3);
+  padding: var(--nd-space-3);
+  border-inline-start: var(--nd-focus-width) solid var(--nd-blood);
+  background: var(--nd-veil);
+}
+
+/* The reserve bar */
+[data-slot="reserve-bar"] {
+  position: sticky;
+  bottom: 0;
+  z-index: var(--nd-z-bar);
+  display: grid;
+  gap: var(--nd-space-2);
+  padding-block: var(--nd-space-3);
+  border-block-start: var(--nd-space-1) double var(--nd-brass-dim);
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+}
+
+[data-slot="reserve-bar"] p {
+  margin: 0;
+}
+
+[data-slot="reserve-bar"] [data-part="total-line"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--nd-space-3);
+}
+
+[data-slot="reserve-bar"] [data-part="total-label"] {
+  font-size: var(--nd-text-2);
+}
+
+[data-slot="reserve-bar"] [data-part="total"] {
+  color: var(--nd-bone);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-7);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-tight);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+[data-slot="reserve-bar"] :is([data-part="plain"], [data-part="reason"]) {
+  color: var(--nd-bone-dim);
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-snug);
+}
+
+[data-slot="reserve-bar"] [data-slot="button"][data-part="reserve"] {
+  width: 100%;
+  font-family: var(--nd-font-ui);
+  font-weight: var(--nd-weight-semibold);
+  letter-spacing: normal;
+}
+
+@media (width < 48rem) {
+  [data-slot="reserve-bar"] {
+    padding: var(--nd-space-3);
+    background: var(--nd-ground-sunken);
+    box-shadow: var(--nd-shadow-up);
+  }
+
+  [data-slot="reserve-bar"] [data-part="total"] {
+    font-size: var(--nd-text-6);
+  }
+
+  [data-part="key"] [data-part="fob"] {
+    letter-spacing: normal;
+  }
+}

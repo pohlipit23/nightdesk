@@ -1,0 +1,169 @@
+/* The terms of one offer: the curse clause (cancellation timeline) and the closet (taxes and fees).
+   Used on the room door and on the payment page. Everything is typeset. */
+
+/* The curse clause */
+[data-slot="curse-clause"] {
+  display: grid;
+  gap: var(--nd-space-2);
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+}
+
+[data-slot="curse-clause"] [data-slot="costume-heading"] {
+  display: grid;
+  gap: 0;
+}
+
+[data-slot="curse-clause"] [data-slot="costume-name"] {
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="curse-clause"] [data-slot="costume-plain"] {
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  color: var(--nd-bone-dim);
+}
+
+/* The rail is the list's own border and the dots are its items' ::before: decoration with no content. */
+[data-slot="curse-clause"] [data-part="steps"] {
+  display: grid;
+  gap: var(--nd-space-2);
+  margin: 0 0 0 var(--nd-space-2);
+  padding: 0 0 0 var(--nd-space-4);
+  border-inline-start: var(--nd-focus-width) solid var(--nd-brass-dim);
+  list-style: none;
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-snug);
+  font-variant-numeric: lining-nums;
+}
+
+[data-slot="curse-clause"] [data-part="steps"] li {
+  position: relative;
+}
+
+[data-slot="curse-clause"] [data-part="steps"] li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(-1 * (var(--nd-space-4) + var(--nd-focus-width) / 2 + var(--nd-space-3) / 2));
+  top: calc(0.5lh - var(--nd-space-3) / 2);
+  box-sizing: border-box;
+  width: var(--nd-space-3);
+  height: var(--nd-space-3);
+  border: var(--nd-focus-width) solid var(--nd-brass-dim);
+  border-radius: var(--nd-radius-pill);
+  background: var(--nd-ground-sunken);
+}
+
+[data-slot="curse-clause"] [data-part="steps"] li[data-kind="free"]::before {
+  border-color: var(--nd-brass-bright);
+}
+
+[data-slot="curse-clause"] [data-part="steps"] li[data-kind="fee"] {
+  color: var(--nd-bone);
+  font-weight: var(--nd-weight-semibold);
+}
+
+[data-slot="curse-clause"] [data-part="steps"] li[data-kind="fee"]::before {
+  border-color: var(--nd-ember);
+  background: var(--nd-ember);
+}
+
+[data-slot="curse-clause"] [data-part="no-terms"] {
+  margin: 0;
+  font-size: var(--nd-text-2);
+}
+
+/* The closet */
+[data-slot="closet"] {
+  display: grid;
+  gap: var(--nd-space-2);
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+}
+
+/* A disclosure that reads as underlined type, not as a brass plate. */
+[data-slot="button"][data-part="closet-toggle"],
+[data-slot="button"][data-part="closet-toggle"]:is(:hover, [data-preview~="hover"]) {
+  justify-self: start;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  column-gap: var(--nd-space-2);
+  row-gap: 0;
+  min-height: var(--nd-target-min);
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-semibold);
+  letter-spacing: normal;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: var(--nd-space-1);
+}
+
+[data-slot="button"][data-part="closet-toggle"]:is(:focus-visible, [data-preview~="focus"]) {
+  box-shadow: var(--nd-shadow-focus);
+}
+
+[data-slot="button"][data-part="closet-toggle"] [data-part="closet-plain"] {
+  color: var(--nd-bone-dim);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-regular);
+}
+
+[data-slot="closet"] [data-part="closet-panel"] {
+  display: grid;
+  gap: var(--nd-space-2);
+}
+
+[data-slot="closet"] [data-part="closet-panel"][hidden] {
+  display: none;
+}
+
+[data-slot="closet"] [data-part="bill"] {
+  display: grid;
+  gap: var(--nd-space-1);
+  margin: 0;
+  font-size: var(--nd-text-2);
+}
+
+[data-slot="closet"] [data-part="bill"] > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--nd-space-3);
+  border-block-end: var(--nd-focus-width) dotted var(--nd-line);
+}
+
+[data-slot="closet"] [data-part="bill"] :is(dt, dd) {
+  margin: 0;
+}
+
+[data-slot="closet"] [data-part="bill"] dd {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+[data-slot="closet"] :is([data-part="no-breakdown"], [data-part="due-note"], [data-part="due-heading"]) {
+  margin: 0;
+  font-size: var(--nd-text-2);
+}
+
+[data-slot="closet"] [data-part="due-heading"] {
+  font-weight: var(--nd-weight-semibold);
+}
+
+[data-slot="closet"] [data-part="due-lines"] {
+  display: grid;
+  gap: var(--nd-space-1);
+  margin: 0;
+  padding-inline-start: var(--nd-space-4);
+  font-size: var(--nd-text-2);
+}

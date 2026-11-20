@@ -1,0 +1,68 @@
+import { useId } from "react";
+import { Button } from "../../components/button";
+import { formatMoney } from "../../../shared/money";
+import { averagePerNight, closetCopy, reserveCopy, reservePlainLine, roomsFrom } from "./copy";
+import type { ReserveBarProps } from "./types";
+import "./rates.css";
+
+/**
+ * The accessible name of "Take this key": the visible costume words first, then the plain meaning, so a
+ * speech user can say what they see (WCAG 2.5.3): "Take this key, reserve this room".
+ */
+export const takeKeyName = `${reserveCopy.take.text}, ${reserveCopy.take.name.charAt(0).toLowerCase()}${reserveCopy.take.name.slice(1)}`;
+
+/** "Rooms from" without an amount: the label beside the typeset lowest total. */
+const roomsFromLabel = roomsFrom("").trim();
+
+/**
+ * The foot of the rates column: the selected offer's total for the whole stay, typeset and never raked
+ * (R05.4.1, R05.4.8), its plain line and average per night (R05.4.7), and "Take this key" (R05.6.1). While
+ * nothing is selected it shows the lowest Selectable total and why the button waits.
+ */
+export default function ReserveBar({ selected, breakdown, fromTotal, groupName, nights, guests, disabled, onReserve }: ReserveBarProps) {
+  const reasonId = useId();
+  const blocked = disabled || selected === null || !selected.selectable;
+
+  return (
+    <div data-slot="reserve-bar">
+      {selected !== null ? (
+        <>
+          <p data-part="total-line">
+            <span data-part="total-label">{closetCopy.totalNow}</span>
+            <b data-part="total">{formatMoney(selected.offer.total)}</b>
+          </p>
+          <p data-part="plain">
+            {reservePlainLine(groupName ?? selected.groupName, selected.board, nights, guests)}
+            {breakdown !== null && ` ${averagePerNight(formatMoney(breakdown.perNightAverage))}.`}
+          </p>
+        </>
+      ) : (
+        fromTotal !== null && (
+          <>
+            <p data-part="total-line">
+              <span data-part="total-label">{roomsFromLabel}</span>
+              <b data-part="total">{formatMoney(fromTotal)}</b>
+            </p>
+            <p data-part="plain">{reserveCopy.chooseToSee}</p>
+          </>
+        )
+      )}
+      <Button
+        variant="primary"
+        data-part="reserve"
+        aria-label={takeKeyName}
+        aria-describedby={blocked ? reasonId : undefined}
+        disabled={blocked}
+        focusableWhenDisabled
+        onClick={() => onReserve()}
+      >
+        {reserveCopy.take.text}
+      </Button>
+      {blocked && (
+        <p id={reasonId} data-part="reason">
+          {reserveCopy.chooseFirst}
+        </p>
+      )}
+    </div>
+  );
+}

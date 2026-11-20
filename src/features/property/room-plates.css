@@ -1,0 +1,117 @@
+/* The room plates: brass plates nailed across the top of the door, one per tab. The selected plate stands
+   straight and raised, with a bright bar under it, so the state is never shown by colour alone. */
+
+[data-slot="room-plates"] {
+  display: grid;
+  gap: var(--nd-space-2);
+  padding: var(--nd-space-3) var(--nd-space-4) 0;
+}
+
+[data-slot="room-plates"] [data-slot="tabs-list"] {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--nd-space-3);
+  padding-block: var(--nd-space-2) var(--nd-space-3);
+  box-shadow: none;
+}
+
+[data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"] {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--nd-space-1);
+  min-width: 0;
+  min-height: var(--nd-target-min);
+  padding: var(--nd-space-3) var(--nd-space-3) var(--nd-space-2);
+  border-radius: var(--nd-radius-1);
+  background:
+    radial-gradient(circle at var(--nd-space-2) var(--nd-space-2), var(--nd-nail) 0 var(--nd-radius-1), transparent var(--nd-space-1)),
+    radial-gradient(circle at calc(100% - var(--nd-space-2)) var(--nd-space-2), var(--nd-nail) 0 var(--nd-radius-1), transparent var(--nd-space-1)),
+    var(--nd-brass-plate);
+  color: var(--nd-ink);
+  font-weight: var(--nd-weight-regular);
+  letter-spacing: normal;
+  text-align: center;
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
+  rotate: -1.6deg;
+  transition:
+    rotate var(--nd-dur-2) var(--nd-ease-out),
+    translate var(--nd-dur-2) var(--nd-ease-out);
+}
+
+[data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"]:nth-child(2n) {
+  rotate: 1.2deg;
+}
+
+[data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"][data-selected] {
+  rotate: 0deg;
+  translate: 0 calc(-1 * var(--nd-space-1) * var(--nd-motion-travel));
+  color: var(--nd-ink);
+  font-weight: var(--nd-weight-regular);
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-3);
+}
+
+[data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"]:is(:focus-visible, [data-preview~="focus"]) {
+  box-shadow: var(--nd-shadow-focus), var(--nd-shadow-bevel), var(--nd-shadow-2);
+}
+
+[data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"][data-selected]:is(:focus-visible, [data-preview~="focus"]) {
+  box-shadow: var(--nd-shadow-focus), var(--nd-shadow-bevel), var(--nd-shadow-3);
+}
+
+[data-slot="room-plates"] [data-part="plate-name"] {
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  overflow-wrap: anywhere;
+}
+
+[data-slot="room-plates"] :is([data-part="plate-occ"], [data-part="plate-from"]) {
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  line-height: var(--nd-leading-snug);
+}
+
+[data-slot="room-plates"] [data-slot="tabs-indicator"] {
+  position: absolute;
+  left: var(--active-tab-left);
+  top: calc(var(--active-tab-top) + var(--active-tab-height) + var(--nd-space-1));
+  width: var(--active-tab-width);
+  height: var(--nd-space-1);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-brass-bright);
+  transition-property: left, width;
+  transition-duration: var(--nd-dur-2);
+  transition-timing-function: var(--nd-ease-out);
+}
+
+[data-slot="room-plates"] [data-slot="tabs-indicator"][data-activation-direction="none"] {
+  transition: none;
+}
+
+[data-slot="room-plates"] [data-slot="button"][data-part="more-rooms"] {
+  justify-self: end;
+}
+
+@media (width < 48rem) {
+  [data-slot="room-plates"] {
+    padding-inline: var(--nd-space-2);
+  }
+
+  [data-slot="room-plates"] [data-slot="tabs-list"] {
+    grid-auto-columns: minmax(calc(var(--nd-space-8) + var(--nd-space-7)), 1fr);
+    gap: var(--nd-space-2);
+    padding-inline: var(--nd-space-1);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: thin;
+  }
+
+  [data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"] {
+    padding-inline: var(--nd-space-2);
+    scroll-snap-align: start;
+  }
+}
