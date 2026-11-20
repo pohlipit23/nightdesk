@@ -277,7 +277,8 @@ describe("SearchPage", () => {
     expect(screen.getByText("Some details were missing or not valid: Stay dates, Guests.")).toBeInTheDocument();
     expect(h1).toHaveAttribute("aria-describedby", "door-notice");
     expect(destination()).toHaveValue(BRINDLE.name);
-    expect(screen.getByText("3 adults, 2 rooms")).toBeInTheDocument();
+    // Rooms were named invalid, so the valid-looking rooms of the query are not put back.
+    expect(screen.getByText("2 adults, 1 room")).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe("Search hotels - Night Desk"));
     await waitFor(() => expect(h1).toHaveFocus());
   });
@@ -365,6 +366,13 @@ describe("SearchDoor in place", () => {
     await user.keyboard("{Escape}");
     expect(spies.onWalkTheHall).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("combobox", { name: named(doorCopy.destination) })).toBeNull();
+  });
+
+  it("walks back on Escape when focus has fallen to the page body", async () => {
+    const spies = openInPlace();
+    (document.activeElement as HTMLElement | null)?.blur();
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(spies.onWalkTheHall).toHaveBeenCalledTimes(1);
   });
 
   it("discards unsent destination, dates and party but keeps sort and filters when walking back", async () => {

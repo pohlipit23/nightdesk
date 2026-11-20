@@ -97,7 +97,9 @@ export function usePlaces(text: string, deps: PlacesDeps = realDeps): PlacesLook
     const handle = { id: undefined as unknown };
     timer.current = handle;
     handle.id = deps.setTimer(() => {
-      if (timer.current === handle) timer.current = null;
+      // A superseded timer (an injected scheduler may still call it) must not start an old lookup.
+      if (timer.current !== handle) return;
+      timer.current = null;
       run(text, generation);
     }, PLACES_QUIET_MS);
   }, [text, generation, cancel, run, deps]);

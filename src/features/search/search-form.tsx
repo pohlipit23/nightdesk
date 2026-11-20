@@ -63,7 +63,10 @@ export function SearchForm(props: SearchFormProps) {
         const base = current.current;
         if (!base) return;
         const next = withSortAndFilters(base, { ...filterFieldsOf(base), ...patch });
-        if (next && searchKey(next) !== searchKey(base)) onSortOrFilterChange(next);
+        if (!next || searchKey(next) === searchKey(base)) return;
+        // Two quiet periods can end before the hall renders again: the second merges into the first.
+        current.current = next;
+        onSortOrFilterChange(next);
       }
     : undefined;
 
@@ -97,7 +100,12 @@ export function SearchForm(props: SearchFormProps) {
         <CostumeHeading level={inPlace ? 3 : 2} costume={doorCopy.filters.costume} plain={doorCopy.filters.plain} />
       </div>
       <div data-part="grid" data-grid="filters">
-        <SortAndFilters draft={draft} onDraft={onDraft} onApply={applyFilters} />
+        <SortAndFilters
+          draft={draft}
+          onDraft={onDraft}
+          onApply={applyFilters}
+          applied={props.mode === "in-place" && props.current.filter !== undefined}
+        />
       </div>
       {inPlace && <p data-part="count">{props.countText}</p>}
       <div data-part="go">

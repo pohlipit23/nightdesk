@@ -49,8 +49,15 @@ export function SearchDoor(props: SearchDoorProps) {
       event.preventDefault();
       walk();
     };
-    section.addEventListener("keydown", onKeyDown);
-    return () => section.removeEventListener("keydown", onKeyDown);
+    // On the document: a click on the overlay's background can leave focus on the body, and Escape must
+    // still walk back. Keys aimed at anything outside the door are left alone.
+    const doc = section.ownerDocument;
+    const onDocKeyDown = (event: KeyboardEvent) => {
+      const target = event.target as Node | null;
+      if (target === doc.body || (target !== null && section.contains(target))) onKeyDown(event);
+    };
+    doc.addEventListener("keydown", onDocKeyDown);
+    return () => doc.removeEventListener("keydown", onDocKeyDown);
   }, [walk]);
 
   const Heading = inPlace ? "h2" : "h1";

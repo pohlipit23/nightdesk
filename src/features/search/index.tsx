@@ -21,17 +21,39 @@ export function readInvalid(state: unknown): SearchParam[] {
   }
 }
 
-function prefill(search: string): Partial<SearchState> {
+/**
+ * The prefill from the query, without any value /results named as invalid: a rejected value is never put
+ * back in the form unchanged (R04.4.5).
+ */
+function prefill(search: string, invalid: readonly SearchParam[]): Partial<SearchState> {
   const decoded = decodeSearch(new URLSearchParams(search), localTodayIso(Date.now()));
-  return decoded.ok ? decoded.state : decoded.partial;
+  const out: Partial<SearchState> = decoded.ok ? { ...decoded.state } : { ...decoded.partial };
+  const has = (...params: SearchParam[]) => params.some((p) => invalid.includes(p));
+  if (has("loc", "lt", "ln")) delete out.location;
+  if (has("in", "out")) {
+    delete out.checkIn;
+    delete out.checkOut;
+  }
+  if (has("rooms")) delete out.rooms;
+  if (has("sort")) delete out.sort;
+  if (has("cur")) delete out.currency;
+  if (out.filter) {
+    const filter = { ...out.filter };
+    if (has("stars")) delete filter.stars;
+    if (has("pmax")) delete filter.priceMax;
+    if (has("name")) delete filter.name;
+    if (Object.keys(filter).length > 0) out.filter = filter;
+    else delete out.filter;
+  }
+  return out;
 }
 
 /** One history entry of `/`: its prefill and notice are read once, then the door owns its draft. */
 function SearchEntry({ search, state }: { search: string; state: unknown }) {
   // Here, not in SearchPage: each entry's new heading takes focus and carries its own notice.
   useRouteAnnouncer(doorCopy.routeName);
-  const [initial] = useState(() => prefill(search));
   const [invalid] = useState(() => readInvalid(state));
+  const [initial] = useState(() => prefill(search, invalid));
   return <SearchDoor mode="page" initial={initial} invalid={invalid} />;
 }
 

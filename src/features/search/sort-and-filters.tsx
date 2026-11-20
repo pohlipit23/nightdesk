@@ -32,12 +32,14 @@ export interface SortAndFiltersProps {
    * Stars click never publishes a name still being typed.
    */
   onApply?: (patch: Partial<FilterFields>) => void;
+  /** In place: the running search has a filter, so Clear filters stays while an edit is pending or refused. */
+  applied?: boolean;
 }
 
 /** The typed price text: empty (no filter) or a whole number in range. Anything else is refused (R04.8.12). */
 const priceTextValid = (text: string): boolean => {
   const t = text.trim();
-  return t === "" || (/^\d{1,7}$/.test(t) && priceValid(Number(t)));
+  return t === "" || (/^\d+$/.test(t) && priceValid(Number(t)));
 };
 const priceOfText = (text: string): number | null => (text.trim() === "" ? null : Number(text.trim()));
 
@@ -50,7 +52,7 @@ function starsParts(stars: number): [string, string] {
 
 type Timer = ReturnType<typeof setTimeout> | null;
 
-export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps) {
+export function SortAndFilters({ draft, onDraft, onApply, applied = false }: SortAndFiltersProps) {
   // Price and name each wait for their own quiet period.
   const priceTimer = useRef<Timer>(null);
   const nameTimer = useRef<Timer>(null);
@@ -58,8 +60,10 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
   // The price as typed. The Number Input clamps a typed value into range when it commits, so the text is
   // checked first: an out-of-range entry shows the error, blocks Knock and keeps the last ceiling in force.
   const priceText = useRef(draft.priceMax === null ? "" : String(draft.priceMax));
-  // An input method editor is composing the name: the draft follows, but nothing applies until it ends.
+  // An input method editor is composing the name or the price: the draft follows, but nothing applies
+  // until it ends.
   const composing = useRef(false);
+  const composingPrice = useRef(false);
   const stop = (timer: { current: Timer }) => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
@@ -94,10 +98,10 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
     }
     const priceMax = priceOfText(text);
     onDraft((d) => ({ ...d, priceMax, priceInvalid: false }));
-    if (priceMax !== draft.priceMax || draft.priceInvalid) soon(priceTimer, { priceMax });
+    if (!composingPrice.current && (priceMax !== draft.priceMax || draft.priceInvalid)) soon(priceTimer, { priceMax });
   };
   const onPriceEnter = (event: KeyboardEvent) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
     event.preventDefault();
     if (!priceTextValid(priceText.current)) {
       onDraft((d) => ({ ...d, priceInvalid: true }));
@@ -142,14 +146,24 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
             step={1}
             format={{ useGrouping: false, maximumFractionDigits: 0 }}
             onValueChange={(v, details) => {
-              // Steppers and committed text: a commit of refused text is ignored (the SDK clamped it).
-              if (details.reason === "input-commit" && !priceTextValid(priceText.current)) return;
-              if (details.reason !== "input-change" && details.reason !== "input-commit") {
-                setPrice(v === null ? "" : String(v));
-              }
+              // Typed text is checked and applied by setPrice on each input; the SDK's own typing and commit
+              // events (a commit may hold a clamped value) are ignored. Any other change goes through setPrice.
+              if (details.reason === "input-change" || details.reason === "input-commit") return;
+              setPrice(v === null ? "" : String(v));
             }}
           >
-            <NumberInputControl onInput={(event) => setPrice(event.currentTarget.value)} onKeyDown={onPriceEnter} />
+            <NumberInputControl
+              onInput={(event) => setPrice(event.currentTarget.value)}
+              onKeyDown={onPriceEnter}
+              onCompositionStart={() => {
+                composingPrice.current = true;
+                stop(priceTimer);
+              }}
+              onCompositionEnd={(event) => {
+                composingPrice.current = false;
+                setPrice(event.currentTarget.value);
+              }}
+            />
           </NumberInput>
           {!priceOk && <FieldError match>{priceMaxError}</FieldError>}
         </Field>
@@ -243,7 +257,7 @@ export function SortAndFilters({ draft, onDraft, onApply }: SortAndFiltersProps)
         </Select>
       </div>
 
-      {hasFilters(draft) && (
+      {(hasFilters(draft) || draft.priceInvalid || applied) && (
         <div data-part="clear">
           <Button
             onClick={() => {
