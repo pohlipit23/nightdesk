@@ -1,4 +1,4 @@
-import { currencyExponent } from "./currency";
+import { formatMoney } from "./money";
 import type { Money } from "./schemas/search";
 
 export type MoneyDirection = "up" | "down" | "same";
@@ -33,25 +33,9 @@ export function signedAmount(diff: MoneyDiff): number {
   return diff.amount.amount;
 }
 
-// TODO(05): replace the body with formatMoney from shared/money.ts (property-and-key-rack lane 0) once it lands.
-// Until then this stand-in follows the same rule as 05: en-GB digits with the currency code shown.
+/** Every stay amount is written by brief 05's formatMoney ("USD 412", "EUR 24.50"), so the pages agree. */
 export function formatStayMoney(money: Money): string {
-  const exponent = currencyExponent(money.currency);
-  const major = money.amount / 10 ** exponent;
-  try {
-    return new Intl.NumberFormat("en-GB", {
-      style: "currency",
-      currency: money.currency,
-      currencyDisplay: "code",
-      minimumFractionDigits: exponent,
-      maximumFractionDigits: exponent,
-    })
-      .format(major)
-      // Intl puts a no-break space after the code; plain spaces keep the text simple to compare and copy.
-      .replace(/\s+/g, " ");
-  } catch {
-    return `${money.currency} ${major.toFixed(exponent)}`;
-  }
+  return formatMoney(money);
 }
 
 /** The difference line of the price shift dialog (R06.7.6): "Up USD 24.00", "Down USD 12.00, a saving". */

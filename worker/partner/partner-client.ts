@@ -1,6 +1,22 @@
 import type { ZodType } from "zod";
 import { resolveCurrency } from "../../shared/currency";
+import type { Contact, FieldDef, Traveler } from "../../shared/schemas/stay";
 import { SLOW_CALL_MS, consoleCallLogger, type CallLogger } from "../lib/call-logger";
+import {
+  PartnerCartSchema,
+  PartnerOptionsSchema,
+  PartnerPrebookSchema,
+  SCOPE_OF_GROUP,
+  buildContactBody,
+  buildTravelersBody,
+  checkedOptionEntries,
+  normalizeCart,
+  normalizeOptions,
+  normalizePrebook,
+  type CartResult,
+  type OptionsGroup,
+  type PrebookResult,
+} from "./shopping";
 import {
   PartnerErrorObjectSchema,
   PartnerEnvelopeSchema,
@@ -37,6 +53,13 @@ export interface PartnerClient {
   property(id: string, ctx: PartnerCallContext, etag?: string): Promise<PartnerPropertyResult>;
   images(id: string, page: number, perPage: number, ctx: PartnerCallContext): Promise<PartnerImages>;
   rooms(searchId: string, propertyId: string, ctx: PartnerCallContext): Promise<PartnerRooms>;
+  // Shopping (brief 06). Every call sends the hotel vertical; every call after the cart sends ctx.shoppingId.
+  // ctx.currency is the stay currency: amounts in any other currency are a contract failure.
+  openCart(propertyId: string, input: { searchId: string; offerId: string }, ctx: PartnerCallContext): Promise<CartResult>;
+  shoppingOptions(group: OptionsGroup, ctx: PartnerCallContext): Promise<FieldDef[]>;
+  setTravelers(travelers: readonly Traveler[], fields: readonly FieldDef[], ctx: PartnerCallContext): Promise<void>;
+  setContact(contact: Contact, fields: readonly FieldDef[], ctx: PartnerCallContext): Promise<void>;
+  prebook(ctx: PartnerCallContext): Promise<PrebookResult>;
 }
 
 export type CallOutcome = number | "network" | "timeout";
@@ -44,6 +67,31 @@ export type CallOutcome = number | "network" | "timeout";
 export const RETRY_DELAY_MS = 250;
 export const TIMEOUT_SHORT_MS = 10_000;
 export const TIMEOUT_LONG_MS = 20_000;
+export const TIMEOUT_PREBOOK_MS = 30_000;
+
+/** The X-Shopping-Id every call after the cart needs. Missing is a programming error, never a guess. */
+export function shoppingIdOf(ctx: PartnerCallContext): string {
+  if (typeof ctx.shoppingId !== "string" || ctx.shoppingId.length === 0) throw new PartnerFailureError({ kind: "config" });
+  return ctx.shoppingId;
+}
+
+/** The options payload: `{result: [...]}`, or the bare list. */
+export function optionEntries(data: unknown, correlationId?: string): readonly unknown[] {
+  const entries = Array.isArray(data) ? data : parseWith(PartnerOptionsSchema, data, correlationId).result;
+  return withCorrelation(correlationId, () => checkedOptionEntries(entries));
+}
+
+/** Runs a normalizer; a contract failure it raises keeps the partner's correlation id, so the two logs match. */
+export function withCorrelation<T>(correlationId: string | undefined, fn: () => T): T {
+  try {
+    return fn();
+  } catch (e) {
+    if (e instanceof PartnerFailureError && e.failure.kind === "contract" && correlationId && !e.failure.correlationId) {
+      throw new PartnerFailureError({ ...e.failure, correlationId });
+    }
+    throw e;
+  }
+}
 
 export function shouldRetry(method: string, outcome: CallOutcome, attempt: number): boolean {
   if (method.toUpperCase() !== "GET" || attempt !== 1) return false;
@@ -89,6 +137,8 @@ interface CallSpec {
   allow304?: boolean;
   stream?: boolean;
   searchContext?: boolean;
+  /** Guest data and the shopping id go to the configured partner only: a redirect is a failure, never followed. */
+  noRedirect?: boolean;
 }
 
 function fail(failure: PartnerFailure): never {
@@ -128,6 +178,8 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
       };
 
       for (let attempt = 1; ; attempt += 1) {
+        // Each attempt is traced to its own response.
+        correlationId = spec.ctx.correlationHint ?? "";
         const controller = new AbortController();
         let timedOut = false;
         const timer = config.timers.set(() => {
@@ -148,6 +200,7 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
             method: spec.method,
             headers,
             ...(spec.body === undefined ? {} : { body: JSON.stringify(spec.body) }),
+            ...(spec.noRedirect ? { redirect: "manual" as const } : {}),
             signal: controller.signal,
           });
         } catch {
@@ -171,17 +224,24 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
         if (!response.ok) {
           let partnerError;
           try {
-            const parsed = PartnerErrorObjectSchema.safeParse(await response.json());
+            const body: unknown = await response.json();
+            const parsed = PartnerErrorObjectSchema.safeParse(body);
             if (parsed.success) partnerError = parsed.data;
+            // Malformed metadata elsewhere must not lose the structured context (upstream code, field names).
+            else if (typeof body === "object" && body !== null && "context" in body) partnerError = { context: (body as { context: unknown }).context };
           } catch {
             partnerError = undefined;
           }
           cleanup();
           if (partnerError?.correlationId) correlationId = partnerError.correlationId;
+          // The status line is known even when the optional error body stalls: retries and 429 go by it.
           if (shouldRetry(spec.method, response.status, attempt)) {
             await config.sleep(RETRY_DELAY_MS);
             continue;
           }
+          // A server error whose body ran past the deadline is a timeout, as the wait itself was. A 4xx keeps its status:
+          // a 404 still means the cart is gone and a 400 or 422 still means the value was refused.
+          if (timedOut && response.status >= 500) return fail({ kind: "timeout" });
           return fail({
             kind: "http",
             status: response.status,
@@ -304,6 +364,93 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
       );
       // The partner nests the offer list inside its envelope: data.data holds the offers.
       return parseWith(PartnerRoomsDataSchema, r.data, r.correlationId);
+    },
+
+    // Places a supplier hold. Sent once: shouldRetry never retries a POST. No shopping id exists yet.
+    async openCart(propertyId, input, ctx) {
+      // A dot segment would move the request off /shopping/{property_id}.
+      if (propertyId === "." || propertyId === "..") return fail({ kind: "config" });
+      const rest: PartnerCallContext = { ...ctx };
+      delete rest.shoppingId;
+      const r = jsonOf(
+        await run({
+          route: "cart",
+          noRedirect: true,
+          method: "POST",
+          path: `shopping/${encodeURIComponent(propertyId)}`,
+          body: { vertical: "hotel", searchId: input.searchId, meta: { offer_id: input.offerId } },
+          ctx: { ...rest, vertical: "hotel" },
+          timeoutMs: TIMEOUT_LONG_MS,
+        }),
+      );
+      const cart = parseWith(PartnerCartSchema, r.data, r.correlationId);
+      return withCorrelation(r.correlationId, () => normalizeCart(cart, resolveCurrency(ctx.currency)));
+    },
+
+    async shoppingOptions(group, ctx) {
+      const shoppingId = shoppingIdOf(ctx);
+      const r = jsonOf(
+        await run({
+          route: "options",
+          noRedirect: true,
+          method: "GET",
+          path: "shopping/options",
+          query: { group },
+          ctx: { ...ctx, shoppingId, vertical: "hotel" },
+          timeoutMs: TIMEOUT_SHORT_MS,
+        }),
+      );
+      const entries = optionEntries(r.data, r.correlationId);
+      return withCorrelation(r.correlationId, () => normalizeOptions(entries, SCOPE_OF_GROUP[group]));
+    },
+
+    async setTravelers(travelers, fields, ctx) {
+      const shoppingId = shoppingIdOf(ctx);
+      // The envelope is the whole contract of a save: Night Desk reads nothing from the body.
+      jsonOf(
+        await run({
+          route: "travelers",
+          noRedirect: true,
+          method: "POST",
+          path: "shopping/travelers",
+          body: buildTravelersBody(travelers, fields),
+          ctx: { ...ctx, shoppingId, vertical: "hotel" },
+          timeoutMs: TIMEOUT_SHORT_MS,
+        }),
+      );
+    },
+
+    async setContact(contact, fields, ctx) {
+      const shoppingId = shoppingIdOf(ctx);
+      // The envelope is the whole contract of a save: Night Desk reads nothing from the body.
+      jsonOf(
+        await run({
+          route: "contact",
+          noRedirect: true,
+          method: "POST",
+          path: "shopping/contact",
+          body: buildContactBody(contact, fields),
+          ctx: { ...ctx, shoppingId, vertical: "hotel" },
+          timeoutMs: TIMEOUT_SHORT_MS,
+        }),
+      );
+    },
+
+    // X-Vertical: hotel is required here: the partner defaults prebook to flights.
+    async prebook(ctx) {
+      const shoppingId = shoppingIdOf(ctx);
+      const r = jsonOf(
+        await run({
+          route: "prebook",
+          noRedirect: true,
+          method: "POST",
+          path: "shopping/prebook",
+          ctx: { ...ctx, shoppingId, vertical: "hotel" },
+          timeoutMs: TIMEOUT_PREBOOK_MS,
+        }),
+      );
+      const prebook = parseWith(PartnerPrebookSchema, r.data, r.correlationId);
+      return withCorrelation(r.correlationId, () => normalizePrebook(prebook, resolveCurrency(ctx.currency)));
     },
   };
 }

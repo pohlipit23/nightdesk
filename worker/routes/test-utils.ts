@@ -63,7 +63,18 @@ export const throwingStore: CacheStore = {
   },
 };
 
-export type PartnerMethod = "places" | "search" | "searchStream" | "property" | "images" | "rooms";
+export type PartnerMethod =
+  | "places"
+  | "search"
+  | "searchStream"
+  | "property"
+  | "images"
+  | "rooms"
+  | "openCart"
+  | "shoppingOptions"
+  | "setTravelers"
+  | "setContact"
+  | "prebook";
 
 export interface CountingClient extends PartnerClient {
   calls: PartnerMethod[];
@@ -86,6 +97,11 @@ export function counting(inner: PartnerClient): CountingClient {
     property: wrap("property", inner.property.bind(inner)),
     images: wrap("images", inner.images.bind(inner)),
     rooms: wrap("rooms", inner.rooms.bind(inner)),
+    openCart: wrap("openCart", inner.openCart.bind(inner)),
+    shoppingOptions: wrap("shoppingOptions", inner.shoppingOptions.bind(inner)),
+    setTravelers: wrap("setTravelers", inner.setTravelers.bind(inner)),
+    setContact: wrap("setContact", inner.setContact.bind(inner)),
+    prebook: wrap("prebook", inner.prebook.bind(inner)),
   };
 }
 

@@ -3,7 +3,11 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_CURRENCY, SUPPORTED_CURRENCIES, resolveCurrency } from "../../shared/currency";
 import { createClock, createIdGenerator, createSleep } from "../../shared/testing/helpers";
 import type { CallRecord } from "../lib/call-logger";
+import type { FieldDef } from "../../shared/schemas/stay";
 import {
+  TIMEOUT_LONG_MS,
+  TIMEOUT_PREBOOK_MS,
+  TIMEOUT_SHORT_MS,
   createLivePartnerClient,
   shouldRetry,
   type CallOutcome,
@@ -250,5 +254,163 @@ describe("properties", () => {
       }),
       { numRuns: 200 },
     );
+  });
+});
+
+describe("shopping calls", () => {
+  const shopCtx: PartnerCallContext = { language: "en-US", currency: "USD", shoppingId: "shop-9", correlationHint: "cid-1" };
+  const fields: FieldDef[] = [
+    { key: "first_name", label: "Given name", scope: "traveler", required: true, type: "text" },
+    { key: "email", label: "Email address", scope: "contact", required: true, type: "email" },
+  ];
+  const cartData = { shoppingId: "shop-9", shopping: { expire_at: "2026-11-20T12:40:00Z", currency_code: "USD" }, product: { price_info: { total_amount: 486, old_amount: 486 } } };
+  const headersOf = (c: FetchCall | undefined) => (c?.init.headers ?? {}) as Record<string, string>;
+
+  it("sends the hotel vertical on all five, the shopping id after the cart only, and the documented paths and bodies", async () => {
+    const { client, calls, logs } = setup([json(cartData), json({ result: [{ key: "first_name", importance: "mandatory" }] }), json({}), json({}), json({ error_items: [] })]);
+    const cart = await client.openCart("nd-h-1", { searchId: "s-1", offerId: "o-1" }, { ...shopCtx, shoppingId: "stale" });
+    expect(cart).toMatchObject({ shoppingId: "shop-9", total: { amount: 48600, currency: "USD" } });
+    const options = await client.shoppingOptions("travelers", shopCtx);
+    expect(options).toEqual([{ key: "first_name", label: "Given name", scope: "traveler", required: true, type: "text", maxLength: 60, autocomplete: "given-name" }]);
+    await client.setTravelers([{ room: 2, type: "adult", values: { first_name: "Ada", email: "x" } }], fields, shopCtx);
+    await client.setContact({ values: { email: "a@b.cd", first_name: "Ada" } }, fields, shopCtx);
+    expect(await client.prebook(shopCtx)).toEqual({ errorItemCount: 0, total: null });
+
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      "POST https://partner.example.test/shopping/nd-h-1",
+      "GET https://partner.example.test/shopping/options?group=travelers",
+      "POST https://partner.example.test/shopping/travelers",
+      "POST https://partner.example.test/shopping/contact",
+      "POST https://partner.example.test/shopping/prebook",
+    ]);
+    for (const c of calls) expect(headersOf(c)["X-Vertical"]).toBe("hotel");
+    expect(headersOf(calls[0])["X-Shopping-Id"]).toBeUndefined();
+    for (const c of calls.slice(1)) expect(headersOf(c)["X-Shopping-Id"]).toBe("shop-9");
+    expect(headersOf(calls[4])["X-Currency"]).toBe("USD");
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ vertical: "hotel", searchId: "s-1", meta: { offer_id: "o-1" } });
+    expect(JSON.parse(String(calls[2]?.init.body))).toEqual({ renew: true, travelers: [{ first_name: "Ada", type: "adult", room: 2 }] });
+    expect(JSON.parse(String(calls[3]?.init.body))).toEqual({ contact: { email: "a@b.cd" } });
+    expect(calls[4]?.init.body).toBeUndefined();
+    expect(logs.map((l) => l.route)).toEqual(["cart", "options", "travelers", "contact", "prebook"]);
+  });
+
+  it("uses 20 s for the cart, 10 s for options and the saves, and 30 s for prebook", async () => {
+    const { client, t } = setup([json(cartData), json({ result: [] }), json({}), json({}), json({ error_items: [] })]);
+    await client.openCart("h", { searchId: "s", offerId: "o" }, shopCtx);
+    await client.shoppingOptions("booking-contacts", shopCtx);
+    await client.setTravelers([], fields, shopCtx);
+    await client.setContact({ values: {} }, fields, shopCtx);
+    await client.prebook(shopCtx);
+    expect(t.delays).toEqual([TIMEOUT_LONG_MS, TIMEOUT_SHORT_MS, TIMEOUT_SHORT_MS, TIMEOUT_SHORT_MS, TIMEOUT_PREBOOK_MS]);
+    expect(TIMEOUT_PREBOOK_MS).toBe(30_000);
+  });
+
+  it("never retries a shopping POST, and retries the options GET once", async () => {
+    for (const call of [
+      (c: ReturnType<typeof setup>["client"]) => c.openCart("h", { searchId: "s", offerId: "o" }, shopCtx),
+      (c: ReturnType<typeof setup>["client"]) => c.setTravelers([], fields, shopCtx),
+      (c: ReturnType<typeof setup>["client"]) => c.setContact({ values: {} }, fields, shopCtx),
+      (c: ReturnType<typeof setup>["client"]) => c.prebook(shopCtx),
+    ]) {
+      const { client, calls } = setup([errorBody(502), json({})]);
+      expect(await failureOf(call(client))).toMatchObject({ kind: "http", status: 502 });
+      expect(calls).toHaveLength(1);
+    }
+    const network = setup([new Error("reset"), json({})]);
+    expect(await failureOf(network.client.prebook(shopCtx))).toEqual({ kind: "network" });
+    expect(network.calls).toHaveLength(1);
+    const options = setup([errorBody(503), json({ result: [] })]);
+    expect(await options.client.shoppingOptions("travelers", shopCtx)).toEqual([]);
+    expect(options.calls).toHaveLength(2);
+  });
+
+  it("reads a prebook total and error items, and fails the contract on a missing shopping id or a foreign currency", async () => {
+    const { client } = setup([json({ error_items: [], total_amount: "324.00" }), json({ shopping: {} }), json({ ...cartData, shopping: { currency_code: "EUR" } })]);
+    expect(await client.prebook(shopCtx)).toEqual({ errorItemCount: 0, total: { amount: 32400, currency: "USD" } });
+    expect(await failureOf(client.openCart("h", { searchId: "s", offerId: "o" }, shopCtx))).toMatchObject({ kind: "contract", fieldPath: "shoppingId" });
+    expect(await failureOf(client.openCart("h", { searchId: "s", offerId: "o" }, shopCtx))).toMatchObject({ kind: "contract", fieldPath: "shopping.currency_code" });
+  });
+
+  it("refuses a call after the cart without a shopping id, before any request", async () => {
+    const { client, calls } = setup([json({})]);
+    expect(await failureOf(client.prebook({ language: "en-US" }))).toEqual({ kind: "config" });
+    expect(await failureOf(client.shoppingOptions("travelers", { language: "en-US" }))).toEqual({ kind: "config" });
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("shopping transport", () => {
+  const shopCtx: PartnerCallContext = { language: "en-US", currency: "USD", shoppingId: "shop-9" };
+
+  it("never follows a redirect on a shopping call, so guest data goes to the configured partner only", async () => {
+    const { client, calls } = setup([new Response(null, { status: 307, headers: { Location: "https://elsewhere.example.test/" } })]);
+    expect(await failureOf(client.setContact({ values: {} }, [], shopCtx))).toMatchObject({ kind: "http", status: 307 });
+    expect(calls[0]?.init.redirect).toBe("manual");
+    const places = setup([placesOk()]);
+    await places.client.places("dub", ctx);
+    expect(places.calls[0]?.init.redirect).toBeUndefined();
+  });
+
+  it("answers a timeout when the error body itself runs past the deadline", async () => {
+    let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const stalled = new Response(new ReadableStream<Uint8Array>({ start(c) { body = c; } }), { status: 503 });
+    const { client, t } = setup([stalled]);
+    const pending = failureOf(client.prebook(shopCtx));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The deadline passes while the body is still arriving; the abort then breaks the read.
+    t.fire();
+    body?.error(new Error("aborted"));
+    expect(await pending).toEqual({ kind: "timeout" });
+  });
+
+  it("keeps the partner correlation id on a contract failure raised while normalizing", async () => {
+    const reply = Response.json({ data: { shoppingId: "s", shopping: { currency_code: "EUR" } } }, { headers: { "X-Correlation-ID": "corr-77" } });
+    const { client } = setup([reply]);
+    expect(await failureOf(client.openCart("h", { searchId: "s", offerId: "o" }, shopCtx))).toEqual({
+      kind: "contract",
+      fieldPath: "shopping.currency_code",
+      correlationId: "corr-77",
+    });
+  });
+});
+
+describe("transport review round 2", () => {
+  it("keeps a 429 a rate limit even when its error body stalls past the deadline", async () => {
+    let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const stalled = new Response(new ReadableStream<Uint8Array>({ start(c) { body = c; } }), { status: 429, headers: { "Retry-After": "8" } });
+    const { client, t } = setup([stalled]);
+    const pending = failureOf(client.prebook({ language: "en-US", shoppingId: "shop-9" }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    t.fire();
+    body?.error(new Error("aborted"));
+    expect(await pending).toMatchObject({ kind: "http", status: 429, retryAfterHeader: "8" });
+  });
+
+  it("refuses a dot-segment property id before any request", async () => {
+    const { client, calls } = setup([json({})]);
+    expect(await failureOf(client.openCart("..", { searchId: "s", offerId: "o" }, { language: "en-US" }))).toEqual({ kind: "config" });
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe("transport review round 3", () => {
+  it("keeps a 404 or 422 status when the error body stalls, and salvages the context from a malformed error", async () => {
+    for (const status of [404, 422]) {
+      let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+      const stalled = new Response(new ReadableStream<Uint8Array>({ start(c) { body = c; } }), { status });
+      const { client, t } = setup([stalled]);
+      const pending = failureOf(client.setContact({ values: {} }, [], { language: "en-US", shoppingId: "shop-9" }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      t.fire();
+      body?.error(new Error("aborted"));
+      expect(await pending).toMatchObject({ kind: "http", status });
+    }
+    const malformed = Response.json({ message: null, httpStatus: "x", context: { upstream_error: "OfferExpired" } }, { status: 400 });
+    const { client } = setup([malformed]);
+    expect(await failureOf(client.openCart("h", { searchId: "s", offerId: "o" }, { language: "en-US" }))).toMatchObject({
+      kind: "http",
+      status: 400,
+      partnerError: { context: { upstream_error: "OfferExpired" } },
+    });
   });
 });
