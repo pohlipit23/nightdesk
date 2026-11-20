@@ -62,7 +62,8 @@ interface View {
 async function open(page: Page, level: FrightLevel) {
   // POST /api/session is limited per client IP; each test claims its own address.
   const [a, b, c] = randomBytes(3);
-  await page.setExtraHTTPHeaders({ "CF-Connecting-IP": `10.${a}.${b}.${c}` });
+  // On the context, so the stay API calls made with page.request carry it too.
+  await page.context().setExtraHTTPHeaders({ "CF-Connecting-IP": `10.${a}.${b}.${c}` });
   await page.route("https://challenges.cloudflare.com/turnstile/v0/api.js*", (route) =>
     route.fulfill({ contentType: "text/javascript", body: WIDGET_STUB }),
   );
@@ -73,7 +74,8 @@ async function open(page: Page, level: FrightLevel) {
 async function call<T>(api: APIRequestContext, method: "GET" | "POST" | "PUT", path: string, data?: unknown): Promise<T> {
   const res = await api.fetch(path, { method, ...(data === undefined ? {} : { data }) });
   expect(res.status(), `${method} ${path}: ${await res.text()}`).toBeLessThan(300);
-  return ((await res.json()) as { data: T }).data;
+  const text = await res.text();
+  return (text === "" ? undefined : (JSON.parse(text) as { data: T }).data) as T;
 }
 
 /** The browser's session, a trials search and a stay for `offerId`, through the stay API. */

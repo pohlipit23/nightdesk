@@ -79,8 +79,9 @@
 }
 
 /* Headings take focus only from script, on load; they are not operable, so they show no ring. */
-[data-slot="payment-page"] h1:focus {
+[data-slot="payment-page"] :where(h1:focus) {
   outline: none;
+  box-shadow: none;
 }
 
 [data-slot="payment-page"] [data-part="layout"] {

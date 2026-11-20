@@ -1,15 +1,23 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sampleStayView, SAMPLE_STAY_ID } from "../../../shared/testing/stay-view";
 import type { StayView } from "../../../shared/schemas/stay";
-import { setFrightLevel } from "../../theme/fright";
+import { viewOf } from "../../theme/fright";
+import type { FrightView } from "../../theme/fright";
 import { FRIGHT_LEVELS } from "../../theme/tokens";
 import PaymentPage from "./payment-page";
 import type { PaymentPageProps } from "./payment-page";
 import type { PaymentProvider } from "./payment-provider";
+
+// The page reads the level through useFrightView only; each case sets the view the dial would give.
+const fright = vi.hoisted(() => ({ view: null as FrightView | null }));
+vi.mock("../../theme/fright", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../theme/fright")>();
+  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("dusk", false) };
+});
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z");
 const PAY_NAME = "Pay the ferryman, pay USD\u00a0486 and book";
@@ -47,7 +55,7 @@ async function seriousViolations(): Promise<string[]> {
 }
 
 afterEach(() => {
-  act(() => setFrightLevel("dusk"));
+  fright.view = null;
 });
 
 describe("PaymentPage", () => {
@@ -153,7 +161,7 @@ describe("PaymentPage", () => {
   });
 
   it.each(FRIGHT_LEVELS)("has no serious or critical axe violations at %s", async (level) => {
-    act(() => setFrightLevel(level));
+    fright.view = viewOf(level, false);
     show();
     const root = document.querySelector('[data-slot="payment-page"]');
     expect(root).toHaveAttribute("data-presentation", level === "lights-on" ? "plain" : "full");
