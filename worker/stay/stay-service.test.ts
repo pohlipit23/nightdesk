@@ -27,6 +27,7 @@ import {
   HOLD_MIN_MS,
   PARTNER_REJECTED_MESSAGE,
   PURGE_AFTER_MS,
+  REGISTRY_RETRY_MS,
   clampHoldExpiry,
   createStayService,
   type StayDeps,
@@ -704,3 +705,120 @@ describe("properties", () => {
   });
 });
 
+
+describe("review round 1 guards", () => {
+  it("places no hold for an offer whose rooms cannot take the searched party", async () => {
+    const h = setup();
+    const r = failure(await h.service.create(command(request("nd-trials-offer-1", [{ adults: 2, children: [] }, { adults: 1, children: [] }]))));
+    expect(r).toMatchObject({ status: 409, error: { code: "offer_unavailable" } });
+    expect(h.count("openCart")).toBe(0);
+    expect(h.store.load()).toBeNull();
+  });
+
+  it("replays an acknowledgement only in the state it resumed to, and never past the hold", async () => {
+    const h = setup();
+    await walk(h, "nd-fixture-offer-cart-price", "held");
+    view(await h.service.acknowledge(OWNER, { total: usd(32400) }, "c"));
+    expect(view(await h.service.acknowledge(OWNER, { total: usd(32400) }, "c")).state).toBe("held");
+    await h.service.fields(OWNER, "c");
+    await h.service.saveTravelers(OWNER, { travelers: TRAVELERS }, "c");
+    expect(failure(await h.service.acknowledge(OWNER, { total: usd(32400) }, "c"))).toMatchObject({ status: 409, error: { message: "This stay is travelers saved." } });
+
+    const late = setup();
+    await walk(late, "nd-fixture-offer-cart-price", "held");
+    view(await late.service.acknowledge(OWNER, { total: usd(32400) }, "c"));
+    late.clock.advance(HOLD_DEFAULT_MS);
+    expect(failure(await late.service.acknowledge(OWNER, { total: usd(32400) }, "c"))).toMatchObject({ status: 409, error: { message: "This stay is expired." } });
+  });
+
+  it("expires a stay whose price check finished after the hold ran out", async () => {
+    const clock = createClock(T0);
+    const inner = createFixtureClient(bundledFixtureLoader, clock, createSleep(clock));
+    const h = setup({
+      clock,
+      over: {
+        prebook: async (ctx) => {
+          clock.advance(HOLD_DEFAULT_MS);
+          return inner.prebook(ctx);
+        },
+      },
+    });
+    expect(failure(await walk(h, "nd-trials-offer-1", "prebook"))).toMatchObject({ status: 409, error: { message: "This stay is expired." } });
+    expect(h.store.load()?.state).toBe("expired");
+  });
+
+  it("points a traveler rejection at the traveler the partner names, or at the form when it names none", async () => {
+    const reject = (field: string) => async () => fail({ kind: "http", status: 422, partnerError: { context: { field } } });
+    const named = setup({ over: { setTravelers: reject("travelers.1.last_name") } });
+    expect(failure(await walk(named, "nd-trials-offer-1", "travelers")).error.fields).toEqual({ "t1.last_name": expect.any(String) });
+    const unnamed = setup({ over: { setTravelers: reject("last_name") } });
+    expect(failure(await walk(unnamed, "nd-trials-offer-1", "travelers")).error.fields).toBeUndefined();
+    const outOfRange = setup({ over: { setTravelers: reject("travelers.7.last_name") } });
+    expect(failure(await walk(outOfRange, "nd-trials-offer-1", "travelers")).error.fields).toBeUndefined();
+  });
+
+  it("does not trust a replacement save whose outcome is unknown", async () => {
+    let timeOut = false;
+    const clock = createClock(T0);
+    const inner = createFixtureClient(bundledFixtureLoader, clock, createSleep(clock));
+    const h = setup({
+      clock,
+      over: {
+        setTravelers: async (...args) => {
+          if (timeOut) fail({ kind: "timeout" });
+          return inner.setTravelers(...args);
+        },
+      },
+    });
+    await walk(h, "nd-trials-offer-1", "contact");
+    const other = TRAVELERS.map((t) => ({ ...t, values: { ...t.values, last_name: "Other" } }));
+    timeOut = true;
+    expect(failure(await h.service.saveTravelers(OWNER, { travelers: other }, "c")).status).toBe(504);
+    expect(failure(await h.service.prebook(OWNER, "c"))).toMatchObject({ status: 409, error: { message: "Save the guest details again before continuing." } });
+    timeOut = false;
+    const before = h.count("setTravelers");
+    expect(view(await h.service.saveTravelers(OWNER, { travelers: TRAVELERS }, "c")).state).toBe("contact_saved");
+    expect(h.count("setTravelers")).toBe(before + 1);
+    expect(view(await h.service.prebook(OWNER, "c")).state).toBe("ready_for_payment");
+  });
+
+  it("keeps telling the registry the real expiry from the alarm when create could not", async () => {
+    let accept = false;
+    const writes: number[] = [];
+    const h = setup({
+      deps: {
+        registry: {
+          setExpiry: async (_id, _owner, expiresAt) => {
+            writes.push(expiresAt);
+            return accept;
+          },
+          close: async () => undefined,
+        },
+      },
+    });
+    view(await h.service.create(command()));
+    expect(h.store.load()?.registryRetryAt).toBe(T0 + REGISTRY_RETRY_MS);
+    expect(h.alarms.at(-1)).toBe(T0 + REGISTRY_RETRY_MS);
+    h.clock.set(T0 + REGISTRY_RETRY_MS);
+    await h.service.alarm();
+    expect(h.store.load()?.registryRetryAt).toBe(T0 + 2 * REGISTRY_RETRY_MS);
+    accept = true;
+    h.clock.set(T0 + 2 * REGISTRY_RETRY_MS);
+    await h.service.alarm();
+    expect(h.store.load()?.registryRetryAt).toBeNull();
+    expect(h.alarms.at(-1)).toBe(T0 + HOLD_DEFAULT_MS);
+    expect(writes.every((w) => w === T0 + HOLD_DEFAULT_MS)).toBe(true);
+  });
+
+  it("clears an unreadable record when its alarm fires", async () => {
+    const h = setup({ initial: { ...sampleRecord(), version: 2 } as unknown as StayRecord });
+    await h.service.alarm();
+    expect(h.store.purged).toBe(1);
+  });
+
+  it("falls back to 30 minutes for an expiry on a day that does not exist", () => {
+    expect(clampHoldExpiry("2026-02-30T12:00:00Z", T0)).toBe(T0 + HOLD_DEFAULT_MS);
+    expect(clampHoldExpiry("2026-11-20T12:45:00", T0)).toBe(T0 + HOLD_DEFAULT_MS);
+    expect(clampHoldExpiry("2026-11-20T12:45:00+00:00", T0)).toBe(T0 + 45 * 60_000);
+  });
+});

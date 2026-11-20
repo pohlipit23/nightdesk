@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import type { FieldDef, SaveContactRequest, SaveTravelersRequest, AcknowledgePriceRequest } from "../../shared/schemas/stay";
+import { dueAtHotelLines } from "../../shared/price-breakdown";
 import { buildCacheKey, getDefaultCacheStore, resolveProperty, type CacheStore } from "../lib/cache";
 import { defaultClientFactory } from "../lib/partner-context";
 import type { Env } from "../lib/session";
@@ -27,13 +28,12 @@ async function sha256Hex(text: string): Promise<string> {
   return Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// The hotel name and the due-at-hotel lines through the same property cache as GET /api/properties/:id.
-// TODO(05): compute the lines with dueAtHotelLines from shared/price-breakdown.ts once brief 05 lands it, so the
-// payment page lists exactly what the room door listed. Until then the mandatory property fees stand in.
+// The hotel name and the due-at-hotel lines through the same property cache as GET /api/properties/:id, with brief
+// 05's dueAtHotelLines, so the payment page lists exactly what the room door listed (R06.10.6).
 async function readHotelFacts(partner: PartnerClient, id: string, ctx: PartnerCallContext): Promise<HotelFacts> {
   const key = buildCacheKey("property", { id, language: ctx.language });
   const { content } = await resolveProperty(cacheStore(), partner, key, { now: () => Date.now() }, { id, ctx: { language: ctx.language } });
-  return { name: content.name, dueAtHotel: [...content.fees.mandatory] };
+  return { name: content.name, dueAtHotel: dueAtHotelLines(content) };
 }
 
 // One object per stay (idFromName(stayId)), SQLite-backed. A thin wrapper: the store over its storage, the partner

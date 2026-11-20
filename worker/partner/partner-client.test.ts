@@ -325,8 +325,8 @@ describe("shopping calls", () => {
   });
 
   it("reads a prebook total and error items, and fails the contract on a missing shopping id or a foreign currency", async () => {
-    const { client } = setup([json({ error_items: [{}], total_amount: "324.00" }), json({ shopping: {} }), json({ ...cartData, shopping: { currency_code: "EUR" } })]);
-    expect(await client.prebook(shopCtx)).toEqual({ errorItemCount: 1, total: { amount: 32400, currency: "USD" } });
+    const { client } = setup([json({ error_items: [], total_amount: "324.00" }), json({ shopping: {} }), json({ ...cartData, shopping: { currency_code: "EUR" } })]);
+    expect(await client.prebook(shopCtx)).toEqual({ errorItemCount: 0, total: { amount: 32400, currency: "USD" } });
     expect(await failureOf(client.openCart("h", { searchId: "s", offerId: "o" }, shopCtx))).toMatchObject({ kind: "contract", fieldPath: "shoppingId" });
     expect(await failureOf(client.openCart("h", { searchId: "s", offerId: "o" }, shopCtx))).toMatchObject({ kind: "contract", fieldPath: "shopping.currency_code" });
   });
@@ -336,5 +336,40 @@ describe("shopping calls", () => {
     expect(await failureOf(client.prebook({ language: "en-US" }))).toEqual({ kind: "config" });
     expect(await failureOf(client.shoppingOptions("travelers", { language: "en-US" }))).toEqual({ kind: "config" });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe("shopping transport", () => {
+  const shopCtx: PartnerCallContext = { language: "en-US", currency: "USD", shoppingId: "shop-9" };
+
+  it("never follows a redirect on a shopping call, so guest data goes to the configured partner only", async () => {
+    const { client, calls } = setup([new Response(null, { status: 307, headers: { Location: "https://elsewhere.example.test/" } })]);
+    expect(await failureOf(client.setContact({ values: {} }, [], shopCtx))).toMatchObject({ kind: "http", status: 307 });
+    expect(calls[0]?.init.redirect).toBe("manual");
+    const places = setup([placesOk()]);
+    await places.client.places("dub", ctx);
+    expect(places.calls[0]?.init.redirect).toBeUndefined();
+  });
+
+  it("answers a timeout when the error body itself runs past the deadline", async () => {
+    let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const stalled = new Response(new ReadableStream<Uint8Array>({ start(c) { body = c; } }), { status: 503 });
+    const { client, t } = setup([stalled]);
+    const pending = failureOf(client.prebook(shopCtx));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    // The deadline passes while the body is still arriving; the abort then breaks the read.
+    t.fire();
+    body?.error(new Error("aborted"));
+    expect(await pending).toEqual({ kind: "timeout" });
+  });
+
+  it("keeps the partner correlation id on a contract failure raised while normalizing", async () => {
+    const reply = Response.json({ data: { shoppingId: "s", shopping: { currency_code: "EUR" } } }, { headers: { "X-Correlation-ID": "corr-77" } });
+    const { client } = setup([reply]);
+    expect(await failureOf(client.openCart("h", { searchId: "s", offerId: "o" }, shopCtx))).toEqual({
+      kind: "contract",
+      fieldPath: "shopping.currency_code",
+      correlationId: "corr-77",
+    });
   });
 });

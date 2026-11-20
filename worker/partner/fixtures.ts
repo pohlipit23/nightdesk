@@ -20,7 +20,6 @@ import roomsRefundable from "../../fixtures/partner/rooms.refundable.json";
 import searchComplete from "../../fixtures/partner/search.complete.json";
 import searchEmpty from "../../fixtures/partner/search.empty.json";
 import searchStreamScript from "../../fixtures/partner/search-stream.script.json";
-import { resolveCurrency } from "../../shared/currency";
 import type { PartnerCallContext, PartnerClient } from "./partner-client";
 import { optionEntries, parseWith } from "./partner-client";
 import {
@@ -32,6 +31,7 @@ import {
   normalizePrebook,
   type PartnerCart,
 } from "./shopping";
+import { DEFAULT_CURRENCY, currencyExponent, resolveCurrency } from "../../shared/currency";
 import {
   PartnerEnvelopeSchema,
   PartnerErrorObjectSchema,
@@ -151,8 +151,28 @@ const StreamScriptSchema = z.object({
 });
 type ScriptFrame = z.infer<typeof StreamScriptSchema>["frames"][number];
 
-// Amounts stay in major units with two decimals, as the partner sends them.
-const round2 = (n: number): number => Math.round(n * 100) / 100;
+// Inputs are read this many digits past the minor unit, so a sub-cent search total keeps its ratio.
+const EXTRA_DIGITS = 6;
+
+// A partner decimal as an exact integer count of 10^-digits units, read the way `toMinorUnits` reads it.
+function decimalUnits(amount: number, digits: number): bigint {
+  const scaled = Math.round(Number((Math.abs(amount) * 10 ** digits).toPrecision(15)));
+  return amount < 0 ? -BigInt(scaled) : BigInt(scaled);
+}
+
+// `amount * total / first` in whole minor units, exact in BigInt and rounded half away from zero by the
+// integer remainder. Scaling in float major units let a result exactly on half a cent round either way
+// on float noise.
+function scaleMinor(amount: number, total: number, first: number, exponent: number): number {
+  const digits = exponent + EXTRA_DIGITS;
+  const product = decimalUnits(amount, digits) * decimalUnits(total, digits);
+  const den = decimalUnits(first, digits) * 10n ** BigInt(EXTRA_DIGITS);
+  const negative = product < 0n !== den < 0n;
+  const p = product < 0n ? -product : product;
+  const d = den < 0n ? -den : den;
+  const quotient = p / d + (2n * (p % d) >= d ? 1n : 0n);
+  return Number(negative ? -quotient : quotient);
+}
 
 // The template fixtures describe one hotel. These give each hotel in search.complete.json its own copy,
 // and make the first offer cost what the search said, so the hall and the room door agree.
@@ -188,26 +208,29 @@ export function imagesFor(template: PartnerImagesData, hotelId: string): Partner
   };
 }
 
-export function roomsFor(template: PartnerRoomsData, hotel: PartnerHotelResult): PartnerRoomsData {
+// Amounts stay in major units, as the partner sends them; the scaling itself runs in minor units.
+export function roomsFor(template: PartnerRoomsData, hotel: PartnerHotelResult, currency: string = DEFAULT_CURRENCY): PartnerRoomsData {
   const offers = template.data
     .map((raw) => PartnerOfferSchema.safeParse(raw))
     .filter((p) => p.success)
     .map((p) => p.data);
   const first = offers[0];
-  if (!first || first.price_info.total_amount <= 0) return template;
-  const ratio = hotel.price_info.total_amount / first.price_info.total_amount;
+  const exponent = currencyExponent(currency);
+  if (!first || decimalUnits(first.price_info.total_amount, exponent + EXTRA_DIGITS) <= 0n) return template;
+  const firstTotal = first.price_info.total_amount;
+  const scaled = (amount: number) => scaleMinor(amount, hotel.price_info.total_amount, firstTotal, exponent) / 10 ** exponent;
   const suffix = suffixOf(hotel.id);
   const scale = (offer: PartnerOffer, index: number): PartnerOffer => {
-    const total = index === 0 ? hotel.price_info.total_amount : round2(offer.price_info.total_amount * ratio);
+    const total = index === 0 ? hotel.price_info.total_amount : scaled(offer.price_info.total_amount);
     const tax = offer.price_info.tax_amount;
     return {
       ...offer,
       id: `${offer.id}-${suffix}`,
-      price_info: { total_amount: total, ...(typeof tax === "number" ? { tax_amount: round2(tax * ratio) } : {}) },
+      price_info: { total_amount: total, ...(typeof tax === "number" ? { tax_amount: scaled(tax) } : {}) },
       // A fee equal to the old total stays equal to the new one; the rest keep their ratio.
       cancellations: (offer.cancellations ?? []).map((c) => ({
         ...c,
-        amount: c.amount === offer.price_info.total_amount ? total : round2(c.amount * ratio),
+        amount: c.amount === offer.price_info.total_amount ? total : scaled(c.amount),
       })),
     };
   };

@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { API_ERROR_CODES } from "../../shared/errors";
-import { GUEST_MESSAGES, SHOPPING_ROUTES, contextFieldKey, mapPartnerFailure, mapShoppingFailure, parseRetryAfter, upstreamErrorOf } from "./errors";
+import { GUEST_MESSAGES, SHOPPING_ROUTES, contextFieldKey, contextFieldRef, mapPartnerFailure, mapShoppingFailure, parseRetryAfter, upstreamErrorOf } from "./errors";
 import type { PartnerFailure } from "./schemas";
 
 const genId = () => "generated-id";
@@ -195,5 +195,21 @@ describe("properties", () => {
       }),
       { numRuns: 300 },
     );
+  });
+});
+
+describe("shopping failure details", () => {
+  it("keeps a cart 429 a rate limit even when it names OfferExpired", () => {
+    const f: PartnerFailure = { kind: "http", status: 429, retryAfterHeader: "9", partnerError: { context: { upstream_error: "OfferExpired" } } };
+    expect(mapShoppingFailure(f, genId, { route: "cart" })).toMatchObject({ status: 429, body: { error: { code: "rate_limited", retryAfter: 9 } } });
+    const f422: PartnerFailure = { kind: "http", status: 422, partnerError: { context: { upstream_error: "OfferExpired" } } };
+    expect(mapShoppingFailure(f422, genId, { route: "cart" }).status).not.toBe(409);
+  });
+
+  it("keeps the traveler position a structured path names", () => {
+    const http = (context: unknown): PartnerFailure => ({ kind: "http", status: 422, partnerError: { context } });
+    expect(contextFieldRef(http({ field: "travelers.1.first_name" }), ["first_name"])).toEqual({ key: "first_name", index: 1 });
+    expect(contextFieldRef(http({ fields: ["contact.email"] }), ["email"])).toEqual({ key: "email" });
+    expect(contextFieldRef(http({ field: "first_name" }), ["first_name"])).toEqual({ key: "first_name" });
   });
 });

@@ -28,6 +28,7 @@ import {
   normalizeProperty,
   normalizeRooms,
   normalizeSearchPage,
+  toMinorUnits,
 } from "./normalize";
 import type { PartnerCallContext } from "./partner-client";
 import {
@@ -253,35 +254,68 @@ describe("per-hotel fixtures", () => {
   });
 });
 
-const HALF_CENT = 0.005 + 1e-9;
 
 describe("properties", () => {
   // Feature: partner-proxy, Property 26: fixture offers keep their ratios and the first offer matches the search total
-  it("P03.26 for any search total, the first offer equals it and every other amount keeps its ratio within one cent", () => {
-    const template = PartnerRoomsDataSchema.parse((bundledFixtureLoader("rooms.refundable.json") as { data: unknown }).data);
-    const base = PartnerHotelResultSchema.parse(PartnerSearchDataSchema.parse((bundledFixtureLoader("search.complete.json") as { data: unknown }).data).results[0]);
-    const offers = template.data.map((o) => o as { price_info: { total_amount: number; tax_amount?: number }; cancellations?: { amount: number }[] });
-    const firstTotal = offers[0]?.price_info.total_amount ?? 1;
-    fc.assert(
-      fc.property(fc.integer({ min: 1, max: 5_000_000 }).map((n) => n / 100), (total) => {
-        const out = roomsFor(template, { ...base, price_info: { total_amount: total } });
-        const scaled = out.data as typeof offers;
-        expect(scaled[0]?.price_info.total_amount).toBe(total);
-        const ratio = total / firstTotal;
-        scaled.forEach((offer, i) => {
-          const before = offers[i];
-          if (!before) throw new Error("offer count changed");
-          // Half a cent plus float noise: rounding to cents can land exactly on the half cent (seed -100902726).
-          if (i > 0) expect(Math.abs(offer.price_info.total_amount - before.price_info.total_amount * ratio)).toBeLessThanOrEqual(HALF_CENT);
-          for (const [j, step] of (offer.cancellations ?? []).entries()) {
-            expect(step.amount).toBeGreaterThanOrEqual(0);
-            expect(step.amount).toBeLessThanOrEqual(offer.price_info.total_amount);
-            expect(Math.abs(step.amount - (before.cancellations?.[j]?.amount ?? 0) * ratio)).toBeLessThanOrEqual(HALF_CENT);
-          }
-        });
-      }),
-      { numRuns: 100, examples: [[6087.15]] },
-    );
+  const template = PartnerRoomsDataSchema.parse((bundledFixtureLoader("rooms.refundable.json") as { data: unknown }).data);
+  const base = PartnerHotelResultSchema.parse(PartnerSearchDataSchema.parse((bundledFixtureLoader("search.complete.json") as { data: unknown }).data).results[0]);
+  const offers = template.data.map((o) => o as { price_info: { total_amount: number; tax_amount?: number }; cancellations?: { amount: number }[] });
+  const cents = (amount: number) => toMinorUnits(amount, "USD");
+  const firstCents = cents(offers[0]?.price_info.total_amount ?? 1);
+  // Exact oracle in integer cents: the scaled amount is the nearest cent to before * total / first, with a
+  // tie of exactly half a cent rounded up, i.e. -1/2 < scaled - exact <= 1/2 (times 2 * first, no division).
+  const expectScaled = (scaledAmount: number, beforeAmount: number, totalCents: number) => {
+    const twiceError = 2 * (cents(scaledAmount) * firstCents - cents(beforeAmount) * totalCents);
+    expect(twiceError).toBeGreaterThan(-firstCents);
+    expect(twiceError).toBeLessThanOrEqual(firstCents);
+  };
+  const checkTotal = (total: number) => {
+    const totalCents = cents(total);
+    const out = roomsFor(template, { ...base, price_info: { total_amount: total } });
+    const scaled = out.data as typeof offers;
+    expect(scaled[0]?.price_info.total_amount).toBe(total);
+    scaled.forEach((offer, i) => {
+      const before = offers[i];
+      if (!before) throw new Error("offer count changed");
+      if (i > 0) expectScaled(offer.price_info.total_amount, before.price_info.total_amount, totalCents);
+      if (typeof before.price_info.tax_amount === "number") expectScaled(offer.price_info.tax_amount ?? Number.NaN, before.price_info.tax_amount, totalCents);
+      for (const [j, step] of (offer.cancellations ?? []).entries()) {
+        expect(step.amount).toBeGreaterThanOrEqual(0);
+        expect(step.amount).toBeLessThanOrEqual(offer.price_info.total_amount);
+        expectScaled(step.amount, before.cancellations?.[j]?.amount ?? 0, totalCents);
+      }
+    });
+  };
+  const totals = fc.integer({ min: 1, max: 5_000_000 }).map((n) => n / 100);
+
+  // Feature: partner-proxy, Property 26: fixture offers keep their ratios and the first offer matches the search total
+  it("P03.26 for any search total, the first offer equals it and every other amount keeps its ratio within half a cent", () => {
+    fc.assert(fc.property(totals, checkTotal), { numRuns: 100 });
+  });
+
+  // Regression: these seeds once failed P03.26 on a total that scales to exactly half a cent (429 of 486).
+  it.each([-1827988378, 901926348, 501092958, 1836017597])("P03.26 regression: seed %i passes", (seed) => {
+    fc.assert(fc.property(totals, checkTotal), { numRuns: 100, seed });
+  });
+
+  it("P03.26 regression: a sub-cent, a negative or a very large search total keeps the exact ratio", () => {
+    const third = (total: number) => (roomsFor(template, { ...base, price_info: { total_amount: total } }).data as typeof offers)[2]?.price_info.total_amount;
+    expect(third(10.526)).toBe(9.29); // 429 * 10.526 / 486 = 9.2915, not 429 * 10.53 / 486 = 9.295
+    expect(third(-0.01)).toBe(-0.01); // -0.0088 rounds half away from zero to -0.01
+    expect(third(2_000_000_000)).toBe(1_765_432_098.77); // 429 * 2e9 / 486, past the safe integer product
+  });
+
+  // 10.53 and 34.83 are ties that float scaling in major units rounded down; 20.25 does the same to a tax.
+  it("P03.26 regression: float noise no longer decides a half-cent tie", () => {
+    checkTotal(20.25);
+  });
+
+  it.each([5593.05, 13950.63, 21665.07, 20900.43, 10.53, 34.83])("P03.26 regression: a half-cent tie at total %s rounds up", (total) => {
+    checkTotal(total);
+    const third = (roomsFor(template, { ...base, price_info: { total_amount: total } }).data as typeof offers)[2];
+    const exactTwice = (2 * cents(429) * cents(total)) / firstCents;
+    expect(Number.isInteger(exactTwice) && exactTwice % 2 === 1).toBe(true);
+    expect(cents(third?.price_info.total_amount ?? 0)).toBe((exactTwice + 1) / 2);
   });
 });
 describe("shopping fixtures", () => {
@@ -369,5 +403,15 @@ describe("shopping fixtures", () => {
     }
     expect((await client.shoppingOptions("booking-contacts", shopCtx("happy"))).map((f) => f.key)).toEqual(["title", "first_name", "last_name", "email", "phone", "country_code", "address", "city", "postcode"]);
     expect(await failureOf(client.prebook(ctx))).toEqual({ kind: "config" });
+  });
+});
+
+describe("trials hotel boundaries", () => {
+  it("serves the trials offers only to the trials search, and the trials place only to a query for it", async () => {
+    const { client } = build();
+    const ids = (await client.rooms("nd-search-0001", TRIALS_HOTEL_ID, ctx)).data.map((o) => (o as { id: string }).id);
+    expect(ids.some((id) => id.startsWith("nd-fixture-offer-"))).toBe(false);
+    for (const q of ["industrial", "trialsome", "Brindle"]) expect((await client.places(q, ctx)).places.map((p) => p.id)).not.toContain(TRIALS_DESTINATION);
+    for (const q of ["trial", "The Trials", "TRIALS"]) expect((await client.places(q, ctx)).places.map((p) => p.id)).toContain(TRIALS_DESTINATION);
   });
 });

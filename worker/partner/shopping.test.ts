@@ -15,6 +15,8 @@ import { PartnerFailureError } from "./schemas";
 import {
   COUNTRY_OPTIONS,
   PartnerCartSchema,
+  PartnerOptionsSchema,
+  checkedOptionEntries,
   PartnerPrebookSchema,
   buildContactBody,
   buildTravelersBody,
@@ -58,6 +60,10 @@ describe("cart", () => {
     expect(normalizeCart(cart({ product: { price_info: { total_amount: "51.70" } } }), "USD").total).toEqual({ amount: 5170, currency: "USD" });
   });
 
+  it("reads an expiry that is not a string as absent", () => {
+    expect(normalizeCart(cart({ shopping: { expire_at: 1_790_000_000, currency_code: "USD" } }), "USD").expiresAt).toBeNull();
+  });
+
   it("tolerates a cart with no price and no shopping block", () => {
     expect(normalizeCart(PartnerCartSchema.parse({ shoppingId: "s" }), "EUR")).toEqual({
       shoppingId: "s",
@@ -68,8 +74,12 @@ describe("cart", () => {
     });
   });
 
-  it("is a contract failure without a shopping id, in another currency, or with a negative total", () => {
+  it("is a contract failure without a usable shopping id, in another currency, with a negative or unsafe total, or with a price change and no price", () => {
     expect(PartnerCartSchema.safeParse({ shopping: {} }).success).toBe(false);
+    expect(PartnerCartSchema.safeParse({ shoppingId: "   " }).success).toBe(false);
+    expect(PartnerCartSchema.safeParse({ shoppingId: "a\nb" }).success).toBe(false);
+    expect(contractPath(() => normalizeCart(cart({ product: { price_info: { total_amount: 1e14 } } }), "USD"))).toBe("product.price_info.total_amount");
+    expect(contractPath(() => normalizeCart(cart({ product: { price_info: { price_changed: true } } }), "USD"))).toBe("product.price_info.total_amount");
     expect(contractPath(() => normalizeCart(cart(), "EUR"))).toBe("shopping.currency_code");
     expect(contractPath(() => normalizeCart(cart({ product: { price_info: { total_amount: -1 } } }), "USD"))).toBe("product.price_info.total_amount");
   });
@@ -79,10 +89,17 @@ describe("prebook", () => {
   it("counts error items and reads an optional total", () => {
     expect(normalizePrebook(PartnerPrebookSchema.parse({ error_items: [] }), "USD")).toEqual({ errorItemCount: 0, total: null });
     expect(normalizePrebook(PartnerPrebookSchema.parse({}), "USD")).toEqual({ errorItemCount: 0, total: null });
-    expect(normalizePrebook(PartnerPrebookSchema.parse({ error_items: [{ code: "x" }, {}], total_amount: 324 }), "USD")).toEqual({
-      errorItemCount: 2,
+    expect(normalizePrebook(PartnerPrebookSchema.parse({ error_items: [], total_amount: 324 }), "USD")).toEqual({
+      errorItemCount: 0,
       total: { amount: 32400, currency: "USD" },
     });
+    // Error items win over anything wrong with the price: the room slipped away, whatever the total says.
+    expect(normalizePrebook(PartnerPrebookSchema.parse({ error_items: [{ code: "x" }, {}], total_amount: "n/a", total_currency: "GBP" }), "USD")).toEqual({
+      errorItemCount: 2,
+      total: null,
+    });
+    expect(contractPath(() => normalizePrebook(PartnerPrebookSchema.parse({ total_amount: "lots" }), "USD"))).toBe("total_amount");
+    expect(contractPath(() => normalizePrebook(PartnerPrebookSchema.parse({ total_amount: 1e14 }), "USD"))).toBe("total_amount");
     expect(contractPath(() => normalizePrebook(PartnerPrebookSchema.parse({ total_amount: 1, total_currency: "GBP" }), "USD"))).toBe("total_currency");
     expect(PartnerPrebookSchema.safeParse({ error_items: "none" }).success).toBe(false);
   });
@@ -114,6 +131,16 @@ describe("options", () => {
     expect(fields[3]).toEqual({ key: "loyalty_ref", label: "Lantern club & more", scope: "traveler", required: false, type: "text" });
     expect(fields[4]).toMatchObject({ label: "Visits", type: "number" });
     expect(FieldsResponseSchema.safeParse({ fields }).success).toBe(true);
+  });
+
+  it("refuses an options list it cannot read or cannot fit in one value map", () => {
+    expect(contractPath(() => checkedOptionEntries([1, "x", { nokey: true }]))).toBe("result");
+    expect(checkedOptionEntries([])).toEqual([]);
+    expect(checkedOptionEntries([{ key: "first_name", enabled: false }, 3])).toHaveLength(2);
+    expect(PartnerOptionsSchema.safeParse({}).success).toBe(false);
+    const many = Array.from({ length: 41 }, (_, i) => ({ key: `field_${i}` }));
+    expect(contractPath(() => normalizeOptions(many, "contact"))).toBe("result");
+    expect(normalizeOptions(many.slice(0, 40), "contact")).toHaveLength(40);
   });
 
   it("keeps envelope-named keys in the contact scope, where they are ordinary fields", () => {
@@ -180,7 +207,6 @@ describe("properties", () => {
   it("P06.12 normalizeOptions keeps each enabled key once and unchanged, required iff the hotel rule says mandatory, with a label and an allowed type", () => {
     fc.assert(
       fc.property(fc.array(optionEntry, { maxLength: 60 }), fc.constantFrom<FieldScope>("traveler", "contact"), (entries, scope) => {
-        const fields = normalizeOptions(entries, scope);
         // The expected keys, from the rules written out again.
         const expected: string[] = [];
         const required = new Map<string, boolean>();
@@ -189,10 +215,14 @@ describe("properties", () => {
           if (!FIELD_KEY_PATTERN.test(e.key) || expected.includes(e.key)) continue;
           if (scope === "traveler" && RESERVED_TRAVELER_KEYS.includes(e.key)) continue;
           if (e.enabled === false || hotel?.enabled === false) continue;
-          if (expected.length >= MAX_VALUE_KEYS) break;
           expected.push(e.key);
           required.set(e.key, (hotel?.importance ?? e.importance)?.toLowerCase() === "mandatory");
         }
+        if (expected.length > MAX_VALUE_KEYS) {
+          expect(contractPath(() => normalizeOptions(entries, scope))).toBe("result");
+          return;
+        }
+        const fields = normalizeOptions(entries, scope);
         expect(fields.map((f) => f.key)).toEqual(expected);
         for (const f of fields) {
           expect(f.scope).toBe(scope);

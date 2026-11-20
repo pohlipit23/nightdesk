@@ -113,7 +113,8 @@ export function createMemoryStore(initial: StayRecord | null = null): StayStore 
   const store = {
     purged: 0,
     saves: 0,
-    load: () => (record === null ? null : clone(record)),
+    // Read through the same guard as the durable store.
+    load: () => (record === null || !isStayRecord(record) ? null : clone(record)),
     save(r: StayRecord) {
       store.saves += 1;
       record = clone(r);
