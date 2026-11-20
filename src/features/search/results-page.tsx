@@ -154,8 +154,8 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
   const filtered = state.filter !== undefined;
   const complete = run.status === "complete" || run.status === "empty";
   const count = countText(run.hotels.length, complete, filtered);
-  // Network paging waits until the search has finished; revealing what already arrived does not.
-  const canShowMore = shown < run.hotels.length || (run.hasMore && run.status !== "searching");
+  // Network paging waits until the search has finished well; revealing what already arrived does not.
+  const canShowMore = shown < run.hotels.length || (run.hasMore && (run.status === "complete" || run.status === "empty"));
   const door = useOpenDoor({ state, search, hotels });
 
   // The current door: none without doors, the first door on arrival (R04.11.3), unchanged when more
@@ -252,9 +252,10 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
 
   const onHighlight = useCallback(
     (index: number) => {
-      if (index !== current) setChoice({ token: runToken, index });
+      // Once a door is open the hall is frozen, the list's arrows included (R04.12.3).
+      if (door.opened === null && index !== current) setChoice({ token: runToken, index });
     },
-    [current, runToken],
+    [door.opened, current, runToken],
   );
 
   const showDoor = useCallback((focus: "heading" | "stay-dates") => setDoorShown({ focus }), []);

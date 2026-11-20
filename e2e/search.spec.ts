@@ -137,7 +137,7 @@ for (const level of ["dusk", "lights-on"] as const) {
 
     await page.goto(resultsUrl("nd-fixture-500", "Nowhere"));
     await expect(page.getByText("The switchboard is silent")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Search again" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /search again/i })).toBeVisible();
     expect(await axe(page), "switchboard").toEqual([]);
 
     await page.goto(resultsUrl("nd-fixture-429", "Nowhere"));
@@ -153,7 +153,7 @@ test("rate limited: the countdown retries once by itself, then offers Knock agai
   await page.goto(resultsUrl("nd-fixture-429", "Nowhere"));
   await expect(page.locator('[data-part="countdown"]')).toHaveText(/try again in \d+ seconds?\./);
   const first = streams.length;
-  await expect(page.getByRole("button", { name: "Search again" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: /search again/i })).toBeVisible({ timeout: 20_000 });
   expect(streams.length).toBe(first + 1);
   await expect(page.getByRole("heading", { level: 2 })).toContainText("Too many searches right now.");
 });

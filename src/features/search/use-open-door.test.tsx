@@ -117,8 +117,16 @@ describe("useOpenDoor", () => {
     expect(signals[0]?.currency).toBe("USD");
   });
 
-  it("navigates without a signal or nav state when no search id has arrived", () => {
-    const { open, signals, router } = setup({ searchId: null });
+  it("waits for the search id while the stream runs: a press before it opens nothing", () => {
+    const { open, signals, router, search } = setup({ searchId: null });
+    open(0);
+    expect(signals).toHaveLength(0);
+    expect(search.hold).not.toHaveBeenCalled();
+    expect(router.state.location.pathname).toBe("/results");
+  });
+
+  it("navigates without a signal or nav state when the search ended with no id", () => {
+    const { open, signals, router } = setup({ searchId: null, status: "complete" });
     open(0);
     expect(signals).toHaveLength(0);
     expect(router.state.location.pathname).toBe("/hotel/nd-h-1001");

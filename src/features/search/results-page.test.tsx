@@ -248,7 +248,7 @@ describe("ResultsPage", () => {
     });
     expect(router.state.location.pathname).toBe("/results");
     expect(screen.getByText("The desk cannot read that")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Search again" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /search again/i })).toBeInTheDocument();
   });
 
   it("Clear filters searches afresh from page 1 even when that search is held", async () => {
@@ -276,8 +276,8 @@ describe("ResultsPage", () => {
     await user.click(screen.getByRole("button", { name: "Change search and filters" }));
     expect(screen.getByRole("heading", { level: 2, name: /Night Desk/ })).toHaveFocus();
     expect(document.querySelector('[data-part="stage"]')).toHaveAttribute("inert");
-    await user.click(screen.getByRole("button", { name: "Show results" }));
-    expect(screen.queryByRole("button", { name: "Show results" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: /show results/i }));
+    expect(screen.queryByRole("button", { name: /show results/i })).toBeNull();
     expect(screen.getByRole("button", { name: "Change search and filters" })).toHaveFocus();
     expect(streamSearch).toHaveBeenCalledTimes(1);
   });
@@ -286,7 +286,7 @@ describe("ResultsPage", () => {
     const user = userEvent.setup();
     const { calls, emit } = setup();
     await user.click(screen.getByRole("button", { name: "Change search and filters" }));
-    await user.click(screen.getByRole("button", { name: "Search again" }));
+    await user.click(screen.getByRole("button", { name: /search again/i }));
     expect(calls).toHaveLength(2);
     expect(calls[0]?.signal.aborted).toBe(true);
     emit({ type: "done", totalCount: 0 });

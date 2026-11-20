@@ -39,18 +39,23 @@ export function HotelList({
   // After "Show more hotels" pressed from the keyboard, focus goes to the first new hotel, so it is not
   // lost when the Button goes away with the last page.
   const focusFrom = useRef<number | null>(null);
+  const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const from = focusFrom.current;
     if (from === null || hotels.length <= from) return;
     focusFrom.current = null;
     const first = hotels[from];
-    if (!first) return;
+    // Only when focus is still with the list (or was dropped with the Button): never pull it back from
+    // wherever the guest has moved it meanwhile.
+    const active = document.activeElement;
+    const withList = active === null || active === document.body || (root.current?.contains(active) ?? false);
+    if (!first || !withList) return;
     controller.highlight(first.id);
     controller.focus();
   }, [hotels, controller]);
 
   return (
-    <div data-slot="hotel-list" data-presentation={presentation} className={visible ? undefined : "sr-only"}>
+    <div ref={root} data-slot="hotel-list" data-presentation={presentation} className={visible ? undefined : "sr-only"}>
       {hotels.length > 0 ? (
         <Listbox
           aria-label={resultsCopy.listName}

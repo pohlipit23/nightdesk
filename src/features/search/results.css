@@ -60,6 +60,7 @@
 
 [data-slot="brass-plate"] > [data-part="summary"] {
   font-weight: var(--nd-weight-semibold);
+  overflow-wrap: anywhere;
 }
 
 [data-slot="brass-plate"] > [data-part="action"] {
@@ -415,6 +416,11 @@
 /* ---------- Narrow (the mock's phone layout below 720 px; 48rem as in hall.css) ---------- */
 
 @media (width < 48rem) {
+  /* Flush with the stage edges, the plate's focus ring is drawn inside it so the clipped stage keeps it. */
+  [data-presentation="hall"] [data-slot="brass-plate"]:has([data-part="open"]:focus-visible) {
+    outline-offset: calc(var(--nd-focus-width) * -2);
+  }
+
   [data-presentation="hall"] [data-slot="brass-plate"] {
     inset-block-start: 0;
     inset-inline: 0;
@@ -441,5 +447,15 @@
   [data-slot="hotel-row"] > [data-part="thumb"] {
     inline-size: calc(var(--nd-space-8) + var(--nd-space-2));
     block-size: calc(var(--nd-space-8) + var(--nd-space-2));
+  }
+}
+
+/* A short screen: the notices join the flow of the hall, under the plate, so every action stays reachable. */
+@media (height < 32rem) {
+  [data-presentation="hall"] [data-slot="search-notices"] {
+    position: static;
+    margin: calc(var(--nd-space-8) + var(--nd-space-3)) auto var(--nd-space-3);
+    overflow: visible;
+    pointer-events: auto;
   }
 }

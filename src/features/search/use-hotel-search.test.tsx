@@ -343,12 +343,12 @@ describe("search engine", () => {
     const first = t.engine.showMore();
     expect(t.pages.last().req.page).toBe(2);
     // Page 2 overlaps page 1 and adds only 10 new hotels, from its own search id.
-    t.pages.last().resolve(page({ results: [...ids(10, 11), ...ids(10, 21)], page: 2, hasMore: true, totalCount: 60, searchId: "s-2" }));
+    t.pages.last().resolve(page({ results: [...ids(10, 11), ...ids(10, 21)], page: 2, progress: 1, hasMore: true, totalCount: 60, searchId: "s-2" }));
     await first;
     expect(t.run().hotels).toHaveLength(30);
     const second = t.engine.showMore();
     expect(t.pages.last().req.page).toBe(3);
-    t.pages.last().resolve(page({ results: ids(10, 31), page: 3, hasMore: false, totalCount: 60, searchId: "s-1" }));
+    t.pages.last().resolve(page({ results: ids(10, 31), page: 3, progress: 1, hasMore: false, totalCount: 60, searchId: "s-1" }));
     await second;
     expect(t.engine.searchIdOf("h25")).toBe("s-2");
     expect(t.engine.searchIdOf("h5")).toBe("s-1");

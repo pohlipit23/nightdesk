@@ -38,6 +38,9 @@ export function useOpenDoor({
       if (openedRef.current !== null) return;
       const hotel = hotels[index];
       if (!hotel) return;
+      // A hotel that arrived before the stream's search id cannot be handed on yet: opening it now would
+      // stop the stream before the id comes. The next press, a moment later, opens it.
+      if (search.run.searchId === null && search.run.status === "searching") return;
       openedRef.current = index;
       setOpened(index);
       // Read before hold: the search id and start time of the run being held.

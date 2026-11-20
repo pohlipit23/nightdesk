@@ -73,8 +73,9 @@ describe("SearchNotices", () => {
     const { props } = notices({ run: run({ status: "error", error: err(code) }) });
     expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(costume);
     expect(screen.getByText(plain)).toBeInTheDocument();
-    const again = screen.getByRole("button", { name: "Search again" });
+    const again = screen.getByRole("button", { name: /search again/i });
     expect(again).toHaveTextContent("Knock again");
+    expect(again).toHaveAccessibleName("Knock again, search again");
     await user.click(again);
     expect(props.onKnockAgain).toHaveBeenCalledTimes(1);
   });
@@ -85,7 +86,7 @@ describe("SearchNotices", () => {
     rerender(<SearchNotices {...props} run={run({ status: "stopped" })} />);
     expect(screen.getByText("The rest of the hall is dark")).toBeInTheDocument();
     expect(screen.getByText("The search stopped when you opened a door.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Search again" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /search again/i })).toBeInTheDocument();
   });
 
   it("rate limited with a whole retryAfter: counts down once a second and retries automatically exactly once", () => {
@@ -95,7 +96,7 @@ describe("SearchNotices", () => {
     const { props } = notices({ run: run({ status: "error", error: err("rate_limited", 3) }), now });
     expect(screen.getByText("The spirits are restless")).toBeInTheDocument();
     expect(screen.getByText("Too many searches right now - try again in 3 seconds.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Search again" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /search again/i })).toBeNull();
     t = 1000;
     act(() => vi.advanceTimersByTime(250));
     expect(screen.getByText("Too many searches right now - try again in 2 seconds.")).toBeInTheDocument();
@@ -110,7 +111,7 @@ describe("SearchNotices", () => {
   it("rate limited after the automatic retry, or without a usable retryAfter: Knock again and no countdown", () => {
     const { rerender, props } = notices({ run: run({ status: "error", error: err("rate_limited", 3), autoRetried: true }) });
     expect(screen.getByText("Too many searches right now.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Search again" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /search again/i })).toBeInTheDocument();
     for (const retryAfter of [undefined, 0, 2.5]) {
       rerender(<SearchNotices {...props} run={run({ status: "error", error: err("rate_limited", retryAfter) })} />);
       expect(screen.getByText("Too many searches right now.")).toBeInTheDocument();
@@ -180,5 +181,12 @@ describe("useLiveRegion", () => {
     expect(result.current.message).toBe("Searching for hotels");
     act(() => result.current.announce("8 hotels found"));
     expect(result.current.message).toBe("8 hotels found");
+  });
+});
+
+describe("costume Button names", () => {
+  it("begin with the costume word and end with the plain meaning", async () => {
+    const { costumeName } = await import("./search-notices");
+    expect(costumeName("Knock again", "Search again")).toBe("Knock again, search again");
   });
 });

@@ -25,7 +25,7 @@ const SESSION_ERRORS: ReadonlySet<string> = new Set([
 ]);
 
 function abortError(signal: AbortSignal): unknown {
-  return signal.reason ?? new DOMException("Aborted", "AbortError");
+  return signal.reason;
 }
 
 function isPassThrough(error: unknown, signal: AbortSignal): boolean {
@@ -35,7 +35,6 @@ function isPassThrough(error: unknown, signal: AbortSignal): boolean {
 }
 
 export function createSearchApi(client: Pick<ApiClient, "apiFetch" | "apiFetchResponse">) {
-  /**
   /**
    * Reads the search stream and calls `onFrame` for each valid frame, in order.
    * Before the first frame: throws StreamUnavailableError for a network error, a non-ok response without
@@ -58,10 +57,20 @@ export function createSearchApi(client: Pick<ApiClient, "apiFetch" | "apiFetchRe
       if (isPassThrough(error, signal)) throw error;
       throw new StreamUnavailableError("network");
     }
-    if (signal.aborted) throw abortError(signal);
+    // A body this function will not read is cancelled, so the connection does not stay open.
+    const discard = () => {
+      if (res.body && !res.body.locked) void res.body.cancel().catch(() => undefined);
+    };
+    if (signal.aborted) {
+      discard();
+      throw abortError(signal);
+    }
     // A 200 that is not an event stream (a gateway page) is a transport problem, not results.
-    const type = res.headers.get("content-type") ?? "";
-    if (!type.toLowerCase().includes("text/event-stream")) throw new StreamUnavailableError("not_event_stream");
+    const mediaType = (res.headers.get("content-type") ?? "").split(";")[0]?.trim().toLowerCase();
+    if (mediaType !== "text/event-stream") {
+      discard();
+      throw new StreamUnavailableError("not_event_stream");
+    }
     if (!res.body || res.bodyUsed || res.body.locked) throw new StreamUnavailableError("no_body");
 
     let reader: ReadableStreamDefaultReader<Uint8Array>;
@@ -115,6 +124,11 @@ export function createSearchApi(client: Pick<ApiClient, "apiFetch" | "apiFetchRe
     } finally {
       signal.removeEventListener("abort", onAbort);
       if (!finished) void reader.cancel().catch(() => undefined);
+      try {
+        reader.releaseLock();
+      } catch {
+        // A read still pending keeps the lock; the cancel above ends it.
+      }
     }
   }
 

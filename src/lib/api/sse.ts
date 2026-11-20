@@ -42,9 +42,11 @@ export function createSseParser(): SseParser {
     if (skipLine || part === "") return;
     line += part;
     if (line.length > MAX_EVENT_CHARS) {
+      // An oversized comment is skipped on its own; an oversized field line drops its event.
+      const comment = line.startsWith(":");
       line = "";
       skipLine = true;
-      drop();
+      if (!comment) drop();
     }
   }
 

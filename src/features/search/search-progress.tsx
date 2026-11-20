@@ -14,17 +14,19 @@ export function progressValue(progress: number): number {
 }
 
 export function SearchProgress({ progress, visual }: SearchProgressProps) {
-  const bar = (
-    <Progress aria-label={resultsCopy.progressLabel} value={progressValue(progress)} data-visual={visual}>
-      {visual === "bar" ? (
-        <>
-          <ProgressLabel>{resultsCopy.progressLabel}</ProgressLabel>
-          <ProgressTrack>
-            <ProgressIndicator />
-          </ProgressTrack>
-        </>
-      ) : null}
-    </Progress>
+  // The wrapper stays mounted in both visuals, so a dial change never replaces the progressbar.
+  return (
+    <div data-slot="search-progress" className={visual === "lamps" ? "sr-only" : undefined}>
+      <Progress aria-label={resultsCopy.progressLabel} value={progressValue(progress)} data-visual={visual}>
+        {visual === "bar" ? (
+          <>
+            <ProgressLabel>{resultsCopy.progressLabel}</ProgressLabel>
+            <ProgressTrack>
+              <ProgressIndicator />
+            </ProgressTrack>
+          </>
+        ) : null}
+      </Progress>
+    </div>
   );
-  return visual === "bar" ? bar : <div className="sr-only">{bar}</div>;
 }

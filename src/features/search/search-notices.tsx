@@ -29,14 +29,18 @@ export interface SearchNoticesProps {
   now?: () => number;
 }
 
-// "Knock again" with its plain meaning "Search again" as visible small text (R04.4.9). The costume word is
-// hidden from assistive tools, so the name comes from the plain line alone: "Search again", which a speech
-// user sees and can say (WCAG 2.5.3). No aria-label, so the name is always the visible plain line.
+// "Knock again" with its plain meaning "Search again" as visible small text (R04.4.9). A costume Button is
+// named by the costume word, then the plain meaning: "Knock again, search again", so the name holds the
+// visible text in the order shown (WCAG 2.5.3, coordinator rule 2026-11-21).
+export function costumeName(text: string, small: string): string {
+  return `${text}, ${small.charAt(0).toLowerCase()}${small.slice(1)}`;
+}
+
 function KnockAgain({ onPress }: { onPress(): Promise<SearchOutcome> }) {
   const { text, small } = resultsCopy.knockAgain;
   return (
-    <Button data-part="knock-again" onClick={async () => void (await onPress())}>
-      <span aria-hidden="true">{text}</span>
+    <Button data-part="knock-again" aria-label={costumeName(text, small)} onClick={async () => void (await onPress())}>
+      <span>{text}</span>
       <small>{small}</small>
     </Button>
   );
@@ -51,6 +55,8 @@ function Notice({ kind, text, children }: { kind: string; text: NoticeText; chil
   );
 }
 
+const monotonicNow = () => performance.now();
+
 function RateLimitCountdown({
   retryAfter,
   onAutoRetry,
@@ -60,7 +66,8 @@ function RateLimitCountdown({
   onAutoRetry(): Promise<SearchOutcome>;
   now?: () => number;
 }) {
-  const left = useCountdown(retryAfter, now);
+  // Elapsed time only, on a monotonic clock, so a wall-clock jump cannot cut the wait short.
+  const left = useCountdown(retryAfter, now ?? monotonicNow);
   const fired = useRef(false);
   useEffect(() => {
     if (left > 0 || fired.current) return;

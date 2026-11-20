@@ -4,6 +4,7 @@
 import { useEffect, useId, useRef } from "react";
 import { Button } from "../../components/button";
 import { doorCopy } from "./copy";
+import { costumeName } from "./search-notices";
 import type { HallProps, SearchDoorProps } from "./types";
 
 export type InPlaceDoorProps = Extract<SearchDoorProps, { mode: "in-place" }>;
@@ -38,12 +39,12 @@ export function DoorPlaceholder({ state, countText, onKnockAgain, onWalkTheHall 
         </h2>
         <p data-part="count">{countText}</p>
         <div data-part="go">
-          <Button onClick={() => onKnockAgain(state).then(() => undefined)}>
-            <span aria-hidden="true">{doorCopy.knockAgain.text}</span>
+          <Button aria-label={costumeName(doorCopy.knockAgain.text, doorCopy.knockAgain.small)} onClick={() => onKnockAgain(state).then(() => undefined)}>
+            <span>{doorCopy.knockAgain.text}</span>
             <small>{doorCopy.knockAgain.small}</small>
           </Button>
-          <Button variant="primary" onClick={onWalkTheHall}>
-            <span aria-hidden="true">{doorCopy.walkTheHall.text}</span>
+          <Button variant="primary" aria-label={costumeName(doorCopy.walkTheHall.text, doorCopy.walkTheHall.small)} onClick={onWalkTheHall}>
+            <span>{doorCopy.walkTheHall.text}</span>
             <small>{doorCopy.walkTheHall.small}</small>
           </Button>
         </div>

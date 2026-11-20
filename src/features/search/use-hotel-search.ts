@@ -4,7 +4,7 @@
 // driven from one place and the clock, timers and API are injected in tests.
 import { useEffect, useEffectEvent, useMemo, useState, useSyncExternalStore } from "react";
 import type { ApiError } from "../../../shared/errors";
-import type { StreamFrame } from "../../../shared/schemas/search";
+import type { SearchPage, StreamFrame } from "../../../shared/schemas/search";
 import { ApiClientError } from "../../lib/api/client";
 import { fetchSearchPage, streamSearch, StreamUnavailableError } from "../../lib/api/search";
 import { searchKey } from "../../lib/handoff/search-url";
@@ -144,6 +144,24 @@ export function createSearchEngine(deps: HotelSearchDeps) {
     if (run !== snap.run) set({ run });
   };
 
+  /**
+   * Applies a page and, in the same snapshot, records the search id of each hotel it adds: every page is
+   * its own search request, bound to the session, so a hotel keeps the id of the page it came from.
+   */
+  const applyPage = (page: SearchPage, more: boolean, extra: Partial<Snapshot> = {}) => {
+    const before = snap.run;
+    const run = reduceRun(before, more ? { type: "page", page, more: true } : { type: "page", page });
+    const known = new Set(before.hotels.map((h) => h.id));
+    let ids: Map<string, string> | null = null;
+    for (const hotel of page.results) {
+      if (known.has(hotel.id) || snap.pageSearchIds.has(hotel.id)) continue;
+      ids ??= new Map(snap.pageSearchIds);
+      ids.set(hotel.id, page.searchId);
+      known.add(hotel.id);
+    }
+    set({ run, ...(ids ? { pageSearchIds: ids } : {}), ...extra });
+  };
+
   function addTimer(f: Flight, fn: () => void, ms: number): void {
     const id: unknown = deps.setTimer(() => {
       f.timers.delete(id);
@@ -205,7 +223,7 @@ export function createSearchEngine(deps: HotelSearchDeps) {
         return;
       }
       if (!f.live) return;
-      dispatch({ type: "page", page });
+      applyPage(page, false, { lastPage: Math.max(snap.lastPage, page.page) });
       settle(f);
       if (!f.live || snap.run.status !== "searching") return;
       const wait = Math.max(0, POLL_INTERVAL_MS - (deps.now() - startedAt));
@@ -307,8 +325,8 @@ export function createSearchEngine(deps: HotelSearchDeps) {
           restored: "fresh",
           restoredDoor: taken.held.currentDoor,
           moreError: false,
-          lastPage: 0,
-          pageSearchIds: NO_IDS,
+          lastPage: taken.extra.lastPage,
+          pageSearchIds: taken.extra.searchIds,
         });
         // A Knock that lands on a held run settles with what is shown, with no request.
         const outcome = outcomeOf(snap.run);
@@ -349,7 +367,9 @@ export function createSearchEngine(deps: HotelSearchDeps) {
         set({ shown: shown + PAGE_SIZE, moreError: false });
         return;
       }
-      if (!run.hasMore || run.status === "searching" || !state) return;
+      // Only a search that finished well pages on: no new hotels (or lamps) after an error, a timeout or
+      // a stop (R04.5.6).
+      if (!run.hasMore || (run.status !== "complete" && run.status !== "empty") || !state) return;
       stopMore();
       const ctrl = new AbortController();
       more = ctrl;
@@ -361,18 +381,12 @@ export function createSearchEngine(deps: HotelSearchDeps) {
         const result = await deps.fetchSearchPage(toSearchRequest(state, page, PAGE_SIZE), ctrl.signal);
         if (more !== ctrl) return;
         more = null;
-        const before = snap.run;
-        dispatch({ type: "page", page: result, more: true });
-        const ids = new Map(snap.pageSearchIds);
-        if (result.searchId !== before.searchId) {
-          const known = new Set(before.hotels.map((h) => h.id));
-          for (const hotel of result.results) if (!known.has(hotel.id) && !ids.has(hotel.id)) ids.set(hotel.id, result.searchId);
-        }
-        set({
-          shown: Math.max(shown, Math.ceil(snap.run.hotels.length / PAGE_SIZE) * PAGE_SIZE),
+        const grown = reduceRun(snap.run, { type: "page", page: result, more: true }).hotels.length;
+        applyPage(result, true, {
+          shown: Math.max(shown, Math.ceil(grown / PAGE_SIZE) * PAGE_SIZE),
           moreError: false,
-          lastPage: Math.max(page, result.page),
-          pageSearchIds: ids.size === 0 ? NO_IDS : ids,
+          // A page still filling (progress below 1) is asked for again next time.
+          lastPage: result.progress >= 1 ? Math.max(page, result.page) : Math.max(lastPage, page - 1),
         });
       } catch {
         if (more !== ctrl) return;
@@ -390,7 +404,11 @@ export function createSearchEngine(deps: HotelSearchDeps) {
       if (snap.run.status === "searching") dispatch({ type: "stop" });
       stopFlight();
       stopMore();
-      holdRun(deps.held, { key: snap.key, run: snap.run, currentDoor, shown: snap.shown });
+      holdRun(
+        deps.held,
+        { key: snap.key, run: snap.run, currentDoor, shown: snap.shown },
+        { searchIds: snap.pageSearchIds, lastPage: snap.lastPage },
+      );
     },
   };
 }

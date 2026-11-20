@@ -54,8 +54,18 @@ async function readErrorBody(res: Response): Promise<ApiError | null> {
 
 async function readCheckedErrorBody(res: Response): Promise<ApiError | null> {
   try {
-    const parsed = ErrorBodySchema.safeParse(await res.clone().json());
-    return parsed.success ? parsed.data.error : null;
+    const raw: unknown = await res.clone().json();
+    const parsed = ErrorBodySchema.safeParse(raw);
+    if (parsed.success) return parsed.data.error;
+    // A rate limit with an unusable retryAfter (0, 2.5) is still a rate limit: it shows Search again with
+    // no countdown (R04.9.2) rather than falling back to polling.
+    if (isApiErrorBody(raw) && raw.error.retryAfter !== undefined) {
+      const rest: Partial<ApiError> = { ...raw.error };
+      delete rest.retryAfter;
+      const again = ErrorBodySchema.safeParse({ error: rest });
+      if (again.success) return { ...again.data.error, retryAfter: raw.error.retryAfter };
+    }
+    return null;
   } catch {
     return null;
   }
