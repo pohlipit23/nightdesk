@@ -59,7 +59,7 @@ async function readCheckedErrorBody(res: Response): Promise<ApiError | null> {
     if (parsed.success) return parsed.data.error;
     // A rate limit with an unusable retryAfter (0, 2.5) is still a rate limit: it shows Search again with
     // no countdown (R04.9.2) rather than falling back to polling.
-    if (isApiErrorBody(raw) && raw.error.retryAfter !== undefined) {
+    if (isApiErrorBody(raw) && raw.error.code === "rate_limited" && raw.error.retryAfter !== undefined) {
       const rest: Partial<ApiError> = { ...raw.error };
       delete rest.retryAfter;
       const again = ErrorBodySchema.safeParse({ error: rest });

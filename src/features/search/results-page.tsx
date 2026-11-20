@@ -296,7 +296,10 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
 
   const inHall = presentation === "hall";
   const currentHotel = current === null ? undefined : hotels[current];
-  const hallStatus = currentHotel !== undefined && current !== null ? statusLine(current, hotels.length, currentHotel) : resultsCopy.searching;
+  // Before the first door: searching while the search runs, else the count (an empty or failed search
+  // has its notice; the bar does not go on saying it is searching).
+  const idleStatus = run.status === "searching" || run.status === "idle" ? resultsCopy.searching : count;
+  const hallStatus = currentHotel !== undefined && current !== null ? statusLine(current, hotels.length, currentHotel) : idleStatus;
 
   return (
     <section data-slot="results" data-presentation={presentation} data-door-shown={doorShown === false ? undefined : ""}>

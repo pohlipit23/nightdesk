@@ -315,6 +315,8 @@ export function createSearchEngine(deps: HotelSearchDeps) {
       stopMore();
       state = next;
       const activation = snap.activation + 1;
+      // A fresh search replaces what was held under this key, so a later Back cannot restore the old run.
+      if (options.restart === true) deps.held.entries.delete(key);
       const taken = options.restart === true ? ({ kind: "none" } as const) : takeHeldRun(deps.held, key, deps.now());
       if (taken.kind === "fresh") {
         set({

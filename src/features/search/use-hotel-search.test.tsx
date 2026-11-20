@@ -381,6 +381,7 @@ describe("search engine", () => {
     expect(t.engine.getSnapshot()).toMatchObject({ restored: "no", restoredDoor: null });
     expect(t.run()).toMatchObject({ status: "searching", hotels: [] });
     expect(t.stream.calls).toHaveLength(1);
+    expect(t.held.entries.has(searchKey(STATE))).toBe(false);
   });
 
   it("resumes a search when the same key begins again after a cleanup (StrictMode)", () => {
