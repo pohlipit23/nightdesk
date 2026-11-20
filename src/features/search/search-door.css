@@ -5,7 +5,8 @@
   box-sizing: border-box;
   position: relative;
   display: grid;
-  place-items: center;
+  /* "safe": a door taller than the scene starts at the top and scrolls, never cut off above. */
+  place-items: safe center;
   padding: var(--nd-space-4);
   color: var(--nd-bone);
   background:
