@@ -1,0 +1,363 @@
+/* The guest ledger (not in the mock; designed in its language). A parchment sheet laid on the door wood under a
+   brass plate, with the stay summary beside it. Entries are typed in the mono face on the mock's `.s-where`
+   underline. Typeset at every level: nothing here is raked. See design.md "The ledger". */
+
+[data-slot="ledger"] {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nd-space-5);
+  inline-size: 100%;
+  max-inline-size: 72rem;
+  margin-inline: auto;
+  align-items: start;
+}
+
+[data-slot="ledger"] [data-part="column"] {
+  display: grid;
+  gap: var(--nd-space-4);
+  min-inline-size: 0;
+}
+
+@media (width >= 45rem) {
+  [data-slot="ledger"] {
+    grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+    gap: var(--nd-space-6);
+  }
+
+  [data-slot="ledger"] > [data-slot="stay-summary"] {
+    position: sticky;
+    inset-block-start: var(--nd-space-5);
+    /* Lines up with the sheet, below the plate. */
+    margin-block-start: calc(var(--nd-space-7) + var(--nd-space-2));
+  }
+}
+
+/* ---- The sheet. ---- */
+[data-slot="ledger"] [data-part="sheet"] {
+  position: relative;
+  box-sizing: border-box;
+  min-inline-size: 0;
+  padding: var(--nd-space-6) var(--nd-space-6) var(--nd-space-6) calc(var(--nd-space-6) + var(--nd-space-3));
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  border-radius: var(--nd-radius-1);
+  box-shadow: var(--nd-shadow-3);
+  font-family: var(--nd-font-ui);
+}
+
+/* A ledger's margin rule at Dusk and Witching Hour: decoration only, absent at Lights On. */
+[data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-part="sheet"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--nd-space-5);
+  inline-size: 1px;
+  background: var(--nd-blood);
+  pointer-events: none;
+}
+
+[data-slot="ledger"] [data-part="form"] {
+  display: grid;
+  gap: var(--nd-space-6);
+}
+
+[data-slot="ledger"] :is([data-part="intro"], [data-part="loading"]) {
+  margin: 0;
+  max-inline-size: var(--nd-measure);
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-body);
+}
+
+[data-slot="ledger"] [data-part="loading"] {
+  font-weight: var(--nd-weight-semibold);
+}
+
+/* ---- Sections and rooms (mock `.d-k`). ---- */
+[data-slot="ledger"] [data-part="section"] {
+  display: grid;
+  gap: var(--nd-space-6);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+[data-slot="ledger"] :is([data-part="room"], [data-part="guest"]) {
+  display: grid;
+  gap: var(--nd-space-4);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+[data-slot="ledger"] [data-part="room"] {
+  gap: var(--nd-space-5);
+}
+
+[data-slot="ledger"] :is([data-part="room-legend"], [data-part="section-legend"]) {
+  float: inline-start;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0 0 var(--nd-space-2);
+  border-block-end: 1px solid var(--nd-brass-dim);
+  color: var(--nd-ink);
+  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+/* A floated legend sits in the set's flow; the next part starts on its own row. */
+[data-slot="ledger"] :is([data-part="room-legend"], [data-part="section-legend"], [data-part="guest-heading"]) + * {
+  clear: both;
+}
+
+[data-slot="ledger"] [data-part="section-legend"] [data-part="plain"] {
+  display: block;
+  margin-block-start: var(--nd-space-1);
+  font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+[data-slot="ledger"] [data-part="guest-heading"] {
+  float: inline-start;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  color: var(--nd-ink);
+  font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: 0;
+}
+
+[data-slot="ledger"] [data-part="age"],
+[data-slot="ledger"] [data-part="locked"] {
+  margin: 0;
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+[data-slot="ledger"] [data-part="age"] {
+  font-family: var(--nd-font-mono);
+}
+
+[data-slot="ledger"] [data-part="locked"] {
+  font-weight: var(--nd-weight-semibold);
+}
+
+/* Lines flow like a ledger row: a short title, then the names side by side when there is room. */
+[data-slot="ledger"] [data-part="lines"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-4) var(--nd-space-5);
+  min-inline-size: 0;
+}
+
+[data-slot="ledger"] [data-part="lines"] > [data-part="line"] {
+  flex: 1 1 14rem;
+  min-inline-size: 0;
+}
+
+[data-slot="ledger"] [data-part="lines"] > [data-part="line"][data-key$=".title"] {
+  flex: 0 1 9rem;
+}
+
+[data-slot="ledger"] [data-part="lines"] > [data-part="line"][data-type="date"] {
+  flex: 0 1 13rem;
+}
+
+/* ---- One line (mock `.s-lab` and `.s-where`, recoloured for paper). ---- */
+[data-slot="ledger"] [data-part="line"] {
+  align-content: start;
+  gap: var(--nd-space-1);
+}
+
+[data-slot="ledger"] [data-part="line"] [data-part="label"] {
+  color: var(--nd-ink);
+  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="ledger"] [data-part="line"] [data-part="required"] {
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+[data-slot="ledger"] [data-part="line"] [data-part="ink"] {
+  position: relative;
+  display: block;
+  min-inline-size: 0;
+}
+
+[data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"]) {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: var(--nd-target-min);
+  padding: 0 var(--nd-space-2);
+  border: 0;
+  border-block-end: 2px solid var(--nd-brass-dim);
+  border-radius: 0;
+  background: transparent;
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-3) / 1 var(--nd-font-mono);
+  box-shadow: none;
+  transition: border-color var(--nd-dur-1) var(--nd-ease-out);
+}
+
+[data-slot="ledger"] [data-part="line"] [data-slot="select-trigger"]::after {
+  color: var(--nd-ink);
+}
+
+[data-slot="ledger"] [data-part="line"] [data-slot="select-value"][data-placeholder] {
+  color: var(--nd-ink);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+}
+
+[data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"]):focus-visible {
+  box-shadow: var(--nd-shadow-focus);
+}
+
+[data-slot="ledger"] [data-part="line"][data-state="good"] :is([data-slot="input"], [data-slot="select-trigger"]) {
+  border-block-end-color: var(--nd-ink);
+}
+
+[data-slot="ledger"] [data-part="line"][data-state="invalid"] :is([data-slot="input"], [data-slot="select-trigger"]) {
+  border-block-end-color: var(--nd-blood);
+  background: transparent;
+}
+
+[data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"])[data-disabled] {
+  color: var(--nd-ink);
+  opacity: var(--nd-opacity-struck);
+}
+
+/* The pen stroke under an accepted line: drawn at Dusk and Witching Hour, simply there under reduced motion. */
+[data-slot="ledger"] [data-part="pen"] {
+  position: absolute;
+  inset-inline-start: var(--nd-space-2);
+  inset-block-end: var(--nd-space-1);
+  inline-size: min(calc(100% - var(--nd-space-5)), calc(var(--nd-pen-length, 6ch) + var(--nd-space-2)));
+  block-size: var(--nd-space-2);
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 0 50%;
+  animation: nd-ledger-pen var(--nd-dur-3) var(--nd-ease-out) both;
+}
+
+[data-slot="ledger"] [data-part="pen"] path {
+  fill: none;
+  stroke: var(--nd-ink);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* The stroke runs out from the left as the pen moves; with no travel (Lights On, reduced motion) it is simply there. */
+@keyframes nd-ledger-pen {
+  from {
+    transform: scaleX(calc(1 - var(--nd-motion-travel)));
+  }
+}
+
+[data-slot="ledger"] [data-part="line"] [data-part="help"] {
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+[data-slot="ledger"] [data-part="line"] [data-part="error"] {
+  display: flex;
+  align-items: baseline;
+  gap: var(--nd-space-1);
+  color: var(--nd-ink);
+  font: var(--nd-weight-semibold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+/* An ink blot carries the error at Dusk and Witching Hour beside the words, so colour is never alone. */
+[data-slot="ledger"] [data-part="blot"] {
+  flex: none;
+  inline-size: 0.9em;
+  block-size: 0.9em;
+  translate: 0 0.1em;
+  fill: var(--nd-ink);
+}
+
+/* Decoration that belongs to the house's mood: absent at Lights On. */
+[data-slot="stay-scene"][data-presentation="plain"] [data-slot="ledger"] :is([data-part="pen"], [data-part="blot"]) {
+  display: none;
+}
+
+/* ---- Section messages, the actions (mock `.s-go`) and what happened. ---- */
+/* TODO(token): the 3px rules here and below are the mock's; a rule-width token is requested. */
+[data-slot="ledger"] [data-part="section-error"] {
+  margin: 0;
+  padding: var(--nd-space-3);
+  border-inline-start: 3px solid var(--nd-blood);
+  color: var(--nd-ink);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-ui);
+}
+
+[data-slot="ledger"] [data-part="section-error"]:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+[data-slot="ledger"] [data-part="actions"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-2);
+  padding-block-start: var(--nd-space-5);
+  border-block-start: 3px double var(--nd-brass-dim);
+}
+
+[data-slot="ledger"] [data-part="actions"] > [data-slot="button"] {
+  flex: 1 1 9rem;
+  min-block-size: calc(var(--nd-target-min) + var(--nd-space-2));
+}
+
+[data-slot="ledger"] [data-part="actions"] > [data-part="continue"] {
+  flex-grow: 2;
+  /* TODO(token): the mock's primary action type is 17px (`.d-book`); --nd-text-3 (18px) is used. */
+  font: var(--nd-weight-semibold) var(--nd-text-3) / 1 var(--nd-font-ui);
+  letter-spacing: 0;
+}
+
+[data-slot="ledger"] [data-part="said"] {
+  margin: 0;
+  min-block-size: var(--nd-space-5);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+[data-slot="ledger"] [data-part="problem"] {
+  display: grid;
+  justify-items: start;
+  gap: var(--nd-space-3);
+  padding-inline-start: var(--nd-space-3);
+  border-inline-start: 3px solid var(--nd-blood);
+}
+
+[data-slot="ledger"] [data-part="problem"] > p {
+  margin: 0;
+  font-weight: var(--nd-weight-semibold);
+}
+
+[data-slot="ledger"] [data-part="problem"] [data-slot="api-error"] {
+  padding: 0;
+}
+
+[data-slot="ledger"] [data-part="problem"] [data-slot="api-error"] > h2 {
+  font: var(--nd-weight-bold) var(--nd-text-4) / var(--nd-leading-tight) var(--nd-font-display);
+}
+
+@media (width < 45rem) {
+  [data-slot="ledger"] [data-part="sheet"] {
+    padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-5) calc(var(--nd-space-4) + var(--nd-space-3));
+  }
+
+  [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-part="sheet"]::before {
+    inset-inline-start: var(--nd-space-3);
+  }
+}

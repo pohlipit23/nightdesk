@@ -15,7 +15,8 @@ describe("shell", () => {
   it.each([
     ["/", "Night Desk Search hotels", "Search hotels"],
     ["/hotel/abc", "Hotel"],
-    ["/ledger/s1", "Ledger"],
+    // Not a stay id the Worker could have issued: the stay gate says so at once.
+    ["/ledger/s1", "No such door on this floor Not found", "Not found"],
     ["/payment/s1", "Payment"],
   ])("%s renders h1 %s, sets the title and focuses the h1", async (path, name, title = name) => {
     await open(path);

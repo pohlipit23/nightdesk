@@ -1,0 +1,126 @@
+import type { CSSProperties, ReactNode } from "react";
+import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/field";
+import { Input } from "../../components/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/select";
+import type { LedgerInput } from "./ledger-form";
+import { ledgerCopy } from "./ledger-copy";
+import "./ledger.css";
+
+export interface LedgerFieldProps {
+  input: LedgerInput;
+  value: string;
+  error: string | undefined;
+  /** The line holds a value the rules accept: the underline is inked and, at Dusk and Witching Hour, penned. */
+  good: boolean;
+  disabled?: boolean;
+  /** The autocomplete token, already scoped to its guest where needed. */
+  autoComplete?: string;
+  /** Overrides the field's own description, for the email notice (R06.4.7). */
+  description?: ReactNode;
+  onChange(value: string): void;
+  /** The line is done with for now: blur on a text line, a choice on a list. Carries the value at that moment. */
+  onCommit(value: string): void;
+}
+
+const INPUT_TYPE = { text: "text", email: "email", tel: "tel", date: "date", number: "text", select: "text" } as const;
+
+/** A short pen stroke under an accepted line (decoration only). */
+function PenStroke({ length }: { length: number }) {
+  // As long as the entry (the mono face makes one character one ch), so the stroke underlines what was written.
+  const style = { "--nd-pen-length": `${Math.min(Math.max(length, 2), 40)}ch` } as CSSProperties;
+  return (
+    <svg data-part="pen" aria-hidden="true" focusable="false" viewBox="0 0 120 6" preserveAspectRatio="none" style={style}>
+      <path d="M2 4.2C18 2.6 31 3.4 46 3.1S78 1.9 93 2.8 111 3.9 118 2.2" />
+    </svg>
+  );
+}
+
+/** A small ink blot before an error (decoration only); the words carry the error. */
+function InkBlot() {
+  return (
+    <svg data-part="blot" aria-hidden="true" focusable="false" viewBox="0 0 16 16">
+      <path d="M8.3 1.6c1.4.2 1.7 1.9 2.9 2.4 1.4.6 3.4-.3 3.6 1.3.2 1.4-1.5 2-1.4 3.4.1 1.5 1.9 2.6 1 3.9-.9 1.2-2.6.3-3.9.9-1.2.6-1.6 2.4-3 2.2-1.4-.2-1.5-2-2.7-2.7-1.2-.7-3.1-.1-3.6-1.4-.5-1.4 1.1-2.3 1.1-3.7 0-1.4-1.6-2.5-.9-3.7.8-1.3 2.6-.4 3.9-1 1.3-.7 1.6-1.8 3-1.6Z" />
+      <circle cx="14.6" cy="2.4" r="0.9" />
+    </svg>
+  );
+}
+
+/**
+ * One ledger line (R06.4.2): the Field wrapper with a visible label, the word "required" where it applies, the
+ * field's description, the plain error under the control linked by aria-describedby, and the autocomplete token.
+ * The control is the mock's `.s-where` underline, set on paper; entries are typed in the mono face.
+ */
+export function LedgerField({ input, value, error, good, disabled = false, autoComplete, description, onChange, onCommit }: LedgerFieldProps) {
+  const { field } = input;
+  const invalid = error !== undefined;
+  const help = description ?? field.description;
+  const state = invalid ? "invalid" : good ? "good" : "blank";
+  return (
+    <Field
+      data-part="line"
+      data-key={input.key}
+      data-type={field.type}
+      data-state={state}
+      invalid={invalid}
+      disabled={disabled}
+      name={input.key}
+    >
+      <FieldLabel data-part="label">
+        {field.label}
+        {field.required ? (
+          <>
+            {" "}
+            <span data-part="required">{ledgerCopy.required}</span>
+          </>
+        ) : null}
+      </FieldLabel>
+      <span data-part="ink">
+        {field.type === "select" ? (
+          <Select<string>
+            value={value === "" ? null : value}
+            items={(field.options ?? []).map((o) => ({ value: o.value, label: o.label }))}
+            placeholder={ledgerCopy.choose}
+            {...(autoComplete ? { autoComplete } : {})}
+            onValueChange={(next) => {
+              const v = next ?? "";
+              onChange(v);
+              onCommit(v);
+            }}
+          >
+            <SelectTrigger aria-required={field.required ? "true" : undefined}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(field.options ?? []).map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <Input
+            type={INPUT_TYPE[field.type]}
+            {...(field.type === "number" ? { inputMode: "decimal" as const } : {})}
+            {...(autoComplete ? { autoComplete } : {})}
+            spellCheck={false}
+            aria-required={field.required ? "true" : undefined}
+            value={value}
+            onValueChange={(v) => onChange(v)}
+            onBlur={(e) => onCommit(e.currentTarget.value)}
+          />
+        )}
+        {good ? <PenStroke length={field.type === "select" ? (field.options?.find((o) => o.value === value)?.label.length ?? value.length) : value.trim().length} /> : null}
+      </span>
+      {help ? <FieldDescription data-part="help">{help}</FieldDescription> : null}
+      {invalid ? (
+        <FieldError match data-part="error">
+          <InkBlot />
+          {error}
+        </FieldError>
+      ) : null}
+    </Field>
+  );
+}
+
+export default LedgerField;
