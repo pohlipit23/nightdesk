@@ -13,39 +13,42 @@ export interface HotelRowProps {
   visual: boolean;
 }
 
+/** md first, then sm, each once (the partner may send the same address for both). */
 function thumbnails(hotel: HotelSummary): string[] {
   const t = hotel.thumbnail;
-  return [t?.md, t?.sm].filter((src): src is string => typeof src === "string" && src !== "");
+  const sources = [t?.md, t?.sm].filter((src): src is string => typeof src === "string" && src !== "");
+  return [...new Set(sources)];
+}
+
+/** The thumbnail, falling back to the next source and then to a placeholder; the row stays usable (R04.7.7). */
+function Thumbnail({ hotel }: { hotel: HotelSummary }) {
+  const [failed, setFailed] = useState(0);
+  const src = thumbnails(hotel)[failed];
+  if (src === undefined) return <span data-part="thumb" data-empty="" aria-hidden="true" />;
+  return (
+    <img
+      key={src}
+      data-part="thumb"
+      src={src}
+      alt={hotel.name}
+      loading="lazy"
+      decoding="async"
+      onError={() => setFailed((n) => n + 1)}
+    />
+  );
 }
 
 export function HotelRow({ hotel, now, visual }: HotelRowProps) {
   const text = rowText(hotel, now);
-  // md first, then sm, then the placeholder (R04.7.7). A failed image never makes the row unusable.
-  const [failed, setFailed] = useState(0);
-  const sources = thumbnails(hotel);
-  const src = sources[failed];
+  const hasMeta = text.stars !== null || text.rating !== null;
   return (
     <span data-slot="hotel-row">
-      {visual ? (
-        src !== undefined ? (
-          <img
-            key={src}
-            data-part="thumb"
-            src={src}
-            alt={hotel.name}
-            loading="lazy"
-            decoding="async"
-            onError={() => setFailed((n) => n + 1)}
-          />
-        ) : (
-          <span data-part="thumb" data-empty="" aria-hidden="true" />
-        )
-      ) : null}
+      {visual ? <Thumbnail hotel={hotel} /> : null}
       {/* The visible parts in the order and words of the option's label (optionLabel), so the visible text
           is part of the accessible name (WCAG 2.5.3); spaces keep the words apart for assistive tools. */}
       <span data-part="text">
         <span data-part="name">{text.name}</span>{" "}
-        {text.stars !== null || text.rating !== null ? (
+        {hasMeta ? (
           <span data-part="meta">
             {text.stars !== null ? <span data-part="stars">{text.stars}</span> : null}{" "}
             {text.rating !== null ? <span data-part="rating">{text.rating}</span> : null}

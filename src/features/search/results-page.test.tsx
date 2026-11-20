@@ -240,6 +240,36 @@ describe("ResultsPage", () => {
     expect(router.state.location.state).toEqual({ invalid: ["rooms"] });
   });
 
+  it("stays with Knock again when invalid_request names no field", async () => {
+    const { calls, router } = setup();
+    await act(async () => {
+      calls[0]?.reject(new ApiClientError({ code: "invalid_request", message: "The desk cannot read that request.", correlationId: "c" }, 400));
+      await flushMicrotasks();
+    });
+    expect(router.state.location.pathname).toBe("/results");
+    expect(screen.getByText("The desk cannot read that")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search again" })).toBeInTheDocument();
+  });
+
+  it("Clear filters searches afresh from page 1 even when that search is held", async () => {
+    const user = userEvent.setup();
+    const held = createHeldStore();
+    holdRun(held, {
+      key: searchKey(STATE),
+      run: { ...initialRun(), status: "complete", startedAt: Date.now(), searchId: "s", hotels: ids(4), lit: 4, progress: 1 },
+      currentDoor: 2,
+      shown: 20,
+    });
+    const filtered: SearchState = { ...STATE, filter: { stars: [5] } };
+    const { calls, emit, router } = setup(resultsHref(filtered), held);
+    emit({ type: "done", totalCount: 0 });
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(router.state.location.search).toBe(`?${searchKey(STATE)}`);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.req.filter).toBeUndefined();
+    expect(hallProps.current?.hotels).toHaveLength(0);
+  });
+
   it("opens the door in place from the plate, and Walk the hall returns focus to the plate with no search", async () => {
     const user = userEvent.setup();
     const { streamSearch } = setup();
@@ -262,6 +292,25 @@ describe("ResultsPage", () => {
     emit({ type: "done", totalCount: 0 });
     expect(screen.getByText("Nobody answers")).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+  });
+});
+
+describe("performance (Non-functional 3, task 5.3)", () => {
+  it("appends 200 hotels one frame at a time within the per-frame budget", () => {
+    const { emit } = setup();
+    const times: number[] = [];
+    for (let i = 1; i <= 200; i++) {
+      const t0 = performance.now();
+      emit({ type: "results", hotels: [hotel(`p${i}`)] });
+      times.push(performance.now() - t0);
+    }
+    const mean = times.reduce((a, b) => a + b, 0) / times.length;
+    const sorted = [...times].sort((a, b) => a - b);
+    const p95 = sorted[Math.floor(sorted.length * 0.95)] as number;
+    console.info(`[perf] 200 appends in jsdom: mean ${mean.toFixed(2)} ms, p95 ${p95.toFixed(2)} ms`);
+    expect(hallProps.current?.hotels).toHaveLength(20);
+    expect(screen.getAllByRole("option")).toHaveLength(20);
+    expect(mean).toBeLessThan(16);
   });
 });
 

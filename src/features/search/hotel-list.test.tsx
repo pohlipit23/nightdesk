@@ -41,7 +41,7 @@ function setup(over: Partial<HotelListProps> = {}) {
     onActivate,
     ...over,
   };
-  const view = render(<HotelList {...props} now={() => NOW} />);
+  const view = render(<HotelList {...props} at={NOW} />);
   return { ...view, onActivate, onHighlight, props };
 }
 
@@ -102,6 +102,13 @@ describe("HotelList", () => {
     expect(container.querySelectorAll('[data-part="thumb"][data-empty]')).toHaveLength(2);
   });
 
+  it("reaches the placeholder after one failure when md and sm are the same address", () => {
+    const same = "https://img.example.test/same.jpg";
+    setup({ hotels: [hotel("s", { thumbnail: { md: same, sm: same } })] });
+    fireEvent.error(screen.getByAltText("Hotel s"));
+    expect(screen.queryByAltText("Hotel s")).toBeNull();
+  });
+
   it("shows only the parts a hotel has", () => {
     setup();
     const third = screen.getAllByRole("option")[2] as HTMLElement;
@@ -116,7 +123,7 @@ describe("HotelList", () => {
     const skeletons = container.querySelector('[data-part="skeletons"]');
     expect(skeletons).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelectorAll('[data-part="skeleton"]')).toHaveLength(MAX_SKELETONS);
-    rerender(<HotelList {...props} hotels={HOTELS} arriving={false} now={() => NOW} />);
+    rerender(<HotelList {...props} hotels={HOTELS} arriving={false} at={NOW} />);
     expect(container.querySelector('[data-part="skeletons"]')).toBeNull();
   });
 

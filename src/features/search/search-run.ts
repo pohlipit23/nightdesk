@@ -63,6 +63,13 @@ function withHotels(run: SearchRun, incoming: readonly HotelSummary[]): SearchRu
   return { ...run, hotels, lit: litLamps(hotels.length, run.lit) };
 }
 
+/** Ignored filter names stay until the next start (R04.8.4): a later page only adds names. */
+function mergeIgnored(current: readonly string[], incoming: readonly string[]): string[] {
+  const merged = [...current];
+  for (const name of incoming) if (!merged.includes(name)) merged.push(name);
+  return merged.length === current.length ? (current as string[]) : merged;
+}
+
 function completed(run: SearchRun): SearchRun {
   return { ...run, progress: 1, status: run.hotels.length > 0 ? "complete" : "empty" };
 }
@@ -78,12 +85,15 @@ export function reduceRun(run: SearchRun, event: RunEvent): SearchRun {
         ignoredFilters: [...event.held.run.ignoredFilters],
       };
     case "page": {
-      // A page after the end is "Show more hotels": it appends and keeps the status and the search id.
+      // A page after the end, or with `more`, is "Show more hotels": it appends and keeps the status (an
+      // empty run that gains hotels becomes complete, with no new cue) and the search id.
       const { page } = event;
       if (run.status === "idle") return run;
       const grown = withHotels(run, page.results);
+      const ignoredFilters = mergeIgnored(run.ignoredFilters, page.ignoredFilters);
       if (run.status !== "searching" || event.more === true) {
-        return { ...grown, hasMore: page.hasMore, totalCount: Math.max(run.totalCount, page.totalCount) };
+        const status = run.status === "empty" && grown.hotels.length > 0 ? "complete" : run.status;
+        return { ...grown, status, ignoredFilters, hasMore: page.hasMore, totalCount: Math.max(run.totalCount, page.totalCount) };
       }
       const next: SearchRun = {
         ...grown,
@@ -91,20 +101,17 @@ export function reduceRun(run: SearchRun, event: RunEvent): SearchRun {
         progress: Math.max(run.progress, clamp01(page.progress)),
         hasMore: page.hasMore,
         totalCount: page.totalCount,
-        ignoredFilters: [...page.ignoredFilters],
+        ignoredFilters,
       };
+      // Polling ends at progress 1 (R04.6.2); the stream ends only at its done frame.
       return next.progress >= 1 ? completed(next) : next;
     }
     case "done":
-      if (run.status === "searching") {
+      if (run.status !== "searching") return run;
+      {
         const next = completed({ ...run, totalCount: event.totalCount });
         return { ...next, hasMore: event.totalCount > next.hotels.length };
       }
-      // The stream can report progress 1 before its done frame; the done frame still brings the total.
-      if (run.status === "complete" || run.status === "empty") {
-        return { ...run, totalCount: event.totalCount, hasMore: event.totalCount > run.hotels.length };
-      }
-      return run;
     default:
       break;
   }
@@ -113,9 +120,10 @@ export function reduceRun(run: SearchRun, event: RunEvent): SearchRun {
     case "meta":
       return { ...run, searchId: event.searchId };
     case "results": {
+      // Progress 1 on the stream does not end the run: later frames (results or an error) still count
+      // until the done frame, which the engine supplies if the stream closes without one.
       const grown = withHotels(run, event.hotels);
-      const next = { ...grown, progress: Math.max(run.progress, clamp01(event.progress)) };
-      return next.progress >= 1 ? completed(next) : next;
+      return { ...grown, progress: Math.max(run.progress, clamp01(event.progress)) };
     }
     case "error":
       return { ...run, status: "error", error: event.error };
@@ -147,7 +155,8 @@ export function hasCountdown(error: ApiError | null): error is ApiError & { retr
 const NONE: CompletionEffects = { cue: null, announcement: null, notice: null };
 
 export function completionEffects(prev: SearchRun, next: SearchRun): CompletionEffects {
-  if (prev.status !== "searching" || next.status === "searching") return NONE;
+  // Only the end of the same run: a restore or another search is never a completion.
+  if (prev.status !== "searching" || next.status === "searching" || prev.startedAt !== next.startedAt) return NONE;
   switch (next.status) {
     case "complete":
       return next.hotels.length > 0

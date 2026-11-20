@@ -36,11 +36,12 @@ function isPassThrough(error: unknown, signal: AbortSignal): boolean {
 
 export function createSearchApi(client: Pick<ApiClient, "apiFetch" | "apiFetchResponse">) {
   /**
+  /**
    * Reads the search stream and calls `onFrame` for each valid frame, in order.
    * Before the first frame: throws StreamUnavailableError for a network error, a non-ok response without
-   * an ApiError body, or a response with no readable body; throws ApiClientError for an ApiError response.
-   * Resolves "done" after a `done` frame, "ended" when the body ends without one. Stops reading on abort
-   * and rejects with the abort reason.
+   * an ApiError body, a response that is not an event stream, or a body that cannot be read or breaks;
+   * throws ApiClientError for an ApiError response. Resolves "done" after a `done` frame, "ended" when the
+   * body ends without one. Stops reading on abort and rejects with the abort reason.
    */
   async function streamSearch(req: SearchRequest, cb: StreamCallbacks, signal: AbortSignal): Promise<StreamEnd> {
     if (signal.aborted) throw abortError(signal);
@@ -57,29 +58,43 @@ export function createSearchApi(client: Pick<ApiClient, "apiFetch" | "apiFetchRe
       if (isPassThrough(error, signal)) throw error;
       throw new StreamUnavailableError("network");
     }
-    if (!res.body) throw new StreamUnavailableError("no_body");
+    if (signal.aborted) throw abortError(signal);
+    // A 200 that is not an event stream (a gateway page) is a transport problem, not results.
+    const type = res.headers.get("content-type") ?? "";
+    if (!type.toLowerCase().includes("text/event-stream")) throw new StreamUnavailableError("not_event_stream");
+    if (!res.body || res.bodyUsed || res.body.locked) throw new StreamUnavailableError("no_body");
 
-    const reader = res.body.getReader();
+    let reader: ReadableStreamDefaultReader<Uint8Array>;
+    try {
+      reader = res.body.getReader();
+    } catch {
+      throw new StreamUnavailableError("no_body");
+    }
     const parser = createSseParser();
     let framesSeen = 0;
     let finished = false;
     const onAbort = () => {
       void reader.cancel().catch(() => undefined);
     };
-    signal.addEventListener("abort", onAbort, { once: true });
 
-    // Returns true once a `done` frame has been delivered.
+    // Returns true once a `done` frame has been delivered. An abort during delivery (a callback that
+    // aborts) stops here, so it follows the same contract as an abort during a read.
     const deliver = (frames: StreamFrame[]): boolean => {
       for (const frame of frames) {
-        if (signal.aborted) return false;
+        if (signal.aborted) throw abortError(signal);
         framesSeen += 1;
         cb.onFrame(frame);
+        if (signal.aborted) throw abortError(signal);
         if (frame.type === "done") return true;
       }
       return false;
     };
 
     try {
+      // Inside the cleanup scope, and checked after adding, so an abort that came while the response was
+      // awaited still cancels the reader.
+      signal.addEventListener("abort", onAbort, { once: true });
+      if (signal.aborted) throw abortError(signal);
       for (;;) {
         let chunk: ReadableStreamReadResult<Uint8Array>;
         try {
@@ -92,12 +107,10 @@ export function createSearchApi(client: Pick<ApiClient, "apiFetch" | "apiFetchRe
         if (signal.aborted) throw abortError(signal);
         if (chunk.done) {
           finished = true;
-          if (deliver(parser.end())) return "done";
-          if (framesSeen === 0) throw new StreamUnavailableError("empty");
-          return "ended";
+          // A clean end of an event stream without done (even with no frame) is the server's answer.
+          return deliver(parser.end()) ? "done" : "ended";
         }
         if (deliver(parser.push(chunk.value))) return "done";
-        if (signal.aborted) throw abortError(signal);
       }
     } finally {
       signal.removeEventListener("abort", onAbort);

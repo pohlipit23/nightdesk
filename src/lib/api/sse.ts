@@ -14,12 +14,39 @@ export interface SseParser {
   end(): StreamFrame[];
 }
 
+/**
+ * Longest event the parser keeps, in characters (data lines together, or one line). A larger event is
+ * dropped as a whole, so a body that never ends a line or an event cannot grow memory without limit.
+ */
+export const MAX_EVENT_CHARS = 1_048_576;
+
 export function createSseParser(): SseParser {
   const decoder = new TextDecoder("utf-8");
   let line = "";
   let data: string[] = [];
+  let size = 0;
+  // Set when the current event grew past the limit: its lines are skipped up to the blank line.
+  let dropping = false;
+  // Set when the current line grew past the limit: the rest of it is skipped up to its line end.
+  let skipLine = false;
   // The previous read ended in \r: a \n at the start of the next read belongs to that line end.
   let afterCr = false;
+
+  function drop(): void {
+    dropping = true;
+    data = [];
+    size = 0;
+  }
+
+  function append(part: string): void {
+    if (skipLine || part === "") return;
+    line += part;
+    if (line.length > MAX_EVENT_CHARS) {
+      line = "";
+      skipLine = true;
+      drop();
+    }
+  }
 
   function dispatch(out: StreamFrame[]): void {
     if (data.length === 0) return;
@@ -38,17 +65,29 @@ export function createSseParser(): SseParser {
   function endLine(out: StreamFrame[]): void {
     const current = line;
     line = "";
-    if (current === "") {
-      dispatch(out);
+    if (skipLine) {
+      skipLine = false;
       return;
     }
-    if (current.startsWith(":")) return;
+    if (current === "") {
+      if (dropping) {
+        dropping = false;
+        return;
+      }
+      dispatch(out);
+      size = 0;
+      return;
+    }
+    if (dropping || current.startsWith(":")) return;
     const colon = current.indexOf(":");
     const field = colon === -1 ? current : current.slice(0, colon);
     let value = colon === -1 ? "" : current.slice(colon + 1);
     if (value.startsWith(" ")) value = value.slice(1);
     // `event`, `id` and `retry` carry nothing the client needs: the frame's own `type` names it.
-    if (field === "data") data.push(value);
+    if (field !== "data") return;
+    size += value.length + 1;
+    if (size > MAX_EVENT_CHARS) drop();
+    else data.push(value);
   }
 
   function feed(text: string): StreamFrame[] {
@@ -63,12 +102,12 @@ export function createSseParser(): SseParser {
           start = i + 1;
           continue;
         }
-        line += text.slice(start, i);
+        append(text.slice(start, i));
         start = i + 1;
         afterCr = false;
         endLine(out);
       } else if (ch === 13 /* \r */) {
-        line += text.slice(start, i);
+        append(text.slice(start, i));
         start = i + 1;
         endLine(out);
         if (text.charCodeAt(i + 1) === 10) {
@@ -82,7 +121,7 @@ export function createSseParser(): SseParser {
         afterCr = false;
       }
     }
-    line += text.slice(start);
+    append(text.slice(start));
     return out;
   }
 
@@ -94,6 +133,9 @@ export function createSseParser(): SseParser {
       const out = feed(decoder.decode());
       line = "";
       data = [];
+      size = 0;
+      dropping = false;
+      skipLine = false;
       afterCr = false;
       return out;
     },

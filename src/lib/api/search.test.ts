@@ -37,6 +37,9 @@ function body(chunks: string[], end: "close" | "error" | "hang" = "close") {
   return { stream, wasCancelled: () => cancelled };
 }
 
+const sseResponse = (stream: ReadableStream<Uint8Array> | null) =>
+  new Response(stream, { status: 200, headers: { "content-type": "text/event-stream; charset=utf-8" } });
+
 function api(respond: (input: string, init?: RequestInit) => Response | Promise<Response>) {
   const calls: { url: string; init?: RequestInit }[] = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -72,7 +75,7 @@ const done: StreamFrame = { type: "done", totalCount: 1 };
 describe("streamSearch", () => {
   it("posts the request and delivers frames in order, resolving done", async () => {
     const b = body([sse(meta), sse(results).slice(0, 30), sse(results).slice(30) + sse(done)]);
-    const { streamSearch, calls } = api(() => new Response(b.stream, { status: 200 }));
+    const { streamSearch, calls } = api(() => sseResponse(b.stream));
     const frames: StreamFrame[] = [];
     await expect(streamSearch(req, { onFrame: (f) => frames.push(f) }, new AbortController().signal)).resolves.toBe("done");
     expect(frames).toEqual([meta, results, done]);
@@ -83,13 +86,13 @@ describe("streamSearch", () => {
 
   it("resolves ended when the body ends without a done frame", async () => {
     const b = body([sse(meta), sse(results)]);
-    const { streamSearch } = api(() => new Response(b.stream));
+    const { streamSearch } = api(() => sseResponse(b.stream));
     await expect(streamSearch(req, { onFrame: () => undefined }, new AbortController().signal)).resolves.toBe("ended");
   });
 
   it("resolves ended when the connection breaks after the first frame", async () => {
     const b = body([sse(meta)], "error");
-    const { streamSearch } = api(() => new Response(b.stream));
+    const { streamSearch } = api(() => sseResponse(b.stream));
     await expect(streamSearch(req, { onFrame: () => undefined }, new AbortController().signal)).resolves.toBe("ended");
   });
 
@@ -103,7 +106,7 @@ describe("streamSearch", () => {
   });
 
   it("throws StreamUnavailableError for a response with no body, or a non-ok one without an ApiError body", async () => {
-    const empty = api(() => new Response(null, { status: 200 }));
+    const empty = api(() => sseResponse(null));
     await expect(empty.streamSearch(req, { onFrame: () => undefined }, new AbortController().signal)).rejects.toBeInstanceOf(
       StreamUnavailableError,
     );
@@ -115,10 +118,45 @@ describe("streamSearch", () => {
 
   it("throws StreamUnavailableError when the body breaks before any frame", async () => {
     const b = body([": connected\n\n"], "error");
-    const { streamSearch } = api(() => new Response(b.stream));
+    const { streamSearch } = api(() => sseResponse(b.stream));
     await expect(streamSearch(req, { onFrame: () => undefined }, new AbortController().signal)).rejects.toBeInstanceOf(
       StreamUnavailableError,
     );
+  });
+
+  it("throws StreamUnavailableError for a 200 that is not an event stream", async () => {
+    const { streamSearch } = api(() => new Response("<html>hello</html>", { status: 200, headers: { "content-type": "text/html" } }));
+    await expect(streamSearch(req, { onFrame: () => undefined }, new AbortController().signal)).rejects.toBeInstanceOf(
+      StreamUnavailableError,
+    );
+  });
+
+  it("resolves ended for an event stream that closes cleanly with no frame", async () => {
+    const b = body([": keep-alive\n\n"]);
+    const { streamSearch } = api(() => sseResponse(b.stream));
+    await expect(streamSearch(req, { onFrame: () => undefined }, new AbortController().signal)).resolves.toBe("ended");
+  });
+
+  it("rejects when the frame callback aborts, even on done", async () => {
+    const b = body([sse(meta) + sse(done)]);
+    const { streamSearch } = api(() => sseResponse(b.stream));
+    const ctrl = new AbortController();
+    const frames: StreamFrame[] = [];
+    const run = streamSearch(req, { onFrame: (f) => (frames.push(f), f.type === "done" && ctrl.abort()) }, ctrl.signal);
+    await expect(run).rejects.toBeDefined();
+    expect(frames).toEqual([meta, done]);
+  });
+
+  it("does not read a body when the caller aborted while the response was awaited", async () => {
+    const b = body([sse(meta)], "hang");
+    const ctrl = new AbortController();
+    const { streamSearch } = api(() => {
+      ctrl.abort();
+      return sseResponse(b.stream);
+    });
+    const frames: StreamFrame[] = [];
+    await expect(streamSearch(req, { onFrame: (f) => frames.push(f) }, ctrl.signal)).rejects.toBeDefined();
+    expect(frames).toEqual([]);
   });
 
   it("throws ApiClientError for an ApiError response", async () => {
@@ -132,7 +170,7 @@ describe("streamSearch", () => {
 
   it("stops reading on abort and delivers nothing after it", async () => {
     const b = body([sse(meta)], "hang");
-    const { streamSearch } = api(() => new Response(b.stream));
+    const { streamSearch } = api(() => sseResponse(b.stream));
     const ctrl = new AbortController();
     const frames: StreamFrame[] = [];
     const pending = streamSearch(req, { onFrame: (f) => frames.push(f) }, ctrl.signal);

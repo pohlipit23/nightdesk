@@ -16,6 +16,12 @@
 
 /* ---------- Hall presentation ---------- */
 
+/* The hall fills the main area edge to edge, as the mock's stage does: this undoes the shell's main
+   padding (global.css: var(--nd-space-5) var(--nd-space-4)). */
+[data-slot="results"][data-presentation="hall"] {
+  margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
+}
+
 [data-slot="results"][data-presentation="hall"] > [data-part="stage"] {
   position: relative;
   gap: 0;
@@ -177,14 +183,23 @@
   padding: 0;
 }
 
+/* Over the dark end of the corridor, under the plate. On a short screen the notices scroll inside the
+   hall, so the last action is always reachable. */
 [data-presentation="hall"] [data-slot="search-notices"] {
   position: absolute;
-  inset-block-start: calc(var(--nd-space-8) * 2);
+  inset-block: calc(var(--nd-space-8) * 2) var(--nd-space-4);
   inset-inline: 0;
   z-index: var(--nd-z-raised);
   inline-size: min(100% - var(--nd-space-6), var(--nd-measure));
   margin-inline: auto;
+  align-content: start;
   justify-items: center;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+[data-presentation="hall"] [data-slot="search-notice"] {
+  pointer-events: auto;
 }
 
 [data-presentation="hall"] [data-slot="search-notice"] {
@@ -200,6 +215,7 @@
 
 [data-slot="results"][data-presentation="list"] [data-part="heading"] {
   display: grid;
+  justify-self: start;
   gap: var(--nd-space-1);
   margin: 0;
 }
@@ -408,7 +424,9 @@
     border-radius: 0;
   }
 
-  [data-presentation="hall"] [data-slot="brass-plate"] > span {
+  /* Only the summary is cut short; the count and "Change search and filters" wrap, so the control
+     stays readable at any text size. */
+  [data-presentation="hall"] [data-slot="brass-plate"] > [data-part="summary"] {
     max-inline-size: 100%;
     overflow: hidden;
     white-space: nowrap;

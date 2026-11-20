@@ -297,6 +297,92 @@ describe("search engine", () => {
     expect(t.stream.calls).toHaveLength(1);
   });
 
+  it("keeps counting stream frames after progress 1 and ends with done", async () => {
+    const t = setup();
+    t.engine.begin(STATE);
+    t.stream.emit({ type: "results", progress: 1, hotels: ids(1) });
+    t.stream.emit({ type: "results", hotels: ids(1, 2) });
+    expect(t.run()).toMatchObject({ status: "searching", lit: 2 });
+    t.stream.emit({ type: "done", totalCount: 2 });
+    expect(t.run()).toMatchObject({ status: "complete", lit: 2 });
+  });
+
+  it("completes a stream at progress 1 that closes without done, or that stays open past 45 s", async () => {
+    const closed = setup();
+    closed.engine.begin(STATE);
+    closed.stream.emit({ type: "results", progress: 1, hotels: ids(2) });
+    closed.stream.end("ended");
+    await flushMicrotasks();
+    expect(closed.run()).toMatchObject({ status: "complete", lit: 2, totalCount: 2 });
+
+    const open = setup();
+    open.engine.begin(STATE);
+    open.stream.emit({ type: "results", progress: 1, hotels: ids(3) });
+    open.timers.advance(SEARCH_TIMEOUT_MS);
+    expect(open.run()).toMatchObject({ status: "complete", lit: 3 });
+    expect(open.stream.calls[0]?.signal.aborted).toBe(true);
+  });
+
+  it("only reveals locally while the search runs, never requesting a page during polling", async () => {
+    const t = setup();
+    t.engine.begin(STATE);
+    t.stream.fail(new StreamUnavailableError());
+    await flushMicrotasks();
+    t.pages.last().resolve(page({ results: ids(20), progress: 0.5, hasMore: true, totalCount: 60 }));
+    await flushMicrotasks();
+    await t.engine.showMore();
+    expect(t.pages.calls).toHaveLength(1);
+  });
+
+  it("moves to the page after the last one returned, even when a page brings few new hotels", async () => {
+    const t = setup();
+    t.engine.begin(STATE);
+    t.stream.emit({ type: "meta", searchId: "s-1" });
+    t.stream.emit({ type: "results", hotels: ids(20) });
+    t.stream.emit({ type: "done", totalCount: 60 });
+    const first = t.engine.showMore();
+    expect(t.pages.last().req.page).toBe(2);
+    // Page 2 overlaps page 1 and adds only 10 new hotels, from its own search id.
+    t.pages.last().resolve(page({ results: [...ids(10, 11), ...ids(10, 21)], page: 2, hasMore: true, totalCount: 60, searchId: "s-2" }));
+    await first;
+    expect(t.run().hotels).toHaveLength(30);
+    const second = t.engine.showMore();
+    expect(t.pages.last().req.page).toBe(3);
+    t.pages.last().resolve(page({ results: ids(10, 31), page: 3, hasMore: false, totalCount: 60, searchId: "s-1" }));
+    await second;
+    expect(t.engine.searchIdOf("h25")).toBe("s-2");
+    expect(t.engine.searchIdOf("h5")).toBe("s-1");
+    expect(t.engine.searchIdOf("h35")).toBe("s-1");
+  });
+
+  it("settles a waiting Knock from a restored held run, with no request", async () => {
+    const t = setup();
+    holdRun(t.held, {
+      key: searchKey(STATE),
+      run: { ...initialRun(), status: "complete", startedAt: t.clock.now(), hotels: ids(2), lit: 2 },
+      currentDoor: 0,
+      shown: 20,
+    });
+    const outcome = expectOutcome(searchKey(STATE), { now: t.clock.now, setTimer: t.timers.set, clearTimer: t.timers.clear });
+    t.engine.begin(STATE);
+    await expect(outcome).resolves.toEqual({ kind: "results" });
+    expect(t.stream.calls).toHaveLength(0);
+  });
+
+  it("searches afresh instead of restoring when asked to restart (sort or filter change)", () => {
+    const t = setup();
+    holdRun(t.held, {
+      key: searchKey(STATE),
+      run: { ...initialRun(), status: "stopped", startedAt: t.clock.now(), hotels: ids(2), lit: 2 },
+      currentDoor: 1,
+      shown: 20,
+    });
+    t.engine.begin(STATE, { restart: true });
+    expect(t.engine.getSnapshot()).toMatchObject({ restored: "no", restoredDoor: null });
+    expect(t.run()).toMatchObject({ status: "searching", hotels: [] });
+    expect(t.stream.calls).toHaveLength(1);
+  });
+
   it("resumes a search when the same key begins again after a cleanup (StrictMode)", () => {
     const t = setup();
     t.engine.begin(STATE);

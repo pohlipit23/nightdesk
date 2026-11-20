@@ -35,17 +35,34 @@ export interface HotelSearchDeps {
 export interface EngineSearch extends HotelSearch {
   /** The search key the snapshot belongs to. */
   key: string;
+  /** Counts each begin (a new key, a restore, a fresh search), so the page can tell activations apart. */
+  activation: number;
   /** The one automatic retry when a rate-limit countdown reaches zero (R04.9.2). */
   autoRetry(): Promise<SearchOutcome>;
+  /**
+   * The search id to pass on for a hotel: the id of the "Show more hotels" page it came from, else the
+   * run's own. Each page request is its own search, bound to the session (status.md).
+   */
+  searchIdOf(hotelId: string): string | null;
+}
+
+export interface BeginOptions {
+  /** Search afresh even when a held run exists: a sort or filter change, or Knock (R04.8.3). */
+  restart?: boolean;
 }
 
 interface Snapshot {
   key: string;
+  activation: number;
   run: SearchRun;
   shown: number;
   restored: HotelSearch["restored"];
   restoredDoor: number | null;
   moreError: boolean;
+  /** The last page a "Show more hotels" request returned (0 for none). */
+  lastPage: number;
+  /** Search ids of hotels that arrived on a "Show more hotels" page with an id other than the run's. */
+  pageSearchIds: ReadonlyMap<string, string>;
 }
 
 interface Flight {
@@ -67,7 +84,7 @@ export function toApiError(error: unknown): ApiError {
   return { code: "partner_unavailable", message: "The booking system is not reachable.", correlationId: "client" };
 }
 
-/** A stream that ended without `done` reads as the switchboard notice (Error Handling table). */
+/** A stream that ended without `done` and without progress 1 reads as the switchboard notice. */
 const STREAM_ENDED: ApiError = { code: "partner_unavailable", message: "The search stream ended early.", correlationId: "client" };
 
 function frameEvent(frame: StreamFrame): RunEvent {
@@ -93,10 +110,22 @@ function outcomeOf(run: SearchRun): SearchOutcome | null {
   return null;
 }
 
+const NO_IDS: ReadonlyMap<string, string> = new Map();
+
 export type SearchEngine = ReturnType<typeof createSearchEngine>;
 
 export function createSearchEngine(deps: HotelSearchDeps) {
-  let snap: Snapshot = { key: "", run: initialRun(), shown: PAGE_SIZE, restored: "no", restoredDoor: null, moreError: false };
+  let snap: Snapshot = {
+    key: "",
+    activation: 0,
+    run: initialRun(),
+    shown: PAGE_SIZE,
+    restored: "no",
+    restoredDoor: null,
+    moreError: false,
+    lastPage: 0,
+    pageSearchIds: NO_IDS,
+  };
   const listeners = new Set<() => void>();
   let state: SearchState | null = null;
   let flight: Flight | null = null;
@@ -150,15 +179,17 @@ export function createSearchEngine(deps: HotelSearchDeps) {
         reportOutcome(f.key, outcome);
       }
     }
-    const status = snap.run.status;
-    if (status === "searching") return;
+    if (snap.run.status === "searching") return;
+    f.live = false;
     clearTimers(f);
-    // A complete stream may still bring its done frame (the total); anything else stops here.
-    if (status !== "complete" && status !== "empty") {
-      f.live = false;
-      f.controller.abort();
-      if (flight === f) flight = null;
-    }
+    f.controller.abort();
+    if (flight === f) flight = null;
+  }
+
+  /** The search reached progress 1 but the stream gave no done frame: end it with what arrived. */
+  function finishAtFullProgress(f: Flight): void {
+    dispatch({ type: "done", totalCount: snap.run.hotels.length });
+    settle(f);
   }
 
   async function poll(f: Flight, st: SearchState): Promise<void> {
@@ -189,11 +220,22 @@ export function createSearchEngine(deps: HotelSearchDeps) {
     const st = state;
     const f: Flight = { key: snap.key, controller: new AbortController(), timers: new Set(), live: true, reported: false };
     flight = f;
-    set({ run: reduceRun(snap.run, { type: "start", at: deps.now(), autoRetried }), shown: PAGE_SIZE, moreError: false });
+    set({
+      run: reduceRun(snap.run, { type: "start", at: deps.now(), autoRetried }),
+      shown: PAGE_SIZE,
+      moreError: false,
+      lastPage: 0,
+      pageSearchIds: NO_IDS,
+    });
     addTimer(
       f,
       () => {
         if (!f.live) return;
+        // Progress 1 without a done frame is a finished search; anything less has timed out.
+        if (snap.run.progress >= 1) {
+          finishAtFullProgress(f);
+          return;
+        }
         dispatch({ type: "timeout" });
         settle(f);
       },
@@ -214,11 +256,13 @@ export function createSearchEngine(deps: HotelSearchDeps) {
         f.controller.signal,
       )
       .then((end) => {
-        if (!f.live) return;
-        if (end === "ended" && snap.run.status === "searching") {
-          dispatch({ type: "error", error: STREAM_ENDED });
-          settle(f);
+        if (!f.live || end !== "ended" || snap.run.status !== "searching") return;
+        if (snap.run.progress >= 1) {
+          finishAtFullProgress(f);
+          return;
         }
+        dispatch({ type: "error", error: STREAM_ENDED });
+        settle(f);
       })
       .catch((error: unknown) => {
         if (!f.live) return;
@@ -238,8 +282,11 @@ export function createSearchEngine(deps: HotelSearchDeps) {
       return () => listeners.delete(listener);
     },
 
-    /** On mount and on a new search key: restore a fresh held run, or search (R04.4.4, R04.12.4). */
-    begin(next: SearchState): void {
+    /**
+     * On mount and on a new search key: restore a fresh held run, or search (R04.4.4, R04.12.4). With
+     * `restart` the held run is not used: a sort or filter change starts from page 1 (R04.8.3).
+     */
+    begin(next: SearchState, options: BeginOptions = {}): void {
       const key = searchKey(next);
       if (key === snap.key && state !== null) {
         // The same search again (React StrictMode runs effects twice): resume a search the cleanup cut.
@@ -249,19 +296,26 @@ export function createSearchEngine(deps: HotelSearchDeps) {
       stopFlight();
       stopMore();
       state = next;
-      const taken = takeHeldRun(deps.held, key, deps.now());
+      const activation = snap.activation + 1;
+      const taken = options.restart === true ? ({ kind: "none" } as const) : takeHeldRun(deps.held, key, deps.now());
       if (taken.kind === "fresh") {
         set({
           key,
+          activation,
           run: reduceRun(initialRun(), { type: "restore", held: taken.held }),
           shown: taken.held.shown,
           restored: "fresh",
           restoredDoor: taken.held.currentDoor,
           moreError: false,
+          lastPage: 0,
+          pageSearchIds: NO_IDS,
         });
+        // A Knock that lands on a held run settles with what is shown, with no request.
+        const outcome = outcomeOf(snap.run);
+        if (outcome) reportOutcome(key, outcome);
         return;
       }
-      snap = { ...snap, key, restored: taken.kind === "expired" ? "expired" : "no", restoredDoor: null };
+      snap = { ...snap, key, activation, restored: taken.kind === "expired" ? "expired" : "no", restoredDoor: null };
       start(false);
     },
 
@@ -285,29 +339,50 @@ export function createSearchEngine(deps: HotelSearchDeps) {
       return outcome;
     },
 
-    /** Reveals the next PAGE_SIZE hotels, requesting the next page when none are left to reveal. */
+    /**
+     * Reveals the next PAGE_SIZE hotels, then requests the next page when none are left to reveal. While
+     * the search still runs only the local reveal happens, so a page request never races the polling.
+     */
     async showMore(): Promise<void> {
-      const { run, shown } = snap;
+      const { run, shown, lastPage } = snap;
       if (shown < run.hotels.length) {
         set({ shown: shown + PAGE_SIZE, moreError: false });
         return;
       }
-      if (!run.hasMore || !state) return;
+      if (!run.hasMore || run.status === "searching" || !state) return;
       stopMore();
       const ctrl = new AbortController();
       more = ctrl;
-      const page = Math.floor(run.hotels.length / PAGE_SIZE) + 1;
+      set({ moreError: false });
+      // Pages need not be full or disjoint, so after the first request the page number moves on from the
+      // last page returned, not from the count of unique hotels.
+      const page = Math.max(lastPage + 1, Math.floor(run.hotels.length / PAGE_SIZE) + 1);
       try {
         const result = await deps.fetchSearchPage(toSearchRequest(state, page, PAGE_SIZE), ctrl.signal);
         if (more !== ctrl) return;
         more = null;
+        const before = snap.run;
         dispatch({ type: "page", page: result, more: true });
-        set({ shown: Math.max(shown, Math.ceil(snap.run.hotels.length / PAGE_SIZE) * PAGE_SIZE), moreError: false });
+        const ids = new Map(snap.pageSearchIds);
+        if (result.searchId !== before.searchId) {
+          const known = new Set(before.hotels.map((h) => h.id));
+          for (const hotel of result.results) if (!known.has(hotel.id) && !ids.has(hotel.id)) ids.set(hotel.id, result.searchId);
+        }
+        set({
+          shown: Math.max(shown, Math.ceil(snap.run.hotels.length / PAGE_SIZE) * PAGE_SIZE),
+          moreError: false,
+          lastPage: Math.max(page, result.page),
+          pageSearchIds: ids.size === 0 ? NO_IDS : ids,
+        });
       } catch {
         if (more !== ctrl) return;
         more = null;
         set({ moreError: true });
       }
+    },
+
+    searchIdOf(hotelId: string): string | null {
+      return snap.pageSearchIds.get(hotelId) ?? snap.run.searchId;
     },
 
     /** Called by useOpenDoor: stops a running search (status stopped), then holds the run (R04.12.4). */
@@ -332,14 +407,19 @@ function defaultDeps(): HotelSearchDeps {
 }
 
 /**
- * The engine hook for ResultsPage. `deps` is read once, when the page mounts. The returned functions are
- * stable for the life of the page.
+ * The engine hook for ResultsPage. `deps` is read once, when the page mounts. `restartFor(key)` is asked
+ * when a new key begins: true searches afresh instead of restoring a held run. The returned functions
+ * are stable for the life of the page.
  */
-export function useHotelSearch(state: SearchState, deps: Partial<HotelSearchDeps> = {}): EngineSearch {
+export function useHotelSearch(
+  state: SearchState,
+  deps: Partial<HotelSearchDeps> = {},
+  restartFor: (key: string) => boolean = () => false,
+): EngineSearch {
   const [engine] = useState(() => createSearchEngine({ ...defaultDeps(), ...deps }));
   const snap = useSyncExternalStore(engine.subscribe, engine.getSnapshot, engine.getSnapshot);
   const key = searchKey(state);
-  const begin = useEffectEvent(() => engine.begin(state));
+  const begin = useEffectEvent(() => engine.begin(state, { restart: restartFor(key) }));
   useEffect(() => {
     begin();
     return () => engine.end();
@@ -347,6 +427,7 @@ export function useHotelSearch(state: SearchState, deps: Partial<HotelSearchDeps
   return useMemo(
     () => ({
       key: snap.key,
+      activation: snap.activation,
       run: snap.run,
       shown: snap.shown,
       restored: snap.restored,
@@ -356,6 +437,7 @@ export function useHotelSearch(state: SearchState, deps: Partial<HotelSearchDeps
       autoRetry: engine.autoRetry,
       showMore: engine.showMore,
       hold: engine.hold,
+      searchIdOf: engine.searchIdOf,
     }),
     [snap, engine],
   );

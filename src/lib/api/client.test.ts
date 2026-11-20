@@ -90,6 +90,24 @@ describe("apiFetchResponse", () => {
     expect((err as ApiClientError).body).toMatchObject({ code: "rate_limited", retryAfter: 8 });
   });
 
+  it("throws StreamUnavailableError for a non-ok JSON error that is not an ApiError", async () => {
+    const { client } = setup([() => Response.json({ error: { code: "gateway_busy", message: "m", correlationId: "c" } }, { status: 503 })]);
+    await expect(client.apiFetchResponse("/api/s")).rejects.toBeInstanceOf(StreamUnavailableError);
+  });
+
+  it("sends nothing more when the caller aborted while the session was made", async () => {
+    const ctrl = new AbortController();
+    const { client, calls } = setup([
+      unauthorized,
+      () => {
+        ctrl.abort();
+        return new Response(null, { status: 204 });
+      },
+    ]);
+    await expect(client.apiFetchResponse("/api/s", { signal: ctrl.signal })).rejects.toBeDefined();
+    expect(calls).toEqual(["/api/s", "/api/session"]);
+  });
+
   it("throws StreamUnavailableError for a non-ok response without an ApiError body", async () => {
     const { client } = setup([() => new Response("<html>bad gateway</html>", { status: 502 })]);
     await expect(client.apiFetchResponse("/api/s")).rejects.toBeInstanceOf(StreamUnavailableError);

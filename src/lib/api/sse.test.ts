@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { HotelSummary, StreamFrame } from "../../../shared/schemas/search";
-import { createSseParser } from "./sse";
+import { createSseParser, MAX_EVENT_CHARS } from "./sse";
 
 const enc = new TextEncoder();
 
@@ -83,6 +83,19 @@ describe("createSseParser", () => {
     const bytes = enc.encode(text);
     const cut = text.indexOf("\r") + 1;
     expect(parseAll([bytes.slice(0, cut), bytes.slice(cut)])).toEqual([{ type: "meta", searchId: "s-3" }]);
+  });
+
+  it("drops an event or a line past the size limit, across reads, and goes on", () => {
+    const big = "x".repeat(MAX_EVENT_CHARS);
+    const meta = serialize({ type: "meta", searchId: "after" });
+    // A data line that never ends within the limit, split over three reads.
+    const longLine = `data: ${big}${big}\n\n`;
+    const third = Math.floor(longLine.length / 3);
+    const chunks = [longLine.slice(0, third), longLine.slice(third, 2 * third), longLine.slice(2 * third) + meta].map((s) => enc.encode(s));
+    expect(parseAll(chunks)).toEqual([{ type: "meta", searchId: "after" }]);
+    // Many short data lines that add up past the limit.
+    const many = `${"data: 1234567\n".repeat(Math.ceil(MAX_EVENT_CHARS / 8) + 10)}\n`;
+    expect(parseAll([enc.encode(many + meta)])).toEqual([{ type: "meta", searchId: "after" }]);
   });
 
   it("drops an unfinished event at the end of the body", () => {

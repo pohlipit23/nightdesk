@@ -1,4 +1,5 @@
 import type { ApiError, ApiErrorBody } from "../../../shared/errors";
+import { ErrorBodySchema } from "../../../shared/schemas/errors-body";
 import { getTurnstileToken } from "./turnstile";
 
 export class ApiClientError extends Error {
@@ -51,6 +52,15 @@ async function readErrorBody(res: Response): Promise<ApiError | null> {
   }
 }
 
+async function readCheckedErrorBody(res: Response): Promise<ApiError | null> {
+  try {
+    const parsed = ErrorBodySchema.safeParse(await res.clone().json());
+    return parsed.success ? parsed.data.error : null;
+  } catch {
+    return null;
+  }
+}
+
 async function parseError(res: Response): Promise<ApiError> {
   return (
     (await readErrorBody(res)) ?? {
@@ -89,6 +99,8 @@ export function createApiClient(overrides: Partial<ApiDeps> = {}) {
     const res = await send();
     if (res.status === 401 && (await readErrorBody(res))?.code === "session_required") {
       await ensureSession();
+      // A caller that gave up while the session was being made sends nothing more.
+      if (init?.signal?.aborted) throw init.signal.reason ?? new DOMException("Aborted", "AbortError");
       return send();
     }
     return res;
@@ -108,7 +120,8 @@ export function createApiClient(overrides: Partial<ApiDeps> = {}) {
   async function apiFetchResponse(path: string, init?: RequestInit): Promise<Response> {
     const res = await sendWithSession(path, init);
     if (res.ok) return res;
-    const body = await readErrorBody(res);
+    // Only a well-formed ApiError body (known code) counts; a gateway's own JSON error does not.
+    const body = await readCheckedErrorBody(res);
     if (body) throw new ApiClientError(body, res.status);
     throw new StreamUnavailableError(`http_${res.status}`);
   }

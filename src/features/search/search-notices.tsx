@@ -119,7 +119,8 @@ export function SearchNotices({
           </div>,
         );
       }
-    } else if (hasCountdown(error) && !run.autoRetried) {
+    } else if (hasCountdown(error) && !run.autoRetried && restored !== "fresh") {
+      // A restored run never retries by itself: a restore sends no request (R04.12.4).
       items.push(<RateLimitCountdown key={`rl-${run.startedAt ?? 0}`} retryAfter={error.retryAfter} onAutoRetry={onAutoRetry} {...(now ? { now } : {})} />);
     } else {
       items.push(

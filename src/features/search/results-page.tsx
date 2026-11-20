@@ -22,7 +22,7 @@ import type { InPlaceDoorProps } from "./results-slots";
 import { expectOutcome } from "./search-outcome";
 import { SearchNotices } from "./search-notices";
 import { SearchProgress } from "./search-progress";
-import { completionEffects } from "./search-run";
+import { completionEffects, initialRun } from "./search-run";
 import type { HallProps, SearchOutcome } from "./types";
 import { useHotelSearch } from "./use-hotel-search";
 import type { HotelSearchDeps } from "./use-hotel-search";
@@ -37,6 +37,7 @@ const Hall: ComponentType<HallProps> = HallPlaceholder;
 const InPlaceDoor: ComponentType<InPlaceDoorProps> = DoorPlaceholder;
 
 const DAY_MS = 86_400_000;
+const IDLE_RUN = initialRun();
 
 /** The guest's local calendar date, as ISO. */
 export function localTodayIso(now: number = Date.now()): string {
@@ -52,28 +53,27 @@ export function stayNights(state: Pick<SearchState, "checkIn" | "checkOut">): nu
   return a === undefined || b === undefined ? 0 : Math.round((b - a) / DAY_MS);
 }
 
-/** The search parameters an `invalid_request` message names ("Invalid field: rooms.0.adults"). */
+const FILTER_PARAMS: Readonly<Record<string, SearchParam>> = { priceMax: "pmax", stars: "stars", name: "name" };
+const FIELD_PARAMS: Readonly<Record<string, SearchParam[]>> = {
+  location: ["loc"],
+  checkIn: ["in"],
+  checkOut: ["out"],
+  rooms: ["rooms"],
+  sort: ["sort"],
+  currency: ["cur"],
+};
+
+/** The search parameters an `invalid_request` message names ("Invalid field: rooms.0.adults"); [] if none. */
 export function invalidParamsOf(message: string): SearchParam[] {
   const m = /^(?:Invalid|Unknown) field: ([A-Za-z]+)(?:\.([A-Za-z]+))?/.exec(message);
-  const [field, sub] = [m?.[1], m?.[2]];
-  switch (field) {
-    case "location":
-      return ["loc"];
-    case "checkIn":
-      return ["in"];
-    case "checkOut":
-      return ["out"];
-    case "rooms":
-      return ["rooms"];
-    case "sort":
-      return ["sort"];
-    case "currency":
-      return ["cur"];
-    case "filter":
-      return sub === "priceMax" ? ["pmax"] : sub === "stars" ? ["stars"] : sub === "name" ? ["name"] : ["pmax", "stars", "name"];
-    default:
-      return [];
+  const field = m?.[1];
+  if (field === undefined) return [];
+  if (field === "filter") {
+    const sub = m?.[2];
+    const one = sub !== undefined && Object.hasOwn(FILTER_PARAMS, sub) ? FILTER_PARAMS[sub] : undefined;
+    return one !== undefined ? [one] : ["pmax", "stars", "name"];
   }
+  return Object.hasOwn(FIELD_PARAMS, field) ? [...(FIELD_PARAMS[field] as SearchParam[])] : [];
 }
 
 /** The state without the values of the invalid parameters, to prefill `/` after a redirect. */
@@ -110,8 +110,9 @@ export interface ResultsPageProps {
 export default function ResultsPage({ deps }: ResultsPageProps = {}) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [today] = useState(() => localTodayIso());
-  const decoded = useMemo(() => decodeSearch(new URLSearchParams(location.search), today), [location.search, today]);
+  // Each new query is checked against the local date of that moment, so a page left open past midnight
+  // does not accept yesterday's check-in.
+  const decoded = useMemo(() => decodeSearch(new URLSearchParams(location.search), localTodayIso()), [location.search]);
 
   useEffect(() => {
     if (decoded.ok) return;
@@ -125,8 +126,19 @@ export default function ResultsPage({ deps }: ResultsPageProps = {}) {
 function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<HotelSearchDeps> }) {
   useRouteAnnouncer(resultsCopy.routeName);
   const navigate = useNavigate();
-  const search = useHotelSearch(state, deps);
-  const { run, shown } = search;
+  // The key a sort, filter or Knock change navigates to: it searches afresh instead of restoring a held
+  // run (R04.8.3). Going back to the hall leaves it unset, so a held run is restored (R04.12.4).
+  const restartKey = useRef<string | null>(null);
+  const restartFor = useCallback((key: string) => {
+    const restart = restartKey.current === key;
+    restartKey.current = null;
+    return restart;
+  }, []);
+  const search = useHotelSearch(state, deps, restartFor);
+  // Until the engine has begun the new key, the old snapshot is not this search: show it as idle.
+  const stale = search.key !== searchKey(state);
+  const run = stale ? IDLE_RUN : search.run;
+  const shown = search.shown;
   const presentation = useFrightView().presentation === "plain" ? "list" : "hall";
   const [controller] = useState(() => createListboxController());
   const { message: liveMessage, announce } = useLiveRegion();
@@ -142,14 +154,17 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
   const filtered = state.filter !== undefined;
   const complete = run.status === "complete" || run.status === "empty";
   const count = countText(run.hotels.length, complete, filtered);
-  const canShowMore = shown < run.hotels.length || run.hasMore;
+  // Network paging waits until the search has finished; revealing what already arrived does not.
+  const canShowMore = shown < run.hotels.length || (run.hasMore && run.status !== "searching");
   const door = useOpenDoor({ state, search, hotels });
 
   // The current door: none without doors, the first door on arrival (R04.11.3), unchanged when more
-  // arrive, the held door on restore, and the guest's choice within this run.
-  const runId = run.startedAt;
-  const [choice, setChoice] = useState<{ runId: number | null; index: number } | null>(null);
-  const preferred = choice !== null && choice.runId === runId ? choice.index : search.restored === "fresh" ? (search.restoredDoor ?? 0) : 0;
+  // arrive, the held door on restore, and the guest's choice within this run of this activation.
+  const runToken = `${search.activation}:${run.startedAt ?? ""}`;
+  const [choice, setChoice] = useState<{ token: string; index: number } | null>(null);
+  const chosen = choice !== null && choice.token === runToken ? choice.index : null;
+  const heldDoor = search.restored === "fresh" ? (search.restoredDoor ?? 0) : 0;
+  const preferred = chosen ?? heldDoor;
   const current = hotels.length === 0 ? null : Math.min(hotels.length - 1, Math.max(0, preferred));
 
   // Announcements, the knock and the h1 focus, once per change of the run (R04.5.3, R04.5.6, R04.11.17).
@@ -174,24 +189,27 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
   // Restore: the held door's option takes the highlight and focus, with no walk replayed (R04.12.4).
   const restoredFor = useRef<number | null>(null);
   useEffect(() => {
-    if (search.restored !== "fresh" || current === null || restoredFor.current === runId) return;
+    if (search.restored !== "fresh" || stale || current === null || restoredFor.current === search.activation) return;
     const hotel = hotels[current];
     if (!hotel) return;
-    restoredFor.current = runId;
+    restoredFor.current = search.activation;
     controller.highlight(hotel.id);
     controller.focus();
-  }, [search.restored, current, runId, hotels, controller]);
+  }, [search.restored, search.activation, stale, current, hotels, controller]);
   // The render that restores a held run shows the held door with a cut, until the guest first walks (R04.12.7).
-  const cut = search.restored === "fresh" && (choice === null || choice.runId !== runId);
+  const cut = search.restored === "fresh" && chosen === null;
 
-  // invalid_request: back to the door with the field marked (Requirement 9.6).
+  // invalid_request: back to the door with the field marked (Requirement 9.6). A message that names no
+  // field keeps the guest here with "The desk cannot read that" and Knock again.
   useEffect(() => {
-    if (run.status !== "error" || run.error?.code !== "invalid_request") return;
+    if (stale || run.status !== "error" || run.error?.code !== "invalid_request") return;
     const invalid = invalidParamsOf(run.error.message);
+    if (invalid.length === 0) return;
     navigate(searchDoorHref(withoutParams(state, invalid)), { replace: true, state: { invalid } });
-  }, [run.status, run.error, state, navigate]);
+  }, [stale, run.status, run.error, state, navigate]);
 
-  // While the door is shown, a changed count is announced once; the count at opening is not (R04.10.5).
+  // While the door is shown, a count that changes as hotels arrive is announced once; the count at
+  // opening is not (R04.10.5). The end of the search announces itself, so it is not repeated here.
   const countAtOpen = useRef<string | null>(null);
   useEffect(() => {
     if (doorShown === false) {
@@ -202,11 +220,15 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
       countAtOpen.current = count;
       return;
     }
-    if (countAtOpen.current !== count) {
-      countAtOpen.current = count;
-      announce(count);
-    }
-  }, [doorShown, count, announce]);
+    if (countAtOpen.current === count) return;
+    countAtOpen.current = count;
+    if (run.status === "searching") announce(count);
+  }, [doorShown, count, run.status, announce]);
+
+  // A failed "Show more hotels" is said once per failure (Requirement 7.9).
+  useEffect(() => {
+    if (search.moreError) announce(resultsCopy.moreFailed);
+  }, [search.moreError, announce]);
 
   useEffect(() => {
     const target = focusNext.current;
@@ -221,18 +243,18 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
       if (door.opened !== null || index === current || index < 0 || index >= hotels.length) return;
       const hotel = hotels[index];
       if (!hotel) return;
-      setChoice({ runId, index });
+      setChoice({ token: runToken, index });
       controller.highlight(hotel.id);
       announce(statusLine(index, hotels.length, hotel));
     },
-    [door.opened, current, hotels, runId, controller, announce],
+    [door.opened, current, hotels, runToken, controller, announce],
   );
 
   const onHighlight = useCallback(
     (index: number) => {
-      if (index !== current) setChoice({ runId, index });
+      if (index !== current) setChoice({ token: runToken, index });
     },
-    [current, runId],
+    [current, runToken],
   );
 
   const showDoor = useCallback((focus: "heading" | "stay-dates") => setDoorShown({ focus }), []);
@@ -248,22 +270,31 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
       const key = searchKey(next);
       if (key === search.key) return search.restart();
       const outcome = expectOutcome(key);
+      restartKey.current = key;
       navigate(resultsHref(next));
       return outcome;
     },
     [navigate, search],
   );
 
-  const sortOrFilterChange = useCallback((next: SearchState) => navigate(resultsHref(next), { replace: true }), [navigate]);
+  const sortOrFilterChange = useCallback(
+    (next: SearchState) => {
+      restartKey.current = searchKey(next);
+      navigate(resultsHref(next), { replace: true });
+    },
+    [navigate],
+  );
 
   const clearFilters = useCallback(() => {
     const next: SearchState = { ...state };
     delete next.filter;
+    restartKey.current = searchKey(next);
     navigate(resultsHref(next), { replace: true });
   }, [navigate, state]);
 
   const inHall = presentation === "hall";
   const currentHotel = current === null ? undefined : hotels[current];
+  const hallStatus = currentHotel !== undefined && current !== null ? statusLine(current, hotels.length, currentHotel) : resultsCopy.searching;
 
   return (
     <section data-slot="results" data-presentation={presentation} data-door-shown={doorShown === false ? undefined : ""}>
@@ -301,6 +332,7 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
             moreError={search.moreError}
             onHighlight={onHighlight}
             onActivate={door.open}
+            at={run.startedAt}
           />
         </div>
         {inHall ? (
@@ -309,7 +341,7 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
             lit={Math.min(run.lit, hotels.length)}
             current={current}
             status={run.status}
-            statusLine={currentHotel !== undefined && current !== null ? statusLine(current, hotels.length, currentHotel) : resultsCopy.searching}
+            statusLine={hallStatus}
             listFocused={listFocused}
             opened={door.opened}
             cut={cut}

@@ -88,10 +88,38 @@ describe("reduceRun", () => {
     expect(fold([{ type: "done", totalCount: 0 }], started())).toMatchObject({ status: "empty", progress: 1, hasMore: false });
   });
 
-  it("completes on a results frame with progress 1 and still takes the total from a later done frame", () => {
-    const run = fold([{ type: "results", hotels: [hotel("a")], progress: 1 }], started());
-    expect(run.status).toBe("complete");
-    expect(reduceRun(run, { type: "done", totalCount: 5 })).toMatchObject({ status: "complete", totalCount: 5, hasMore: true });
+  it("keeps a stream run open after progress 1 until its done frame, so later frames still count", () => {
+    const run = fold([{ type: "results", hotels: [hotel("a")], progress: 1 }, { type: "results", hotels: [hotel("b")] }], started());
+    expect(run).toMatchObject({ status: "searching", progress: 1 });
+    expect(reduceRun(run, { type: "done", totalCount: 5 })).toMatchObject({ status: "complete", totalCount: 5, hasMore: true, lit: 2 });
+  });
+
+  it("keeps ignored filters until the next start, adding names from later pages", () => {
+    const run = fold(
+      [
+        { type: "page", page: page(["a"], { ignoredFilters: ["stars"] }) },
+        { type: "page", page: page(["a"], { ignoredFilters: [] }) },
+        { type: "page", page: page(["b"], { ignoredFilters: ["priceMax"], progress: 1 }) },
+        { type: "page", page: page(["c"], { ignoredFilters: ["name"] }), more: true },
+      ],
+      started(),
+    );
+    expect(run.ignoredFilters).toEqual(["stars", "priceMax", "name"]);
+    expect(reduceRun(run, { type: "start", at: 2 }).ignoredFilters).toEqual([]);
+  });
+
+  it("turns an empty run complete when Show more brings hotels, with no new completion", () => {
+    const empty = fold([{ type: "done", totalCount: 4 }], started());
+    expect(empty.status).toBe("empty");
+    const more = reduceRun(empty, { type: "page", page: page(["a"]), more: true });
+    expect(more).toMatchObject({ status: "complete", lit: 1 });
+    expect(completionEffects(empty, more)).toEqual({ cue: null, announcement: null, notice: null });
+  });
+
+  it("is no completion when the next run is another search", () => {
+    const a = started();
+    const b = { ...reduceRun(initialRun(), { type: "start", at: 9 }), status: "complete" as const, hotels: [hotel("x")], lit: 1 };
+    expect(completionEffects(a, b)).toEqual({ cue: null, announcement: null, notice: null });
   });
 
   it("completes a polled search on a page with progress 1, taking hasMore and ignored filters from the page", () => {
@@ -277,7 +305,10 @@ describe("properties", () => {
           if (next.status === "error") expect(fx.cue).toBeNull();
         }
         const last = runs.at(-1) as SearchRun;
-        expect(knocks).toBe(last.status === "complete" ? 1 : 0);
+        // A run that completes from searching knocks once; an empty run that Show more fills later does not.
+        const completedFromSearch = runs.some((r, i) => i > 0 && (runs[i - 1] as SearchRun).status === "searching" && r.status === "complete");
+        expect(knocks).toBe(completedFromSearch ? 1 : 0);
+        if (last.status === "complete" && !completedFromSearch) expect(runs.some((r) => r.status === "empty")).toBe(true);
         if (isTerminal(last.status)) expect(runs.filter((r) => r.status === "searching").length).toBeGreaterThan(0);
       }),
       { numRuns: 200 },
