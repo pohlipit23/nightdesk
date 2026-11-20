@@ -106,6 +106,13 @@ function lowestTotal(groups: readonly RoomGroup[]): Money | null {
   return low;
 }
 
+/** True for a failure the shared session state answers (a session that could not be made or renewed). */
+function isSessionCause(cause: unknown): boolean {
+  if (cause === null || cause === undefined) return false;
+  const kind = classifyApiError(cause).kind;
+  return kind === "turnstile" || kind === "cold_key";
+}
+
 const guestsOf = (rooms: SearchState["rooms"]): number => rooms.reduce((n, room) => n + room.adults + room.children.length, 0);
 
 /** A notice with its costume line (when it has one) and its plain meaning, and its way out. */
@@ -119,12 +126,17 @@ function Notice({ kind, text, children }: { kind: string; text: NoticeText; chil
 }
 
 
-/** What a reserve press left on the door besides the reducer's notice: a wait to show. */
+/**
+ * What a reserve press left on the door besides the reducer's notice: a wait to show. A rate limit carries
+ * its own number, so a second 429 starts a fresh countdown; a session wait keeps its place (and its count of
+ * Turnstile failures) across retries.
+ */
 type SessionKind = Exclude<ApiErrorKind, { kind: "other" | "rate_limited" }>;
 type Hold =
   | { kind: "too_many"; until: string | null }
-  | { kind: "limited"; retryAfter: number }
+  | { kind: "limited"; retryAfter: number; n: number }
   | { kind: "session"; session: SessionKind };
+let limitedCount = 0;
 
 /**
  * The context a search on this page found, for the history entry it replaced (its `searchId` never travels
@@ -135,7 +147,18 @@ interface Found {
   token: string;
 }
 
-let foundCount = 0;
+/** A token unique across page loads, so entries on both sides of a reload never share one. */
+function newDoorToken(): string {
+  const random = globalThis.crypto?.randomUUID?.bind(globalThis.crypto);
+  return `door-search-${random ? random() : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`}`;
+}
+
+/**
+ * The history entry each door-search token replaced. The replace is the same visit to the door, so the
+ * door stays mounted through it; any other entry is another visit and mounts a fresh door.
+ */
+const replacedEntries = new Map<string, string>();
+
 /** The token a replaced history entry carries; null for any other entry. */
 function foundTokenOf(state: unknown): string | null {
   try {
@@ -147,11 +170,16 @@ function foundTokenOf(state: unknown): string | null {
   }
 }
 
-export function RoomDoor({ ports }: { ports: DoorPorts }) {
+/**
+ * One visit to the door: `entry` names the history entry it was mounted for (`DoorRoute` remounts the door
+ * for every other entry), so nothing the guest did on one entry carries over to another.
+ */
+export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string }) {
   const { id: rawId } = useParams();
   const propertyId = rawId ?? "";
   const location = useLocation();
   const navigate = useNavigate();
+  const [entryId] = useState(() => entry ?? location.key);
   const today = localTodayIso();
   const nav = useMemo(() => readHotelNavState(location.state), [location.state]);
   const routeContext = useMemo(
@@ -164,32 +192,27 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
     return result.ok ? result.state : null;
   }, [location.search, today]);
 
-  // The history entry the page is on, and the one a running search started from.
-  const entryKey = useRef(location.key);
-  useLayoutEffect(() => {
-    entryKey.current = location.key;
-  }, [location.key]);
-  const searchEntry = useRef<string | null>(null);
-
   // A search this page ran: the context it found, handed back to the offers hook as the very same object,
   // so the hook sees one context and sends one rooms request for it.
   const [found, setFound] = useState<Found | null>(null);
   const foundNow = found !== null && foundTokenOf(location.state) === found.token ? found.ctx : null;
   const context = foundNow ?? routeContext;
+  // What the guest last asked Check rates for, so Change dates after an empty search starts from it. A
+  // search that finds the hotel retires it: from then on the context it found is the starting point.
+  const [draft, setDraft] = useState<Partial<SearchState> | null>(null);
 
   const onContext = useCallback(
     (ctx: SearchContext) => {
-      // The search ran for the entry the guest is still on; after a step to another entry it is dropped.
-      if (searchEntry.current !== null && searchEntry.current !== entryKey.current) return;
-      foundCount += 1;
-      const token = `door-search-${foundCount}`;
+      const token = newDoorToken();
+      replacedEntries.set(token, entryId);
       setFound({ ctx, token });
+      setDraft(null);
       // With a HotelNavState the search replaces its searchId and start; without one they stay in memory,
       // so "Back to the hall" never treats the page as reached from the hall (R05.7.3, R05.8.2).
       const state = nav === null ? { doorSearch: token } : { ...nav, searchId: ctx.searchId, searchStartedAt: ctx.startedAt, doorSearch: token };
       void navigate(contextHref(propertyId, ctx.state), { replace: true, state });
     },
-    [navigate, nav, propertyId],
+    [navigate, nav, propertyId, entryId],
   );
 
   const data = usePropertyData(propertyId, { api: ports.api });
@@ -207,8 +230,6 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
   const [page, dispatch] = useReducer(pageReducer, undefined, initialPageState);
   const [hold, setHold] = useState<Hold | null>(null);
   const [changingDates, setChangingDates] = useState(false);
-  // What the guest last asked Check rates for, so Change dates after an empty search starts from it.
-  const [draft, setDraft] = useState<Partial<SearchState> | null>(null);
   const [dialog, setDialog] = useState<{ photo: Photo | null; opener: HTMLElement | null }>({ photo: null, opener: null });
   const [failedRoomPhotos, setFailedRoomPhotos] = useState<ReadonlySet<string>>(() => new Set());
   const markHeight = useMarkHeight();
@@ -222,8 +243,11 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
       mounted.current = false;
     };
   }, []);
-  // The action a notice caused by the guest's own press takes focus on (design Error Handling).
-  const focusNotice = useRef<string | null>(null);
+  // The control that takes focus after the guest's own press replaced the one they pressed: a notice's
+  // action (design Error Handling) or the Check rates form opened by Change dates.
+  const focusNext = useRef<string | null>(null);
+  // A render with nothing else to change, so the focus above is applied.
+  const [, setRenders] = useState(0);
 
   const content = data.content.data;
   const contentFailed = data.content.status === "failed";
@@ -242,6 +266,31 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
 
   const walk = useWalkInGate(location.state);
 
+  // The pinned reserve bar's real height, for the page's scroll padding (door.css): a key or a control
+  // reached by Tab is scrolled clear of the bar however far its words wrap or the text is zoomed.
+  useEffect(() => {
+    const root = article.current;
+    const html = document.documentElement;
+    if (root === null || typeof ResizeObserver === "undefined") return;
+    const feet = root.querySelectorAll<HTMLElement>('[data-slot="door-panel"][data-kind="room"] > [data-area="foot"]');
+    const measure = () => {
+      let height = 0;
+      for (const foot of feet) height = Math.max(height, foot.getBoundingClientRect().height);
+      if (height > 0) html.style.setProperty("--door-foot-block", `${Math.ceil(height)}px`);
+      else html.style.removeProperty("--door-foot-block");
+    };
+    const observer = new ResizeObserver(measure);
+    for (const foot of feet) observer.observe(foot);
+    measure();
+    return () => observer.disconnect();
+  });
+  useEffect(
+    () => () => {
+      document.documentElement.style.removeProperty("--door-foot-block");
+    },
+    [],
+  );
+
   // The offers arrived, or were re-derived (expiry): the reducer opens the first bookable plate unless the
   // guest chose one, and drops a key that can no longer be taken. Expiry keeps the plate on show. Applied
   // while rendering (React's pattern for state that follows a prop), so no frame shows the wrong plate.
@@ -256,13 +305,25 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
   }
 
   useEffect(() => {
-    const target = focusNotice.current;
+    const target = focusNext.current;
     if (target === null) return;
-    focusNotice.current = null;
-    article.current?.querySelector<HTMLElement>(`[data-slot="door-notices"] ${target}`)?.focus();
+    focusNext.current = null;
+    article.current?.querySelector<HTMLElement>(target)?.focus();
   });
 
+  // Search again from an expired door: the struck plates, and the photograph on show, stay up while the
+  // refresh runs (R05.7.5). None of their keys can be taken, and the reserve bar waits for the new offers.
+  const [expiredGroups, setExpiredGroups] = useState<RoomGroup[] | null>(null);
+  const refreshStatus = offers.status === "searching" || offers.status === "loading";
+  if (offers.status === "expired" && offers.groups !== expiredGroups) setExpiredGroups(offers.groups);
+  else if (offers.status !== "expired" && !refreshStatus && expiredGroups !== null) setExpiredGroups(null);
+  const refreshing = refreshStatus && expiredGroups !== null;
+  const groupsNow = refreshing && expiredGroups !== null ? expiredGroups : offers.groups;
+
   const selected = page.selectedOfferId === null ? null : (offers.views.find((v) => v.offer.id === page.selectedOfferId) ?? null);
+  // A reserve wait lasts only while its key can still be sent: expiry or a new search retires it, and the
+  // guest is left with Search again instead (R05.7.3).
+  const reserveHold = (hold?.kind === "limited" || hold?.kind === "session") && selected?.selectable === true && offers.status === "ready" ? hold : null;
   const selectedRef = useRef(page.selectedOfferId);
   useLayoutEffect(() => {
     selectedRef.current = page.selectedOfferId;
@@ -282,9 +343,9 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
     // One stay request at a time for the whole door: every room panel has its own bar and Button.
     if (selected === null || context === null || reserving.current) return;
     const offerId = selected.offer.id;
-    const from = entryKey.current;
     dispatch({ type: "notice", notice: null });
-    setHold(null);
+    // A wait whose Try again sent this press stays up (and keeps its focus and its count) until the answer.
+    setHold((h) => (h?.kind === "too_many" ? null : h));
     reserving.current = true;
     setPending(true);
     let thrown: unknown = null;
@@ -300,13 +361,15 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
       reserving.current = false;
       if (mounted.current) setPending(false);
     }
-    // The guest has left the door, or stepped to another entry, while the request ran: nothing to apply.
-    if (!mounted.current || entryKey.current !== from) return;
+    // The guest has left the door (another entry is another door) while the request ran: nothing to apply.
+    // A search on this door that replaced the entry is the same visit, so a stay it made still opens.
+    if (!mounted.current) return;
     switch (outcome.kind) {
       case "created":
         await navigate(stayPagePath("ledger", outcome.stayId));
         return;
       case "taken":
+        setHold(null);
         // Only the key that was sent is cleared; a key the guest took since then stays in hand.
         if (selectedRef.current === offerId) dispatch({ type: "clear_selection" });
         dispatch({ type: "notice", notice: "taken" });
@@ -314,24 +377,28 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
         return;
       case "expired":
         // Also the answer when the stay's dates, party or currency differ from the signed search.
-        focusNotice.current = '[data-part="search-again"]';
+        setHold(null);
+        focusNext.current = '[data-slot="door-notices"] [data-part="search-again"]';
         offers.expireNow();
         return;
       case "limited":
-        focusNotice.current = '[data-part="reserve-wait"] [data-slot="button"]';
-        setHold({ kind: "limited", retryAfter: outcome.retryAfter });
+        limitedCount += 1;
+        focusNext.current = '[data-part="reserve-wait"] [data-slot="button"]';
+        setHold({ kind: "limited", retryAfter: outcome.retryAfter, n: limitedCount });
         return;
       case "too_many":
         setHold({ kind: "too_many", until: outcome.retryAfter > 0 ? clockTime.format(new Date(ports.clock.now() + outcome.retryAfter * 1000)) : null });
         return;
       case "failed": {
-        // A session that could not be made or renewed waits on the shared state, which retries the stay.
+        // A session that could not be made or renewed takes the whole page (design Error Handling); its
+        // Try again sends the stay again for the key still in hand.
         const kind = thrown === null ? null : classifyApiError(thrown);
         if (kind !== null && (kind.kind === "turnstile" || kind.kind === "cold_key")) {
-          focusNotice.current = '[data-part="reserve-wait"] [data-slot="button"]';
-          setHold({ kind: "session", session: kind });
+          focusNext.current = '[data-slot="door-wall"][data-kind="session"] [data-slot="button"]';
+          setHold((h) => (h?.kind === "session" && h.session.kind === kind.kind ? h : { kind: "session", session: kind }));
           return;
         }
+        setHold(null);
         dispatch({ type: "notice", notice: "reserve_failed" });
         return;
       }
@@ -364,15 +431,25 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
   const searchAgain = async (state?: Partial<SearchState>): Promise<void> => {
     dispatch({ type: "notice", notice: null });
     setHold(null);
-    searchEntry.current = entryKey.current;
     await nameSettled();
-    if (!mounted.current || searchEntry.current !== entryKey.current) return;
+    if (!mounted.current) return;
     const name = nameRef.current;
+    if (name.trim() === "") {
+      // Nothing names the hotel yet (its details failed or wait on a countdown): a search by name would
+      // find nothing. The form stays as it is, and focus goes to the details' own Try again.
+      focusNext.current = '[data-slot="door-notices"] :is([data-part="retry"], [data-slot="api-error"] [data-slot="button"])';
+      setRenders((n) => n + 1);
+      return;
+    }
     await offers.searchAgain(state === undefined ? { hotelName: name } : { hotelName: name, state });
   };
 
+  // Where Check rates starts: what the guest last asked for on this visit, else the search in force, else
+  // the keys in the URL.
+  const checkRatesStart: Partial<SearchState> = draft ?? (offers.status === "no_context" ? prefill : (context?.state ?? prefill));
+
   const onCheckRates = async (values: CheckRatesValues): Promise<void> => {
-    const state = { ...(draft ?? context?.state ?? prefill), ...values };
+    const state = { ...checkRatesStart, ...values };
     setDraft(state);
     setChangingDates(false);
     await searchAgain(state);
@@ -487,7 +564,7 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
             groupName={selected?.groupName ?? null}
             nights={nights}
             guests={guests}
-            disabled={offers.status !== "ready" || context === null || pending || hold?.kind === "limited" || hold?.kind === "session"}
+            disabled={offers.status !== "ready" || context === null || pending || reserveHold !== null}
             onReserve={onReserve}
           />
         </div>
@@ -505,12 +582,17 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
       .map((cause) => (cause === null ? null : classifyApiError(cause)))
       .find((k): k is SessionKind => k !== null && (k.kind === "turnstile" || k.kind === "cold_key")) ?? imagesSession;
   const [sessionKind, setSessionKind] = useState<SessionKind | null>(null);
-  const settling = data.content.status === "loading" || offers.status === "loading" || offers.status === "searching";
+  const settling =
+    data.content.status === "loading" || offers.status === "loading" || offers.status === "searching" || data.images.loadingNext;
   if (sessionNow !== null && sessionNow.kind !== sessionKind?.kind) setSessionKind(sessionNow);
   else if (sessionNow === null && sessionKind !== null && !settling) setSessionKind(null);
+  // Only the requests the session stopped are sent again; a section that loaded keeps what it has.
   const retrySession = () => {
-    data.images.retry();
-    return Promise.all([data.content.retry(), offers.reload()]).then(() => undefined);
+    const again: Promise<void>[] = [];
+    if (imagesSession !== null) data.images.retry();
+    if (isSessionCause(data.content.cause)) again.push(data.content.retry());
+    if (isSessionCause(offers.cause)) again.push(offers.reload());
+    return Promise.all(again).then(() => undefined);
   };
 
   // The notices above the plates (design Error Handling). They sit in one polite live region that is always
@@ -531,9 +613,10 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
     if (kind.kind === "rate_limited") waits.push(<ApiErrorState key="content-limited" kind={kind} onRetry={() => data.content.retry()} />);
   }
   if (offers.status === "expired") {
+    // Held while a stay request runs: its answer decides whether the guest leaves for the ledger.
     shown.push(
       <Notice key="expired" kind="expired" text={notices.expired}>
-        <Button data-part="search-again" onClick={() => searchAgain()}>
+        <Button data-part="search-again" disabled={pending} focusableWhenDisabled onClick={() => searchAgain()}>
           {actionsCopy.searchAgain}
         </Button>
       </Notice>,
@@ -549,12 +632,11 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
     const text: NoticeText = { costume: notices.tooManyStays.costume, plain: hold.until === null ? notices.tooManyStays.plain : tooManyStaysWait(hold.until) };
     shown.push(<Notice key="too-many" kind="too-many-stays" text={text} />);
   }
-  if (hold?.kind === "limited" || hold?.kind === "session") {
+  if (reserveHold?.kind === "limited") {
     // The wait's own Try again sends the stay again for the key still in hand (R05.6.5).
-    const kind: Exclude<ApiErrorKind, { kind: "other" }> = hold.kind === "limited" ? { kind: "rate_limited", retryAfter: hold.retryAfter } : hold.session;
     waits.push(
-      <div key="reserve-wait" data-part="reserve-wait">
-        <ApiErrorState kind={kind} onRetry={() => onReserve()} />
+      <div key={`reserve-wait-${reserveHold.n}`} data-part="reserve-wait">
+        <ApiErrorState kind={{ kind: "rate_limited", retryAfter: reserveHold.retryAfter }} onRetry={() => onReserve()} />
       </div>,
     );
   }
@@ -577,13 +659,20 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
   if (offers.status === "no_context" || (offers.status === "empty" && changingDates)) {
     instead = (
       <div data-slot="door-check">
-        <CheckRatesForm initial={draft ?? (offers.status === "no_context" ? prefill : (context?.state ?? prefill))} onSubmit={onCheckRates} today={today} />
+        <CheckRatesForm initial={checkRatesStart} onSubmit={onCheckRates} today={today} />
       </div>
     );
   } else if (offers.status === "empty") {
     outcome = (
       <Notice kind="empty" text={notices.empty}>
-        <Button data-part="change-dates" onClick={() => setChangingDates(true)}>
+        <Button
+          data-part="change-dates"
+          onClick={() => {
+            // The button goes with the notice: focus moves on to the form's first date field.
+            focusNext.current = '[data-slot="check-rates"] input';
+            setChangingDates(true);
+          }}
+        >
           {actionsCopy.changeDates}
         </Button>
       </Notice>
@@ -608,12 +697,17 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
     );
   }
 
-  const batches = revealBatches(offers.groups);
-  const revealed = batches.slice(0, page.revealedBatches).flat();
-  // Expiry can reorder the plates; the plate on show stays revealed, so its struck keys stay in view.
-  const openGroup = revealed.some((g) => g.key === page.tab) ? undefined : offers.groups.find((g) => g.key === page.tab);
-  const visibleGroups = openGroup === undefined ? revealed : [...revealed, openGroup];
-  const showTabs = (offers.status === "ready" || offers.status === "expired") && offers.groups.length > 0;
+  const batches = revealBatches(groupsNow);
+  // Expiry can reorder the plates; the plate on show stays revealed, so its struck keys stay in view. As
+  // many runs are shown as it takes to reach it, so the plates on show are always whole runs from the first
+  // and "Show more rooms" only ever adds plates after them.
+  const tabBatch = batches.findIndex((batch) => batch.some((g) => g.key === page.tab));
+  const shownBatches = Math.max(page.revealedBatches, tabBatch + 1);
+  const visibleGroups = batches.slice(0, shownBatches).flat();
+  const showMoreRooms = () => {
+    for (let n = page.revealedBatches; n <= shownBatches; n += 1) dispatch({ type: "show_more_rooms" });
+  };
+  const showTabs = (offers.status === "ready" || offers.status === "expired" || refreshing) && groupsNow.length > 0;
 
   let body: ReactNode;
   if (data.content.status === "not_found") {
@@ -632,16 +726,24 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
         <ApiErrorState kind={sessionKind} onRetry={retrySession} />
       </div>
     );
+  } else if (reserveHold?.kind === "session") {
+    // The stay could not get a session: the whole page waits, and its Try again sends the stay again for
+    // the key still in hand (the selection lives in the page state, so it survives the wait).
+    body = (
+      <div data-slot="door-wall" data-kind="session">
+        <ApiErrorState kind={reserveHold.session} onRetry={() => onReserve()} />
+      </div>
+    );
   } else if (showTabs) {
     body = (
       <div data-slot="door-wall">
         <RoomTabs
-          groups={offers.groups}
+          groups={groupsNow}
           visibleGroups={visibleGroups}
           tab={page.tab}
           onTab={(tab) => dispatch({ type: "tab", tab })}
-          hasMoreRooms={page.revealedBatches < batches.length}
-          onShowMoreRooms={() => dispatch({ type: "show_more_rooms" })}
+          hasMoreRooms={shownBatches < batches.length}
+          onShowMoreRooms={showMoreRooms}
           house={housePanel()}
           panel={roomPanel}
         />
@@ -672,8 +774,18 @@ export function RoomDoor({ ports }: { ports: DoorPorts }) {
   );
 }
 
+/**
+ * The door for the history entry the guest is on. Another hotel, or another entry for the same hotel, is
+ * another door: nothing the guest chose on one carries over. The entry a door search replaced (its token in
+ * `replacedEntries`) is the same visit, so that door stays mounted.
+ */
+export function DoorRoute({ ports }: { ports: DoorPorts }) {
+  const location = useLocation();
+  const token = foundTokenOf(location.state);
+  const entry = (token === null ? undefined : replacedEntries.get(token)) ?? location.key;
+  return <RoomDoor key={entry} entry={entry} ports={ports} />;
+}
+
 export default function PropertyPage() {
-  // Another hotel is another door: nothing the guest chose on one carries over to the next.
-  const { id } = useParams();
-  return <RoomDoor key={id} ports={defaultDoorPorts} />;
+  return <DoorRoute ports={defaultDoorPorts} />;
 }

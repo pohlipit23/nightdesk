@@ -1,14 +1,14 @@
 // The room door assembled (tasks.md 5.3): the page with stub ports, a memory router and an injected clock.
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Route, Routes, useParams } from "react-router";
+import { MemoryRouter, Route, Routes, useNavigate, useParams } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Offer, RoomsResponse } from "../../../shared/schemas/offer";
 import type { ImagesResponse, PropertyContent } from "../../../shared/schemas/property";
 import { SEARCH_LIFETIME_MS } from "../../../shared/search-lifetime";
 import { ApiClientError } from "../../lib/api/client";
 import type { FrightView } from "../../theme/fright";
-import { RoomDoor } from "./index";
+import { DoorRoute, RoomDoor } from "./index";
 import type { DoorPorts } from "./index";
 
 const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "still", motion: "full" } as FrightView }));
@@ -30,6 +30,7 @@ function iso(days: number): string {
 
 const QUERY = `?${new URLSearchParams({ loc: "nd-place-brindle", lt: "place_id", ln: "Brindle Bay", in: iso(20), out: iso(23), rooms: "2" })}`;
 const NAV = { v: 1, searchId: "s.e-1", searchStartedAt: NOW, hotelName: "Alder Quay Hotel", doorIndex: 0 };
+const PLACE = { id: "nd-place-brindle", type: "place_id" as const, name: "Brindle Bay" };
 
 function offer(id: string, amount: number, patch: Partial<Offer> = {}, room = { id: "r1", name: "Garden Twin" }): Offer {
   return {
@@ -350,6 +351,167 @@ describe("PropertyPage", () => {
     expect(await screen.findByText("Nothing is raked on this door")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Change dates" }));
     expect(screen.getByRole("heading", { name: "Check rates" })).toBeInTheDocument();
+  });
+
+  it("keeps the rate-limit wait up while its Try again sends the stay, and starts a fresh countdown on a second 429", async () => {
+    const user = userEvent.setup();
+    const limited = () => new ApiClientError({ code: "rate_limited", message: "x", correlationId: "t", retryAfter: 0 } as never, 429);
+    const second = deferred<{ stayId: string }>();
+    const createStay = vi.fn().mockRejectedValueOnce(limited()).mockReturnValueOnce(second.promise);
+    const { ports } = portsWith({ createStay });
+    renderDoor(ports);
+    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    const retry = await screen.findByRole("button", { name: "Try again" });
+    expect(retry).toHaveFocus();
+    await user.click(retry);
+    expect(createStay).toHaveBeenCalledTimes(2);
+    // The wait that sent the stay is still there, with its focus, while the answer is pending.
+    expect(screen.getByRole("button", { name: "Try again" })).toBe(retry);
+    expect(retry).toHaveFocus();
+    await act(async () => second.reject(limited()));
+    expect(await screen.findByRole("button", { name: "Try again" })).not.toBe(retry);
+  });
+
+  it("takes the whole page for a session the stay could not get, and its Try again sends the stay for the same key", async () => {
+    const user = userEvent.setup();
+    const createStay = vi.fn().mockRejectedValueOnce(new Error("turnstile_failed")).mockResolvedValueOnce({ stayId: "stay-2" });
+    const { ports } = portsWith({ createStay });
+    renderDoor(ports);
+    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    expect(await screen.findByRole("heading", { name: "The night clerk needs to see your face" })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect(retry).toHaveFocus();
+    await user.click(retry);
+    expect(createStay).toHaveBeenLastCalledWith(expect.objectContaining({ offerId: "o-garden" }));
+    expect(await screen.findByText("Ledger stay-2")).toBeInTheDocument();
+  });
+
+  it("retires a reserve wait once the offers expire, leaving Search again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let now = NOW;
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const createStay = vi.fn(() => Promise.reject(new ApiClientError({ code: "rate_limited", message: "x", correlationId: "t", retryAfter: 30 } as never, 429)));
+      const { ports } = portsWith({ createStay, clock: { now: () => now } });
+      renderDoor(ports);
+      await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+      await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+      expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
+      now = NOW + SEARCH_LIFETIME_MS + 1;
+      await act(async () => {
+        vi.advanceTimersByTime(SEARCH_LIFETIME_MS + 1);
+      });
+      expect(await screen.findByRole("button", { name: "Search again" })).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "The spirits are restless" })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("holds Search again while a stay request runs on an expired door", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let now = NOW;
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const stay = deferred<{ stayId: string }>();
+      const { ports } = portsWith({ createStay: vi.fn(() => stay.promise), clock: { now: () => now } });
+      renderDoor(ports);
+      await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+      await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+      now = NOW + SEARCH_LIFETIME_MS + 1;
+      await act(async () => {
+        vi.advanceTimersByTime(SEARCH_LIFETIME_MS + 1);
+      });
+      expect(await screen.findByRole("button", { name: "Search again" })).toHaveAttribute("aria-disabled", "true");
+      await act(async () => stay.resolve({ stayId: "late-but-made" }));
+      expect(await screen.findByText("Ledger late-but-made")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps the struck plates on show while Search again refreshes an expired door (R05.7.5)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      let now = NOW;
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const search = deferred<{ kind: "found"; searchId: string; startedAt: number; location: typeof PLACE }>();
+      const { ports } = portsWith({ runSearch: vi.fn(() => search.promise), clock: { now: () => now } });
+      renderDoor(ports);
+      const plate = await screen.findByRole("tab", { name: /^Garden Twin/ });
+      now = NOW + SEARCH_LIFETIME_MS + 1;
+      await act(async () => {
+        vi.advanceTimersByTime(SEARCH_LIFETIME_MS + 1);
+      });
+      await user.click(await screen.findByRole("button", { name: "Search again" }));
+      expect(screen.getByText("Checking the rooms")).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /^Garden Twin/ })).toBe(plate);
+      for (const option of screen.getAllByRole("option")) expect(option).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByRole("button", { name: "Take this key, reserve this room" })).toHaveAttribute("aria-disabled", "true");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("moves focus to the first date field when Change dates opens Check rates", async () => {
+    const user = userEvent.setup();
+    const { ports, api } = portsWith();
+    api.getRooms.mockReturnValue(Promise.resolve({ offers: [], boardLabels: {} }));
+    renderDoor(ports);
+    const change = await screen.findByRole("button", { name: "Change dates" });
+    change.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("heading", { name: "Check rates" })).toBeInTheDocument();
+    expect(document.activeElement?.closest('[data-slot="check-rates"]')).not.toBeNull();
+    expect(document.activeElement?.tagName).toBe("INPUT");
+  });
+
+  it("does not search by name while nothing names the hotel, and keeps the form", async () => {
+    const user = userEvent.setup();
+    const { ports, api } = portsWith();
+    api.getProperty.mockReturnValue(Promise.reject(apiError("internal", 500)));
+    renderDoor(ports, { search: QUERY });
+    await screen.findByText("Hotel details are unavailable right now");
+    await user.click(screen.getByRole("button", { name: "Check rates" }));
+    expect(ports.runSearch).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: "Check rates" })).toBeInTheDocument();
+    const notices = document.querySelector<HTMLElement>('[data-slot="door-notices"]')!;
+    expect(within(notices).getByRole("button", { name: "Try again" })).toHaveFocus();
+  });
+
+  it("mounts a fresh door for another history entry, but keeps it through its own search's replace", async () => {
+    const user = userEvent.setup();
+    const { ports } = portsWith({
+      runSearch: vi.fn(() => Promise.resolve({ kind: "found" as const, searchId: "s-door", startedAt: NOW, location: PLACE })),
+    });
+    function Nav() {
+      const navigate = useNavigate();
+      return (
+        <button type="button" onClick={() => void navigate(`/hotel/h1${QUERY}`)}>
+          Another entry
+        </button>
+      );
+    }
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/hotel/h1", search: QUERY }]}>
+        <Nav />
+        <Routes>
+          <Route path="/hotel/:id" element={<DoorRoute ports={ports} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Check rates" }));
+    // The search replaced the entry with its token: the same door, now with the rooms it found.
+    const plate = await screen.findByRole("tab", { name: /^Garden Twin/ });
+    await user.click(screen.getByRole("option", { name: /USD\s412\.37\stotal/ }));
+    expect(screen.getByRole("tab", { name: /^Garden Twin/ })).toBe(plate);
+    // Another entry for the same hotel is another visit: Check rates again, nothing chosen carried over.
+    await user.click(screen.getByRole("button", { name: "Another entry" }));
+    expect(await screen.findByRole("heading", { name: "Check rates" })).toBeInTheDocument();
+    expect(screen.queryByRole("tablist")).toBeNull();
   });
 
   it("says when offers exist but none can be booked", async () => {

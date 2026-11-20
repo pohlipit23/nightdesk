@@ -23,9 +23,10 @@
   color: var(--nd-bone);
 }
 
-/* The reserve bar is pinned to the foot of the viewport: a key reached by Tab is scrolled clear of it. */
+/* The reserve bar is pinned to the foot of the viewport: a key reached by Tab is scrolled clear of it.
+   The page measures the bar (--door-foot-block); until it has, three control rows are kept clear. */
 html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
-  scroll-padding-block-end: calc(var(--nd-space-8) * 3);
+  scroll-padding-block-end: calc(var(--door-foot-block, calc(var(--nd-space-8) * 3)) + var(--nd-space-3));
 }
 
 [data-slot="room-door"] :is(a[data-part="link"]) {
@@ -56,7 +57,7 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
 }
 
 /* Nothing to say: the live region stays in the tree but the notices take no room. */
-[data-slot="door-notices"]:not(:has(> [data-part="live"] > *, > [data-slot="api-error"])) {
+[data-slot="door-notices"]:not(:has(> [data-part="live"] > *, > [data-slot="api-error"], > [data-part="reserve-wait"])) {
   padding: 0;
 }
 
@@ -232,6 +233,16 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
 /* Pinned over the keys it needs a ground of its own; in place it lies on the door, as in the mock. */
 @container scroll-state(stuck: block-end) {
   [data-slot="reserve-bar"] {
+    background: var(--nd-ground-sunken);
+    box-shadow: var(--nd-shadow-up);
+    padding-inline: var(--nd-space-3);
+  }
+}
+
+/* A browser that cannot tell when the bar is pinned gives it its ground always, so it never lies
+   see-through over the keys. */
+@supports not (container-type: scroll-state) {
+  [data-slot="door-panel"][data-kind="room"] > [data-area="foot"] [data-slot="reserve-bar"] {
     background: var(--nd-ground-sunken);
     box-shadow: var(--nd-shadow-up);
     padding-inline: var(--nd-space-3);

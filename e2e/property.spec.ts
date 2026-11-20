@@ -210,6 +210,57 @@ for (const level of FRIGHT_LEVELS) {
   });
 }
 
+test.describe("the whole journey", () => {
+  test.use({ locale: "en-GB" });
+
+  /** "14/12/2026": the search door's date fields read day, month, year in en-GB. */
+  const typed = (days: number) => iso(days).split("-").reverse().join("/");
+
+  test("dusk: / -> Knock -> /results -> /hotel/:id -> Back to the hall -> in again -> take a key -> /ledger/:stayId", async ({ page }) => {
+    test.setTimeout(90_000);
+    await open(page, "dusk");
+    await page.goto("/");
+    await page.getByRole("combobox", { name: /destination/i }).click();
+    await page.keyboard.type("Bri");
+    await page.getByRole("option", { name: "Brindle Bay" }).click();
+    await page.getByRole("textbox", { name: "Check-in" }).click();
+    await page.keyboard.type(typed(20));
+    await page.keyboard.press("Enter");
+    await page.getByRole("textbox", { name: "Check-out" }).click();
+    await page.keyboard.type(typed(23));
+    await page.keyboard.press("Enter");
+    const knock = page.getByRole("button", { name: /search hotels/i });
+    await expect(knock).not.toHaveAttribute("aria-disabled", "true");
+    await knock.click();
+    await page.waitForURL(/\/results\?/);
+    const query = new URL(page.url()).search;
+    await expect(page.locator('[data-slot="brass-plate"]')).toContainText("hotels found", { timeout: 20_000 });
+
+    await hotelOption(page, 0).focus();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/hotel\//);
+    expect(new URL(page.url()).search).toBe(query);
+    await expect(page.locator('[data-slot="walk-in"]')).toHaveCount(0, { timeout: 3000 });
+    await expect(h1(page)).toBeFocused();
+    await expect(bookable(page).first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Back to the hall, back to results" }).click();
+    await page.waitForURL(/\/results\?/);
+    expect(new URL(page.url()).search).toBe(query);
+    await expect(hotelOption(page, 0)).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/hotel\//);
+    await expect(page.locator('[data-slot="walk-in"]')).toHaveCount(0, { timeout: 3000 });
+    await bookable(page).first().click();
+    const created = page.waitForResponse((r) => r.url().endsWith("/api/stays") && r.request().method() === "POST");
+    await reserveButton(page).click();
+    expect((await created).status()).toBe(201);
+    await page.waitForURL(/\/ledger\/[^/?#]+$/);
+    expect(await page.evaluate(() => (window.history.state as { usr?: unknown } | null)?.usr ?? null)).toBeNull();
+  });
+});
+
 test("reduced motion: no walk-in and nothing running on the room door", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "witching-hour");
