@@ -124,6 +124,20 @@ describe("getProperty", () => {
     expect(error).toBe(abort);
   });
 
+  it("passes an abort with a caller-chosen SyntaxError reason through unchanged", async () => {
+    const controller = new AbortController();
+    const reason = new SyntaxError("stop");
+    const fetchImpl = (async () => {
+      controller.abort(reason);
+      throw reason;
+    }) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl, getToken: async () => "tok", siteKey: "site" });
+    const error = await createPropertyApi(client.apiFetch)
+      .getProperty("nd-h-1001", controller.signal)
+      .catch((e: unknown) => e);
+    expect(error).toBe(reason);
+  });
+
   it("passes the abort signal to fetch", async () => {
     const { api, calls } = setup(ok(content));
     const controller = new AbortController();
@@ -178,6 +192,12 @@ describe("getRooms", () => {
     const { api, calls } = setup(ok(rooms));
     await api.getRooms("a+b/c=", "id&x=1", "US D");
     expect(calls[0]?.url).toBe("/api/search/a%2Bb%2Fc%3D/rooms?propertyId=id%26x%3D1&currency=US+D");
+  });
+
+  it("refuses a query value with a lone surrogate without a request", async () => {
+    const { api, calls } = setup(ok(rooms));
+    expect((await caught(api.getRooms("s.1", "nd\uD800", "USD"))).body.code).toBe("invalid_request");
+    expect(calls).toHaveLength(0);
   });
 
   it("passes search_expired through", async () => {

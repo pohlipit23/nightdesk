@@ -89,6 +89,10 @@ describe("addMoney and subtractMoney", () => {
     expect(() => addMoney(usd(Number.MIN_SAFE_INTEGER), usd(-1))).toThrow(RangeError);
   });
 
+  it("compare currency codes without case", () => {
+    expect(addMoney({ amount: 1, currency: "JPY" }, { amount: 2, currency: "jpy" })).toEqual({ amount: 3, currency: "JPY" });
+  });
+
   it("throw on a currency mismatch", () => {
     expect(() => addMoney(usd(1), { amount: 1, currency: "EUR" })).toThrow(RangeError);
     expect(() => subtractMoney(usd(1), { amount: 1, currency: "EUR" })).toThrow(/USD and EUR/);

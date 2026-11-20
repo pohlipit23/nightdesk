@@ -82,7 +82,10 @@ export function minorPart(m: Money): string | null {
 }
 
 function assertSameCurrency(a: Money, b: Money): void {
-  if (a.currency !== b.currency) throw new RangeError(`Currency mismatch: ${a.currency} and ${b.currency}`);
+  // Codes are compared without case ("usd" is USD); the result keeps the first operand's code.
+  if (a.currency.toUpperCase() !== b.currency.toUpperCase()) {
+    throw new RangeError(`Currency mismatch: ${a.currency} and ${b.currency}`);
+  }
 }
 
 // A sum outside the safe integers would be rounded silently; refuse it instead.

@@ -16,8 +16,12 @@ export type { ClosetBreakdownProps, CurseClauseProps, PriceBreakdown, TimelineSt
 
 // Offers as the page shows them (implemented in lane A: offer-view.ts, room-groups.ts).
 
-/** Why an offer is not Selectable. `blockedReasonOf` checks them in this order; the first match wins. */
-export type BlockedReason = "expired" | "no_terms" | "non_refundable" | "deadline_passed" | "no_free_window";
+/**
+ * Why an offer is not Selectable. `blockedReasonOf` checks them in this order (design.md "Selectability"),
+ * and the first match wins: `no_free_window` (no end to a free window) before `deadline_passed` (an end
+ * that is not after now, or cannot be read).
+ */
+export type BlockedReason = "expired" | "no_terms" | "non_refundable" | "no_free_window" | "deadline_passed";
 
 /** One offer as one key. */
 export interface OfferView {
@@ -39,7 +43,10 @@ export interface OfferView {
 
 /** Every offer whose rooms have the same `propertyRoomId` values in the same order (one room plate). */
 export interface RoomGroup {
-  /** `groupKeyOf(first offer)`. Never "house", which is the House_Tab value. */
+  /**
+   * `groupKeyOf(first offer)`. Must never equal the House_Tab value "house" (`tabsCopy.houseValue`), and
+   * different room id tuples must never give the same key, whatever characters the partner ids hold.
+   */
   key: string;
   /** Room names in `idx` order joined with " and ". */
   name: string;
@@ -74,8 +81,10 @@ export type NavState = HotelNavState;
 // Photographs.
 
 /**
- * One photograph of a Photo_Viewer, built from a `PropertyImage` (`src` = `md`, `fullSrc` = `lg ?? md`,
- * `thumbSrc` = `sm ?? md`) or from a room image URL (all three the same).
+ * One photograph of a Photo_Viewer, built from a `PropertyImage` or from a room image URL (all three the
+ * same). Every size of `PropertyImage.urls` is optional (the Worker sends `{ lg }` alone for a URL-only
+ * image), so: `src` = `md ?? lg ?? sm`, `fullSrc` = `lg ?? src`, `thumbSrc` = `sm ?? src`. An image with
+ * no URL at all is not a Photo.
  */
 export interface Photo {
   id: string;

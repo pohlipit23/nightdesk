@@ -46,8 +46,16 @@ export const ratedByFact = (rating: string, countText: string, count: number): s
   `Rated ${rating} by ${countText} ${count === 1 ? "guest" : "guests"}`;
 export const checkInFact = (time: string): string => `Check-in from ${time}`;
 export const checkOutFact = (time: string): string => `Check-out by ${time}`;
-/** "4 stars. 12 Harbour Street. Check-in from 15:00." Only the facts the content has; "" when none. */
-export const factsLine = (facts: readonly string[]): string => (facts.length === 0 ? "" : `${facts.join(". ")}.`);
+/**
+ * "4 stars. 12 Harbour Street. Check-in from 15:00." Only the facts the content has; "" when none. A fact
+ * that already ends a sentence ("12 Harbour St.") gets no second full stop.
+ */
+export const factsLine = (facts: readonly string[]): string =>
+  facts
+    .map((f) => f.trim())
+    .filter((f) => f !== "")
+    .map((f) => (/[.!?]$/.test(f) ? f : `${f}.`))
+    .join(" ");
 
 // Tabs and room plates.
 
@@ -113,6 +121,8 @@ export function blockedReasonText(reason: BlockedReason, deadline: string | null
 export const labelPhrases = {
   freeUntil: (deadline: string): string => `free cancellation until ${deadline}`,
   freeEnded: (deadline: string): string => `free cancellation ended ${deadline}`,
+  /** For a `deadline_passed` offer whose deadline could not be read: never states the raw value. */
+  deadlineUnconfirmed: "free cancellation deadline could not be confirmed",
   noFreeWindow: "no free cancellation",
   nonRefundable: "non-refundable",
   /** The last part of the label: "USD 412.37 total". */
@@ -186,10 +196,10 @@ export const KNOWN_DESCRIPTIONS: readonly { key: string; heading: string }[] = [
   { key: "amenities", heading: "Amenities" },
 ];
 
-/** The heading of any other description key, in sentence case: "know_before_you_go" and "knowBeforeYouGo" to "Know before you go". */
+/** The heading of any other description key, in sentence case ("Details" when no words remain): "know_before_you_go" and "knowBeforeYouGo" to "Know before you go". */
 export function descriptionHeading(key: string): string {
   const words = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim().replace(/\s+/g, " ").toLowerCase();
-  return words === "" ? key : words.charAt(0).toUpperCase() + words.slice(1);
+  return words === "" ? "Details" : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export const houseCopy = {
@@ -204,7 +214,7 @@ export const houseCopy = {
 export interface NoticeText {
   /** The themed line, shown first; null when the notice has none. */
   costume: string | null;
-  /** The plain meaning, also what the live region announces. */
+  /** The plain meaning. The live region announces the costume line (the fact) and then this line. */
   plain: string;
 }
 

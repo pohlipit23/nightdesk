@@ -73,13 +73,15 @@ describe("copy", () => {
   it("turns other description keys into sentence-case headings", () => {
     expect(copy.descriptionHeading("know_before_you_go")).toBe("Know before you go");
     expect(copy.descriptionHeading("spaAndWellness")).toBe("Spa and wellness");
-    expect(copy.descriptionHeading("__")).toBe("__");
+    expect(copy.descriptionHeading("__")).toBe("Details");
+    expect(copy.descriptionHeading(" ")).toBe("Details");
     expect(copy.KNOWN_DESCRIPTIONS.map((d) => d.heading)).toEqual(["Overview", "Rooms", "Dining", "Location", "Amenities"]);
   });
 
   it("states the facts line only from the facts given", () => {
     expect(copy.factsLine([copy.starsFact(4), copy.checkInFact("15:00")])).toBe("4 stars. Check-in from 15:00.");
     expect(copy.factsLine([])).toBe("");
+    expect(copy.factsLine(["12 Harbour St.", "Check-in from 15:00"])).toBe("12 Harbour St. Check-in from 15:00.");
     expect(copy.starsFact(1)).toBe("1 star");
   });
 });
