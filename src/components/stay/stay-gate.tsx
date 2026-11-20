@@ -118,7 +118,8 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
   const scene = useRef<HTMLDivElement>(null);
   const [busy, setBusy] = useState(false);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const [acceptError, setAcceptError] = useState<PriceAcceptError | null>(null);
+  // The last failed answer, with the quote it answered: it is shown only while that quote still waits.
+  const [acceptError, setAcceptError] = useState<{ key: string | null; error: PriceAcceptError } | null>(null);
   // After a refused accept and a fresh read: which quote was refused, and a counter so each read is announced.
   const [refused, setRefused] = useState<{ key: string | null; n: number }>({ key: null, n: 0 });
   const [afterAccept, setAfterAccept] = useState(0);
@@ -213,8 +214,9 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
     return (
       <Scene presentation={presentation}>
         <LoadFailed
-          // Only a rate limit needs a fresh notice per failure (its countdown); the others keep their own count.
-          key={error?.kind === "rate_limited" ? seen.n : "notice"}
+          // A rate limit needs a fresh notice per failure (its countdown); another kind of failure gets a fresh notice
+          // too, so focus moves to it and it is announced. A repeat of the same kind keeps its notice and its count.
+          key={error?.kind === "rate_limited" ? `rate_limited-${seen.n}` : (error?.kind ?? "other")}
           kind={error ?? { kind: "other" }}
           onRetry={() => {
             setSettleReads(0);
@@ -255,8 +257,13 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
         const id = failures.current;
         if (classifyApiError(err).kind === "rate_limited") {
           const seconds = stayRetryAfter(err, DEFAULT_RETRY_AFTER_SEC);
-          setAcceptError({ id, kind: "rate_limited", until: d.now() + seconds * 1000, seconds });
-        } else setAcceptError({ id, kind: "quiet" });
+          setAcceptError({ key, error: { id, kind: "rate_limited", until: d.now() + seconds * 1000, seconds } });
+          return;
+        }
+        // The answer may have been saved before its reply was lost: read the stay first, so the gate routes by what
+        // the desk holds. Only a stay still asking the same quote is told the answer did not go through.
+        setAcceptError({ key, error: { id, kind: "quiet" } });
+        await refresh();
       }
     });
   };
@@ -266,7 +273,7 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
   // An answer refused because the stay moved on, read again and still asking the same quote: the answer did not go
   // through. Said visibly on whichever surface is in front (dialog or banner), so the guest can answer again.
   const staleRefusal: PriceAcceptError | null = refused.n > 0 && refused.key === key ? { id: -refused.n, kind: "quiet" } : null;
-  const shownError = acceptError ?? staleRefusal;
+  const shownError = (acceptError !== null && acceptError.key === key ? acceptError.error : null) ?? staleRefusal;
 
   const gate: StayGateApi = { view, apply, refresh, run, busy, locked, lockNoteId, now: d.now };
 

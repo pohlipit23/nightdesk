@@ -44,8 +44,11 @@ describe("field helpers", () => {
     const keyed = typed.slice(0, 2);
     expect(contactEmail(keyed, { values: { email_opt_in: "yes", booking_email: "bram@example.test" } })).toBe("bram@example.test");
     expect(contactEmail(keyed.slice(0, 1), { values: { email_opt_in: "ada@example.test" } })).toBeNull();
-    // A text field keyed as email that holds no address gives none.
+    // A text field keyed as email that holds no address gives none; one the strict rule would refuse still shows.
     expect(contactEmail(keyed, { values: { booking_email: "not an address" } })).toBeNull();
+    expect(contactEmail(keyed, { values: { booking_email: "o'connor@example.test" } })).toBe("o'connor@example.test");
+    const joined: FieldDef[] = [{ key: "emailaddress", label: "Email", scope: "contact", required: true, type: "text" }];
+    expect(contactEmail(joined, { values: { emailaddress: "ada@example.test" } })).toBe("ada@example.test");
   });
 
   it("has no contact email before fields and contact exist, or when the value is missing", () => {

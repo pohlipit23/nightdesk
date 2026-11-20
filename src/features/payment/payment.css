@@ -170,6 +170,14 @@
   background: var(--nd-veil);
 }
 
+/* While the price banner is pinned on a wide screen, the fare sits below it, as the ledger's summary does
+   (stay.css); on a short or narrow screen the banner scrolls with the page. */
+@media (width >= 45rem) and (height >= 40rem) {
+  [data-slot="stay-scene"]:has([data-slot="price-shift-banner"]) [data-slot="payment-page"] [data-part="fare"] {
+    top: calc(var(--nd-space-8) * 2 + var(--nd-space-5));
+  }
+}
+
 [data-slot="payment-page"] [data-part="foot"] {
   display: grid;
   gap: var(--nd-space-2);

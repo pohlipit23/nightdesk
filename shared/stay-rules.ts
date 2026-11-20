@@ -91,22 +91,19 @@ export function isEnvelopeErrorKey(key: string): boolean {
 // inner hyphens. A fixed, documented pattern, not a full RFC 5322 parser. Length is checked before the pattern.
 const EMAIL_PATTERN =
   /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
-/** True for a value the email rule accepts. */
-export function isEmailAddress(value: string): boolean {
-  return value.length <= EMAIL_MAX && EMAIL_PATTERN.test(value);
-}
 
-// A key that names an email address ("email", "email_address", "contact_email"), not one about email ("email_opt_in").
-const EMAIL_KEY = /^(?:[a-z0-9]+_)*e_?mail(?:_address)?$/;
+// A key that names an email address ("email", "email_address", "emailaddress", "contact_email"), not one about
+// email ("email_opt_in").
+const EMAIL_KEY = /^(?:[a-z0-9]+_)*e_?mail(?:_?address)?$/;
 
 /**
  * The contact field that holds the booking contact's email address, from the normalized fields: the first contact
  * field typed `email` (the known `email` key, or a partner key whose data_type says email), else the first contact
  * field whose key names an email address. Null when the form asks for none.
  */
-export function contactEmailKey(fields: readonly FieldDef[]): string | null {
+export function contactEmailField(fields: readonly FieldDef[]): FieldDef | null {
   const contact = fields.filter((f) => f.scope === "contact");
-  return (contact.find((f) => f.type === "email") ?? contact.find((f) => EMAIL_KEY.test(f.key)))?.key ?? null;
+  return contact.find((f) => f.type === "email") ?? contact.find((f) => EMAIL_KEY.test(f.key)) ?? null;
 }
 
 const PHONE_PATTERN = /^\+?\d+$/;
@@ -133,7 +130,7 @@ function typeRule(field: FieldDef, value: string, ctx: RuleContext): string | nu
   if (NAME_KEYS.includes(field.key) && (value.length < NAME_MIN || value.length > NAME_MAX)) return MESSAGES.name(label);
   switch (field.type) {
     case "email":
-      return isEmailAddress(value) ? null : MESSAGES.email();
+      return value.length <= EMAIL_MAX && EMAIL_PATTERN.test(value) ? null : MESSAGES.email();
     case "tel": {
       // Only spaces and hyphens are separators; tabs and line breaks are not.
       const digits = value.replace(/[ -]/g, "");

@@ -189,8 +189,8 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
         </div>
 
         <div data-part="fare">
-          {/* On a narrow screen the fare's foot is a bar pinned to the bottom edge; its heading is then for screen readers. */}
-          <h2 data-part="k" className="max-md:sr-only">
+          {/* Below 45rem (the layout's breakpoint) the fare's foot is a bar pinned to the bottom edge; its heading is then for screen readers. */}
+          <h2 data-part="k" className="max-[45rem]:sr-only">
             {copy.pay.heading} <small>{copy.pay.sub}</small>
           </h2>
           <div data-part="foot">

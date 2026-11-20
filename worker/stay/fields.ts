@@ -1,18 +1,23 @@
 // FieldDef helpers shared by the stay service and the partner body builders: which keys a scope asks for, which are
 // required, and the value map cut down to exactly those keys (R06.5.6).
 import { RESERVED_TRAVELER_KEYS, type Contact, type FieldDef, type FieldScope } from "../../shared/schemas/stay";
-import { contactEmailKey, isEmailAddress } from "../../shared/stay-rules";
+import { contactEmailField } from "../../shared/stay-rules";
+
+// Something at something: the display check for a text field keyed as an email, whose value only passed the text
+// rules (an address the strict email rule would refuse, such as o'connor@example.com, still shows).
+const LOOKS_LIKE_ADDRESS = /^[^\s@]+@[^\s@]+$/;
 
 /**
  * The saved contact's email address for the view: the value of the contact field the normalized options mark as the
- * email (by type, else by key), when it holds an address. Null with no fields, no contact or no such value.
+ * email (by type, else by key). A field typed email passed the email rule when it was saved; a text field keyed as an
+ * email shows only a value that looks like an address. Null with no fields, no contact or no such value.
  */
 export function contactEmail(fields: readonly FieldDef[] | null, contact: Contact | null): string | null {
   if (fields === null || contact === null) return null;
-  const key = contactEmailKey(fields);
-  const value = key === null || !Object.hasOwn(contact.values, key) ? undefined : contact.values[key];
-  // Saved values are trimmed; the email rule refuses any space, so an address is returned exactly as stored.
-  return typeof value === "string" && isEmailAddress(value) ? value : null;
+  const field = contactEmailField(fields);
+  const value = field === null || !Object.hasOwn(contact.values, field.key) ? undefined : contact.values[field.key];
+  if (typeof value !== "string" || value.length === 0) return null;
+  return field?.type === "email" || LOOKS_LIKE_ADDRESS.test(value) ? value : null;
 }
 
 /** The fields of one scope, in order. Traveler envelope keys are never fields. */

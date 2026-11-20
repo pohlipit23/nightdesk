@@ -155,6 +155,43 @@ describe("PaymentRoute inside StayGate (task 8.4)", () => {
     expect(pay).toHaveAttribute("aria-disabled", "true");
   });
 
+  it("an answer saved before its reply was lost: the re-read shows the payment page, with no failure", async () => {
+    const getStay = vi
+      .fn<() => Promise<StayView>>()
+      .mockResolvedValueOnce(priceChanged("ready_for_payment"))
+      .mockResolvedValue(ready({ total: usd(51000), acknowledgedTotal: usd(51000) }));
+    open(getStay, manualClock(), () => Promise.reject(new TypeError("Failed to fetch")));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept new price" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(getStay).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Pay the ferryman, pay USD 510 and book" })).toBeInTheDocument();
+    expect(screen.queryByText(/was not accepted/)).not.toBeInTheDocument();
+  });
+
+  it("an answer lost with the quote still waiting: the re-read keeps the dialog and says it did not go through", async () => {
+    const getStay = vi.fn(() => Promise.resolve(priceChanged("ready_for_payment")));
+    open(getStay, manualClock(), () => Promise.reject(new TypeError("Failed to fetch")));
+    const dialog = await screen.findByRole("alertdialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Accept new price" }));
+    const said = await within(screen.getByRole("alertdialog")).findAllByText("The line went quiet. The new price was not accepted - try again.");
+    expect(said.length).toBeGreaterThan(0);
+    expect(getStay).toHaveBeenCalledTimes(2);
+  });
+
+  it("a retry that fails another way moves focus to the new notice", async () => {
+    const getStay = vi
+      .fn<() => Promise<StayView>>()
+      .mockRejectedValueOnce(apiError(403, "session_rejected"))
+      .mockRejectedValue(apiError(500, "internal"));
+    open(getStay);
+    const region = await screen.findByRole("region", { name: "Your stay could not be read" });
+    await waitFor(() => expect(region).toHaveFocus());
+    await userEvent.click(within(region).getByRole("button"));
+    const next = await screen.findByRole("heading", { name: /^Something at the desk went wrong/ });
+    await waitFor(() => expect(next.closest("section")).toHaveFocus());
+  });
+
   it("a price change found before prebook goes to the ledger", async () => {
     const { router } = open(() => Promise.resolve(priceChanged("held")));
     await screen.findByRole("heading", { name: "Ledger" });

@@ -37,9 +37,12 @@ export const TRIAL_ROOMS: Readonly<Record<string, string>> = {
 export const SIZES = { wide: { width: 1440, height: 900 }, narrow: { width: 390, height: 844 } } as const;
 export type Size = keyof typeof SIZES;
 
+// One reading of the clock for the whole run, so a pair of dates never straddles local midnight.
+const TODAY = new Date();
+
 /** A local calendar date `days` from today. */
 export function iso(days: number): string {
-  const d = new Date();
+  const d = new Date(TODAY);
   d.setDate(d.getDate() + days);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -80,6 +83,9 @@ export interface View {
 
 /** A fresh client address (POST /api/session is limited per IP), the Turnstile stub, test images, the fright level. */
 export async function open(page: Page, level: FrightLevel, size: Size = "wide") {
+  // A reused local server may not be in fixture mode; these suites must never reach the live partner.
+  const health = (await (await page.request.get("/api/health")).json()) as { fixtureMode?: boolean };
+  expect(health.fixtureMode, "the e2e server must run in fixture mode").toBe(true);
   const [a, b, c] = randomBytes(3);
   await page.setViewportSize(SIZES[size]);
   // On the context, so the stay API calls made with page.request carry it too.
@@ -241,9 +247,11 @@ export async function takeKey(page: Page, offerId: string): Promise<string> {
   const key = page.getByRole("tabpanel").locator('[data-slot="listbox-item"][data-part="key"]:not([aria-disabled="true"])').first();
   await key.click();
   await expect(key.locator('[data-part="state"]')).toHaveText("in your hand");
-  const created = page.waitForResponse((r) => r.url().endsWith("/api/stays") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Take this key, reserve this room" }).click();
-  expect((await created).status()).toBe(201);
+  const [created] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/stays") && r.request().method() === "POST"),
+    page.getByRole("button", { name: "Take this key, reserve this room" }).click(),
+  ]);
+  expect(created.status()).toBe(201);
   await page.waitForURL(/\/ledger\/[^/?#]+$/);
   return decodeURIComponent(new URL(page.url()).pathname.split("/").pop() ?? "");
 }
