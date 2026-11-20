@@ -34,6 +34,8 @@ const LATEST_OFFSET_MINUTES = -12 * 60;
 interface Parsed extends PartnerTime {
   second: number;
   millisecond: number;
+  /** Fraction digits after the millisecond, trailing zeros removed ("" when none). */
+  subMillisecond: string;
   /** Minutes east of UTC; null without a zone. */
   offsetMinutes: number | null;
 }
@@ -64,13 +66,15 @@ function parse(raw: string): Parsed | null {
   if (!m) return null;
   const [year, month, day, hour, minute] = [m[1], m[2], m[3], m[4], m[5]].map(Number) as [number, number, number, number, number];
   const second = m[6] === undefined ? 0 : Number(m[6]);
-  // Fractions beyond milliseconds are dropped, as Date.parse does.
+  // Fractions beyond milliseconds are dropped from the instant, as Date.parse does, and kept apart for
+  // ordering two times inside the same millisecond.
   const millisecond = m[7] === undefined ? 0 : Number(m[7].slice(0, 3).padEnd(3, "0"));
+  const subMillisecond = m[7] === undefined ? "" : m[7].slice(3).replace(/0+$/, "");
   if (month < 1 || month > 12 || day < 1 || day > daysInMonth(year, month)) return null;
   if (hour > 23 || minute > 59 || second > 59) return null;
   const zone = parseZone(m[8]);
   if (zone === null) return null;
-  return { year, month, day, hour, minute, second, millisecond, ...zone };
+  return { year, month, day, hour, minute, second, millisecond, subMillisecond, ...zone };
 }
 
 /** The fields as written, with no `Date` conversion; null when the string is not an ISO-like timestamp. */
@@ -138,15 +142,32 @@ export function partnerInstantRange(raw: string): { earliest: number; latest: nu
   };
 }
 
+/** Compares two fraction digit strings after the millisecond ("" is zero). */
+function compareFraction(a: string, b: string): number {
+  const width = Math.max(a.length, b.length);
+  const pa = a.padEnd(width, "0");
+  const pb = b.padEnd(width, "0");
+  if (pa === pb) return 0;
+  return pa < pb ? -1 : 1;
+}
+
 /**
- * True when `a` is certainly at or after `b`. Two strings with offsets compare as instants; two without
- * compare their digits (same unknown zone); a mix is certain only when every reading of `a` is at or
- * after every reading of `b`. False when either cannot be read.
+ * True when `a` is certainly at or after `b`. Two strings with offsets compare as instants, to the last
+ * fraction digit sent. A string without an offset may mean any instant of its range, and wall times of one
+ * zone are not ordered across a daylight saving change, so it is certain only when every reading of `a` is
+ * at or after every reading of `b`, or when both are the same string. False when either cannot be read.
  */
 export function certainlyNotBefore(a: string, b: string): boolean {
+  const pa = parse(a);
+  const pb = parse(b);
+  if (pa === null || pb === null) return false;
+  if (a.trim() === b.trim()) return true;
   const ra = partnerInstantRange(a);
   const rb = partnerInstantRange(b);
   if (ra === null || rb === null) return false;
-  if (ra.zoned === rb.zoned) return ra.earliest >= rb.earliest;
+  if (ra.zoned && rb.zoned) {
+    if (ra.earliest !== rb.earliest) return ra.earliest > rb.earliest;
+    return compareFraction(pa.subMillisecond, pb.subMillisecond) >= 0;
+  }
   return ra.earliest >= rb.latest;
 }

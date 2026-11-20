@@ -4,7 +4,7 @@
 import { formatMoney } from "./money";
 import { offerTermsCopy } from "./offer-terms";
 import type { TimelineStep } from "./offer-terms";
-import { certainlyNotBefore, formatPartnerTime, partnerInstant } from "./partner-time";
+import { certainlyNotBefore, formatPartnerTime, partnerInstant, partnerInstantRange } from "./partner-time";
 import type { CancellationStep, Offer } from "./schemas/offer";
 
 /** A start time that cannot be read sorts after every one that can. */
@@ -21,31 +21,62 @@ function compare(a: number, b: number): number {
   return a < b ? -1 : 1;
 }
 
+type Terms = Pick<Offer, "freeCancellationDeadline" | "cancellations">;
+
 /**
- * The end of the free cancellation window, as the partner sent it: `freeCancellationDeadline` when present;
- * else the `to` of a zero-fee entry with an end that certainly starts no later than any other entry
- * (R05.5.2), and whose end no paid entry certainly falls inside (so the window never claims a free period
- * the partner also charges for); else null (no free window). The first such entry in arrival order wins.
- * "Certainly" matters for times without an offset, whose zone is unknown (`certainlyNotBefore`).
+ * The end of the free cancellation window, as the partner sent it: `freeCancellationDeadline` whenever it
+ * is not null (even when it cannot be read: a deadline that was sent is never replaced by a guess); else
+ * the `to` of a zero-fee entry whose interval reads in order (`to` not before `from`), that certainly starts
+ * no later than any other entry (R05.5.2), and whose end no paid entry certainly falls inside (so the
+ * window never claims a free period the partner also charges for); else null (no free window). The first
+ * such entry in arrival order wins. "Certainly" matters for times without an offset (`certainlyNotBefore`).
  */
-export function freeWindowEnd(offer: Pick<Offer, "freeCancellationDeadline" | "cancellations">): string | null {
-  if (!isBlank(offer.freeCancellationDeadline)) return offer.freeCancellationDeadline;
+export function freeWindowEnd(offer: Terms): string | null {
+  if (offer.freeCancellationDeadline !== null) return offer.freeCancellationDeadline;
   const entries = offer.cancellations;
   const paid = entries.filter((e) => e.fee.amount > 0);
   const free = entries.find(
     (f) =>
       f.fee.amount === 0 &&
       f.to !== null &&
-      !isBlank(f.to) &&
+      certainlyNotBefore(f.to, f.from) &&
       entries.every((e) => e === f || certainlyNotBefore(e.from, f.from)) &&
       paid.every((p) => certainlyNotBefore(p.from, f.to as string)),
   );
   return free === undefined ? null : free.to;
 }
 
+/**
+ * Where the free window stands at `nowMs`, for the selection gate and the key's words (one source, so they
+ * never disagree):
+ * - `none`: the offer has no free window.
+ * - `open`: it certainly ends after now (for a time without an offset, even at its earliest reading).
+ * - `ended`: it certainly ended (for a time without an offset, even at its latest reading).
+ * - `unconfirmed`: the end cannot be read, its readings straddle now, or a paid entry may start before it
+ *   (contradictory terms). Treated as not bookable, and never described as open or ended.
+ */
+export type FreeWindowStatus =
+  | { kind: "none" }
+  | { kind: "open"; end: string }
+  | { kind: "ended"; end: string }
+  | { kind: "unconfirmed"; end: string };
+
+export function freeWindowStatus(offer: Terms, nowMs: number): FreeWindowStatus {
+  const end = freeWindowEnd(offer);
+  if (end === null) return { kind: "none" };
+  const range = partnerInstantRange(end);
+  if (range === null) return { kind: "unconfirmed", end };
+  if (range.latest <= nowMs) return { kind: "ended", end };
+  const contradicted = offer.cancellations.some((e) => e.fee.amount > 0 && !certainlyNotBefore(e.from, end));
+  if (contradicted || !(range.earliest > nowMs)) return { kind: "unconfirmed", end };
+  return { kind: "open", end };
+}
+
 let clampLogged = false;
 
 function clampFee(fee: CancellationStep["fee"], total: Offer["total"]): CancellationStep["fee"] {
+  // A negative total is not a price; it caps nothing.
+  if (total.amount < 0) return fee;
   if (fee.currency.toUpperCase() !== total.currency.toUpperCase() || fee.amount <= total.amount) return fee;
   // The partner should never charge more than the stay to cancel it; show at most the total.
   if (!clampLogged) {
@@ -65,7 +96,8 @@ export function toTimeline(offer: Pick<Offer, "freeCancellationDeadline" | "canc
   const copy = offerTermsCopy.curseClause;
   const steps: TimelineStep[] = [];
   const end = freeWindowEnd(offer);
-  if (end !== null) {
+  // A blank deadline says nothing to show; the offer is still blocked (`freeWindowStatus`).
+  if (end !== null && !isBlank(end)) {
     steps.push({ kind: "free", from: null, to: end, fee: null, text: copy.freeUntil(formatPartnerTime(end)) });
   }
   const fees = offer.cancellations

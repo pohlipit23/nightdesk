@@ -68,6 +68,12 @@ describe("perNightAverage", () => {
     expect(perNightAverage(usd(900), 0)).toEqual(usd(900));
     expect(perNightAverage(usd(900), Number.NaN)).toEqual(usd(900));
   });
+
+  it("stays exact at the ends of the safe integers, negative totals included", () => {
+    expect(perNightAverage(usd(-Number.MAX_SAFE_INTEGER), 3)).toEqual(usd(-3002399751580330));
+    expect(perNightAverage(usd(Number.MAX_SAFE_INTEGER), 2)).toEqual(usd(4503599627370496));
+    expect(perNightAverage(usd(-5), 2)).toEqual(usd(-2));
+  });
 });
 
 describe("breakDown", () => {

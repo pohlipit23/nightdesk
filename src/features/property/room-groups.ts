@@ -3,7 +3,7 @@
 import { formatMoney } from "../../../shared/money";
 import type { Money } from "../../../shared/money";
 import type { Offer } from "../../../shared/schemas/offer";
-import { plateFrom, sleepsText, tabsCopy } from "./copy";
+import { keyLabel, plateFrom, sleepsText, tabsCopy } from "./copy";
 import { roomsInOrder } from "./offer-view";
 import type { OfferView, RoomGroup } from "./types";
 
@@ -39,6 +39,18 @@ function lowest(views: readonly OfferView[]): Money | null {
 }
 
 /**
+ * A key named after its plate (R05.3.2): offers of one room id may carry different room names, and the
+ * plate shows the first one. The label's first part is the key's own group name (`offerLabel`), so it is
+ * swapped for the plate's; the board, beds, terms and total stay the key's own.
+ */
+function withGroupName(view: OfferView, name: string): OfferView {
+  if (view.groupName === name) return view;
+  const prefix = `${view.groupName}, `;
+  const rest = view.groupName !== "" && view.label.startsWith(prefix) ? view.label.slice(prefix.length) : view.label;
+  return { ...view, groupName: name, label: keyLabel([name, rest]) };
+}
+
+/**
  * Buckets the keys by `groupKeyOf` (P05.4, P05.7). Each group keeps its first offer's rooms in `idx` order,
  * lists its keys by total ascending (ties in arrival order), and has `fromTotal`, the lowest Selectable
  * total. Groups are ordered by `fromTotal` ascending with groups that have none last; ties go to the lower
@@ -59,10 +71,11 @@ export function groupOffers(views: OfferView[]): RoomGroup[] {
     const occupancies = rooms.map((r) => r.occupancy);
     const known = occupancies.every((o): o is number => o !== null && Number.isInteger(o) && o >= 1);
     const occupancy = rooms.length > 0 && known ? occupancies.reduce<number>((a, b) => a + (b ?? 0), 0) : null;
-    const offers = [...bucket].sort((a, b) => a.offer.total.amount - b.offer.total.amount);
+    const name = first.groupName;
+    const offers = bucket.map((v) => withGroupName(v, name)).sort((a, b) => a.offer.total.amount - b.offer.total.amount);
     return {
       key,
-      name: first.groupName,
+      name,
       rooms,
       occupancy,
       images: [...new Set(rooms.flatMap((r) => r.images))],

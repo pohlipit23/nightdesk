@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { freeWindowEnd, toTimeline } from "./cancellation-timeline";
+import { freeWindowEnd, freeWindowStatus, toTimeline } from "./cancellation-timeline";
 import { formatMoney } from "./money";
 import type { Money } from "./money";
 import { formatPartnerTime, partnerInstant } from "./partner-time";
@@ -94,6 +94,34 @@ describe("freeWindowEnd", () => {
         ],
       }),
     ).toBeNull();
+  });
+
+  it("claims no window from a zero-fee entry that ends before it starts or cannot be read", () => {
+    const one = (from: string, to: string) => ({ freeCancellationDeadline: null, cancellations: [{ from, to, fee: usd(0) }] });
+    expect(freeWindowEnd(one("2026-12-10T00:00:00Z", "2026-12-08T00:00:00Z"))).toBeNull();
+    expect(freeWindowEnd(one("2026-12-01T00:00:00Z", "soon"))).toBeNull();
+  });
+
+  it("keeps a deadline that was sent, even one it cannot read", () => {
+    expect(freeWindowEnd({ freeCancellationDeadline: "", cancellations: FIXTURE_OFFER_1.cancellations })).toBe("");
+  });
+});
+
+describe("freeWindowStatus", () => {
+  const now = Date.UTC(2026, 10, 20);
+  it("is open, ended, unconfirmed or none", () => {
+    expect(freeWindowStatus(FIXTURE_OFFER_1, now)).toEqual({ kind: "open", end: "2026-12-08T18:00:00Z" });
+    expect(freeWindowStatus(FIXTURE_OFFER_1, Date.UTC(2026, 11, 8, 18))).toEqual({ kind: "ended", end: "2026-12-08T18:00:00Z" });
+    expect(freeWindowStatus({ freeCancellationDeadline: "soon", cancellations: [] }, now).kind).toBe("unconfirmed");
+    expect(freeWindowStatus({ freeCancellationDeadline: null, cancellations: [] }, now).kind).toBe("none");
+  });
+
+  it("is unconfirmed when a paid entry may start before the deadline", () => {
+    const contradicted = {
+      freeCancellationDeadline: "2026-12-10T00:00:00Z",
+      cancellations: [{ from: "2026-12-08T00:00:00Z", to: null, fee: usd(100) }],
+    };
+    expect(freeWindowStatus(contradicted, now).kind).toBe("unconfirmed");
   });
 });
 
@@ -192,6 +220,19 @@ describe("toTimeline", () => {
 
   it("is empty when the offer has no terms", () => {
     expect(toTimeline({ total: usd(1000), freeCancellationDeadline: null, cancellations: [] })).toEqual([]);
+  });
+
+  it("shows no free step for a blank deadline", () => {
+    expect(toTimeline({ total: usd(1000), freeCancellationDeadline: " ", cancellations: [] })).toEqual([]);
+  });
+
+  it("caps nothing with a negative total", () => {
+    const steps = toTimeline({
+      total: usd(-500),
+      freeCancellationDeadline: null,
+      cancellations: [{ from: "2026-12-08T18:00:00Z", to: null, fee: usd(1000) }],
+    });
+    expect(steps[0]?.fee).toEqual(usd(1000));
   });
 });
 

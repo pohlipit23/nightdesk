@@ -103,6 +103,11 @@ describe("partnerInstantRange and certainlyNotBefore", () => {
   it("is certain only when every reading agrees", () => {
     expect(certainlyNotBefore("2026-12-08T18:00:00Z", "2026-12-08T18:00:00+00:00")).toBe(true);
     expect(certainlyNotBefore("2026-12-08T18:00:00", "2026-12-08T18:00:00")).toBe(true);
+    // Two different wall times without an offset are not ordered (a daylight saving change may sit between).
+    expect(certainlyNotBefore("2026-11-01T01:15:00", "2026-11-01T01:10:00")).toBe(false);
+    // Inside one millisecond, the fraction digits decide.
+    expect(certainlyNotBefore("2026-12-08T18:00:00.1231Z", "2026-12-08T18:00:00.1239Z")).toBe(false);
+    expect(certainlyNotBefore("2026-12-08T18:00:00.1239Z", "2026-12-08T18:00:00.12390Z")).toBe(true);
     expect(certainlyNotBefore("2026-12-08T12:00:00Z", "2026-12-08T18:00:00")).toBe(false);
     expect(certainlyNotBefore("2026-12-08T18:00:00", "2026-12-08T12:00:00Z")).toBe(false);
     expect(certainlyNotBefore("2026-12-10T18:00:00", "2026-12-08T12:00:00Z")).toBe(true);

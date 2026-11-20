@@ -90,6 +90,17 @@ describe("groupOffers occupancy", () => {
       expect(g?.occupancy, String(occupancy)).toBeNull();
     }
   });
+
+  it("names every key of a plate after the plate, keeping its own terms and total", () => {
+    const a = view(offer("a", 100, { rooms: [room({ name: "Garden Twin" })] }));
+    const b = view(offer("b", 200, { rooms: [room({ name: "Twin Room" })] }));
+    const [g] = groupOffers([a, b]);
+    expect(g?.name).toBe("Garden Twin");
+    const second = g?.offers[1] as OfferView;
+    expect(second.groupName).toBe("Garden Twin");
+    expect(second.label).toBe(b.label.replace(/^Twin Room, /, "Garden Twin, "));
+    expect(g?.offers[0]).toBe(a);
+  });
 });
 
 describe("groupOffers", () => {

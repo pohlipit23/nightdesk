@@ -1,8 +1,8 @@
 // One offer as one key: whether it can be taken, why not, and its full accessible label (R05.3.2, R05.3.4).
 // Pure; the clock arrives as `nowMs`.
-import { freeWindowEnd } from "../../../shared/cancellation-timeline";
+import { freeWindowStatus } from "../../../shared/cancellation-timeline";
 import { formatMoney } from "../../../shared/money";
-import { formatPartnerTime, partnerInstant, partnerInstantRange } from "../../../shared/partner-time";
+import { formatPartnerTime } from "../../../shared/partner-time";
 import type { Offer, OfferRoom } from "../../../shared/schemas/offer";
 import { joinWithAnd, keyLabel, labelPhrases } from "./copy";
 import type { BlockedReason, OfferView } from "./types";
@@ -15,17 +15,17 @@ export const roomsInOrder = (rooms: readonly OfferRoom[]): OfferRoom[] => [...ro
 const present = (s: string | null | undefined): s is string => typeof s === "string" && s.trim() !== "";
 
 /**
- * Why the offer cannot be taken, or null when it can (P05.3). First match wins: `expired`, `no_terms`,
- * `non_refundable`, `no_free_window`, `deadline_passed` (an end that is not after now, or cannot be read).
+ * Why the offer cannot be taken, or null when it can (P05.3). First match wins: `expired`, `no_terms`
+ * (no deadline and no entries), `non_refundable`, `no_free_window`, `deadline_passed` (a window that is
+ * not certainly open now: ended, unreadable, or contradicted by a paid entry; `freeWindowStatus`).
  */
 export function blockedReasonOf(offer: Offer, nowMs: number, expired: boolean): BlockedReason | null {
   if (expired) return "expired";
-  if (!present(offer.freeCancellationDeadline) && offer.cancellations.length === 0) return "no_terms";
+  if (offer.freeCancellationDeadline === null && offer.cancellations.length === 0) return "no_terms";
   if (!offer.refundable) return "non_refundable";
-  const end = freeWindowEnd(offer);
-  if (end === null) return "no_free_window";
-  const endMs = partnerInstant(end);
-  if (endMs === null || !(endMs > nowMs)) return "deadline_passed";
+  const status = freeWindowStatus(offer, nowMs);
+  if (status.kind === "none") return "no_free_window";
+  if (status.kind !== "open") return "deadline_passed";
   return null;
 }
 
@@ -61,19 +61,30 @@ export function groupNameOf(offer: Offer): string {
   return joinWithAnd(roomsInOrder(offer.rooms).map((room) => room.name));
 }
 
+/**
+ * The formatted deadline to pass to `blockedReasonText` for a `deadline_passed` key: the deadline when the
+ * window certainly ended, else null ("could not be confirmed"), so the key's reason line and its label
+ * always agree.
+ */
+export function endedDeadlineOf(offer: Offer, nowMs: number): string | null {
+  const status = freeWindowStatus(offer, nowMs);
+  return status.kind === "ended" ? formatPartnerTime(status.end) : null;
+}
+
 /** The cancellation phrase of the label (R05.3.2 criterion 4), from the terms and the clock. */
 function cancellationPhrase(offer: Offer, nowMs: number): string {
   if (!offer.refundable) return labelPhrases.nonRefundable;
-  const end = freeWindowEnd(offer);
-  if (end === null) return labelPhrases.noFreeWindow;
-  const range = partnerInstantRange(end);
-  if (range === null) return labelPhrases.deadlineUnconfirmed;
-  const deadline = formatPartnerTime(end);
-  // The key can be taken only while even the earliest reading is ahead (blockedReasonOf). A deadline with
-  // no offset whose readings straddle now may or may not have ended, so the label does not claim either.
-  if (range.earliest > nowMs) return labelPhrases.freeUntil(deadline);
-  if (range.latest <= nowMs) return labelPhrases.freeEnded(deadline);
-  return labelPhrases.deadlineUnconfirmed;
+  const status = freeWindowStatus(offer, nowMs);
+  switch (status.kind) {
+    case "none":
+      return labelPhrases.noFreeWindow;
+    case "open":
+      return labelPhrases.freeUntil(formatPartnerTime(status.end));
+    case "ended":
+      return labelPhrases.freeEnded(formatPartnerTime(status.end));
+    case "unconfirmed":
+      return labelPhrases.deadlineUnconfirmed;
+  }
 }
 
 function labelOf(offer: Offer, groupName: string, board: string | null, nowMs: number): string {
