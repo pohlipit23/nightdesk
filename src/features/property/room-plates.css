@@ -1,8 +1,13 @@
 /* The room plates: brass plates nailed across the top of the door, one per tab. The selected plate stands
    straight and raised, with a bright bar under it, so the state is never shown by colour alone. */
 
+[data-slot="tabs"][data-part="door-tabs"] {
+  min-inline-size: 0;
+}
+
 [data-slot="room-plates"] {
   display: grid;
+  min-inline-size: 0;
   gap: var(--nd-space-2);
   padding: var(--nd-space-3) var(--nd-space-4) 0;
 }
@@ -15,6 +20,7 @@
   gap: var(--nd-space-3);
   padding: var(--nd-space-2) var(--nd-space-2) var(--nd-space-3);
   overflow-x: auto;
+  scroll-padding-inline: var(--nd-space-3);
   scrollbar-width: thin;
   box-shadow: none;
 }
@@ -72,6 +78,9 @@
 }
 
 [data-slot="room-plates"] :is([data-part="plate-occ"], [data-part="plate-from"]) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
   font-family: var(--nd-font-ui);
   font-size: var(--nd-text-1);
   line-height: var(--nd-leading-snug);

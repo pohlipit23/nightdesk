@@ -134,6 +134,13 @@
   white-space: nowrap;
 }
 
+@media (width < 48rem) {
+  [data-part="key"] [data-part="total-type"] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 [data-part="key"] [data-part="total-type"][data-state="chosen"] {
   text-decoration: underline;
   text-underline-offset: var(--nd-space-1);
@@ -295,6 +302,7 @@
   color: var(--nd-bone-dim);
   font-size: var(--nd-text-2);
   line-height: var(--nd-leading-snug);
+  overflow-wrap: anywhere;
 }
 
 [data-slot="reserve-bar"] [data-slot="button"][data-part="reserve"] {

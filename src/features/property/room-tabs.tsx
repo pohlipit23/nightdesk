@@ -17,19 +17,27 @@ const houseName = `${tabsCopy.house.name}, ${tabsCopy.house.from}`;
  */
 export default function RoomTabs({ visibleGroups, tab, onTab, hasMoreRooms, onShowMoreRooms, house, panel }: RoomTabsProps) {
   const platesRef = useRef<HTMLDivElement>(null);
-  const focusFrom = useRef<number | null>(null);
+  // The plates shown when "Show more rooms" was pressed. Used once, by the next change of the plates: only a
+  // reveal that kept them and added more moves focus, to the first added plate.
+  const revealFrom = useRef<string[] | null>(null);
+  const keys = visibleGroups.map((g) => g.key).join("\n");
 
   useEffect(() => {
-    const from = focusFrom.current;
-    if (from === null || visibleGroups.length <= from) return;
-    focusFrom.current = null;
-    // Tab 0 is the house, so the first added room plate is tab from + 1.
-    platesRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[from + 1]?.focus();
-  }, [visibleGroups.length]);
+    const before = revealFrom.current;
+    if (before === null) return;
+    revealFrom.current = null;
+    const now = keys.split("\n");
+    if (now.length <= before.length || before.some((key, i) => now[i] !== key)) return;
+    // Tab 0 is the house, so the first added room plate is tab before.length + 1.
+    platesRef.current?.querySelectorAll<HTMLElement>('[role="tab"]')[before.length + 1]?.focus();
+  }, [keys]);
+
+  // A tab whose group a reload removed falls back to the house, so a plate and a panel are always shown.
+  const current = tab === tabsCopy.houseValue || visibleGroups.some((g) => g.key === tab) ? tab : tabsCopy.houseValue;
 
   return (
     <Tabs
-      value={tab}
+      value={current}
       onValueChange={(value: string | null) => {
         if (value !== null) onTab(value);
       }}
@@ -62,7 +70,7 @@ export default function RoomTabs({ visibleGroups, tab, onTab, hasMoreRooms, onSh
           <Button
             data-part="more-rooms"
             onClick={() => {
-              focusFrom.current = visibleGroups.length;
+              revealFrom.current = visibleGroups.map((g) => g.key);
               onShowMoreRooms();
             }}
           >

@@ -24,6 +24,11 @@ export default function RoomRates({ group, selectedOfferId, expanded, onSelect, 
   // A selection that a reload moved past the first keys stays on show, so the list never hides its own value.
   const open = expanded || selectedIndex >= RAKED_PER_GROUP;
   const shown = open ? group.offers : group.offers.slice(0, RAKED_PER_GROUP);
+
+  // Make that opening stick, so choosing one of the first keys afterwards does not fold the list again.
+  useEffect(() => {
+    if (!expanded && selectedIndex >= RAKED_PER_GROUP) onShowMore();
+  }, [expanded, selectedIndex, onShowMore]);
   const hasMore = !open && group.offers.length > RAKED_PER_GROUP;
 
   // The "Show more rates" Button leaves with the press, so focus goes to the first key it revealed that can

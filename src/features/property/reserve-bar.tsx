@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Button } from "../../components/button";
 import { formatMoney } from "../../../shared/money";
+import type { Money } from "../../../shared/money";
 import { perNightAverage } from "../../../shared/price-breakdown";
 import { averagePerNight, closetCopy, reserveCopy, reservePlainLine, roomsFrom } from "./copy";
 import type { ReserveBarProps } from "./types";
@@ -22,23 +23,25 @@ const roomsFromLabel = roomsFrom("").trim();
  */
 export default function ReserveBar({ selected, breakdown, fromTotal, groupName, nights, guests, disabled, onReserve }: ReserveBarProps) {
   const reasonId = useId();
-  const chosen = selected !== null && selected.selectable;
-  const blocked = disabled || !chosen;
+  // A key that can no longer be taken is shown as no key: the summary falls back to the lowest total.
+  const chosen = selected !== null && selected.selectable ? selected : null;
+  const blocked = disabled || chosen === null;
   // "Choose a key first" only when choosing one would help; any other hold is the page's to explain.
-  const reason = !chosen;
-  const average =
-    selected === null ? null : (breakdown?.perNightAverage ?? (nights > 0 ? perNightAverage(selected.offer.total, nights) : null));
+  const reason = chosen === null;
+  let average: Money | null = null;
+  if (chosen !== null) average = breakdown?.perNightAverage ?? null;
+  if (chosen !== null && average === null && nights > 0) average = perNightAverage(chosen.offer.total, nights);
 
   return (
     <div data-slot="reserve-bar">
-      {selected !== null ? (
+      {chosen !== null ? (
         <>
           <p data-part="total-line">
             <span data-part="total-label">{closetCopy.totalNow}</span>
-            <b data-part="total">{formatMoney(selected.offer.total)}</b>
+            <b data-part="total">{formatMoney(chosen.offer.total)}</b>
           </p>
           <p data-part="plain">
-            {reservePlainLine(groupName ?? selected.groupName, selected.board, nights, guests)}
+            {reservePlainLine(groupName ?? chosen.groupName, chosen.board, nights, guests)}
             {average !== null && ` ${averagePerNight(formatMoney(average))}.`}
           </p>
         </>

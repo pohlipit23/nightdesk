@@ -89,6 +89,28 @@ describe("RoomTabs", () => {
     expect(screen.queryByRole("button", { name: "Show more rooms" })).not.toBeInTheDocument();
   });
 
+  it("falls back to the house when the chosen plate's group is gone", () => {
+    const props = { groups: [attic], tab: "g:twin", onTab: () => {}, hasMoreRooms: false, onShowMoreRooms: () => {}, house: <p>The house panel</p>, panel: (g: RoomGroup) => <p>Panel of {g.name}</p> };
+    render(<RoomTabs {...props} visibleGroups={[attic]} />);
+    expect(screen.getByRole("tab", { name: /The house/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByText("The house panel")).toBeInTheDocument();
+  });
+
+  it("moves focus only when the press added plates after the ones shown", async () => {
+    const onShow = vi.fn();
+    const props = { groups: [attic, twin, suite], tab: "house", onTab: () => {}, hasMoreRooms: true, onShowMoreRooms: onShow, house: <p>House</p>, panel: (g: RoomGroup) => <p>{g.name}</p> };
+    const { rerender } = render(<RoomTabs {...props} visibleGroups={[attic]} />);
+    const more = screen.getByRole("button", { name: "Show more rooms" });
+    await userEvent.click(more);
+    expect(onShow).toHaveBeenCalledTimes(1);
+    // The groups are replaced instead of extended: focus stays on the button.
+    rerender(<RoomTabs {...props} visibleGroups={[twin, suite]} />);
+    expect(document.activeElement).toBe(more);
+    // A later growth is not taken for the reveal.
+    rerender(<RoomTabs {...props} visibleGroups={[twin, suite, loft]} />);
+    expect(document.activeElement).toBe(more);
+  });
+
   it("has no Show more rooms Button when every plate is shown", () => {
     render(<Door batches={[[attic, twin]]} />);
     expect(screen.queryByRole("button", { name: "Show more rooms" })).not.toBeInTheDocument();

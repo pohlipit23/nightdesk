@@ -104,6 +104,13 @@ describe("ReserveBar", () => {
     expect(screen.queryByText("Choose a key first")).not.toBeInTheDocument();
   });
 
+  it("treats a key that can no longer be taken as no key", () => {
+    const { container } = bar({ selected: { ...view, selectable: false, blockedReason: "expired" }, breakdown });
+    expect(container.querySelector('[data-part="total"]')?.textContent).toBe("USD\u00a0216");
+    expect(screen.getByText("Choose a key to see its total")).toBeInTheDocument();
+    expect(button()).toHaveAttribute("aria-disabled", "true");
+  });
+
   it("works out the average per night itself when no breakdown is given", () => {
     const { container } = bar({ selected: view, breakdown: null });
     expect(container.querySelector('[data-part="plain"]')?.textContent).toContain("An average of USD\u00a0137.46 per night.");

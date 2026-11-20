@@ -137,9 +137,10 @@
 
 [data-slot="closet"] [data-part="bill"] > div {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
-  gap: var(--nd-space-3);
+  gap: 0 var(--nd-space-3);
   border-block-end: var(--nd-focus-width) dotted var(--nd-line);
 }
 

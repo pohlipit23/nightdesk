@@ -177,6 +177,14 @@ describe("RoomRates", () => {
     expect(screen.getByText("Terms of k6")).toBeInTheDocument();
   });
 
+  it("keeps the list open after a forced opening when a first key is then chosen", async () => {
+    const views = Array.from({ length: 7 }, (_, i) => viewOf(`k${i}`, 20000 + i * 100));
+    render(<Rates group={groupOf(views)} initial="k6" />);
+    await userEvent.click(options()[0] as HTMLElement);
+    expect(options()).toHaveLength(7);
+    expect(screen.queryByRole("button", { name: "Show more rates" })).not.toBeInTheDocument();
+  });
+
   it("has no Show more rates Button for five keys or fewer", () => {
     render(<Rates group={groupOf(Array.from({ length: 5 }, (_, i) => viewOf(`k${i}`, 20000 + i)))} />);
     expect(screen.queryByRole("button", { name: "Show more rates" })).not.toBeInTheDocument();
