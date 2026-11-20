@@ -61,16 +61,25 @@ export type PartnerCart = z.infer<typeof PartnerCartSchema>;
 
 const HotelConditionSchema = z.object({
   enabled: z.boolean().nullish(),
-  importance: z.string().nullish(),
+  importance: z
+    .unknown()
+    .transform((v) => (typeof v === "string" ? v : null))
+    .optional(),
 });
+
+// Display metadata and the group are read leniently: a malformed label must not drop a field the guest must fill.
+const lenientString = z
+  .unknown()
+  .transform((v) => (typeof v === "string" ? v : null))
+  .optional();
 
 export const PartnerOptionSchema = z.object({
   key: z.string(),
-  group: z.string().nullish(),
+  group: lenientString,
   enabled: z.boolean().nullish(),
-  importance: z.string().nullish(),
-  data_type: z.string().nullish(),
-  translation_label: z.string().nullish(),
+  importance: lenientString,
+  data_type: lenientString,
+  translation_label: lenientString,
   product_condition: z
     .object({ products: z.object({ hotel: HotelConditionSchema.nullish() }).nullish() })
     .nullish(),
@@ -80,9 +89,6 @@ export type PartnerOption = z.infer<typeof PartnerOptionSchema>;
 // `result` is required: an object without it is not an empty list. Entries stay unknown here so one malformed entry
 // is dropped by the normalizer instead of failing the list.
 export const PartnerOptionsSchema = z.object({ result: z.array(z.unknown()) });
-
-// Success bodies of the two saves. Night Desk reads nothing from them.
-export const PartnerSavedSchema = z.unknown();
 
 export const PartnerPrebookSchema = z.object({
   error_items: z.array(z.unknown()).nullish(),
@@ -154,7 +160,9 @@ export function normalizePrebook(prebook: PartnerPrebook, stayCurrency: string):
   if (raw === null || raw === undefined) return { errorItemCount, total: null };
   const amount = AmountSchema.safeParse(raw);
   if (!amount.success) return contract("total_amount");
-  const currency = currencyOf(prebook.total_currency ?? prebook.currency_code, stayCurrency, "total_currency");
+  // Every currency the partner names must be the stay's: two that disagree are a contract failure.
+  currencyOf(prebook.currency_code, stayCurrency, "currency_code");
+  const currency = currencyOf(prebook.total_currency, stayCurrency, "total_currency");
   return { errorItemCount, total: stayMoney(amount.data, currency, "total_amount") };
 }
 
@@ -163,7 +171,11 @@ export function normalizePrebook(prebook: PartnerPrebook, stayCurrency: string):
  * not a form with no fields. An empty list, or entries filtered out on purpose (disabled), are fine.
  */
 export function checkedOptionEntries(entries: readonly unknown[]): readonly unknown[] {
-  if (entries.length > 0 && !entries.some((e) => PartnerOptionSchema.safeParse(e).success)) return contract("result");
+  const usable = (e: unknown) => {
+    const parsed = PartnerOptionSchema.safeParse(e);
+    return parsed.success && FIELD_KEY_PATTERN.test(parsed.data.key);
+  };
+  if (entries.length > 0 && !entries.some(usable)) return contract("result");
   return entries;
 }
 // ISO 3166-1 alpha-2, frozen. Labels come from Intl once, at module load, and fall back to the code.

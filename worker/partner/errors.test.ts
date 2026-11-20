@@ -144,12 +144,13 @@ describe("properties", () => {
 });
 
 describe("shopping failures", () => {
-  it("maps the cart's OfferExpired, 404 and 410 to 409 offer_unavailable and leaves the rest to the table", () => {
+  it("maps the cart's OfferExpired on a 400 to 409 offer_unavailable and leaves the rest to the table", () => {
     const offerExpired: PartnerFailure = { kind: "http", status: 400, partnerError: { errorId: "BFF-UPSTREAM-0040", context: { upstream_error: "OfferExpired", upstream_status: 400 } } };
     expect(upstreamErrorOf(offerExpired)).toBe("OfferExpired");
     expect(mapShoppingFailure(offerExpired, genId, { route: "cart" })).toMatchObject({ status: 409, body: { error: { code: "offer_unavailable" } } });
-    expect(mapShoppingFailure({ kind: "http", status: 404 }, genId, { route: "cart" }).status).toBe(409);
-    expect(mapShoppingFailure({ kind: "http", status: 410 }, genId, { route: "cart" }).status).toBe(409);
+    // A bare 404 or 410 does not say the offer is the missing resource: the proxy table answers.
+    expect(mapShoppingFailure({ kind: "http", status: 404 }, genId, { route: "cart" }).status).toBe(404);
+    expect(mapShoppingFailure({ kind: "http", status: 410 }, genId, { route: "cart" }).status).not.toBe(409);
     expect(mapShoppingFailure({ kind: "http", status: 400 }, genId, { route: "cart" }).body.error.code).toBe("invalid_request");
     expect(mapShoppingFailure({ kind: "http", status: 502, partnerError: { context: { upstream_error: "OfferExpired" } } }, genId, { route: "cart" }).status).toBe(502);
     // Only the cart has the rule.
@@ -208,8 +209,13 @@ describe("shopping failure details", () => {
 
   it("keeps the traveler position a structured path names", () => {
     const http = (context: unknown): PartnerFailure => ({ kind: "http", status: 422, partnerError: { context } });
-    expect(contextFieldRef(http({ field: "travelers.1.first_name" }), ["first_name"])).toEqual({ key: "first_name", index: 1 });
-    expect(contextFieldRef(http({ fields: ["contact.email"] }), ["email"])).toEqual({ key: "email" });
-    expect(contextFieldRef(http({ field: "first_name" }), ["first_name"])).toEqual({ key: "first_name" });
+    expect(contextFieldRef(http({ field: "travelers.1.first_name" }), ["first_name"], "traveler")).toEqual({ key: "first_name", index: 1 });
+    expect(contextFieldRef(http({ fields: ["contact.email"] }), ["email"], "contact")).toEqual({ key: "email" });
+    expect(contextFieldRef(http({ field: "first_name" }), ["first_name"], "traveler")).toEqual({ key: "first_name" });
+    // A path outside the scope names nothing; an indexed path wins over a bare key.
+    expect(contextFieldRef(http({ field: "rooms.1.first_name" }), ["first_name"], "traveler")).toBeUndefined();
+    expect(contextFieldRef(http({ field: "contact.first_name" }), ["first_name"], "traveler")).toBeUndefined();
+    expect(contextFieldRef(http({ field: "travelers.0.email" }), ["email"], "contact")).toBeUndefined();
+    expect(contextFieldRef(http({ field: "first_name", fields: ["travelers.1.first_name"] }), ["first_name"], "traveler")).toEqual({ key: "first_name", index: 1 });
   });
 });

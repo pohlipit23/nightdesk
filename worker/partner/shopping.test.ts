@@ -269,3 +269,15 @@ describe("properties", () => {
     );
   });
 });
+
+describe("shopping review round 2", () => {
+  it("refuses a prebook whose two currency fields disagree, and an options list with no usable key", () => {
+    expect(contractPath(() => normalizePrebook(PartnerPrebookSchema.parse({ total_amount: 1, total_currency: "USD", currency_code: "EUR" }), "USD"))).toBe("currency_code");
+    expect(contractPath(() => checkedOptionEntries([{ key: "First name", importance: "mandatory" }]))).toBe("result");
+  });
+
+  it("keeps a field whose display label is malformed", () => {
+    const fields = normalizeOptions([{ key: "first_name", importance: "mandatory", translation_label: { en: "x" }, group: 7 }], "traveler");
+    expect(fields).toMatchObject([{ key: "first_name", label: "Given name", required: true }]);
+  });
+});

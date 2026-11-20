@@ -12,6 +12,7 @@ import {
   type StayView,
   type Traveler,
 } from "../../shared/schemas/stay";
+import { MAX_ROOMS } from "../../shared/search-request-rules";
 import { expectedTravelers, offerFitsSearch } from "../../shared/stay-rules";
 import { createClock, createIdGenerator, createSleep, type TestClock } from "../../shared/testing/helpers";
 import { SAMPLE_STAY_ID, sampleOffer } from "../../shared/testing/stay-view";
@@ -174,7 +175,8 @@ describe("happy path", () => {
     expect(v).toMatchObject({ state: "held", hotel: { id: TRIALS_HOTEL_ID, name: "The Trial Rooms" }, total: usd(30000), dueAtHotel: ["Resort fee"] });
     expect(v.search).toMatchObject({ nights: 3, searchId: request().searchId, currency: "USD" });
     expect(Date.parse(v.expiresAt)).toBe(T0 + 30 * 60_000);
-    expect(h.registry.setExpiry).toEqual([T0 + 30 * 60_000]);
+    // Counted for the longest a hold can last before the cart, then shortened to the real expiry.
+    expect(h.registry.setExpiry).toEqual([T0 + HOLD_MAX_MS, T0 + 30 * 60_000]);
     expect(h.alarms.at(-1)).toBe(T0 + 30 * 60_000);
 
     const fields = await h.service.fields(OWNER, "cid-f");
@@ -476,7 +478,8 @@ describe("properties", () => {
 
   const occupancy = fc.array(
     fc.record({ adults: fc.integer({ min: 1, max: 4 }), children: fc.array(fc.integer({ min: 0, max: 17 }), { maxLength: 3 }) }),
-    { minLength: 1, maxLength: 8 },
+    // The search schema caps a stay at MAX_ROOMS rooms (the brief's 1 to 8 predates that limit).
+    { minLength: 1, maxLength: MAX_ROOMS },
   );
 
   // Feature: guest-ledger-and-payment-page, Property 7: Accepted travelers match the offer rooms and the search occupancy
@@ -807,7 +810,8 @@ describe("review round 1 guards", () => {
     await h.service.alarm();
     expect(h.store.load()?.registryRetryAt).toBeNull();
     expect(h.alarms.at(-1)).toBe(T0 + HOLD_DEFAULT_MS);
-    expect(writes.every((w) => w === T0 + HOLD_DEFAULT_MS)).toBe(true);
+    expect(writes[0]).toBe(T0 + HOLD_MAX_MS);
+    expect(writes.slice(1).every((w) => w === T0 + HOLD_DEFAULT_MS)).toBe(true);
   });
 
   it("clears an unreadable record when its alarm fires", async () => {
@@ -820,5 +824,59 @@ describe("review round 1 guards", () => {
     expect(clampHoldExpiry("2026-02-30T12:00:00Z", T0)).toBe(T0 + HOLD_DEFAULT_MS);
     expect(clampHoldExpiry("2026-11-20T12:45:00", T0)).toBe(T0 + HOLD_DEFAULT_MS);
     expect(clampHoldExpiry("2026-11-20T12:45:00+00:00", T0)).toBe(T0 + 45 * 60_000);
+  });
+});
+
+describe("review round 2 guards", () => {
+  it("expires a stay whose save finished after the hold ran out", async () => {
+    const clock = createClock(T0);
+    const inner = createFixtureClient(bundledFixtureLoader, clock, createSleep(clock));
+    const h = setup({
+      clock,
+      over: {
+        setTravelers: async (...args) => {
+          clock.advance(HOLD_DEFAULT_MS);
+          return inner.setTravelers(...args);
+        },
+      },
+    });
+    expect(failure(await walk(h, "nd-trials-offer-1", "travelers"))).toMatchObject({ status: 409, error: { message: "This stay is expired." } });
+    expect(h.store.load()?.state).toBe("expired");
+  });
+
+  it("keeps the last confirmed save when the partner refuses a replacement outright", async () => {
+    let refuse = false;
+    const clock = createClock(T0);
+    const inner = createFixtureClient(bundledFixtureLoader, clock, createSleep(clock));
+    const h = setup({
+      clock,
+      over: {
+        setContact: async (...args) => {
+          if (refuse) fail({ kind: "http", status: 422, partnerError: { context: { field: "postcode" } } });
+          return inner.setContact(...args);
+        },
+      },
+    });
+    await walk(h, "nd-trials-offer-1", "contact");
+    refuse = true;
+    expect(failure(await h.service.saveContact(OWNER, { values: { ...CONTACT.values, postcode: "XX1 1XX" } }, "c")).status).toBe(400);
+    const calls = h.count("setContact");
+    // The original details replay without a partner call, and prebook goes ahead.
+    expect(view(await h.service.saveContact(OWNER, CONTACT, "c")).state).toBe("contact_saved");
+    expect(h.count("setContact")).toBe(calls);
+    expect(view(await h.service.prebook(OWNER, "c")).state).toBe("ready_for_payment");
+  });
+
+  it("refuses before the cart an offer the shared schema cannot publish", async () => {
+    const h = setup({
+      over: {
+        rooms: async () => ({
+          data: [{ id: "nd-trials-offer-1", price_info: { total_amount: 300, tax_amount: 1e14 }, rooms: [{ idx: 0, name: "Twin" }] }],
+          meta: null,
+        }),
+      },
+    });
+    expect(failure(await h.service.create(command()))).toMatchObject({ status: 502, error: { code: "partner_contract" } });
+    expect(h.count("openCart")).toBe(0);
   });
 });

@@ -34,6 +34,7 @@ import type { CreateStayCommand, StayErrorStatus, StayResult } from "./api";
 import { fieldKeys, pickValues } from "./fields";
 import { allows, transition, type MachineState, type StayEvent, type StayOperation } from "./machine";
 import { toView, type StayRecord, type StayStore } from "./store";
+import { OfferSchema } from "../../shared/schemas/offer";
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -196,10 +197,10 @@ const TERMINAL: ReadonlySet<StayState> = new Set<StayState>(["expired", "failed"
 interface Rejection {
   scope: FieldScope;
   count: number;
+  /** Restores the last confirmed save after a definite refusal. */
+  undo?: () => void;
 }
 
-// Where an acknowledgement can have resumed the stay to; a replay is answered only there.
-const RESUMED: ReadonlySet<StayState> = new Set<StayState>(["held", "ready_for_payment"]);
 export const SAVE_AGAIN_MESSAGE = "Save the guest details again before continuing.";
 
 export function createStayService(deps: StayDeps): StayService {
@@ -321,14 +322,21 @@ export function createStayService(deps: StayDeps): StayService {
 
   // Before a replacement save: until it succeeds the partner may hold either version, so replays are off and prebook
   // waits for a confirmed save of the section.
-  function markUnconfirmed(r: StayRecord, section: "travelers" | "contact"): void {
+  // Returns how to undo the mark when the partner definitely did not apply the replacement (a rejection or a 429).
+  function markUnconfirmed(r: StayRecord, section: "travelers" | "contact"): () => void {
     const saved = section === "travelers" ? r.travelers !== null : r.contact !== null;
-    if (!saved || r.unconfirmed?.[section]) return;
+    if (!saved || r.unconfirmed?.[section]) return () => undefined;
+    const previous = r.digests[section];
     const digests = { ...r.digests };
     delete digests[section];
     r.digests = digests;
     r.unconfirmed = { ...r.unconfirmed, [section]: true };
     deps.store.save(r);
+    return () => {
+      r.digests = { ...r.digests, ...(previous === undefined ? {} : { [section]: previous }) };
+      r.unconfirmed = { ...r.unconfirmed, [section]: false };
+      deps.store.save(r);
+    };
   }
 
   async function expireNow(r: StayRecord, correlationId: string): Promise<StayResult<never>> {
@@ -357,8 +365,10 @@ export function createStayService(deps: StayDeps): StayService {
   ): Promise<StayResult<T>> {
     const f = asFailure(e);
     if (isGone(f)) return expireNow(r, correlationId);
+    // The partner refused the replacement outright: what it held before still stands.
+    if (rejection?.undo && (isRejection(f) || (f.kind === "http" && f.status === 429))) rejection.undo();
     if (rejection && isRejection(f)) {
-      const ref = contextFieldRef(f, fieldKeys(r.fields ?? [], rejection.scope));
+      const ref = contextFieldRef(f, fieldKeys(r.fields ?? [], rejection.scope), rejection.scope);
       const inputKey = ref === undefined ? undefined : rejectionInputKey(rejection, ref);
       return err(400, "invalid_request", PARTNER_REJECTED_MESSAGE, correlationId, inputKey === undefined ? {} : {
         fields: { [inputKey]: PARTNER_REJECTED_FIELD_MESSAGE },
@@ -400,6 +410,10 @@ export function createStayService(deps: StayDeps): StayService {
       const offer = offers.find((o) => o.id === req.offerId);
       if (!offer) return err(409, "offer_unavailable", GUEST_MESSAGES.offer_unavailable, cid);
       if (!offer.refundable) return err(400, "invalid_request", NOT_REFUNDABLE_MESSAGE, cid);
+      // The offer as the view will publish it: anything the shared schema refuses is the partner's, refused before a hold.
+      if (!OfferSchema.safeParse(offer).success) {
+        return fromMapped(mapPartnerFailure({ kind: "contract", fieldPath: "offer", correlationId: cid }, () => cid, mapOptions("rooms")));
+      }
       // An offer whose rooms cannot take the searched party could never pass the ledger: no hold is placed for it.
       if (!offerFitsSearch(req.search, offer.rooms)) return err(409, "offer_unavailable", GUEST_MESSAGES.offer_unavailable, cid);
 
@@ -439,6 +453,9 @@ export function createStayService(deps: StayDeps): StayService {
         digests: {},
       };
       await persist(record, "created");
+      // Before the hold exists the registry counts this slot for the longest a hold can last, so a lost reconciliation
+      // later can only over-count, never let a fourth hold in. The real expiry shortens it once the cart answers.
+      await recordExpiry({ ...record, expiresAt: createdAt + HOLD_MAX_MS }, 1);
 
       let cart;
       try {
@@ -488,6 +505,7 @@ export function createStayService(deps: StayDeps): StayService {
       } catch (e) {
         return laterFailure(r, e, "options", cid);
       }
+      if (deps.now() >= r.expiresAt) return expireNow(r, cid);
       const checked = FieldsResponseSchema.safeParse({ fields });
       if (!checked.success) {
         const fieldPath = checked.error.issues[0]?.path.map(String).join(".") ?? "fields";
@@ -519,12 +537,13 @@ export function createStayService(deps: StayDeps): StayService {
         return err(400, "invalid_request", CHECK_FIELDS_MESSAGE, cid, { fields: limitFieldErrors(problems) });
       }
       const travelers = input.map((t) => ({ ...t, values: pickValues(t.values, fields, "traveler") }));
-      markUnconfirmed(r, "travelers");
+      const undo = markUnconfirmed(r, "travelers");
       try {
         await deps.partner.setTravelers(travelers, fields, partnerCtx(r, cid));
       } catch (e) {
-        return laterFailure(r, e, "travelers", cid, { scope: "traveler", count: travelers.length });
+        return laterFailure(r, e, "travelers", cid, { scope: "traveler", count: travelers.length, undo });
       }
+      if (deps.now() >= r.expiresAt) return expireNow(r, cid);
       const before = r.state;
       if (!apply(r, { type: "TRAVELERS_ACCEPTED" }, cid)) return err(409, "invalid_state", invalidStateMessage(r.state), cid);
       r.travelers = travelers;
@@ -550,12 +569,13 @@ export function createStayService(deps: StayDeps): StayService {
         return err(400, "invalid_request", CHECK_FIELDS_MESSAGE, cid, { fields: limitFieldErrors(problems) });
       }
       const contact: Contact = { values: pickValues(input.values, fields, "contact") };
-      markUnconfirmed(r, "contact");
+      const undo = markUnconfirmed(r, "contact");
       try {
         await deps.partner.setContact(contact, fields, partnerCtx(r, cid));
       } catch (e) {
-        return laterFailure(r, e, "contact", cid, { scope: "contact", count: 1 });
+        return laterFailure(r, e, "contact", cid, { scope: "contact", count: 1, undo });
       }
+      if (deps.now() >= r.expiresAt) return expireNow(r, cid);
       const before = r.state;
       if (!apply(r, { type: "CONTACT_ACCEPTED" }, cid)) return err(409, "invalid_state", invalidStateMessage(r.state), cid);
       r.contact = contact;
@@ -597,12 +617,12 @@ export function createStayService(deps: StayDeps): StayService {
       const r = owned.record;
       const digest = await deps.digest(canonicalJson({ amount: body.total.amount, currency: body.total.currency.toUpperCase() }));
       // The same acknowledgement after it succeeded, while the stay rests where it resumed: the same answer.
-      if (RESUMED.has(r.state) && r.digests.acknowledge === digest) return ok(toView(r));
+      if (r.state === r.digests.acknowledgedTo && r.digests.acknowledge === digest) return ok(toView(r));
       if (!allows(r.state, "acknowledge")) return err(409, "invalid_state", invalidStateMessage(r.state), cid);
       const before = r.state;
       // Only the total the guest was shown can be accepted; anything else means the price moved again (R06.7.4).
       if (!apply(r, { type: "ACKNOWLEDGE", total: body.total }, cid)) return err(409, "invalid_state", PRICE_MOVED_MESSAGE, cid);
-      r.digests = { ...r.digests, acknowledge: digest };
+      r.digests = { ...r.digests, acknowledge: digest, acknowledgedTo: r.state };
       await persist(r, before);
       return ok(toView(r));
     },

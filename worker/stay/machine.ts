@@ -65,15 +65,14 @@ export const EDGES: ReadonlyArray<readonly [StayState, StayState]> = [
   ["ready_for_payment", "paying"],
 ];
 
-const ALLOWED: Readonly<Record<StayOperation, ReadonlySet<StayState>>> = {
-  get: new Set<StayState>(),
+// get and expire are answered by allows itself, so the table lists only the operations it decides.
+const ALLOWED: Readonly<Record<Exclude<StayOperation, "get" | "expire">, ReadonlySet<StayState>>> = {
   fields: new Set<StayState>(["held", "travelers_saved", "contact_saved", "price_changed"]),
   saveTravelers: new Set<StayState>(["held", "travelers_saved", "contact_saved"]),
   saveContact: new Set<StayState>(["travelers_saved", "contact_saved"]),
   // ready_for_payment answers the stored view: prebook already succeeded (R06.1.5).
   prebook: new Set<StayState>(["contact_saved", "ready_for_payment"]),
   acknowledge: new Set<StayState>(["price_changed"]),
-  expire: new Set<StayState>(),
 };
 
 /** Whether an operation may run in a state, checked before any partner call (R06.1.4). */

@@ -1,10 +1,15 @@
 // One stay record per StaySession object, kept under a single key so every write is atomic. The record holds what
 // never leaves the object (shopping id, owner digest, partner search id, fields, digests); toView is the only way
 // out and it drops all of those.
-import type { Offer } from "../../shared/schemas/offer";
+import { z } from "zod";
+import { OfferSchema, type Offer } from "../../shared/schemas/offer";
 import type { Money } from "../../shared/schemas/search";
 import {
+  ContactSchema,
+  PriceChangeSchema,
   STAY_STATES,
+  StaySearchSchema,
+  TravelerSchema,
   type Contact,
   type FieldDef,
   type PriceChange,
@@ -21,6 +26,8 @@ export interface StayDigests {
   travelers?: string;
   contact?: string;
   acknowledge?: string;
+  /** The state that acknowledgement resumed the stay to; a replay is answered only there. */
+  acknowledgedTo?: StayState;
 }
 
 export interface StayRecord {
@@ -93,10 +100,11 @@ export function isStayRecord(value: unknown): value is StayRecord {
     typeof r.propertyId === "string" &&
     (r.hotelName === null || typeof r.hotelName === "string") &&
     (r.dueAtHotel === null || Array.isArray(r.dueAtHotel)) &&
-    object(r.search) &&
-    Array.isArray(r.search.rooms) &&
-    object(r.offer) &&
-    Array.isArray(r.offer.rooms) &&
+    StaySearchSchema.safeParse(r.search).success &&
+    OfferSchema.safeParse(r.offer).success &&
+    (r.travelers === null || z.array(TravelerSchema).safeParse(r.travelers).success) &&
+    (r.contact === null || ContactSchema.safeParse(r.contact).success) &&
+    (r.priceChange === null || PriceChangeSchema.safeParse(r.priceChange).success) &&
     money(r.total) &&
     money(r.acknowledgedTotal) &&
     object(r.digests)

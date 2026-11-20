@@ -373,3 +373,22 @@ describe("shopping transport", () => {
     });
   });
 });
+
+describe("transport review round 2", () => {
+  it("keeps a 429 a rate limit even when its error body stalls past the deadline", async () => {
+    let body: ReadableStreamDefaultController<Uint8Array> | undefined;
+    const stalled = new Response(new ReadableStream<Uint8Array>({ start(c) { body = c; } }), { status: 429, headers: { "Retry-After": "8" } });
+    const { client, t } = setup([stalled]);
+    const pending = failureOf(client.prebook({ language: "en-US", shoppingId: "shop-9" }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    t.fire();
+    body?.error(new Error("aborted"));
+    expect(await pending).toMatchObject({ kind: "http", status: 429, retryAfterHeader: "8" });
+  });
+
+  it("refuses a dot-segment property id before any request", async () => {
+    const { client, calls } = setup([json({})]);
+    expect(await failureOf(client.openCart("..", { searchId: "s", offerId: "o" }, { language: "en-US" }))).toEqual({ kind: "config" });
+    expect(calls).toHaveLength(0);
+  });
+});

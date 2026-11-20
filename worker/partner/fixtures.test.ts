@@ -20,7 +20,7 @@ import {
   scenarioOfShoppingId,
 } from "./fixtures";
 import { FieldsResponseSchema, type FieldDef } from "../../shared/schemas/stay";
-import { PartnerCartSchema, PartnerOptionsSchema, PartnerPrebookSchema, PartnerSavedSchema, normalizeOptions } from "./shopping";
+import { PartnerCartSchema, PartnerOptionsSchema, PartnerPrebookSchema, normalizeOptions } from "./shopping";
 import {
   normalizeHotels,
   normalizeImages,
@@ -331,8 +331,11 @@ describe("shopping fixtures", () => {
     check("shopping-cart.price-changed.json", PartnerCartSchema);
     check("options.travelers.json", PartnerOptionsSchema);
     check("options.booking-contacts.json", PartnerOptionsSchema);
-    check("shopping-travelers.saved.json", PartnerSavedSchema);
-    check("shopping-contact.saved.json", PartnerSavedSchema);
+    // A save answers an envelope; its body is not read.
+    for (const name of ["shopping-travelers.saved.json", "shopping-contact.saved.json"]) {
+      const raw = bundledFixtureLoader(name);
+      if (typeof raw !== "object" || raw === null || !("data" in raw)) problems.push(name);
+    }
     for (const name of ["shopping-prebook.confirmed.json", "shopping-prebook.price-up.json", "shopping-prebook.price-down.json", "shopping-prebook.error-items.json"]) {
       check(name, PartnerPrebookSchema);
     }
@@ -413,5 +416,13 @@ describe("trials hotel boundaries", () => {
     expect(ids.some((id) => id.startsWith("nd-fixture-offer-"))).toBe(false);
     for (const q of ["industrial", "trialsome", "Brindle"]) expect((await client.places(q, ctx)).places.map((p) => p.id)).not.toContain(TRIALS_DESTINATION);
     for (const q of ["trial", "The Trials", "TRIALS"]) expect((await client.places(q, ctx)).places.map((p) => p.id)).toContain(TRIALS_DESTINATION);
+  });
+});
+
+describe("trials hotel round 2", () => {
+  it("has no offers for the trials hotel under any other search, and fails a cart for an expired search", async () => {
+    const { client } = build();
+    expect((await client.rooms("nd-search-0001", TRIALS_HOTEL_ID, ctx)).data).toEqual([]);
+    expect(await failureOf(client.openCart("nd-h-1001", { searchId: EXPIRED_SEARCH_ID, offerId: "nd-offer-1-1001" }, ctx))).toMatchObject({ kind: "http", status: 410 });
   });
 });

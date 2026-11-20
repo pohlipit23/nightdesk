@@ -146,11 +146,16 @@ export interface ContextFieldRef {
 
 /**
  * A field the partner names in a rejection's `context`, only when its key is one of `known` (the stored field list of
- * the scope). Only structure is read: single-key holders (`field`, `key`, `param`), lists of keys or of objects with
- * such a holder, and the keys of an object map. A dotted path keeps its traveler position. Message text is never read
- * (R06.5.5).
+ * the scope) and its path belongs to that scope: a bare key, `travelers.<i>.<key>` for travelers, `contact.<key>` for
+ * the contact. A path naming a traveler wins over a bare key. Only structure is read: single-key holders (`field`,
+ * `key`, `param`), lists of keys or of objects with such a holder, and the keys of an object map. Message text is
+ * never read (R06.5.5).
  */
-export function contextFieldRef(failure: PartnerFailure, known: readonly string[]): ContextFieldRef | undefined {
+export function contextFieldRef(
+  failure: PartnerFailure,
+  known: readonly string[],
+  scope: "traveler" | "contact" = "contact",
+): ContextFieldRef | undefined {
   const context = contextOf(failure);
   if (context === undefined) return undefined;
   const allowed = new Set(known);
@@ -168,18 +173,23 @@ export function contextFieldRef(failure: PartnerFailure, known: readonly string[
       candidates.push(...Object.keys(list).slice(0, 50));
     }
   }
+  let bare: ContextFieldRef | undefined;
   for (const c of candidates) {
     if (typeof c !== "string" || c.length > 200) continue;
     const parts = c.split(".");
     const key = parts.at(-1) ?? "";
     if (!allowed.has(key)) continue;
-    const position = parts.length >= 2 ? parts.at(-2) : undefined;
-    const index = position !== undefined && /^\d{1,3}$/.test(position) ? Number(position) : undefined;
-    return index === undefined ? { key } : { key, index };
+    if (parts.length === 1) {
+      bare ??= { key };
+      continue;
+    }
+    if (scope === "traveler" && parts.length === 3 && parts[0] === "travelers" && /^\d{1,3}$/.test(parts[1] ?? "")) {
+      return { key, index: Number(parts[1]) };
+    }
+    if (scope === "contact" && parts.length === 2 && parts[0] === "contact") return { key };
   }
-  return undefined;
+  return bare;
 }
-
 /** The key alone, for callers that do not need the traveler position. */
 export function contextFieldKey(failure: PartnerFailure, known: readonly string[]): string | undefined {
   return contextFieldRef(failure, known)?.key;
@@ -187,8 +197,8 @@ export function contextFieldKey(failure: PartnerFailure, known: readonly string[
 const OFFER_GONE_UPSTREAM = "OfferExpired";
 
 /**
- * Maps a shopping call failure. The cart adds one rule: the engine's `OfferExpired` on a 400, or a 404 or 410 for the offer,
- * means the room is gone (409 offer_unavailable, R06.2.2). Everything else is the partner-proxy table. What a failure
+ * Maps a shopping call failure. The cart adds one rule: the engine's `OfferExpired` on a 400 means the room is gone
+ * (409 offer_unavailable, R06.2.2). Everything else is the partner-proxy table. What a failure
  * does to the stay (expire on a 404 after the cart, keep the state on a rejected value) is the stay service's call.
  */
 export function mapShoppingFailure(
@@ -198,8 +208,7 @@ export function mapShoppingFailure(
 ): MappedFailure {
   if (options.route === "cart" && failure.kind === "http") {
     // OfferExpired is documented on a 400 only; a 429 that carries it is still a rate limit with its countdown.
-    const gone = (failure.status === 400 && upstreamErrorOf(failure) === OFFER_GONE_UPSTREAM) || failure.status === 404 || failure.status === 410;
-    if (gone) return build(409, "offer_unavailable", pickCorrelation(failure, genId));
+    if (failure.status === 400 && upstreamErrorOf(failure) === OFFER_GONE_UPSTREAM) return build(409, "offer_unavailable", pickCorrelation(failure, genId));
   }
   return mapPartnerFailure(failure, genId, options);
 }

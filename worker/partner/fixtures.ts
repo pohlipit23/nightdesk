@@ -290,8 +290,11 @@ export function createFixtureClient(
 
   function roomsOf(searchId: string, propertyId: string): PartnerRoomsData {
     if (searchId === EXPIRED_SEARCH_ID) return fail({ kind: "http", status: 410, searchContext: true });
-    // The trials offers keep their reserved ids, so they are served as written.
-    if (propertyId === TRIALS_HOTEL_ID && searchId === TRIALS_SEARCH_ID) return parseWith(PartnerRoomsDataSchema, data("rooms.trials.json"));
+    // The trials offers keep their reserved ids, so they are served as written, and only to the search that listed
+    // the trials hotel; any other search has no offers for it.
+    if (propertyId === TRIALS_HOTEL_ID) {
+      return searchId === TRIALS_SEARCH_ID ? parseWith(PartnerRoomsDataSchema, data("rooms.trials.json")) : { data: [], meta: null };
+    }
     const rooms = parseWith(PartnerRoomsDataSchema, data("rooms.refundable.json"));
     const hotel = searchHotel(propertyId);
     return hotel ? roomsFor(rooms, hotel) : rooms;
@@ -299,13 +302,11 @@ export function createFixtureClient(
 
   // The major-unit price the fixture rooms call quotes for an offer, so a happy cart holds exactly that price.
   function offerPrice(searchId: string, propertyId: string, offerId: string): number | undefined {
-    try {
-      for (const raw of roomsOf(searchId, propertyId).data) {
-        const offer = PartnerOfferSchema.safeParse(raw);
-        if (offer.success && offer.data.id === offerId) return offer.data.price_info.total_amount;
-      }
-    } catch {
-      // No price to copy: the cart fixture's own amounts stand.
+    // A failed lookup (an expired search) fails the cart as it would the rooms call. An offer the lookup does not list
+    // keeps the cart fixture's own amounts.
+    for (const raw of roomsOf(searchId, propertyId).data) {
+      const offer = PartnerOfferSchema.safeParse(raw);
+      if (offer.success && offer.data.id === offerId) return offer.data.price_info.total_amount;
     }
     return undefined;
   }

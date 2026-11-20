@@ -6,7 +6,6 @@ import {
   PartnerCartSchema,
   PartnerOptionsSchema,
   PartnerPrebookSchema,
-  PartnerSavedSchema,
   SCOPE_OF_GROUP,
   buildContactBody,
   buildTravelersBody,
@@ -229,13 +228,14 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
             partnerError = undefined;
           }
           cleanup();
-          // The error body itself ran past the deadline: that is a timeout, whatever the status said.
-          if (timedOut) return fail({ kind: "timeout" });
           if (partnerError?.correlationId) correlationId = partnerError.correlationId;
+          // The status line is known even when the optional error body stalls: retries and 429 go by it.
           if (shouldRetry(spec.method, response.status, attempt)) {
             await config.sleep(RETRY_DELAY_MS);
             continue;
           }
+          // Any other error whose body ran past the deadline is a timeout, as the wait itself was.
+          if (timedOut && response.status !== 429) return fail({ kind: "timeout" });
           return fail({
             kind: "http",
             status: response.status,
@@ -362,6 +362,8 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
 
     // Places a supplier hold. Sent once: shouldRetry never retries a POST. No shopping id exists yet.
     async openCart(propertyId, input, ctx) {
+      // A dot segment would move the request off /shopping/{property_id}.
+      if (propertyId === "." || propertyId === "..") return fail({ kind: "config" });
       const rest: PartnerCallContext = { ...ctx };
       delete rest.shoppingId;
       const r = jsonOf(
@@ -398,7 +400,8 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
 
     async setTravelers(travelers, fields, ctx) {
       const shoppingId = shoppingIdOf(ctx);
-      const r = jsonOf(
+      // The envelope is the whole contract of a save: Night Desk reads nothing from the body.
+      jsonOf(
         await run({
           route: "travelers",
           noRedirect: true,
@@ -409,12 +412,12 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
           timeoutMs: TIMEOUT_SHORT_MS,
         }),
       );
-      parseWith(PartnerSavedSchema, r.data, r.correlationId);
     },
 
     async setContact(contact, fields, ctx) {
       const shoppingId = shoppingIdOf(ctx);
-      const r = jsonOf(
+      // The envelope is the whole contract of a save: Night Desk reads nothing from the body.
+      jsonOf(
         await run({
           route: "contact",
           noRedirect: true,
@@ -425,7 +428,6 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
           timeoutMs: TIMEOUT_SHORT_MS,
         }),
       );
-      parseWith(PartnerSavedSchema, r.data, r.correlationId);
     },
 
     // X-Vertical: hotel is required here: the partner defaults prebook to flights.
