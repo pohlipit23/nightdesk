@@ -99,6 +99,39 @@ describe("search outcome", () => {
     await expect(wait).resolves.toEqual(expected);
   });
 
+  it("treats a report after the deadline as no answer, even when the timer has not run yet", async () => {
+    let now = 1_000;
+    const clock: OutcomeClock = { now: () => now, setTimer: () => 1, clearTimer: () => {} };
+    const wait = expectOutcome("k10", clock);
+    now += OUTCOME_TIMEOUT_MS;
+    reportOutcome("k10", { kind: "results" });
+    await expect(wait).resolves.toEqual({ kind: "error" });
+  });
+
+  it("calls the clock's methods on the clock", async () => {
+    class Clock implements OutcomeClock {
+      private cleared = 0;
+      private t = 0;
+      now() {
+        return this.t;
+      }
+      setTimer() {
+        return this.t + 1;
+      }
+      clearTimer() {
+        this.cleared += 1;
+      }
+      get clears() {
+        return this.cleared;
+      }
+    }
+    const clock = new Clock();
+    const wait = expectOutcome("k11", clock);
+    reportOutcome("k11", { kind: "empty" });
+    await expect(wait).resolves.toEqual({ kind: "empty" });
+    expect(clock.clears).toBe(1);
+  });
+
   it("never rejects", async () => {
     const { clock, advance } = fakeClock();
     const waits = [expectOutcome("k8", clock), expectOutcome("k9", clock)];

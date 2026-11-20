@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
@@ -35,11 +35,17 @@ describe("Checkbox", () => {
     const box = screen.getByRole("checkbox", { name: "Free cancellation only" });
     expect(box).toHaveAttribute("aria-checked", "false");
     expect(box).toHaveAttribute("data-slot", "checkbox");
+    // The tick is drawn whenever the indicator is mounted, so unchecked must mean not mounted.
+    const indicator = () => box.querySelector('[data-slot="checkbox-indicator"]');
+    expect(indicator()).toBeNull();
     box.focus();
     await user.keyboard(" ");
     expect(box).toHaveAttribute("aria-checked", "true");
     expect(box).toHaveAttribute("data-checked");
-    expect(box.querySelector('[data-slot="checkbox-indicator"]')).not.toBeNull();
+    expect(indicator()).not.toBeNull();
+    await user.keyboard(" ");
+    expect(box).toHaveAttribute("aria-checked", "false");
+    await waitFor(() => expect(indicator()).toBeNull());
   });
 
   it("returns a group's values in checkbox order", async () => {

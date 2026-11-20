@@ -65,18 +65,14 @@ export function shortDate(iso: string): string {
 
 /**
  * When a free-cancellation deadline ends, as epoch ms, and the day and month to show for it; null when it
- * cannot be read. A timestamp ends at its instant and shows the guest's local date of that instant. A
- * date-only deadline means "until the end of that day" in the guest's local time and shows that date.
+ * cannot be read. Only a timestamp with an explicit offset ("Z" or "+02:00") names one instant for every
+ * guest; a date-only value or a timestamp without an offset has no time zone contract, so it is not read
+ * and the guest is pointed to the terms instead of a free-cancellation promise that may already be past.
  * The calendar part is checked first, so an impossible date such as 30 Feb is never rolled into March.
  */
 function readDeadline(deadline: string): { endsAt: number; date: string } | null {
-  const calendar = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/.exec(deadline);
-  const parts = calendar ? dayMonth(deadline.slice(0, 10)) : null;
-  if (!calendar || !parts) return null;
-  if (deadline.length === 10) {
-    const endsAt = new Date(Number(calendar[1]), Number(calendar[2]) - 1, Number(calendar[3]) + 1).getTime();
-    return { endsAt, date: `${parts.day} ${parts.month}` };
-  }
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(deadline)) return null;
+  if (!dayMonth(deadline.slice(0, 10))) return null;
   const endsAt = Date.parse(deadline);
   if (Number.isNaN(endsAt)) return null;
   const local = new Date(endsAt);
@@ -91,16 +87,18 @@ export function cancellationLine(hotel: Pick<HotelSummary, "freeCancellationDead
 }
 
 function starsPart(hotel: HotelSummary): string | null {
-  return hotel.stars === null ? null : hotelCopy.stars(decimals.format(hotel.stars), hotel.stars);
+  if (hotel.stars === null) return null;
+  const shown = decimals.format(hotel.stars);
+  // The noun follows the number shown, so 1.04 reads "1 star".
+  return hotelCopy.stars(shown, shown === "1" ? 1 : 2);
 }
 
 function ratingPart(hotel: HotelSummary, withCount: boolean): string | null {
   const rating = hotel.guestRating;
   if (rating === null) return null;
   const overall = decimals.format(rating.overall);
-  return withCount && rating.count > 0
-    ? hotelCopy.ratedBy(overall, counts.format(rating.count), rating.count)
-    : hotelCopy.rated(overall);
+  // The review count is always shown with the rating in the list (R04.7.2), even when it is 0.
+  return withCount ? hotelCopy.ratedBy(overall, counts.format(rating.count), rating.count) : hotelCopy.rated(overall);
 }
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);

@@ -59,9 +59,15 @@
   inline-size: var(--nd-space-2);
   block-size: var(--nd-space-3);
   margin-block-start: calc(var(--nd-space-1) * -1);
-  border-inline-end: var(--nd-focus-width) solid currentColor;
-  border-block-end: var(--nd-focus-width) solid currentColor;
+  /* Physical sides: the glyph is a shape, so it must not mirror in a right-to-left container. */
+  border-right: var(--nd-focus-width) solid currentColor;
+  border-bottom: var(--nd-focus-width) solid currentColor;
   rotate: 45deg;
+}
+
+/* With keepMounted the indicator stays in the page while unchecked; it must not draw the tick then. */
+[data-slot="checkbox-indicator"][data-unchecked] {
+  visibility: hidden;
 }
 
 [data-slot="checkbox-indicator"]:not(:empty) {

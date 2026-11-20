@@ -28,7 +28,10 @@ export function emitDoorOpened(signal: DoorOpened): void {
   for (const { listener } of [...subscriptions]) {
     try {
       const result: unknown = listener(signal);
-      if (result instanceof Promise) result.catch((error: unknown) => console.error(error));
+      // Any thenable (another realm's Promise included) is assimilated, not awaited.
+      if (typeof (result as { then?: unknown } | null)?.then === "function") {
+        Promise.resolve(result).catch((error: unknown) => console.error(error));
+      }
     } catch (error) {
       console.error(error);
     }

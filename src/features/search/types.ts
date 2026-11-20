@@ -67,6 +67,11 @@ export interface HotelSearch {
   shown: number;
   /** How this mount began: a new search, a held run restored, or an expired held run searched again. */
   restored: "no" | "fresh" | "expired";
+  /**
+   * The held door (`HeldRun.currentDoor`) when `restored` is "fresh", else null. ResultsPage sets the
+   * current door and focuses its option from it (R04.12.4) without reading the held-run store itself.
+   */
+  restoredDoor: number | null;
   /** True after a "Show more hotels" request failed, until the next one (Requirement 7.9). */
   moreError: boolean;
   /** Knock again, Search again; runs even when nothing changed. Resolves with the first outcome. */

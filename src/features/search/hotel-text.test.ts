@@ -90,11 +90,15 @@ describe("cancellationLine", () => {
     expect(cancellationLine({ freeCancellationDeadline: "2027-02-30" }, NOW)).toBe("See cancellation terms");
   });
 
-  it("keeps a date-only deadline free until the end of that local day", () => {
-    const deadline = { freeCancellationDeadline: "2026-10-29" };
-    expect(cancellationLine(deadline, NOW)).toBe("Free cancellation until 29 Oct");
-    expect(cancellationLine(deadline, new Date(2026, 9, 29, 23, 59).getTime())).toBe("Free cancellation until 29 Oct");
-    expect(cancellationLine(deadline, new Date(2026, 9, 30, 0, 0).getTime())).toBe("See cancellation terms");
+  it("promises free cancellation only for a timestamp with an explicit offset", () => {
+    for (const ambiguous of ["2026-10-29", "2026-10-29T18:00:00", "2026-10-29T18:00"]) {
+      expect(cancellationLine({ freeCancellationDeadline: ambiguous }, NOW), ambiguous).toBe("See cancellation terms");
+    }
+    for (const exact of ["2026-10-29T18:00:00Z", "2026-10-29T18:00:00.000Z", "2026-10-29T18:00:00+02:00"]) {
+      expect(cancellationLine({ freeCancellationDeadline: exact }, NOW), exact).toBe(
+        `Free cancellation until ${localDayMonth(exact)}`,
+      );
+    }
   });
 });
 
@@ -117,8 +121,15 @@ describe("hotel text", () => {
     expect(optionLabel(one, NOW)).toContain("total for 1 night");
   });
 
-  it("leaves the review count out when there are no reviews", () => {
-    expect(optionLabel({ ...PINES, guestRating: { overall: 7.25, count: 0 } }, NOW)).toContain(", rated 7.3, ");
+  it("keeps the review count with the rating in the list, even 0, and leaves it off the sign", () => {
+    const none = { ...PINES, guestRating: { overall: 7.25, count: 0 } };
+    expect(optionLabel(none, NOW)).toContain(", rated 7.3 by 0 guests, ");
+    expect(signLines(none)).toContain("rated 7.3");
+  });
+
+  it("pluralizes stars from the number shown", () => {
+    expect(optionLabel({ ...PINES, stars: 1.04 }, NOW)).toContain(", 1 star, ");
+    expect(optionLabel({ ...PINES, stars: 3.5 }, NOW)).toContain(", 3.5 stars, ");
   });
 
   it("writes the blade sign and the status line", () => {

@@ -33,8 +33,8 @@ export function expectOutcome(
   clock: OutcomeClock = realClock,
   timeoutMs: number = OUTCOME_TIMEOUT_MS,
 ): Promise<SearchOutcome> {
-  // A whole clock or none, so a fake timer handle never reaches the real clearTimeout.
-  const { setTimer, clearTimer } = clock;
+  // A whole clock or none, so a fake timer handle never reaches the real clearTimeout. Its methods are
+  // called on the clock itself, so a clock whose methods use `this` works.
   return new Promise<SearchOutcome>((resolve) => {
     let set = waiters.get(key);
     if (!set) {
@@ -42,6 +42,8 @@ export function expectOutcome(
       waiters.set(key, set);
     }
     const waiting = set;
+    // A timer can run late (a background tab), so a report after the deadline still counts as no answer.
+    const deadline = clock.now() + timeoutMs;
     // The timer id is set after `settle` exists, so a timer that fires at once still finds it.
     const timer: { id?: unknown; done: boolean } = { done: false };
     const settle: Waiter = (outcome) => {
@@ -49,16 +51,16 @@ export function expectOutcome(
       timer.done = true;
       waiting.delete(settle);
       if (waiting.size === 0 && waiters.get(key) === waiting) waiters.delete(key);
-      resolve(outcome);
+      resolve(clock.now() >= deadline ? { kind: "error" } : outcome);
       try {
-        clearTimer(timer.id);
+        clock.clearTimer(timer.id);
       } catch {
         // A timer that cannot be cleared fires into a settled waiter, which ignores it.
       }
     };
     waiting.add(settle);
     try {
-      timer.id = setTimer(() => settle({ kind: "error" }), timeoutMs);
+      timer.id = clock.setTimer(() => settle({ kind: "error" }), timeoutMs);
     } catch {
       settle({ kind: "error" });
     }
