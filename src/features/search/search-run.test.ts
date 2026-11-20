@@ -202,7 +202,7 @@ describe("completionEffects", () => {
     const rejected = reduceRun(prev, { type: "error", error: apiError("session_rejected") });
     expect(completionEffects(prev, rejected, true).announcement).toBe(sessionAnnouncements.session_rejected_door_open);
     const required = reduceRun(prev, { type: "error", error: apiError("session_required") });
-    expect(completionEffects(prev, required, true).announcement).toBe(sessionAnnouncements.session_required);
+    expect(completionEffects(prev, required, true).announcement).toBe(sessionAnnouncements.session_required_door_open);
   });
 
   it("says nothing on restore or when a door is opened", () => {

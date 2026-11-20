@@ -531,7 +531,7 @@
      blur (the blur reaches past the blur radius), so it stays inside the sign's sides. */
   box-shadow:
     var(--nd-shadow-bevel),
-    0 var(--nd-space-3) var(--nd-space-3) calc(var(--nd-space-5) * -1) color-mix(in srgb, var(--nd-shade) 60%, transparent);
+    0 var(--nd-space-5) var(--nd-space-3) calc(var(--nd-space-5) * -1) color-mix(in srgb, var(--nd-shade) 60%, transparent);
   overflow-wrap: anywhere;
   /* A tall sign can overlap the leaf in the picture; clicks pass through to the door. */
   pointer-events: none;

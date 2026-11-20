@@ -254,9 +254,10 @@ export function errorNotice(error: Pick<ApiError, "code">): NoticeText | null {
  */
 export const sessionAnnouncements = {
   session_rejected: "The night clerk could not verify you are human - press Try again.",
-  /** While the search door is shown in place, Try again is behind it, in the hall. */
+  /** While the search door is shown in place, Try again and Reload are behind it, in the hall. */
   session_rejected_door_open: "The night clerk could not verify you are human - choose Walk the hall, then press Try again.",
   session_required: "Your room key has gone cold. The search needs a new session - reload the page to get one.",
+  session_required_door_open: "Your room key has gone cold. The search needs a new session - choose Walk the hall, then press Reload.",
 } as const;
 
 /** The announcement for a session error, or null for any other error. */
@@ -265,7 +266,7 @@ export function sessionAnnouncement(error: Pick<ApiError, "code">, doorOpen = fa
     case "session_rejected":
       return doorOpen ? sessionAnnouncements.session_rejected_door_open : sessionAnnouncements.session_rejected;
     case "session_required":
-      return sessionAnnouncements.session_required;
+      return doorOpen ? sessionAnnouncements.session_required_door_open : sessionAnnouncements.session_required;
     default:
       return null;
   }

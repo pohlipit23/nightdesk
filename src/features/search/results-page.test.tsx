@@ -156,6 +156,17 @@ describe("ResultsPage", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
+  it("names the way back to Try again when the session error comes while the door is shown in place", async () => {
+    const user = userEvent.setup();
+    const { calls, region } = setup();
+    await user.click(screen.getByRole("button", { name: "Change search and filters" }));
+    await act(async () => {
+      calls.at(-1)?.reject(new ApiClientError({ code: "session_rejected", message: "m", correlationId: "c" }, 403));
+      await flushMicrotasks();
+    });
+    expect(region()).toHaveTextContent(sessionAnnouncements.session_rejected_door_open);
+  });
+
   it("focuses the h1 once per search, not on arrival", () => {
     const { emit } = setup();
     const h1 = screen.getByRole("heading", { level: 1 });
