@@ -8,7 +8,8 @@ const pages = [
   { path: "/hotel/abc", h1: "Hotel" },
   // Not a stay id the Worker could have issued: the stay gate answers at once, with no request.
   { path: "/ledger/s1", h1: "No such door on this floor Not found" },
-  { path: "/payment/s1", h1: "Payment" },
+  // "s1" is no stay id: the payment route answers with its not-found notice.
+  { path: "/payment/s1", h1: "No such door on this floor Not found" },
   { path: "/no-such-page", h1: "This corridor leads nowhere" },
 ];
 
