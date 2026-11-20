@@ -11,10 +11,13 @@ export interface RegistryEntry {
 }
 
 export const MAX_OPEN_STAYS = 3;
-// Long enough to cover the slowest create (offer re-fetch with one retry, then a 20 s cart call), so a create that
-// never finishes cannot block the session for long.
-export const PROVISIONAL_HOLD_MS = 120_000;
+// A slot whose create has not reported back stays counted this long. Far longer than the slowest create (offer
+// re-fetch with one retry, then a 20 s cart call), so a hold is never placed after its slot lapsed; short enough
+// that a create which never reports back does not block the session for long.
+export const PROVISIONAL_HOLD_MS = 10 * 60 * 1000;
 export const ENTRY_TTL_MS = 24 * 60 * 60 * 1000;
+// Entries that no longer count are kept only so a late setExpiry can still find its slot; this bounds that history.
+export const MAX_ENTRIES = 20;
 export const MIN_RETRY_AFTER_SEC = 1;
 export const MAX_RETRY_AFTER_SEC = 3600;
 
@@ -26,9 +29,21 @@ export function openEntries(entries: readonly RegistryEntry[], now: number): Reg
   return entries.filter((e) => isOpen(e, now));
 }
 
-/** Drops entries created 24 hours ago or more. No stay holds longer than that. */
+/**
+ * Drops closed entries and entries created 24 hours ago or more (no stay holds longer), then keeps at most
+ * MAX_ENTRIES by dropping the oldest entries that no longer count. Open entries are never dropped.
+ */
 export function prune(entries: readonly RegistryEntry[], now: number): RegistryEntry[] {
-  return entries.filter((e) => now - e.createdAt < ENTRY_TTL_MS);
+  const kept = entries.filter((e) => !e.closed && now - e.createdAt < ENTRY_TTL_MS);
+  let excess = kept.length - MAX_ENTRIES;
+  if (excess <= 0) return kept;
+  return kept.filter((e) => {
+    if (excess > 0 && !isOpen(e, now)) {
+      excess -= 1;
+      return false;
+    }
+    return true;
+  });
 }
 
 /** Whole seconds until the earliest open hold lapses, clamped to 1..3600. */
@@ -49,24 +64,28 @@ export function reserve(entries: readonly RegistryEntry[], stayId: string, now: 
   const open = openEntries(kept, now);
   if (open.length >= MAX_OPEN_STAYS) return { entries: kept, result: { ok: false, retryAfter: retryAfterFor(open, now) } };
   const entry: RegistryEntry = { stayId, createdAt: now, expiresAt: now + PROVISIONAL_HOLD_MS, closed: false };
-  return { entries: [...kept, entry], result: { ok: true } };
+  return { entries: prune([...kept, entry], now), result: { ok: true } };
 }
 
 /**
- * Records the real hold expiry after a successful create. A closed entry stays closed. An entry whose provisional
- * slot already lapsed is reopened only while the session is under the limit, so the count never exceeds it.
+ * Records the real hold expiry after a successful create. Answers whether the stay is now counted. An entry whose
+ * provisional slot already lapsed is reopened only while the session is under the limit, so the count never exceeds
+ * it; a closed or unknown entry is not reopened.
  */
-export function setExpiry(entries: readonly RegistryEntry[], stayId: string, expiresAt: number, now: number): RegistryStep {
+export function setExpiry(
+  entries: readonly RegistryEntry[],
+  stayId: string,
+  expiresAt: number,
+  now: number,
+): RegistryStep & { recorded: boolean } {
   const kept = prune(entries, now);
-  if (!Number.isFinite(expiresAt)) return { entries: kept };
   const entry = kept.find((e) => e.stayId === stayId);
-  if (!entry || entry.closed) return { entries: kept };
-  if (!isOpen(entry, now) && openEntries(kept, now).length >= MAX_OPEN_STAYS) return { entries: kept };
-  return { entries: kept.map((e) => (e === entry ? { ...e, expiresAt } : e)) };
+  if (!Number.isFinite(expiresAt) || !entry) return { entries: kept, recorded: false };
+  if (!isOpen(entry, now) && openEntries(kept, now).length >= MAX_OPEN_STAYS) return { entries: kept, recorded: false };
+  return { entries: kept.map((e) => (e === entry ? { ...e, expiresAt } : e)), recorded: true };
 }
 
 /** Marks a stay as no longer open (failed, expired, or a create that did not finish). */
 export function close(entries: readonly RegistryEntry[], stayId: string, now: number): RegistryStep {
-  const kept = prune(entries, now);
-  return { entries: kept.map((e) => (e.stayId === stayId ? { ...e, closed: true } : e)) };
+  return { entries: prune(entries.map((e) => (e.stayId === stayId ? { ...e, closed: true } : e)), now) };
 }

@@ -21,8 +21,10 @@ export function moneyEquals(a: Money, b: Money): boolean {
 export function moneyDiff(next: Money, prev: Money): MoneyDiff {
   if (next.currency.toUpperCase() !== prev.currency.toUpperCase()) throw new Error("currency_mismatch");
   const delta = next.amount - prev.amount;
-  const direction: MoneyDirection = delta > 0 ? "up" : delta < 0 ? "down" : "same";
-  return { direction, amount: { amount: Math.abs(delta), currency: next.currency } };
+  const amount = { amount: Math.abs(delta), currency: next.currency };
+  if (delta > 0) return { direction: "up", amount };
+  if (delta < 0) return { direction: "down", amount };
+  return { direction: "same", amount };
 }
 
 /** The signed difference in minor units: previous + signedAmount(diff) = next. */

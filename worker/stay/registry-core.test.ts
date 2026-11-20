@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   ENTRY_TTL_MS,
+  MAX_ENTRIES,
   MAX_OPEN_STAYS,
   PROVISIONAL_HOLD_MS,
   close,
@@ -47,13 +48,29 @@ describe("registry core", () => {
     expect(reserve(lapsed, "d", T0 + PROVISIONAL_HOLD_MS).result).toEqual({ ok: true });
   });
 
-  it("keeps a closed entry closed and ignores unknown ids and bad times", () => {
+  it("drops a closed entry, never reopens it, and ignores unknown ids and bad times", () => {
     let entries = reserve([], "a", T0).entries;
     entries = close(entries, "a", T0).entries;
-    expect(setExpiry(entries, "a", T0 + 30 * MIN, T0).entries[0]?.closed).toBe(true);
-    expect(setExpiry(entries, "zzz", T0 + 30 * MIN, T0).entries).toEqual(entries);
+    expect(entries).toEqual([]);
+    expect(setExpiry(entries, "a", T0 + 30 * MIN, T0)).toEqual({ entries: [], recorded: false });
     const open = reserve([], "b", T0).entries;
-    expect(setExpiry(open, "b", Number.NaN, T0).entries).toEqual(open);
+    expect(setExpiry(open, "zzz", T0 + 30 * MIN, T0)).toEqual({ entries: open, recorded: false });
+    expect(setExpiry(open, "b", Number.NaN, T0)).toEqual({ entries: open, recorded: false });
+    expect(setExpiry(open, "b", T0 + 30 * MIN, T0).recorded).toBe(true);
+  });
+
+  it("keeps a bounded history and never drops an open entry", () => {
+    let entries: RegistryEntry[] = [];
+    let now = T0;
+    for (let i = 0; i < 200; i += 1) {
+      const step = reserve(entries, `s${i}`, now);
+      entries = step.entries;
+      now += PROVISIONAL_HOLD_MS + 1;
+    }
+    expect(entries.length).toBeLessThanOrEqual(MAX_ENTRIES);
+    let full: RegistryEntry[] = [];
+    for (const id of ["a", "b", "c"]) full = reserve(full, id, T0).entries;
+    expect(prune(full, T0)).toHaveLength(3);
   });
 
   it("does not double-count a repeated reserve of the same stay", () => {

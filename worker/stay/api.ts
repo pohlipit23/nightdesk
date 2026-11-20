@@ -59,7 +59,8 @@ export type ReserveResult = { ok: true } | { ok: false; retryAfter: number };
  */
 export interface StayRegistryApi {
   reserve(stayId: string, now: number): ReserveResult;
-  setExpiry(stayId: string, expiresAt: number, now: number): void;
+  /** Answers whether the stay is now counted with its real expiry. */
+  setExpiry(stayId: string, expiresAt: number, now: number): boolean;
   /** The stay failed or expired: it no longer counts as open. */
   close(stayId: string, now: number): void;
 }

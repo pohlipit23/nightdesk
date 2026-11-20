@@ -2,7 +2,15 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { FIELD_ERROR_KEY_PATTERN } from "./errors";
 import { FieldErrorsSchema } from "./schemas/errors-body";
-import { FIELD_TYPES, type FieldDef, type FieldType, type StayRoom, type Traveler } from "./schemas/stay";
+import {
+  FIELD_TYPES,
+  FieldsResponseSchema,
+  PriceChangeSchema,
+  type FieldDef,
+  type FieldType,
+  type StayRoom,
+  type Traveler,
+} from "./schemas/stay";
 import {
   KNOWN_FIELDS,
   MESSAGES,
@@ -85,6 +93,10 @@ describe("validateValue", () => {
     const postcode = field({ key: "postcode", label: "Postcode", maxLength: 16 });
     expect(validateValue(postcode, "x".repeat(16))).toBeNull();
     expect(validateValue(postcode, "x".repeat(17))).toBe("Postcode - use at most 16 characters.");
+    const open = field({ key: "seat_pref", label: "Seat" });
+    expect(validateValue(open, "x".repeat(254))).toBeNull();
+    expect(validateValue(open, "x".repeat(255))).toBe("Seat - use at most 254 characters.");
+    expect(validateValue(field({ key: "title", label: "Title", type: "select" }), "Mr")).toBe("Title - choose one from the list.");
   });
 
   it("uses the latest calendar date in use anywhere for the Worker", () => {
@@ -162,9 +174,55 @@ describe("travelers", () => {
     expect(isEnvelopeErrorKey("t0.first_name")).toBe(false);
   });
 
+  it("accepts the party in any order and children's ages in any order within their room", () => {
+    const twins = { rooms: [{ adults: 1, children: [4, 9] }] };
+    const offer = [{ idx: 2 }];
+    const party: Traveler[] = [
+      { room: 2, type: "child", age: 9, values: { first_name: "Bo", last_name: "Byron" } },
+      { room: 2, type: "adult", values: { first_name: "Ada", last_name: "Byron" } },
+      { room: 2, type: "child", age: 4, values: { first_name: "Cy", last_name: "Byron" } },
+    ];
+    expect(validateTravelers(fields, party, twins, offer)).toEqual({});
+    const reversed = [...filled()].reverse();
+    expect(validateTravelers(fields, reversed, search, offerRooms)).toEqual({});
+    const wrong = party.map((t, i) => (i === 2 ? { ...t, age: 9 } : t));
+    expect(validateTravelers(fields, wrong, twins, offer)).toEqual({ "t2.age": MESSAGES.childAge() });
+  });
+
+  it("answers the party message when two searched rooms share one offer room index", () => {
+    const travelers = filled().map((t) => ({ ...t, room: 3 }));
+    expect(validateTravelers(fields, travelers, search, [{ idx: 3 }, { idx: 3 }])).toEqual({ [PARTY_MISMATCH_KEY]: MESSAGES.party() });
+    expect(isEnvelopeErrorKey("c.age")).toBe(false);
+    expect(isEnvelopeErrorKey("t12.age")).toBe(true);
+  });
+
   it("answers the party message when the offer has fewer rooms than the search", () => {
     const travelers = filled();
     expect(validateTravelers(fields, travelers, search, [{ idx: 3 }])).toEqual({ [PARTY_MISMATCH_KEY]: MESSAGES.party() });
+  });
+});
+
+describe("field list contract", () => {
+  const ok = { fields: [given, email, title] };
+  it("accepts a completable list", () => {
+    expect(FieldsResponseSchema.safeParse(ok).success).toBe(true);
+  });
+  it.each([
+    ["a repeated key in one scope", { fields: [given, given] }],
+    ["a traveler field named after an envelope key", { fields: [field({ key: "room" })] }],
+    ["a select with no options", { fields: [field({ key: "title", type: "select" })] }],
+    ["an option value with outer spaces", { fields: [field({ key: "title", type: "select", options: [{ value: " Mr", label: "Mr" }] })] }],
+    ["41 fields in one scope", { fields: Array.from({ length: 41 }, (_, i) => field({ key: `k${i}`, required: false })) }],
+  ])("rejects %s", (_name, list) => {
+    expect(FieldsResponseSchema.safeParse(list).success).toBe(false);
+  });
+  it("allows the same key once per scope", () => {
+    expect(FieldsResponseSchema.safeParse({ fields: [given, { ...given, scope: "contact" }] }).success).toBe(true);
+  });
+  it("refuses a price change across currencies", () => {
+    const base = { previous: { amount: 1, currency: "USD" }, current: { amount: 2, currency: "USD" }, resumeTo: "held" };
+    expect(PriceChangeSchema.safeParse(base).success).toBe(true);
+    expect(PriceChangeSchema.safeParse({ ...base, current: { amount: 2, currency: "EUR" } }).success).toBe(false);
   });
 });
 
@@ -288,7 +346,7 @@ describe("properties", () => {
       MESSAGES.select(f.label),
       MESSAGES.date(f.label),
       MESSAGES.number(f.label),
-      ...(f.maxLength === undefined ? [] : [MESSAGES.maxLength(f.label, f.maxLength)]),
+      MESSAGES.maxLength(f.label, Math.min(f.maxLength ?? 254, 254)),
     ];
   }
 

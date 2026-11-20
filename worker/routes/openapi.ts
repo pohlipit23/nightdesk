@@ -103,7 +103,7 @@ function stayResponses(name: string, okStatus: "200" | "201", errors: Record<str
   const out: Record<string, Json> = {
     [okStatus]: {
       description: "Success",
-      headers: { "Cache-Control": ref("StayNoStore"), "X-Night-Desk-Fixture": ref("NightDeskFixture") },
+      headers: { "Cache-Control": ref("StayNoStore"), "X-Correlation-Id": ref("CorrelationId"), "X-Night-Desk-Fixture": ref("NightDeskFixture") },
       content: {
         "application/json": { schema: { type: "object", required: ["data"], properties: { data: { $ref: `#/components/schemas/${name}` } } } },
       },
@@ -112,7 +112,11 @@ function stayResponses(name: string, okStatus: "200" | "201", errors: Record<str
     "500": error("internal"),
   };
   for (const [status, codes] of Object.entries(errors)) {
-    out[status] = error(codes, status === "429" ? { "Retry-After": ref("RetryAfter") } : {});
+    // An error answered by the stay object carries the fixture mark too when it was served in fixture mode.
+    out[status] = error(codes, {
+      "X-Night-Desk-Fixture": ref("NightDeskFixture"),
+      ...(status === "429" ? { "Retry-After": ref("RetryAfter") } : {}),
+    });
   }
   return out;
 }

@@ -41,9 +41,11 @@ export class StayRegistry extends DurableObject<Env> implements StayRegistryApi 
     return step.result;
   }
 
-  setExpiry(stayId: string, expiresAt: number, now: number): void {
-    if (!validArgs(stayId, expiresAt, now)) return;
-    this.save(setExpiry(this.load(), stayId, expiresAt, now).entries);
+  setExpiry(stayId: string, expiresAt: number, now: number): boolean {
+    if (!validArgs(stayId, expiresAt, now)) return false;
+    const step = setExpiry(this.load(), stayId, expiresAt, now);
+    this.save(step.entries);
+    return step.recorded;
   }
 
   close(stayId: string, now: number): void {

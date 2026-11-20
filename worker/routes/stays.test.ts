@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ApiErrorBody } from "../../shared/errors";
 import { ErrorBodySchema } from "../../shared/schemas/errors-body";
 import { StayViewSchema, type StayView } from "../../shared/schemas/stay";
@@ -11,6 +11,7 @@ import { COOKIE_NAME, sessionDigest, signSession, type Env } from "../lib/sessio
 import { registryName, type CreateStayCommand, type StayResult, type StaySessionApi } from "../stay/api";
 import { PROVISIONAL_HOLD_MS } from "../stay/registry-core";
 import { buildOpenApiDocument } from "./openapi";
+import { MAX_STAY_BODY_BYTES } from "./stays";
 import { SECRET, stubEnv } from "./test-utils";
 
 const T0 = Date.UTC(2026, 10, 20, 12);
@@ -186,6 +187,37 @@ describe("paths that never reach a stay object", () => {
     expect(ErrorBodySchema.safeParse({ error }).success).toBe(true);
   });
 
+  it("keeps a 400 within the error contract for an unknown key of any length", async () => {
+    const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+    const res = await h.request("POST", "/api/stays", await createBody(h.sid, { ["k".repeat(500)]: 1 }));
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as ApiErrorBody;
+    expect(ErrorBodySchema.safeParse(body).success).toBe(true);
+    expect(body.error.message).not.toContain("kkkkk");
+  });
+
+  it("maps an over-long value onto its input with a fixed message", async () => {
+    const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+    const long = "Q".repeat(255);
+    const travelers = await h.request("PUT", `/api/stays/${SAMPLE_STAY_ID}/travelers`, {
+      travelers: [{ room: 0, type: "adult", values: { first_name: "Ada" } }, { room: 0, type: "adult", values: { last_name: long } }],
+    });
+    expect(travelers.status).toBe(400);
+    const tBody = (await travelers.json()) as ApiErrorBody;
+    expect(tBody.error.fields).toEqual({ "t1.last_name": "Use at most 254 characters." });
+    expect(JSON.stringify(tBody)).not.toContain("QQQ");
+    const contact = await h.request("PUT", `/api/stays/${SAMPLE_STAY_ID}/contact`, { values: { email: long } });
+    expect(((await contact.json()) as ApiErrorBody).error.fields).toEqual({ "c.email": "Use at most 254 characters." });
+  });
+
+  it("refuses a whitespace-only prebook body and an oversized body", async () => {
+    const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+    expect((await h.request("POST", `/api/stays/${SAMPLE_STAY_ID}/prebook`, undefined, "   ")).status).toBe(400);
+    const huge = await h.request("PUT", `/api/stays/${SAMPLE_STAY_ID}/contact`, undefined, JSON.stringify({ values: { a: "x".repeat(MAX_STAY_BODY_BYTES) } }));
+    expect(huge.status).toBe(400);
+    expect(huge.headers.get("Cache-Control")).toBe("no-store");
+  });
+
   it("requires a session", async () => {
     const res = await createApp().request("https://example.com/api/stays", { method: "POST", body: "{}" }, stubEnv());
     expect(res.status).toBe(401);
@@ -235,7 +267,7 @@ describe("create against the stay object interface", () => {
     expect(stay.calls).toHaveLength(4);
   });
 
-  it("releases the slot and answers 500 when the stay object throws", async () => {
+  it("answers 500 when the stay object throws and keeps the slot counted, since the hold may exist", async () => {
     const sid = newSid();
     const stay = fakeStay({
       create: async () => {
@@ -243,11 +275,48 @@ describe("create against the stay object interface", () => {
       },
     });
     const h = harness({ STAY_SESSION: stay.ns }, sid);
-    for (let i = 0; i < 4; i += 1) {
+    for (let i = 0; i < 3; i += 1) {
       const res = await h.request("POST", "/api/stays", await createBody(sid));
       expect(res.status).toBe(500);
       expect((await errorOf(res)).code).toBe("internal");
     }
+    const fourth = await h.request("POST", "/api/stays", await createBody(sid));
+    expect(fourth.status).toBe(429);
+    expect((await errorOf(fourth)).code).toBe("too_many_stays");
+    expect(stay.calls).toHaveLength(3);
+  });
+
+  it("still answers 201 when the registry cannot record the expiry, keeping the provisional slot", async () => {
+    const sid = newSid();
+    const view = sampleStayView({ stayId: "11111111-2222-4333-8444-555555555555", expiresAt: new Date(T0 + 30 * 60_000).toISOString() });
+    const stay = fakeStay({ create: async () => ok(view, 201) });
+    const registryCalls: string[] = [];
+    const real = env.STAY_REGISTRY;
+    const flaky = {
+      idFromName: (name: string) => real.idFromName(name),
+      get: (id: DurableObjectId) => {
+        const stub = real.get(id);
+        return {
+          reserve: (...a: [string, number]) => (registryCalls.push("reserve"), stub.reserve(...a)),
+          setExpiry: async () => {
+            registryCalls.push("setExpiry");
+            throw new Error("registry reset");
+          },
+          close: (...a: [string, number]) => (registryCalls.push("close"), stub.close(...a)),
+        };
+      },
+    } as unknown as Env["STAY_REGISTRY"];
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = harness({ STAY_SESSION: stay.ns, STAY_REGISTRY: flaky }, sid);
+    const res = await h.request("POST", "/api/stays", await createBody(sid));
+    expect(res.status).toBe(201);
+    expect(registryCalls).toEqual(["reserve", "setExpiry", "setExpiry"]);
+    expect(log.mock.calls.map((c) => String(c[0])).join(" ")).toContain("stay_registry_failure");
+    // The slot is still held provisionally.
+    const registry = await registryFor(sid);
+    for (const id of ["x", "y"]) expect(await registry.reserve(id, T0 + 1000)).toEqual({ ok: true });
+    expect(await registry.reserve("z", T0 + 1000)).toMatchObject({ ok: false });
+    log.mockRestore();
   });
 
   it("never sends a view with keys outside the shared schema", async () => {
@@ -346,6 +415,9 @@ describe("OpenAPI", () => {
     for (const name of ["StayView", "CreateStayRequest", "SaveTravelersRequest", "SaveContactRequest", "AcknowledgePriceRequest", "FieldsResponse"]) {
       expect(doc.components.schemas).toHaveProperty(name);
     }
+    // Limits the zod refinements enforce are published too.
+    expect(JSON.stringify(doc.components.schemas.SaveContactRequest)).toContain('"maxProperties":40');
+    expect(JSON.stringify(doc.components.schemas.ErrorBody)).toContain('"maxProperties":50');
     const create = (doc.paths["/api/stays"]?.post as { responses: Record<string, unknown> }).responses;
     expect(Object.keys(create)).toEqual(expect.arrayContaining(["201", "400", "409", "410", "429"]));
   });

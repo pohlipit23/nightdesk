@@ -52,8 +52,14 @@ export const MAX_VALUE_LENGTH = 254;
 export const FIELD_TYPES = ["text", "email", "tel", "select", "date", "number"] as const;
 export const FIELD_SCOPES = ["traveler", "contact"] as const;
 
+// Keys of the traveler envelope sent to the partner. Never a rendered field, never accepted in a value map.
+export const RESERVED_TRAVELER_KEYS: readonly string[] = ["type", "room", "age", "shopping_item_id"];
+
+// The rules trim a submitted value before comparing it, so an option value is stored trimmed.
+const TRIMMED = /^\S(?:[\s\S]*\S)?$/;
+
 export const FieldOptionSchema = z.strictObject({
-  value: z.string().min(1).max(64),
+  value: z.string().min(1).max(64).regex(TRIMMED),
   label: z.string().min(1).max(120),
 });
 export type FieldOption = z.infer<typeof FieldOptionSchema>;
@@ -76,13 +82,15 @@ export type FieldScope = FieldDef["scope"];
 
 export const ValuesSchema = z
   .record(FieldKeySchema, z.string().max(MAX_VALUE_LENGTH))
-  .refine((values) => Object.keys(values).length <= MAX_VALUE_KEYS, { message: "too_many_keys" });
+  .refine((values) => Object.keys(values).length <= MAX_VALUE_KEYS, { message: "too_many_keys" })
+  // z.toJSONSchema cannot express the refine; publish the same limit for schema-based clients.
+  .meta({ maxProperties: MAX_VALUE_KEYS });
 
 export const TRAVELER_TYPES = ["adult", "child"] as const;
 
 // room is the offer's rooms[].idx, not a position.
 export const TravelerSchema = z.strictObject({
-  room: z.number().int().min(0).max(999),
+  room: z.number().int().min(0),
   type: z.enum(TRAVELER_TYPES),
   age: z.number().int().min(0).max(MAX_CHILD_AGE).optional(),
   values: ValuesSchema,
@@ -92,11 +100,17 @@ export type Traveler = z.infer<typeof TravelerSchema>;
 export const ContactSchema = z.strictObject({ values: ValuesSchema });
 export type Contact = z.infer<typeof ContactSchema>;
 
-export const PriceChangeSchema = z.strictObject({
-  previous: MoneySchema,
-  current: MoneySchema,
-  resumeTo: z.enum(["held", "ready_for_payment"]),
-});
+export const PriceChangeSchema = z
+  .strictObject({
+    previous: MoneySchema,
+    current: MoneySchema,
+    resumeTo: z.enum(["held", "ready_for_payment"]),
+  })
+  // A stay never changes currency; the dialog's difference needs both totals in one.
+  .refine((p) => p.previous.currency.toUpperCase() === p.current.currency.toUpperCase(), {
+    message: "currency_mismatch",
+    path: ["current", "currency"],
+  });
 export type PriceChange = z.infer<typeof PriceChangeSchema>;
 
 export const SupportedCurrencySchema = z.enum(SUPPORTED_CURRENCIES);
@@ -143,7 +157,7 @@ export const CreateStayRequestSchema = z.strictObject({
 export type CreateStayRequest = z.infer<typeof CreateStayRequestSchema>;
 
 // Lower-case canonical form, as crypto.randomUUID returns it. Anything else is not a stay id.
-export const STAY_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const STAY_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const StayIdSchema = z.string().regex(STAY_ID_PATTERN);
 export const StayIdParamSchema = z.strictObject({ id: StayIdSchema });
 export type StayIdParam = z.infer<typeof StayIdParamSchema>;
@@ -162,7 +176,29 @@ export const PrebookRequestSchema = z.strictObject({});
 export const AcknowledgePriceRequestSchema = z.strictObject({ total: MoneySchema });
 export type AcknowledgePriceRequest = z.infer<typeof AcknowledgePriceRequestSchema>;
 
-export const FieldsResponseSchema = z.strictObject({ fields: z.array(FieldDefSchema).max(200) });
+// A field list the Ledger can always complete: one definition per (scope, key), no traveler envelope key, every
+// select with a choice, and at most MAX_VALUE_KEYS fields per scope so a filled section fits one value map.
+export const FieldsResponseSchema = z
+  .strictObject({ fields: z.array(FieldDefSchema).max(2 * MAX_VALUE_KEYS) })
+  .superRefine(({ fields }, ctx) => {
+    const seen = new Set<string>();
+    const perScope = { traveler: 0, contact: 0 };
+    fields.forEach((f, i) => {
+      const id = `${f.scope}:${f.key}`;
+      if (seen.has(id)) ctx.addIssue({ code: "custom", path: ["fields", i, "key"], message: "duplicate" });
+      seen.add(id);
+      perScope[f.scope] += 1;
+      if (f.scope === "traveler" && RESERVED_TRAVELER_KEYS.includes(f.key)) {
+        ctx.addIssue({ code: "custom", path: ["fields", i, "key"], message: "reserved" });
+      }
+      if (f.type === "select" && (f.options === undefined || f.options.length === 0)) {
+        ctx.addIssue({ code: "custom", path: ["fields", i, "options"], message: "no_options" });
+      }
+    });
+    for (const scope of FIELD_SCOPES) {
+      if (perScope[scope] > MAX_VALUE_KEYS) ctx.addIssue({ code: "custom", path: ["fields"], message: `too_many_${scope}_fields` });
+    }
+  });
 export type FieldsResponse = z.infer<typeof FieldsResponseSchema>;
 
 export const StaySearchSchema = z.strictObject({

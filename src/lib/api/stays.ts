@@ -1,10 +1,11 @@
 // The typed client for /api/stays. Brief 05's room door calls createStay; the ledger and payment page call the rest.
-// Every function unwraps {data}, parses it with the shared schema and throws ApiClientError on failure:
+// Every function unwraps {data}, parses it with the shared schema and rejects with ApiClientError on failure:
 // err.body.fields carries the field map, err.body.retryAfter the countdown.
 import type { ZodType } from "zod";
 import type { Money } from "../../../shared/schemas/search";
 import {
   FieldsResponseSchema,
+  StayIdSchema,
   StayViewSchema,
   type Contact,
   type CreateStayRequest,
@@ -30,32 +31,56 @@ function unwrap<T>(schema: ZodType<T>, body: unknown): T {
   return parsed.data;
 }
 
-const stayPath = (id: string, rest = "") => `/api/stays/${encodeURIComponent(id)}${rest}`;
+// Only a stay id the Worker could have issued goes into the path, so ".." or a slash can never re-aim the request.
+function stayPath(id: string, rest = ""): string {
+  if (!StayIdSchema.safeParse(id).success) {
+    throw new ApiClientError({ code: "not_found", message: "No such door on this floor.", correlationId: "unknown" }, 404);
+  }
+  return `/api/stays/${id}${rest}`;
+}
+
+// A success body that is not JSON (SyntaxError) or a request that never got an answer (TypeError from fetch) still
+// surfaces as ApiClientError. Aborts and every other error (Turnstile failures, ApiClientError) pass through.
+function normalizeFailure(err: unknown): unknown {
+  if (err instanceof SyntaxError || err instanceof TypeError) {
+    return new ApiClientError({ code: "internal", message: "The request did not complete.", correlationId: "unknown" }, 0);
+  }
+  return err;
+}
 
 export function createStaysApi(apiFetch: ApiFetch = defaultApiFetch) {
-  const send = async <T>(schema: ZodType<T>, path: string, init?: RequestInit): Promise<T> =>
-    unwrap(schema, await apiFetch<unknown>(path, init));
+  // The path is built inside, so an invalid id rejects the returned promise instead of throwing at the call.
+  const send = async <T>(schema: ZodType<T>, path: () => string, init?: RequestInit): Promise<T> => {
+    const url = path();
+    let body: unknown;
+    try {
+      body = await apiFetch<unknown>(url, init);
+    } catch (err) {
+      throw normalizeFailure(err);
+    }
+    return unwrap(schema, body);
+  };
   const write = (method: string, body: unknown): RequestInit => ({ method, headers: JSON_HEADERS, body: JSON.stringify(body) });
 
   return {
     /** POST /api/stays. Places the supplier hold, so call it only from an explicit guest action. */
-    createStay: (input: CreateStayInput): Promise<StayView> => send(StayViewSchema, "/api/stays", write("POST", input)),
+    createStay: (input: CreateStayInput): Promise<StayView> => send(StayViewSchema, () => "/api/stays", write("POST", input)),
 
     getStay: (id: string, signal?: AbortSignal): Promise<StayView> =>
-      send(StayViewSchema, stayPath(id), signal === undefined ? undefined : { signal }),
+      send(StayViewSchema, () => stayPath(id), signal === undefined ? undefined : { signal }),
 
-    getStayFields: async (id: string): Promise<FieldDef[]> => (await send(FieldsResponseSchema, stayPath(id, "/fields"))).fields,
+    getStayFields: async (id: string): Promise<FieldDef[]> => (await send(FieldsResponseSchema, () => stayPath(id, "/fields"))).fields,
 
     saveTravelers: (id: string, travelers: Traveler[]): Promise<StayView> =>
-      send(StayViewSchema, stayPath(id, "/travelers"), write("PUT", { travelers })),
+      send(StayViewSchema, () => stayPath(id, "/travelers"), write("PUT", { travelers })),
 
     saveContact: (id: string, contact: Contact): Promise<StayView> =>
-      send(StayViewSchema, stayPath(id, "/contact"), write("PUT", { values: contact.values })),
+      send(StayViewSchema, () => stayPath(id, "/contact"), write("PUT", { values: contact.values })),
 
-    prebook: (id: string): Promise<StayView> => send(StayViewSchema, stayPath(id, "/prebook"), write("POST", {})),
+    prebook: (id: string): Promise<StayView> => send(StayViewSchema, () => stayPath(id, "/prebook"), write("POST", {})),
 
     acknowledgePrice: (id: string, total: Money): Promise<StayView> =>
-      send(StayViewSchema, stayPath(id, "/acknowledge-price"), write("POST", { total })),
+      send(StayViewSchema, () => stayPath(id, "/acknowledge-price"), write("POST", { total })),
   };
 }
 

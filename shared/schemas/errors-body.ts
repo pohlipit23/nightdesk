@@ -12,7 +12,9 @@ export const ApiErrorCodeSchema = z.enum(API_ERROR_CODES);
 
 export const FieldErrorsSchema = z
   .record(z.string().regex(FIELD_ERROR_KEY_PATTERN), z.string().min(1).max(MAX_FIELD_ERROR_MESSAGE))
-  .refine((fields) => Object.keys(fields).length <= MAX_FIELD_ERRORS, { message: "too_many_fields" });
+  .refine((fields) => Object.keys(fields).length <= MAX_FIELD_ERRORS, { message: "too_many_fields" })
+  // z.toJSONSchema cannot express the refine; publish the same limit for schema-based clients.
+  .meta({ maxProperties: MAX_FIELD_ERRORS });
 
 export const ApiErrorSchema = z.strictObject({
   code: ApiErrorCodeSchema,

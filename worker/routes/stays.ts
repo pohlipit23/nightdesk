@@ -1,9 +1,13 @@
 import { Hono } from "hono";
-import type { ZodType } from "zod";
+import { bodyLimit } from "hono/body-limit";
+import type { ZodError, ZodType } from "zod";
+import { FIELD_ERROR_KEY_PATTERN } from "../../shared/errors";
+import { formatFirstIssue } from "../../shared/schemas/validation";
 import {
   AcknowledgePriceRequestSchema,
   CreateStayRequestSchema,
   FieldsResponseSchema,
+  MAX_VALUE_LENGTH,
   PrebookRequestSchema,
   SaveContactRequestSchema,
   SaveTravelersRequestSchema,
@@ -17,7 +21,7 @@ import { unbindSearchId } from "../lib/search-binding";
 import { sessionDigest, type Env } from "../lib/session";
 import { GUEST_MESSAGES, parseRetryAfter } from "../partner/errors";
 import { registryName, type StayResult, type StaySessionApi } from "../stay/api";
-import { invalidRequest, type Ctx } from "./respond";
+import type { Ctx } from "./respond";
 
 export const STAY_NOT_FOUND_MESSAGE = "No such door on this floor.";
 export const TOO_MANY_STAYS_MESSAGE = "The desk can only hold three rooms for you. Wait until a hold lapses.";
@@ -46,11 +50,11 @@ async function readJson(c: Ctx): Promise<unknown> {
   return c.req.json().catch(() => undefined);
 }
 
-// "Empty object or no body": an empty body reads as {}, anything else must be JSON.
+// "Empty object or no body": a zero-byte body reads as {}, anything else must be JSON.
 async function readOptionalJson(c: Ctx): Promise<unknown> {
   const text = await c.req.text().catch(() => undefined);
   if (text === undefined) return undefined;
-  if (text.trim() === "") return {};
+  if (text === "") return {};
   try {
     return JSON.parse(text) as unknown;
   } catch {
@@ -60,6 +64,40 @@ async function readOptionalJson(c: Ctx): Promise<unknown> {
 
 function notFound(c: Ctx): Response {
   return errorResponse(c, 404, "not_found", STAY_NOT_FOUND_MESSAGE);
+}
+
+// The largest valid body is a full travelers list: MAX_TRAVELERS travelers of MAX_VALUE_KEYS keys of 64 characters
+// and values of MAX_VALUE_LENGTH, about 520 KB of JSON. Anything bigger is refused before it is buffered.
+export const MAX_STAY_BODY_BYTES = 640 * 1024;
+
+export const FIELD_TOO_LONG_MESSAGE = `Use at most ${MAX_VALUE_LENGTH} characters.`;
+export const FIELD_UNREADABLE_MESSAGE = "This detail cannot be read. Enter it again.";
+export const CHECK_FIELDS_MESSAGE = "Check the marked details.";
+
+// Schema failures on the two ledger writes, mapped onto the inputs they belong to (R06.5.4), with fixed messages
+// only. Issues that do not name a value fall back to the request-level message.
+function fieldIssues(error: ZodError, scope: "travelers" | "contact"): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const p = issue.path;
+    let key: string | undefined;
+    if (scope === "travelers" && p[0] === "travelers" && typeof p[1] === "number" && p[2] === "values" && typeof p[3] === "string") {
+      key = `t${p[1]}.${p[3]}`;
+    } else if (scope === "contact" && p[0] === "values" && typeof p[1] === "string") {
+      key = `c.${p[1]}`;
+    }
+    if (key === undefined || !FIELD_ERROR_KEY_PATTERN.test(key) || key in out) continue;
+    out[key] = issue.code === "too_big" ? FIELD_TOO_LONG_MESSAGE : FIELD_UNREADABLE_MESSAGE;
+  }
+  return out;
+}
+
+// The shared message names the failing path; an unknown key of any length could make it exceed the ApiError limit.
+function stayInvalidRequest(c: Ctx, error: ZodError, scope?: "travelers" | "contact"): Response {
+  const fields = scope === undefined ? {} : fieldIssues(error, scope);
+  if (Object.keys(fields).length > 0) return errorResponse(c, 400, "invalid_request", CHECK_FIELDS_MESSAGE, undefined, fields);
+  const message = formatFirstIssue(error);
+  return errorResponse(c, 400, "invalid_request", message.length <= 200 ? message : "The request is not valid.");
 }
 
 // The :id must be a lower-case UUID; anything else is an unknown stay and no Durable Object is touched.
@@ -97,7 +135,7 @@ function respond<T>(c: Ctx, result: StayResult<T>, schema: ZodType, wrap: (data:
 
 async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<Response> {
   const parsed = CreateStayRequestSchema.safeParse(await readJson(c));
-  if (!parsed.success) return invalidRequest(c, parsed.error);
+  if (!parsed.success) return stayInvalidRequest(c, parsed.error);
   const request = parsed.data;
   const sid = c.get("sid");
   // A search id this session was not given looks the same as an expired one.
@@ -110,29 +148,27 @@ async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<
   const reserved = await registry.reserve(stayId, now());
   if (!reserved.ok) return errorResponse(c, 429, "too_many_stays", TOO_MANY_STAYS_MESSAGE, reserved.retryAfter);
 
-  let result: StayResult;
-  try {
-    result = await staySession(c.env, stayId).create({
-      stayId,
-      ownerDigest: owner,
-      partnerSearchId,
-      request,
-      correlationId: c.get("correlationId"),
-    });
-  } catch (err) {
-    await registry.close(stayId, now()).catch(() => logRegistryFailure(c, "close"));
-    throw err;
-  }
+  // When the object throws, the hold may or may not exist: the slot stays counted until its provisional expiry
+  // rather than being released on a guess.
+  const result = await staySession(c.env, stayId).create({
+    stayId,
+    ownerDigest: owner,
+    partnerSearchId,
+    request,
+    correlationId: c.get("correlationId"),
+  });
 
-  // A registry hiccup after the hold is placed must not turn a created stay into an error the guest would retry.
-  try {
-    if (result.ok && !TERMINAL.has(result.data.state)) {
-      await registry.setExpiry(stayId, Date.parse(result.data.expiresAt), now());
-    } else {
-      await registry.close(stayId, now());
+  // Only a confirmed failure releases the slot. A registry hiccup after the hold is placed must not turn a created
+  // stay into an error the guest would retry; the slot then keeps its provisional expiry, which outlasts the create.
+  if (result.ok && !TERMINAL.has(result.data.state)) {
+    const expiresAt = Date.parse(result.data.expiresAt);
+    let recorded = false;
+    for (let attempt = 0; attempt < 2 && !recorded; attempt += 1) {
+      recorded = await registry.setExpiry(stayId, expiresAt, now()).catch(() => false);
     }
-  } catch {
-    logRegistryFailure(c, result.ok ? "setExpiry" : "close");
+    if (!recorded) logRegistryFailure(c, "setExpiry");
+  } else {
+    await registry.close(stayId, now()).catch(() => logRegistryFailure(c, "close"));
   }
   return respond(c, result, StayViewSchema);
 }
@@ -148,6 +184,13 @@ export function createStayRoutes(options: StayRouteOptions = {}): Hono<AppEnv> {
     await next();
     c.res.headers.set("Cache-Control", "no-store");
   });
+  app.use(
+    "*",
+    bodyLimit({
+      maxSize: MAX_STAY_BODY_BYTES,
+      onError: (c) => errorResponse(c as Ctx, 400, "invalid_request", "The request is too large."),
+    }),
+  );
 
   app.post("/", (c) => postStay(c, now, uuid));
 
@@ -170,7 +213,7 @@ export function createStayRoutes(options: StayRouteOptions = {}): Hono<AppEnv> {
     const id = stayIdOf(c);
     if (id === undefined) return notFound(c);
     const body = SaveTravelersRequestSchema.safeParse(await readJson(c));
-    if (!body.success) return invalidRequest(c, body.error);
+    if (!body.success) return stayInvalidRequest(c, body.error, "travelers");
     const owner = await sessionDigest(c.get("sid"));
     return respond(c, await staySession(c.env, id).saveTravelers(owner, body.data, c.get("correlationId")), StayViewSchema);
   });
@@ -179,7 +222,7 @@ export function createStayRoutes(options: StayRouteOptions = {}): Hono<AppEnv> {
     const id = stayIdOf(c);
     if (id === undefined) return notFound(c);
     const body = SaveContactRequestSchema.safeParse(await readJson(c));
-    if (!body.success) return invalidRequest(c, body.error);
+    if (!body.success) return stayInvalidRequest(c, body.error, "contact");
     const owner = await sessionDigest(c.get("sid"));
     return respond(c, await staySession(c.env, id).saveContact(owner, body.data, c.get("correlationId")), StayViewSchema);
   });
@@ -188,7 +231,7 @@ export function createStayRoutes(options: StayRouteOptions = {}): Hono<AppEnv> {
     const id = stayIdOf(c);
     if (id === undefined) return notFound(c);
     const body = PrebookRequestSchema.safeParse(await readOptionalJson(c));
-    if (!body.success) return invalidRequest(c, body.error);
+    if (!body.success) return stayInvalidRequest(c, body.error);
     const owner = await sessionDigest(c.get("sid"));
     return respond(c, await staySession(c.env, id).prebook(owner, c.get("correlationId")), StayViewSchema);
   });
@@ -197,7 +240,7 @@ export function createStayRoutes(options: StayRouteOptions = {}): Hono<AppEnv> {
     const id = stayIdOf(c);
     if (id === undefined) return notFound(c);
     const body = AcknowledgePriceRequestSchema.safeParse(await readJson(c));
-    if (!body.success) return invalidRequest(c, body.error);
+    if (!body.success) return stayInvalidRequest(c, body.error);
     const owner = await sessionDigest(c.get("sid"));
     return respond(c, await staySession(c.env, id).acknowledge(owner, body.data, c.get("correlationId")), StayViewSchema);
   });

@@ -63,10 +63,26 @@ describe("stays client", () => {
     expect(sent[0]).toMatchObject({ url: `/api/stays/${SAMPLE_STAY_ID}`, method: "GET", signal: controller.signal });
   });
 
-  it("encodes the id so it cannot add a path segment", async () => {
+  it("refuses an id that is not a stay id without a request, so it cannot re-aim the path", async () => {
     const { api, sent } = setup(okView);
-    await api.getStay("../session");
-    expect(sent[0]?.url).toBe("/api/stays/..%2Fsession");
+    for (const id of ["..", "../session", "a/b", SAMPLE_STAY_ID.toUpperCase()]) {
+      await expect(api.getStay(id)).rejects.toMatchObject({ status: 404, body: { code: "not_found" } });
+      await expect(api.prebook(id)).rejects.toBeInstanceOf(ApiClientError);
+    }
+    expect(sent).toEqual([]);
+  });
+
+  it("turns a non-JSON success body and a failed connection into ApiClientError, and lets aborts through", async () => {
+    const { api } = setup(() => new Response("<html>", { status: 200 }));
+    await expect(api.getStay(SAMPLE_STAY_ID)).rejects.toMatchObject({ body: { code: "internal" } });
+    const offline = createStaysApi(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    await expect(offline.getStay(SAMPLE_STAY_ID)).rejects.toBeInstanceOf(ApiClientError);
+    const aborted = createStaysApi(async () => {
+      throw new DOMException("aborted", "AbortError");
+    });
+    await expect(aborted.getStay(SAMPLE_STAY_ID)).rejects.toMatchObject({ name: "AbortError" });
   });
 
   it("getStayFields unwraps the field list", async () => {

@@ -3,8 +3,19 @@
 // value (R06.9.3).
 import { MAX_FIELD_ERRORS } from "./errors";
 import type { OfferRoom } from "./schemas/offer";
-import type { Contact, FieldDef, FieldOption, FieldType, StayRoom, Traveler } from "./schemas/stay";
+import {
+  MAX_VALUE_LENGTH,
+  RESERVED_TRAVELER_KEYS,
+  type Contact,
+  type FieldDef,
+  type FieldOption,
+  type FieldType,
+  type StayRoom,
+  type Traveler,
+} from "./schemas/stay";
 import { parseIsoDate } from "./search-request-rules";
+
+export { RESERVED_TRAVELER_KEYS };
 
 export const NAME_KEYS: readonly string[] = ["first_name", "last_name", "given_name", "family_name"];
 export const NAME_MIN = 1;
@@ -12,9 +23,6 @@ export const NAME_MAX = 60;
 export const EMAIL_MAX = 254;
 export const PHONE_MIN_DIGITS = 7;
 export const PHONE_MAX_DIGITS = 15;
-
-// Keys of the traveler envelope sent to the partner. Never rendered as a field, never accepted in a value map.
-export const RESERVED_TRAVELER_KEYS: readonly string[] = ["type", "room", "age", "shopping_item_id"];
 
 export const TITLE_OPTIONS: readonly FieldOption[] = ["Mr", "Ms", "Mrs", "Mx", "Dr"].map((t) => ({ value: t, label: t }));
 
@@ -73,8 +81,8 @@ export const PARTY_MISMATCH_KEY = "t0.room";
 
 /** True for keys that belong to the traveler envelope rather than to a rendered input. */
 export function isEnvelopeErrorKey(key: string): boolean {
-  const dot = key.indexOf(".");
-  return dot > 0 && RESERVED_TRAVELER_KEYS.includes(key.slice(dot + 1));
+  const m = /^t\d+\.(.+)$/.exec(key);
+  return m !== null && RESERVED_TRAVELER_KEYS.includes(m[1] ?? "");
 }
 
 // Local part 1 to 64 of [A-Za-z0-9._%+-], one @, then at least two dot-separated labels of letters, digits and
@@ -88,7 +96,8 @@ export interface RuleContext {
   /**
    * Today's date (YYYY-MM-DD) for the "not in the future" date rule. The Ledger passes the guest's local date; the
    * Worker passes `latestTodayIso(now)`, so it never rejects a date that is already today somewhere. Without it the
-   * date rule checks the format only.
+   * date rule checks the format only. With the same context both paths agree exactly (P06.9); the different cutoffs
+   * are deliberate: the Ledger may be stricter for a few hours around midnight, never the Worker.
    */
   todayIso?: string;
 }
@@ -111,8 +120,8 @@ function typeRule(field: FieldDef, value: string, ctx: RuleContext): string | nu
       return PHONE_PATTERN.test(digits) && count >= PHONE_MIN_DIGITS && count <= PHONE_MAX_DIGITS ? null : MESSAGES.tel(label);
     }
     case "select":
-      if (field.options === undefined || field.options.length === 0) return null;
-      return field.options.some((o) => o.value === value) ? null : MESSAGES.select(label);
+      // A select always carries options (FieldsResponseSchema); one without any has no valid choice.
+      return field.options?.some((o) => o.value === value) ? null : MESSAGES.select(label);
     case "date": {
       const day = parseIsoDate(value);
       if (day === undefined) return MESSAGES.date(label);
@@ -135,7 +144,9 @@ export function validateValue(field: FieldDef, raw: string, ctx: RuleContext = {
   if (value.length === 0) return field.required ? MESSAGES.required(field.label) : null;
   const typed = typeRule(field, value, ctx);
   if (typed !== null) return typed;
-  if (field.maxLength !== undefined && value.length > field.maxLength) return MESSAGES.maxLength(field.label, field.maxLength);
+  // A field with no limit of its own still has the request schema's limit, so the guest sees it on the field.
+  const max = Math.min(field.maxLength ?? MAX_VALUE_LENGTH, MAX_VALUE_LENGTH);
+  if (value.length > max) return MESSAGES.maxLength(field.label, max);
   return null;
 }
 
@@ -161,15 +172,38 @@ export function expectedTravelers(search: { rooms: readonly StayRoom[] }, offerR
   return out;
 }
 
+// R06.5.1, per room and in any order: every traveler names a booked offer room, each room holds the searched number
+// of adults and children, and an adult carries no age. Each searched room needs its own offer room index; an offer
+// that repeats one cannot tell the partner which guests sleep where.
 function partyMatches(search: { rooms: readonly StayRoom[] }, offerRooms: readonly OfferRoomRef[], travelers: readonly Traveler[]): boolean {
   if (offerRooms.length < search.rooms.length) return false;
-  const expected = expectedTravelers(search, offerRooms);
-  if (expected.length !== travelers.length) return false;
-  return expected.every((e, i) => {
-    const t = travelers[i];
-    // An age belongs to a child only; an adult carrying one is not the searched party.
-    return t !== undefined && t.room === e.room && t.type === e.type && (t.type === "child" || t.age === undefined);
+  const booked = search.rooms.map((_, i) => roomIdx(offerRooms, i));
+  if (new Set(booked).size !== booked.length) return false;
+  const rooms = new Set(booked);
+  if (travelers.some((t) => !rooms.has(t.room) || (t.type === "adult" && t.age !== undefined))) return false;
+  return search.rooms.every((room, i) => {
+    const inRoom = travelers.filter((t) => t.room === booked[i]);
+    const adults = inRoom.filter((t) => t.type === "adult").length;
+    return adults === room.adults && inRoom.length - adults === room.children.length;
   });
+}
+
+// Children whose age is not one of the ages searched for their room, matching each searched age at most once.
+function childrenWithWrongAge(search: { rooms: readonly StayRoom[] }, offerRooms: readonly OfferRoomRef[], travelers: readonly Traveler[]): number[] {
+  const left = new Map<number, number[]>();
+  search.rooms.forEach((room, i) => {
+    const idx = roomIdx(offerRooms, i);
+    if (idx !== undefined) left.set(idx, [...room.children]);
+  });
+  const wrong: number[] = [];
+  travelers.forEach((t, i) => {
+    if (t.type !== "child") return;
+    const ages = left.get(t.room) ?? [];
+    const at = t.age === undefined ? -1 : ages.indexOf(t.age);
+    if (at < 0) wrong.push(i);
+    else ages.splice(at, 1);
+  });
+  return wrong;
 }
 
 function validateValues(
@@ -203,12 +237,11 @@ export function validateTravelers(
   ctx: RuleContext = {},
 ): Record<string, string> {
   if (!partyMatches(search, offerRooms, travelers)) return { [PARTY_MISMATCH_KEY]: MESSAGES.party() };
-  const expected = expectedTravelers(search, offerRooms);
+  const wrongAge = new Set(childrenWithWrongAge(search, offerRooms, travelers));
   const travelerFields = fields.filter((f) => f.scope === "traveler");
   const out: Record<string, string> = {};
   travelers.forEach((t, i) => {
-    const want = expected[i];
-    if (t.type === "child" && t.age !== want?.age) out[`t${i}.age`] = MESSAGES.childAge();
+    if (wrongAge.has(i)) out[`t${i}.age`] = MESSAGES.childAge();
     validateValues(travelerFields, t.values, `t${i}`, ctx, out);
   });
   return out;
