@@ -1,0 +1,427 @@
+/* The payment page (design.md "Payment page", not in the mock; designed in its language). The bill of passage:
+   parchment and ink on the dark house, typeset, with no hall imagery and nothing raked. Left the summary sheet
+   (the mock's `.d-notice` paper with `.d-facts` rows), right the fare (the `.d-sel` well with the `.d-foot` total and
+   the `.d-book` button). One column on narrow screens, the fare last and its foot pinned to the bottom edge.
+   Scoped under [data-slot="payment-page"]. Every value is a token. */
+
+[data-slot="payment-page"] {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--nd-space-5);
+  align-content: start;
+  inline-size: min(100%, 72rem);
+  margin-inline: auto;
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-snug);
+}
+
+[data-slot="payment-page"] :is(p, h1, h2, dl, dd, ul, ol) {
+  margin: 0;
+}
+
+/* ---- The plate: brass, one nail, hanging a little crooked from it (the mock's `.s-plate`, as on the search
+   door). Straight at Lights On (the one presentation branch on this page). ---- */
+[data-slot="payment-page"] [data-part="plate"] {
+  justify-self: start;
+  display: block;
+  margin-block-start: var(--nd-space-2);
+  padding: var(--nd-space-1) var(--nd-space-5);
+  /* TODO(token): the nail is 3 px with a 1 px soft edge, as on the search door; --nd-nail-size is requested. */
+  background:
+    radial-gradient(circle at var(--nd-space-3) 50%, var(--nd-nail) 0 calc(var(--nd-space-1) - 1px), transparent var(--nd-space-1)),
+    var(--nd-brass-plate);
+  border-radius: var(--nd-radius-1);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
+  rotate: -2.4deg;
+  transform-origin: var(--nd-space-3) 50%;
+}
+
+[data-slot="payment-page"][data-presentation="plain"] [data-part="plate"] {
+  rotate: 0deg;
+}
+
+[data-slot="payment-page"] [data-part="plate"] [data-slot="costume-name"] {
+  font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="payment-page"] [data-part="plate"] [data-slot="costume-plain"] {
+  display: block;
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+/* The heading takes focus only from script (on load); it is not operable, so it shows no ring. */
+[data-slot="payment-page"] h1:focus {
+  outline: none;
+}
+
+[data-slot="payment-page"] [data-part="plate"]:focus {
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
+}
+
+/* ---- Layout ---- */
+[data-slot="payment-page"] [data-part="layout"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+  gap: var(--nd-space-6);
+  align-items: start;
+}
+
+/* ---- Small capitals headings (the mock's `.d-k`) with their plain line ---- */
+[data-slot="payment-page"] [data-part="k"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--nd-space-2);
+  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="payment-page"] [data-part="k"] small {
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---- The sheet: parchment and ink ---- */
+[data-slot="payment-page"] [data-part="sheet"] {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--nd-space-4);
+  max-inline-size: calc(var(--nd-measure) + var(--nd-space-6) * 2);
+  padding: var(--nd-space-6);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-3);
+  transition:
+    opacity var(--nd-dur-2) var(--nd-ease-out),
+    translate var(--nd-dur-2) var(--nd-ease-out);
+  @starting-style {
+    opacity: 0;
+    translate: 0 calc(var(--nd-space-2) * var(--nd-motion-travel));
+  }
+}
+
+/* A ledger margin: one thin blood rule down the paper (decoration, no content). Absent at Lights On. */
+[data-slot="payment-page"][data-presentation="full"] [data-part="sheet"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--nd-space-5);
+  border-inline-start: 1px solid var(--nd-blood);
+  pointer-events: none;
+}
+
+[data-slot="payment-page"] [data-part="sheet"] > section {
+  display: grid;
+  gap: var(--nd-space-2);
+  min-inline-size: 0;
+}
+
+[data-slot="payment-page"] [data-part="sheet"] > section + section {
+  padding-block-start: var(--nd-space-4);
+  border-block-start: 1px solid var(--nd-brass-dim);
+}
+
+[data-slot="payment-page"] [data-part="hotel"] {
+  font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+[data-slot="payment-page"] [data-part="hotel"][data-unavailable] {
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+/* Rows (the mock's `.d-facts`): a term and its value on one dotted line, the value wrapping when it must. */
+[data-slot="payment-page"] [data-part="facts"] {
+  display: grid;
+  gap: var(--nd-space-1);
+  font-size: var(--nd-text-2); /* TODO(token): the mock's rows are 15px; --nd-text-2 (16px) is the nearest. */
+}
+
+[data-slot="payment-page"] [data-part="facts"] > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 var(--nd-space-3);
+  border-block-end: 1px dotted currentColor;
+}
+
+[data-slot="payment-page"] [data-part="facts"] dd {
+  min-inline-size: 0;
+  margin-inline-start: auto;
+  overflow-wrap: anywhere;
+  text-align: end;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Ledger entries are typeset in mono (steering, Typography). */
+[data-slot="payment-page"] [data-part="facts"][data-entries] dd {
+  font-family: var(--nd-font-mono);
+}
+
+/* The total (the mock's `.d-tot`, recoloured for paper: --hot fails on parchment). */
+[data-slot="payment-page"] [data-part="tot"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 var(--nd-space-3);
+}
+
+[data-slot="payment-page"] [data-part="tot"] b {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font: var(--nd-weight-bold) var(--nd-text-7) / var(--nd-leading-tight) var(--nd-font-display);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+[data-slot="payment-page"] [data-part="sheet"] [data-part="tot"] span {
+  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+/* ---- The closet and the curse clause on paper: the shared components are drawn for dark wells, so their
+   colours are set again here for ink on parchment. ---- */
+[data-slot="payment-page"] [data-part="sheet"] :is([data-slot="closet"], [data-slot="curse-clause"]) {
+  color: var(--nd-ink);
+}
+
+[data-slot="payment-page"] [data-part="sheet"] [data-slot="button"][data-part="closet-toggle"],
+[data-slot="payment-page"] [data-part="sheet"] [data-slot="button"][data-part="closet-toggle"]:is(:hover, [data-preview~="hover"]),
+[data-slot="payment-page"] [data-part="sheet"] [data-slot="button"][data-part="closet-toggle"] [data-part="closet-plain"],
+[data-slot="payment-page"] [data-part="sheet"] [data-slot="curse-clause"] [data-slot="costume-plain"] {
+  color: var(--nd-ink);
+}
+
+[data-slot="payment-page"] [data-part="sheet"] [data-slot="closet"] [data-part="bill"] > div {
+  border-block-end: 1px dotted currentColor;
+}
+
+[data-slot="payment-page"] [data-part="sheet"] [data-slot="curse-clause"] [data-part="steps"] li {
+  color: var(--nd-ink);
+}
+
+[data-slot="payment-page"] [data-part="sheet"] [data-slot="curse-clause"] [data-part="steps"] li::before {
+  border-color: var(--nd-ink);
+  background: var(--nd-parchment);
+}
+
+[data-slot="payment-page"] [data-part="sheet"] [data-slot="curse-clause"] [data-part="steps"] li[data-kind="fee"]::before {
+  border-color: var(--nd-blood);
+  background: var(--nd-blood);
+}
+
+/* ---- Change guest details (the mock's `.d-clo`: underlined type, not a plate) ---- */
+[data-slot="payment-page"] [data-part="change"] {
+  display: grid;
+  gap: var(--nd-space-2);
+  justify-items: start;
+}
+
+[data-slot="payment-page"] [data-slot="button"][data-part="change-toggle"],
+[data-slot="payment-page"] [data-slot="button"][data-part="change-toggle"]:is(:hover, [data-preview~="hover"]) {
+  justify-content: flex-start;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--nd-ink);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+  letter-spacing: normal;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: var(--nd-space-1);
+}
+
+[data-slot="payment-page"] [data-slot="button"][data-part="change-toggle"]:is(:focus-visible, [data-preview~="focus"]) {
+  box-shadow: var(--nd-shadow-focus);
+}
+
+[data-slot="payment-page"] [data-part="change-panel"] {
+  display: grid;
+  gap: var(--nd-space-3);
+  justify-items: start;
+  line-height: var(--nd-leading-body);
+}
+
+[data-slot="payment-page"] [data-part="change-panel"][hidden] {
+  display: none;
+}
+
+/* ---- The fare: a dark well with a blood rule (the mock's `.d-sel`) ---- */
+[data-slot="payment-page"] [data-part="fare"] {
+  position: sticky;
+  top: var(--nd-space-5);
+  display: grid;
+  gap: var(--nd-space-3);
+  padding: var(--nd-space-3) var(--nd-space-4) var(--nd-space-4);
+  border-inline-start: var(--nd-focus-width) solid var(--nd-blood);
+  background: var(--nd-veil);
+  color: var(--nd-bone);
+}
+
+[data-slot="payment-page"] [data-part="fare"] [data-part="k"] {
+  color: var(--nd-brass-bright);
+}
+
+[data-slot="payment-page"] [data-part="fare"] [data-part="k"] small {
+  color: var(--nd-bone-dim);
+}
+
+/* The hold, on a key fob (the mock's `.d-fob.ok`; its flat colours have no token, brass and ink stand in). */
+[data-slot="payment-page"] [data-part="fob"] {
+  justify-self: start;
+  padding: var(--nd-space-1) var(--nd-space-2);
+  border-radius: var(--nd-radius-pill);
+  background: var(--nd-brass-plate);
+  color: var(--nd-ink);
+  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-label);
+  text-transform: uppercase;
+  font-variant-numeric: lining-nums;
+}
+
+/* The judge notice (phase 2): a parchment slip above the Button. Absent, with no space kept, while empty. */
+[data-slot="payment-page"] [data-part="judge-notice"] {
+  padding: var(--nd-space-3);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-3);
+}
+
+/* The foot (the mock's `.d-foot`): the total over the Pay control. */
+[data-slot="payment-page"] [data-part="foot"] {
+  display: grid;
+  gap: var(--nd-space-2);
+  padding-block-start: var(--nd-space-3);
+  border-block-start: var(--nd-space-1) double currentColor;
+}
+
+[data-slot="payment-page"] [data-part="fare"] [data-part="tot"] b {
+  font-size: var(--nd-text-6);
+}
+
+/* The Pay control: the mock's `.d-book`, the full width of the column. */
+[data-slot="payment-page"] [data-slot="button"][data-part="pay"] {
+  inline-size: 100%;
+  min-block-size: calc(var(--nd-target-min) + var(--nd-space-1));
+  font: var(--nd-weight-semibold) var(--nd-text-3) / 1 var(--nd-font-ui); /* TODO(token): the mock's 17px has no token; --nd-text-3 (18px). */
+  letter-spacing: normal;
+}
+
+/* Present but inactive: struck back, the reason under it, and nothing happens on a press. */
+[data-slot="payment-page"] [data-slot="button"][data-part="pay"][data-disabled] {
+  cursor: default;
+}
+
+[data-slot="payment-page"] [data-part="pay-note"] {
+  color: var(--nd-bone-dim);
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-snug);
+}
+
+/* ---- The other states of the route (loading, lapsed, not found, errors): one parchment notice ---- */
+[data-slot="payment-page"][data-part="gate"] {
+  justify-items: center;
+  padding-block: var(--nd-space-6);
+}
+
+[data-slot="payment-page"][data-part="gate"] [data-part="notice"] {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--nd-space-4);
+  justify-items: start;
+  inline-size: min(100%, 32rem);
+  padding: var(--nd-space-6);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-3);
+}
+
+[data-slot="payment-page"][data-part="gate"] [data-slot="costume-heading"] {
+  display: grid;
+  gap: var(--nd-space-1);
+}
+
+[data-slot="payment-page"][data-part="gate"] [data-slot="costume-name"] {
+  font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+}
+
+[data-slot="payment-page"][data-part="gate"] [data-slot="costume-plain"] {
+  color: var(--nd-ink);
+  font-size: var(--nd-text-2);
+}
+
+[data-slot="payment-page"][data-part="gate"] [data-slot="api-error"] {
+  padding: 0;
+}
+
+[data-slot="payment-page"] a[data-part="action"] {
+  color: var(--nd-ink);
+  font-weight: var(--nd-weight-semibold);
+  text-decoration: underline;
+  text-underline-offset: var(--nd-space-1);
+}
+
+/* ---- Narrow: one column, the fare last, its foot pinned to the bottom edge ---- */
+@media (width < 48rem) {
+  [data-slot="payment-page"] [data-part="layout"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--nd-space-5);
+  }
+
+  [data-slot="payment-page"] [data-part="sheet"] {
+    max-inline-size: none;
+    padding: var(--nd-space-4);
+  }
+
+  [data-slot="payment-page"][data-presentation="full"] [data-part="sheet"]::before {
+    inset-inline-start: var(--nd-space-2);
+  }
+
+  [data-slot="payment-page"] [data-part="tot"] b {
+    font-size: var(--nd-text-6);
+  }
+
+  /* The fare's well dissolves into the page so its foot can pin to the viewport for the whole page. */
+  [data-slot="payment-page"] [data-part="fare"] {
+    display: contents;
+  }
+
+  [data-slot="payment-page"] [data-part="fare"] > :not([data-part="foot"]) {
+    margin-inline: var(--nd-space-1);
+  }
+
+  [data-slot="payment-page"] [data-part="foot"] {
+    position: sticky;
+    bottom: 0;
+    z-index: var(--nd-z-bar);
+    margin-inline: calc(var(--nd-space-4) * -1);
+    margin-block-end: calc(var(--nd-space-5) * -1);
+    padding: var(--nd-space-3) var(--nd-space-4) var(--nd-space-3);
+    border-block-start: var(--nd-space-1) double var(--nd-brass-dim);
+    background: var(--nd-ground-sunken);
+    box-shadow: var(--nd-shadow-up);
+  }
+
+  [data-slot="payment-page"] [data-part="fare"] [data-part="tot"] b {
+    font-size: var(--nd-text-5);
+  }
+
+  [data-slot="payment-page"] [data-part="pay-note"] {
+    font-size: var(--nd-text-1);
+  }
+}
