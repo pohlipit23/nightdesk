@@ -903,8 +903,8 @@ describe("review round 3 guards", () => {
     const t = setup({ over: { openCart: async () => fail({ kind: "timeout" }) } });
     expect(failure(await t.service.create(command()))).toMatchObject({ status: 504, holdUnknown: true });
     expect(t.registry.close).toBe(0);
-    // Counted for the partner's default hold from now, not the longest one.
-    expect(t.registry.setExpiry.at(-1)).toBe(T0 + HOLD_DEFAULT_MS);
+    // The reservation made before the cart stands: the hold's expiry is unknown.
+    expect(t.registry.setExpiry).toEqual([T0 + CART_GRACE_MS + HOLD_MAX_MS]);
   });
 
   it("refuses an offer whose free-cancellation window has closed", async () => {

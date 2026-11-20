@@ -241,6 +241,8 @@ async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<
   if (isFailure(result)) {
     // A confirmed failure frees the slot. When the cart call ended without a definite answer a supplier hold may exist,
     // so the slot stays counted until its reservation lapses.
+    // Anything but a clear boolean is a broken reply whose hold may exist: the slot stays counted.
+    if (result.holdUnknown !== undefined && typeof result.holdUnknown !== "boolean") return contractFailure(c, "holdUnknown");
     if (result.holdUnknown !== true) {
       await stayRegistry(c.env, owner)
         .close(stayId, now())

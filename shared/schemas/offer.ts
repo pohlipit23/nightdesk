@@ -2,7 +2,8 @@ import { z } from "zod";
 import { MoneySchema } from "./search";
 
 export const RoomsParamsSchema = z.strictObject({
-  searchId: z.string().min(1).max(128),
+  // The session-bound id the search routes issue, criteria MAC included; the same limit as POST /api/stays.
+  searchId: z.string().min(1).max(512),
 });
 
 export const RoomsQuerySchema = z.strictObject({
