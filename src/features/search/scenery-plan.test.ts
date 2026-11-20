@@ -70,6 +70,17 @@ describe("sceneryFor", () => {
   });
 });
 
+describe("figureDepth", () => {
+  it("stands inside the end of a short hall, in front of the fog, and creeps nearer from there", () => {
+    for (let doors = 1; doors <= 6; doors++) {
+      for (let current = 0; current < doors; current++) {
+        expect(figureDepth({ doorCount: doors, current, creep: 0 })).toBeLessThan(doors + TAIL_SEGMENTS);
+      }
+    }
+    expect(figureDepth({ doorCount: 3, current: 0, creep: 1 })).toBeLessThan(figureDepth({ doorCount: 3, current: 0, creep: 0 }));
+  });
+});
+
 describe("eyeOpacity", () => {
   it("stays faint, between EYE_MIN and EYE_MAX", () => {
     for (const gap of [0, 0.5, FIGURE_NEAR, 2, 4, 8.4, 50, -3]) {

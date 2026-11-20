@@ -162,12 +162,13 @@ describe("Hall", () => {
     expect(props.onOpen).toHaveBeenCalledWith(2);
   });
 
-  it("offers Show more hotels at the last shown door, and Walk on brings more doors in", () => {
+  it("offers Show more hotels at the last shown door, and Walk on brings more doors in", async () => {
     const { props, rerender } = renderHall({ current: 3, canShowMore: true });
     expect(screen.queryByRole("button", { name: "Show more hotels" })).toBeNull();
     rerender({ current: 6 });
     fireEvent.click(screen.getByRole("button", { name: "Show more hotels" }));
     expect(props.onShowMore).toHaveBeenCalledTimes(1);
+    await act(async () => {});
     const next = screen.getByRole("button", { name: "Next hotel" });
     expect(next).not.toHaveAttribute("aria-disabled", "true");
     fireEvent.click(next);
@@ -379,6 +380,77 @@ describe("Hall", () => {
     expect(scenery()).toHaveAttribute("data-slump-gone");
     rerender({ searchKey: "k2", current: 0 });
     expect(scenery()).not.toHaveAttribute("data-slump-gone");
+  });
+
+  it("starts one page request at a time from Show more hotels and Walk on, and none after a door opens", () => {
+    let finish = () => {};
+    const onShowMore = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const { rerender } = renderHall({ current: 6, canShowMore: true, onShowMore });
+    fireEvent.click(screen.getByRole("button", { name: "Show more hotels" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next hotel" }));
+    expect(onShowMore).toHaveBeenCalledTimes(1);
+    act(() => finish());
+    rerender({ opened: 6 });
+    fireEvent.click(screen.getByRole("button", { name: "Show more hotels" }));
+    expect(onShowMore).toHaveBeenCalledTimes(1);
+  });
+
+  it("passes focus to Walk on when new doors remove a focused Show more hotels", () => {
+    const { rerender } = renderHall({ current: 6, canShowMore: true });
+    act(() => screen.getByRole("button", { name: "Show more hotels" }).focus());
+    rerender({ hotels: hotels(9), lit: 9 });
+    expect(screen.queryByRole("button", { name: "Show more hotels" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Next hotel" })).toHaveFocus();
+  });
+
+  it("keeps Arrow keys on Show more hotels from walking", () => {
+    const { props } = renderHall({ current: 6, canShowMore: true });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Show more hotels" }), { key: "ArrowDown" });
+    expect(props.onWalkTo).not.toHaveBeenCalled();
+  });
+
+  it("cuts a jump of more than one door and walks a single step", () => {
+    const { root, rerender } = renderHall({ hotels: hotels(12), current: 1 });
+    rerender({ current: 6 });
+    expect(root).toHaveAttribute("data-cut");
+    rerender({ current: 7 });
+    expect(root).not.toHaveAttribute("data-cut");
+  });
+
+  it("fits a long stay's tally on the wall", () => {
+    const { root } = renderHall({ nights: MAX_TALLY_MARKS });
+    const drawn = [...root.querySelectorAll('[data-part="tally"] [data-slot="raked"]')];
+    expect(drawn.length).toBeGreaterThan(0);
+    for (const tally of drawn) {
+      expect(Number.parseFloat((tally as HTMLElement).style.height)).toBeLessThan(Number.parseFloat(mark["--nd-mark-3"]));
+    }
+  });
+
+  it("starts each search key from zero creep, also a key seen before, and steps only while in view", () => {
+    vi.useFakeTimers();
+    state.view = WITCHING;
+    const { root, rerender } = renderHall({ hotels: hotels(3) });
+    const figure = () => Number((root.querySelector('[data-part="figure"]') as HTMLElement).style.getPropertyValue("--figure"));
+    const start = figure();
+    act(() => vi.advanceTimersByTime(11000));
+    expect(figure()).toBeLessThan(start);
+    rerender({ searchKey: "k2" });
+    rerender({ searchKey: "k1" });
+    expect(figure()).toBe(start);
+
+    act(() => vi.advanceTimersByTime(9000));
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    act(() => vi.advanceTimersByTime(2000));
+    hidden.mockRestore();
+    expect(figure()).toBe(start);
+  });
+
+  it("starts no dip when the figure cannot come any nearer", () => {
+    vi.useFakeTimers();
+    state.view = WITCHING;
+    const { root } = renderHall({ hotels: hotels(12), current: 0 });
+    act(() => vi.advanceTimersByTime(30000));
+    expect(root.querySelector('[data-part="dip"]')).not.toHaveAttribute("data-dip");
   });
 
   it("keeps the status line in plain type inside the bar, outside the hidden scene", () => {

@@ -325,6 +325,7 @@
   inline-size: var(--hall-lamp-w);
   block-size: var(--hall-lamp-h);
   transform: translate3d(0, var(--hall-lamp-y), var(--hall-lamp-z));
+  pointer-events: none;
   background: linear-gradient(var(--nd-ground), var(--nd-ground)) 50% 0 / var(--nd-focus-width) var(--hall-lamp-cord) no-repeat;
 }
 
@@ -359,6 +360,13 @@
 
 [data-slot="hall"] [data-part="lamp"][data-lit]::after {
   opacity: 0.9;
+}
+
+/* A door that arrives already lit fades its lamp on too; a restore shows it lit at once. */
+@starting-style {
+  [data-slot="hall"]:not([data-cut]) [data-part="lamp"][data-lit]::after {
+    opacity: 0;
+  }
 }
 
 /* The mouth's wall sconce: a different fixture from a Lamp, steady, never counted. */
@@ -499,6 +507,8 @@
   background: var(--nd-brass-plate);
   box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-3);
   overflow-wrap: anywhere;
+  /* A tall sign can overlap the leaf in the picture; clicks pass through to the door. */
+  pointer-events: none;
 }
 
 [data-slot="hall"] [data-part="sign"][data-side="right"] {
@@ -551,6 +561,14 @@
 [data-slot="hall"] [data-part="figure"] {
   position: absolute;
   pointer-events: none;
+}
+
+[data-slot="hall"] [data-part="fog"] {
+  transition: transform var(--nd-dur-walk) var(--nd-ease-walk);
+}
+
+/* The figure moves smoothly only while the light is down; on a walk it takes its new place at once. */
+[data-slot="hall"][data-creeping] [data-part="figure"] {
   transition: transform var(--nd-dur-walk) var(--nd-ease-walk);
 }
 
@@ -637,12 +655,18 @@
 [data-slot="hall"] [data-part="status"],
 [data-slot="hall"] [data-part="reasons"] {
   flex: 1 0 100%;
+  min-inline-size: 0;
   margin: 0;
   text-align: center;
   text-shadow: var(--nd-shadow-1);
+  overflow-wrap: anywhere;
 }
 
 [data-slot="hall"] [data-part="reasons"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0 var(--nd-space-3);
   font-size: var(--nd-text-1);
   color: var(--nd-bone-dim);
 }
@@ -730,6 +754,7 @@
     inline-size: 46%;
     display: grid;
     align-content: center;
+    justify-content: stretch;
     padding: 0;
     border: 0;
     background: none;

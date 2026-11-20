@@ -11,11 +11,13 @@ export interface BladeSignProps {
  * the result has a rating, in plain type. Only fields the result has; never a count it does not contain.
  */
 export function BladeSign({ hotel, side }: BladeSignProps) {
-  const [name, ...lines] = signLines(hotel);
+  // signLines leaves out empty parts, so the name slot is kept here rather than taken from its first line.
+  const lines = signLines(hotel);
+  const details = hotel.name === "" ? lines : lines.slice(1);
   return (
     <div data-part="sign" data-side={side}>
-      <b data-part="sign-name">{name}</b>
-      {lines.map((line) => (
+      <b data-part="sign-name">{hotel.name}</b>
+      {details.map((line) => (
         <span key={line} data-part="sign-line">
           {line}
         </span>

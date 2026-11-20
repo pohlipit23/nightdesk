@@ -13,6 +13,7 @@ import {
   FIGURE_CLEAR,
   FIGURE_FAR,
   FIGURE_NEAR,
+  TAIL_SEGMENTS,
   WALL_SLOTS,
 } from "./hall-geometry";
 import type { Placement } from "./hall-geometry";
@@ -44,10 +45,12 @@ const CLAW_SEGMENTS: ReadonlyMap<number, ClawPlacement> = new Map([
 ]);
 /** Doors 1 to 4 have footprints; the drag trail starts at door 5. */
 const FEET_SEGMENTS = 4;
-const SLUMP_SEGMENT = 5;
+/** The slumped shape sits by door 6 (segment 5); the hall fades it once the guest has walked past it. */
+export const SLUMP_SEGMENT = 5;
 
-function pieceOf(slot: number): WallPiece {
+function pieceOf(slot: number): WallPiece | null {
   const kinds = (WALL_SLOTS[slot] ?? []).map((item) => item.kind);
+  if (kinds.length === 0) return null;
   if (kinds.includes("tear")) return kinds.includes("hand") ? "tear-hand" : "tear";
   if (kinds.includes("tally")) return "tally";
   return kinds.length > 1 ? "hands" : "hand";
@@ -58,6 +61,7 @@ function wallOf(segment: number, doorCount: number, nights: number): { wall: Wal
   if (segment < 0 || segment >= doorCount) return { wall: null, wallSlot: null };
   const slot = segment % WALL_SLOTS.length;
   const wall = pieceOf(slot);
+  if (wall === null) return { wall: null, wallSlot: null };
   // A tally counts the nights; with no countable night count the slot stays empty, never a typeset number.
   if (wall === "tally" && !(Number.isInteger(nights) && nights >= 1 && nights <= MAX_TALLY_MARKS)) {
     return { wall: null, wallSlot: null };
@@ -72,10 +76,13 @@ export function sceneryFor(segment: number, doorCount: number, nights: number): 
   const firstTail = doors;
   const slumpAt = doors >= SLUMP_SEGMENT + 1 ? SLUMP_SEGMENT : firstTail;
   const feet = isDoor && segment < FEET_SEGMENTS;
+  let floor: SegmentScenery["floor"] = null;
+  if (feet) floor = "feet";
+  else if (segment >= 0) floor = "trail";
   return {
     ...wallOf(segment, doors, nights),
     claw: isDoor ? (CLAW_SEGMENTS.get(segment) ?? null) : null,
-    floor: segment < 0 ? null : feet ? "feet" : "trail",
+    floor,
     feetOpacity: feet ? Math.min(0.9, 0.3 + segment * 0.28) : 0,
     slump: segment === slumpAt,
     pool: segment === firstTail,
@@ -86,10 +93,14 @@ export function sceneryFor(segment: number, doorCount: number, nights: number): 
 /**
  * How deep the figure stands, in segments from the mouth: far down the hall, coming one step nearer per
  * creep, but never nearer than FIGURE_NEAR to the eye and always behind the last drawn door (P04.18).
+ * Its far place is kept inside the end of the hall, so the fog at the end never hides it in a short hall,
+ * and it creeps from there; the clearance behind the last drawn door always wins.
  */
 export function figureDepth({ doorCount, current, creep }: { doorCount: number; current: number; creep: number }): number {
   const lastDrawnDoor = Math.min(doorCount - 1, current + DOORS_AHEAD);
-  return Math.max(current + FIGURE_NEAR, lastDrawnDoor + 1 + FIGURE_CLEAR, current + FIGURE_FAR - creep * CREEP_STEP);
+  const endOfHall = Math.max(0, doorCount) + TAIL_SEGMENTS - FIGURE_CLEAR;
+  const far = Math.min(current + FIGURE_FAR, endOfHall) - creep * CREEP_STEP;
+  return Math.max(current + FIGURE_NEAR, lastDrawnDoor + 1 + FIGURE_CLEAR, far);
 }
 
 /** Opacity of the figure's two points of light: faint far away, a little brighter as it comes nearer. */

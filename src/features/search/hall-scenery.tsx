@@ -6,15 +6,16 @@ import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import Tally from "../../components/tally";
 import { useFrightView } from "../../theme/fright";
-import { mark } from "../../theme/tokens";
+import { mark, space } from "../../theme/tokens";
+import { CELL_H, tallyBox } from "../../components/raked-strokes";
 import { segmentDarkness } from "./doors";
 import { DOORS_AHEAD, DOORS_BEHIND, EYE_R, FEET_TILE_H, SEGMENT_DEPTH, TAIL_SEGMENTS, WALL_SLOTS, fogSegment } from "./hall-geometry";
 import type { WallItem } from "./hall-geometry";
-import { MOUTH, eyeOpacity, figureDepth, sceneryFor } from "./scenery-plan";
+import { MOUTH, SLUMP_SEGMENT, eyeOpacity, figureDepth, sceneryFor } from "./scenery-plan";
 import type { SegmentScenery } from "./scenery-plan";
 
 const TALLY_HEIGHT = Number.parseFloat(mark["--nd-mark-3"]);
-const SLUMP_DOOR = 5;
+const TALLY_MARGIN = Number.parseFloat(space["--nd-space-5"]);
 const FEET_TILES = Math.ceil(SEGMENT_DEPTH / FEET_TILE_H);
 
 const placed = (item: WallItem): CSSProperties =>
@@ -24,6 +25,14 @@ const placed = (item: WallItem): CSSProperties =>
     "--r": `${item.rotateDeg}deg`,
     "--s": String(item.scale ?? 1),
   }) as CSSProperties;
+
+/** The tally's mark height, lowered so a long stay's gates still end on the wall (Tally keeps its minimum). */
+function tallyHeight(nights: number, x: number): number {
+  const box = tallyBox(nights);
+  if (box.width <= 0) return TALLY_HEIGHT;
+  const room = SEGMENT_DEPTH - x - TALLY_MARGIN;
+  return Math.min(TALLY_HEIGHT, (room * CELL_H) / box.width);
+}
 
 function handprint(): ReactNode {
   return (
@@ -50,7 +59,7 @@ function wallItem(item: WallItem, key: number, nights: number): ReactNode {
   if (item.kind === "tally") {
     return (
       <i key={key} data-part="tally" style={placed(item)}>
-        <Tally count={nights} height={TALLY_HEIGHT} />
+        <Tally count={nights} height={tallyHeight(nights, item.x)} />
       </i>
     );
   }
@@ -198,11 +207,13 @@ export function HallScenery({ doorCount, at, nights, searchKey, creep, children 
   const { scenery } = useFrightView();
 
   // The slumped shape is gone once the guest has walked past door 6 and steps back (mock `is-gone`).
-  const [slump, setSlump] = useState<SlumpTrack>({ key: searchKey, at, seen: false, gone: false });
+  // The same start for a mount and a new search: standing at or past door 6 counts as having seen it.
+  const fresh = (): SlumpTrack => ({ key: searchKey, at, seen: at >= SLUMP_SEGMENT, gone: false });
+  const [slump, setSlump] = useState<SlumpTrack>(fresh);
   if (slump.key !== searchKey) {
-    setSlump({ key: searchKey, at, seen: at >= SLUMP_DOOR, gone: false });
+    setSlump(fresh());
   } else if (slump.at !== at) {
-    setSlump({ key: searchKey, at, seen: slump.seen || at >= SLUMP_DOOR, gone: slump.gone || (slump.seen && at < slump.at) });
+    setSlump({ key: searchKey, at, seen: slump.seen || at >= SLUMP_SEGMENT, gone: slump.gone || (slump.seen && at < slump.at) });
   }
 
   // The page never shows the hall at Lights On; if it did, the doors would stay and the scenery would not.
@@ -250,15 +261,21 @@ export interface CreepOptions {
   at: number;
   /** The hall root, watched so the figure only creeps while the hall is on screen. */
   rootRef: RefObject<HTMLElement | null>;
+  /** Whether one more step from this creep count would bring the figure nearer; if not, no dip starts. */
+  nearerFrom(creep: number): boolean;
 }
 
 /**
  * The Witching Hour creep: while the guest stands idle, the light dips, whatever is at the far end comes one
  * step nearer, and the light comes back. Slow fades both ways, never a flash. Resets per search.
  */
-export function useCreep({ enabled, intervalMs, walkMs, searchKey, at, rootRef }: CreepOptions): { creep: number; dip: boolean } {
+export function useCreep({ enabled, intervalMs, walkMs, searchKey, at, rootRef, nearerFrom }: CreepOptions): { creep: number; dip: boolean } {
   const [state, setState] = useState({ key: searchKey, creep: 0, dip: false });
+  // Every new search key starts from zero, also a key seen before (search keys recur).
+  if (state.key !== searchKey) setState({ key: searchKey, creep: 0, dip: false });
   const visible = useRef(true);
+  const onScreen = () => visible.current && !document.hidden;
+  const nearer = nearerFrom(state.key === searchKey ? state.creep : 0);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -271,7 +288,7 @@ export function useCreep({ enabled, intervalMs, walkMs, searchKey, at, rootRef }
   }, [rootRef]);
 
   useEffect(() => {
-    if (!enabled || intervalMs <= 0) return;
+    if (!enabled || !nearer || intervalMs <= 0) return;
     const timers = new Set<number>();
     const later = (ms: number, run: () => void) => {
       const id = window.setTimeout(() => {
@@ -281,9 +298,12 @@ export function useCreep({ enabled, intervalMs, walkMs, searchKey, at, rootRef }
       timers.add(id);
     };
     const interval = window.setInterval(() => {
-      if (!visible.current || document.hidden || timers.size > 0) return;
-      setState((s) => ({ key: searchKey, creep: s.key === searchKey ? s.creep : 0, dip: true }));
-      later(walkMs, () => setState((s) => ({ ...s, creep: s.creep + 1 })));
+      if (!onScreen() || timers.size > 0) return;
+      setState((s) => ({ ...s, dip: true }));
+      // The figure moves only while the light is down and the hall is still in view.
+      later(walkMs, () => {
+        if (onScreen()) setState((s) => ({ ...s, creep: s.creep + 1 }));
+      });
       later(walkMs * 2, () => setState((s) => ({ ...s, dip: false })));
     }, intervalMs);
     return () => {
@@ -291,7 +311,7 @@ export function useCreep({ enabled, intervalMs, walkMs, searchKey, at, rootRef }
       for (const id of timers) window.clearTimeout(id);
       setState((s) => (s.dip ? { ...s, dip: false } : s));
     };
-  }, [enabled, intervalMs, walkMs, searchKey, at]);
+  }, [enabled, nearer, intervalMs, walkMs, searchKey, at]);
 
   const own = state.key === searchKey;
   return { creep: own ? state.creep : 0, dip: own && enabled && state.dip };

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { Button } from "../../components/button";
 import { doorSideOf } from "../../lib/handoff/door-signal";
 import { hallCopy, openDoorTag, resultsCopy } from "./copy";
@@ -45,8 +45,24 @@ export function HallControls({
     first: `${ids}-first`,
     last: `${ids}-last`,
   };
-  const prevReason = noDoors ? reasonIds.none : atFirst ? reasonIds.first : undefined;
-  const nextReason = noDoors ? reasonIds.none : nextDisabled ? reasonIds.last : undefined;
+  let prevReason = atFirst ? reasonIds.first : undefined;
+  let nextReason = nextDisabled ? reasonIds.last : undefined;
+  if (noDoors) {
+    prevReason = reasonIds.none;
+    nextReason = reasonIds.none;
+  }
+
+  // New doors join the far end without moving the current door, so a successful "Show more hotels" removes
+  // its own Button. If it still had focus, focus goes on to "Walk on" instead of falling to the page.
+  const showsMore = canShowMore && atLast;
+  const walkOnRef = useRef<HTMLButtonElement>(null);
+  const moreHadFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (showsMore || !moreHadFocus.current) return;
+    moreHadFocus.current = false;
+    const active = document.activeElement;
+    if (active === null || active === document.body) walkOnRef.current?.focus();
+  }, [showsMore]);
   // With plain lines, the costume word is decoration for assistive technology (the Button's name is its
   // aria-label) and the visible small line carries that same name, so speech input can say what it sees.
   const label = (costume: string, plain: string) =>
@@ -90,6 +106,7 @@ export function HallControls({
           {label(hallCopy.openDoor.text, hallCopy.openDoor.name)}
         </Button>
         <Button
+          ref={walkOnRef}
           data-part="walk-on"
           aria-label={hallCopy.walkOn.name}
           disabled={nextDisabled}
@@ -99,8 +116,18 @@ export function HallControls({
         >
           {label(hallCopy.walkOn.text, hallCopy.walkOn.name)}
         </Button>
-        {canShowMore && atLast && (
-          <Button data-part="show-more" onClick={() => onShowMore()}>
+        {showsMore && (
+          <Button
+            data-part="show-more"
+            onClick={() => onShowMore()}
+            onFocus={() => {
+              moreHadFocus.current = true;
+            }}
+            onBlur={(event) => {
+              // A blur with somewhere to go is the guest moving on; removal blurs with nowhere to go.
+              if (event.relatedTarget) moreHadFocus.current = false;
+            }}
+          >
             {resultsCopy.showMore}
           </Button>
         )}

@@ -2,7 +2,7 @@
 // of the same results as the list: the scene is aria-hidden with no focusable descendant (only itself at
 // tabIndex -1, so a click can give it focus for the arrow keys), and the bar of Buttons under it is the
 // operable path. Every way of opening a door calls `onOpen`; ResultsPage routes it to the one open function.
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { profileOf, useFrightView } from "../../theme/fright";
 import { nextDoor, previousDoor, segmentDarkness, toDoors, visibleDoors } from "./doors";
@@ -10,7 +10,7 @@ import HallControls from "./hall-controls";
 import HallDoor from "./hall-door";
 import { hallStyle } from "./hall-geometry";
 import { HallScenery, useCreep } from "./hall-scenery";
-import { sceneryFor } from "./scenery-plan";
+import { figureDepth, sceneryFor } from "./scenery-plan";
 import type { HallProps } from "./types";
 import "./hall.css";
 
@@ -60,11 +60,23 @@ export function Hall({
   const open = () => {
     if (!frozen && hasCurrent) onOpen(at);
   };
+  // Both ways of asking for more doors share one guard: nothing after a door is opened, and one request at
+  // a time, so "Show more hotels" and "Walk on" never start a second page while the first is loading.
+  const moreInFlight = useRef<Promise<void> | null>(null);
+  const showMore = (): Promise<void> => {
+    if (frozen || !canShowMore) return Promise.resolve();
+    if (moreInFlight.current) return moreInFlight.current;
+    const request = Promise.resolve(onShowMore()).finally(() => {
+      moreInFlight.current = null;
+    });
+    moreInFlight.current = request;
+    return request;
+  };
   const walkOn = (): void | Promise<void> => {
     if (frozen) return;
     if (step(1)) return;
     // At the last door with more to show, Walk on brings the next doors in (R04.11.5, R04.11.12).
-    if (hasCurrent && at === doors.length - 1 && canShowMore) return onShowMore();
+    if (hasCurrent && at === doors.length - 1 && canShowMore) return showMore();
   };
   const clickAt = (index: number | null) => {
     if (frozen) return;
@@ -88,7 +100,9 @@ export function Hall({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
       const target = event.target instanceof Element ? event.target : null;
-      if (!target || !(target === scene || target.closest('[data-part="bar"]'))) return;
+      // The scene and the three walking Buttons only (R04.11.7); "Show more hotels" keeps its own keys.
+      const walking = target?.closest('[data-part="step-back"], [data-part="open"], [data-part="walk-on"]');
+      if (!target || !(target === scene || walking)) return;
       if (handlers.current?.step(event.key === "ArrowUp" ? 1 : -1)) event.preventDefault();
     };
     const onClick = (event: MouseEvent) => {
@@ -100,6 +114,7 @@ export function Hall({
       if (frame || event.pointerType === "touch" || handlers.current?.frozen) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
+        if (handlers.current?.frozen) return;
         const box = root.getBoundingClientRect();
         if (box.width === 0 || box.height === 0) return;
         // -0.5 to 0.5 across the hall, as the mock; CSS scales by the tilt degrees and --nd-motion-travel.
@@ -125,7 +140,15 @@ export function Hall({
     searchKey,
     at,
     rootRef,
+    nearerFrom: (steps) =>
+      figureDepth({ doorCount: doors.length, current: at, creep: steps + 1 }) <
+      figureDepth({ doorCount: doors.length, current: at, creep: steps }),
   });
+
+  // A jump of more than one door is a cut: the drawn window moves at once, so a walk past doors that are
+  // no longer drawn would show gaps in the corridor.
+  const [walk, setWalk] = useState({ at, jump: false });
+  if (walk.at !== at) setWalk({ at, jump: walk.at >= 0 && at >= 0 && Math.abs(at - walk.at) > 1 });
 
   return (
     <div
@@ -133,7 +156,8 @@ export function Hall({
       data-slot="hall"
       style={hallStyle()}
       data-list-focus={listFocused ? "" : undefined}
-      data-cut={cut || doors.length === 0 ? "" : undefined}
+      data-cut={cut || walk.jump || doors.length === 0 ? "" : undefined}
+      data-creeping={dip ? "" : undefined}
       data-opened={frozen ? "" : undefined}
     >
       <div ref={viewRef} data-part="view" aria-hidden="true" tabIndex={-1}>
@@ -165,7 +189,7 @@ export function Hall({
         onStepBack={() => step(-1)}
         onWalkOn={walkOn}
         onOpen={open}
-        onShowMore={onShowMore}
+        onShowMore={showMore}
         // The 2.5.3 check of the design's open question fails without them (axe label-content-name-mismatch),
         // so the bar carries the small plain lines, as the mock's buttons on the search door do.
         plainLines

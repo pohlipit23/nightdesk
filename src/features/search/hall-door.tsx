@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
 import ClawMarks from "../../components/claw-marks";
+import { useFrightView } from "../../theme/fright";
 import { mark } from "../../theme/tokens";
 import BladeSign from "./blade-sign";
 import { floorScenery, slumpScenery, wallScenery } from "./hall-scenery";
@@ -28,7 +29,9 @@ export interface HallDoorProps {
 export function HallDoor({ door, current, dark, scenery, nights, opening }: HallDoorProps) {
   const { index, side, hotel, lampLit } = door;
   const style = { "--i": index, "--seg-dark": dark } as CSSProperties;
-  const claw = scenery.claw;
+  // No scenery without a hall presentation (the page shows the list at Lights On anyway).
+  const dressed = useFrightView().scenery !== "none";
+  const claw = dressed ? scenery.claw : null;
   const wall = (wallSide: "left" | "right") =>
     wallSide === side ? (
       <div data-part="wall" data-side={wallSide} data-hole="">
@@ -36,7 +39,7 @@ export function HallDoor({ door, current, dark, scenery, nights, opening }: Hall
       </div>
     ) : (
       <div data-part="wall" data-side={wallSide}>
-        {wallScenery(scenery, nights)}
+        {dressed && wallScenery(scenery, nights)}
       </div>
     );
 
@@ -50,7 +53,7 @@ export function HallDoor({ door, current, dark, scenery, nights, opening }: Hall
     >
       {wall("left")}
       {wall("right")}
-      <div data-part="floor">{floorScenery(scenery)}</div>
+      <div data-part="floor">{dressed && floorScenery(scenery)}</div>
       <div data-part="ceiling" />
       <i data-part="lamp" data-lit={lampLit ? "" : undefined} aria-hidden="true" />
       <div data-part="leaf" data-side={side} data-door-index={index} data-opening={opening ? "" : undefined}>
@@ -66,7 +69,7 @@ export function HallDoor({ door, current, dark, scenery, nights, opening }: Hall
         <i data-part="knob" />
       </div>
       <BladeSign hotel={hotel} side={side} />
-      {slumpScenery(scenery)}
+      {dressed && slumpScenery(scenery)}
     </div>
   );
 }

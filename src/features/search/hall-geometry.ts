@@ -40,9 +40,9 @@ export const FRAME_Y = 46;
 export const FRAME_W = 328;
 export const FRAME_H = 494;
 export const FRAME_EDGE = 14;
-/** The leaf's top and depth in its segment (`.h-leaf`). */
-export const LEAF_Y = -180;
-export const LEAF_Z = -450;
+/** The leaf's top and depth in its segment (`.h-leaf`): it fills the door hole of the wall. */
+export const LEAF_Y = WALL_TOP + DOOR_TOP;
+export const LEAF_Z = -(DOOR_X + DOOR_W);
 /** Panel moulding inset on the leaf: block-start, inline, block-end (`.h-leaf::before`). */
 export const PANEL_INSET = [70, 40, 56] as const;
 /** The brass door number (`.h-no`): place and size on the leaf. */
