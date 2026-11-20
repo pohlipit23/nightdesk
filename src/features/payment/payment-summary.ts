@@ -82,15 +82,3 @@ export function leadGuestName(view: Pick<StayView, "travelers" | "offer">): stri
   const name = [firstValue(lead.values, GIVEN_KEYS), firstValue(lead.values, FAMILY_KEYS)].filter(Boolean).join(" ");
   return name || null;
 }
-
-/** The booking contact's email address, or null when the ledger holds none. */
-export function contactEmail(view: Pick<StayView, "contact">): string | null {
-  const values = view.contact?.values;
-  if (!values) return null;
-  const direct = values.email?.trim();
-  if (direct) return direct;
-  // A partner may name the key differently ("email_address"). The view carries no field types, so take the first key
-  // that says email and holds an address (an opt-in flag such as "email_opt_in" holds none).
-  const key = Object.keys(values).find((k) => k.includes("email") && /^[^\s@]+@[^\s@]+$/.test(values[k]?.trim() ?? ""));
-  return key ? (values[key] as string).trim() : null;
-}

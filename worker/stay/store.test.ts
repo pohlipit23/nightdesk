@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { StayViewSchema } from "../../shared/schemas/stay";
+import { StayViewSchema, type FieldDef } from "../../shared/schemas/stay";
 import { STAY_KEY, createDurableStore, createMemoryStore, isStayRecord, toView } from "./store";
 import { sampleRecord } from "./test-support";
 
@@ -19,6 +19,17 @@ describe("toView", () => {
     }
     expect(view.expiresAt).toBe(new Date(record.expiresAt).toISOString());
     expect(view.search.searchId).toBe(record.search.searchId);
+  });
+
+  it("exposes the contact email resolved from the stored fields, and passes the shared schema", () => {
+    const fields: FieldDef[] = [
+      { key: "first_name", label: "Given name", scope: "contact", required: true, type: "text" },
+      { key: "email", label: "Email address", scope: "contact", required: true, type: "email" },
+    ];
+    const saved = toView(sampleRecord({ state: "contact_saved", fields, contact: { values: { first_name: "Ada", email: "ada@example.test" } } }));
+    expect(saved.contactEmail).toBe("ada@example.test");
+    expect(StayViewSchema.safeParse(saved).success).toBe(true);
+    expect(toView(sampleRecord({ fields })).contactEmail).toBeNull();
   });
 
   it("turns an empty or blank hotel name into null", () => {

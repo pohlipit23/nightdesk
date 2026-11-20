@@ -52,6 +52,7 @@ export function sampleStayView(over: Partial<StayView> = {}): StayView {
     dueAtHotel: [],
     travelers: null,
     contact: null,
+    contactEmail: null,
     priceChange: null,
     failure: null,
     ...over,

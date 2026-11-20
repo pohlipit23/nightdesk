@@ -233,6 +233,9 @@ export const StayViewSchema = z.strictObject({
   dueAtHotel: z.array(z.string()).nullable(),
   travelers: z.array(TravelerSchema).nullable(),
   contact: ContactSchema.nullable(),
+  // The booking contact's email address, resolved by the Worker from the contact field typed (or keyed) as email, so
+  // the SPA never guesses which value is the address. Null until a contact is saved, or when the form asks for none.
+  contactEmail: z.string().min(1).max(MAX_VALUE_LENGTH).nullable(),
   priceChange: PriceChangeSchema.nullable(),
   failure: StayFailureSchema.nullable(),
 })
@@ -252,6 +255,10 @@ export const StayViewSchema = z.strictObject({
     }
     if (v.total.currency.toUpperCase() !== v.search.currency) {
       ctx.addIssue({ code: "custom", path: ["total", "currency"], message: "not_stay_currency" });
+    }
+    // The address is one of the saved contact values, never a value of its own.
+    if (v.contactEmail !== null && !Object.values(v.contact?.values ?? {}).includes(v.contactEmail)) {
+      ctx.addIssue({ code: "custom", path: ["contactEmail"], message: "not_a_contact_value" });
     }
     if (v.state === "failed" && v.failure === null) ctx.addIssue({ code: "custom", path: ["failure"], message: "missing" });
     const checkIn = parseIsoDate(v.search.checkIn);

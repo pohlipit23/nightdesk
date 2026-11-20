@@ -1,0 +1,262 @@
+// Shared steps for the stay suites (stay-flow.spec.ts, ledger-scenarios.spec.ts), fixture mode. Not a spec file.
+//
+// The trials hotel (destination nd-fixture-trials, hotel nd-h-trials) has one room per scenario, each with one offer
+// whose id selects it: nd-fixture-offer-<cart-price | prebook-up | prebook-down | slips | quiet | busy | rejected |
+// cart-fails | gone>; nd-trials-offer-1 is the happy path to ready_for_payment. All guest data here is invented.
+import { randomBytes } from "node:crypto";
+import AxeBuilder from "@axe-core/playwright";
+import { expect } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
+import type { FrightLevel } from "../src/theme/tokens";
+
+const WIDGET_STUB = `
+window.turnstile = {
+  render(_container, options) { setTimeout(() => options.callback("XXXX.DUMMY.TOKEN.XXXX"), 0); return "w"; },
+  remove() {},
+};
+`;
+// Cloudflare's published dummy token, which the Worker checks with the published test secret in e2e.
+export const DUMMY_TOKEN = "XXXX.DUMMY.TOKEN.XXXX";
+
+export const TRIALS = { destination: "nd-fixture-trials", place: "The Trial Rooms", hotel: "nd-h-trials", happy: "nd-trials-offer-1" } as const;
+
+/** The trials room that carries each scenario's offer, as the room door names its plate. */
+export const TRIAL_ROOMS: Readonly<Record<string, string>> = {
+  "nd-trials-offer-1": "Trial Twin",
+  "nd-fixture-offer-cart-price": "Trial Twin, price rises at the hold",
+  "nd-fixture-offer-prebook-up": "Trial Twin, price rises at the check",
+  "nd-fixture-offer-prebook-down": "Trial Twin, price falls at the check",
+  "nd-fixture-offer-slips": "Trial Twin, slips away at the check",
+  "nd-fixture-offer-quiet": "Trial Twin, the line goes quiet",
+  "nd-fixture-offer-busy": "Trial Twin, the spirits are restless",
+  "nd-fixture-offer-rejected": "Trial Twin, postcode refused",
+  "nd-fixture-offer-cart-fails": "Trial Twin, the hold fails",
+  "nd-fixture-offer-gone": "Trial Twin, the cart vanishes",
+};
+
+export const SIZES = { wide: { width: 1440, height: 900 }, narrow: { width: 390, height: 844 } } as const;
+export type Size = keyof typeof SIZES;
+
+// One reading of the clock for the whole run, so a pair of dates never straddles local midnight.
+const TODAY = new Date();
+
+/** A local calendar date `days` from today. */
+export function iso(days: number): string {
+  const d = new Date(TODAY);
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** "14/12/2026": the search door's date fields read day, month, year in en-GB. */
+export const typedDate = (days: number) => iso(days).split("-").reverse().join("/");
+
+export const SEARCH = { checkIn: iso(20), checkOut: iso(22), rooms: [{ adults: 2, children: [] as number[] }], currency: "USD" as const };
+
+// Offer rooms are numbered from 1, as on staging, and every title is one the partner lists (Mr, Ms, Mrs, Dr).
+export const TRAVELERS = [
+  { room: 1, type: "adult", values: { title: "Ms", first_name: "Ada", last_name: "Lantern" } },
+  { room: 1, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill" } },
+];
+export const CONTACT = {
+  values: {
+    title: "Ms",
+    first_name: "Ada",
+    last_name: "Lantern",
+    email: "ada@example.test",
+    phone: "+44 20 7946 0000",
+    country_code: "GB",
+    address: "1 Lamp Street",
+    city: "Brindle Bay",
+    postcode: "BB1 1AA",
+  },
+};
+
+export interface View {
+  stayId: string;
+  state: string;
+  expiresAt: string;
+  total: { amount: number; currency: string };
+  contactEmail: string | null;
+  priceChange: { resumeTo: string } | null;
+}
+
+/** A fresh client address (POST /api/session is limited per IP), the Turnstile stub, test images, the fright level. */
+export async function open(page: Page, level: FrightLevel, size: Size = "wide") {
+  // A reused local server may not be in fixture mode; these suites must never reach the live partner.
+  const health = (await (await page.request.get("/api/health")).json()) as { fixtureMode?: boolean };
+  expect(health.fixtureMode, "the e2e server must run in fixture mode").toBe(true);
+  const [a, b, c] = randomBytes(3);
+  await page.setViewportSize(SIZES[size]);
+  // On the context, so the stay API calls made with page.request carry it too.
+  await page.context().setExtraHTTPHeaders({ "CF-Connecting-IP": `10.${a}.${b}.${c}` });
+  await page.route("https://challenges.cloudflare.com/turnstile/v0/api.js*", (route) =>
+    route.fulfill({ contentType: "text/javascript", body: WIDGET_STUB }),
+  );
+  await page.route("https://img.example.test/**", (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#556"/></svg>',
+    }),
+  );
+  await page.addInitScript((value) => window.localStorage.setItem("nd-fright", value), level);
+}
+
+export async function call<T>(api: APIRequestContext, method: "GET" | "POST" | "PUT", path: string, data?: unknown): Promise<T> {
+  const res = await api.fetch(path, { method, ...(data === undefined ? {} : { data }) });
+  const text = await res.text();
+  expect(res.status(), `${method} ${path}: ${text}`).toBeLessThan(300);
+  return (text === "" ? undefined : (JSON.parse(text) as { data: T }).data) as T;
+}
+
+/** The status and body of a stay API call, for the calls expected to fail. */
+export async function raw(api: APIRequestContext, method: "GET" | "POST" | "PUT", path: string, data?: unknown) {
+  const res = await api.fetch(path, { method, ...(data === undefined ? {} : { data }) });
+  const text = await res.text();
+  return { status: res.status(), body: text === "" ? undefined : (JSON.parse(text) as unknown) };
+}
+
+/** The browser's session and a trials search through the API: the searchId a stay is made from. */
+async function trialsSearch(page: Page): Promise<string> {
+  await call(page.request, "POST", "/api/session", { token: DUMMY_TOKEN });
+  const search = await call<{ searchId: string }>(page.request, "POST", "/api/search", {
+    location: { id: TRIALS.destination, type: "place_id" },
+    ...SEARCH,
+  });
+  return search.searchId;
+}
+
+/** A stay for `offerId` through the stay API, with the browser's own session. */
+export async function createStay(page: Page, offerId: string) {
+  const searchId = await trialsSearch(page);
+  return raw(page.request, "POST", "/api/stays", { propertyId: TRIALS.hotel, searchId, offerId, search: SEARCH });
+}
+
+/** A stay for `offerId`, opened in the ledger. */
+export async function toLedger(page: Page, offerId: string): Promise<string> {
+  const created = await createStay(page, offerId);
+  expect(created.status, JSON.stringify(created.body)).toBe(201);
+  const stayId = (created.body as { data: View }).data.stayId;
+  await page.goto(`/ledger/${stayId}`);
+  return stayId;
+}
+
+/** Travelers and contact saved, then prebook, through the API: the view the prebook returns. */
+export async function toPrebook(page: Page, offerId: string): Promise<View> {
+  const created = await createStay(page, offerId);
+  expect(created.status, JSON.stringify(created.body)).toBe(201);
+  const { stayId } = (created.body as { data: View }).data;
+  await call(page.request, "GET", `/api/stays/${stayId}/fields`);
+  await call(page.request, "PUT", `/api/stays/${stayId}/travelers`, { travelers: TRAVELERS });
+  await call(page.request, "PUT", `/api/stays/${stayId}/contact`, CONTACT);
+  return call<View>(page.request, "POST", `/api/stays/${stayId}/prebook`, {});
+}
+
+/** Serious and critical axe violations on the page as it stands. */
+export async function axe(page: Page): Promise<string[]> {
+  const results = await new AxeBuilder({ page }).analyze();
+  return results.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => `${v.id}: ${v.help} [${v.nodes.map((n) => n.target.join(" ")).join(" | ")}]`);
+}
+
+export const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+export const payButton = (page: Page) => page.getByRole("button", { name: /^Pay the ferryman, pay USD\s[\d,.]+ and book$/ });
+export const ledgerHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Sign the ledger Guest details" });
+export const paymentHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Pay the ferryman Payment" });
+
+/** One ledger line by its input key: `t<i>.<key>` for a traveler, `c.<key>` for the contact. */
+export const line = (page: Page, key: string): Locator => page.locator(`[data-key="${key}"]`);
+
+export async function choose(page: Page, key: string, option: string) {
+  await line(page, key).locator('[data-slot="select-trigger"]').click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
+export async function type(page: Page, key: string, value: string) {
+  await line(page, key).locator("input").fill(value);
+}
+
+/** Both guests of the trials room: a title from the partner's list and the two names. */
+export async function fillGuests(page: Page) {
+  await expect(line(page, "t0.first_name")).toBeVisible();
+  for (const [i, t] of TRAVELERS.entries()) {
+    await choose(page, `t${i}.title`, t.values.title);
+    await type(page, `t${i}.first_name`, t.values.first_name);
+    await type(page, `t${i}.last_name`, t.values.last_name);
+  }
+}
+
+export async function fillContact(page: Page) {
+  const v = CONTACT.values;
+  await choose(page, "c.title", v.title);
+  await type(page, "c.first_name", v.first_name);
+  await type(page, "c.last_name", v.last_name);
+  await type(page, "c.email", v.email);
+  await type(page, "c.phone", v.phone);
+  await choose(page, "c.country_code", "United Kingdom");
+  await type(page, "c.address", v.address);
+  await type(page, "c.city", v.city);
+  await type(page, "c.postcode", v.postcode);
+}
+
+/** Fill the ledger, save the guests, fill the contact and press "Continue to payment". */
+export async function signAndContinue(page: Page) {
+  await fillGuests(page);
+  await button(page, "Save guests").click();
+  await expect(page.getByText("Guests entered in the ledger.")).toBeVisible();
+  await fillContact(page);
+  await button(page, "Continue to payment").click();
+}
+
+const hotelOption = (page: Page, index: number) => page.getByRole("listbox", { name: "Hotels" }).getByRole("option").nth(index);
+
+/** / -> the search door, the trials destination and dates, Knock -> /results. */
+export async function knockForTrials(page: Page) {
+  await page.goto("/");
+  await page.getByRole("combobox", { name: /destination/i }).click();
+  await page.keyboard.type("trials");
+  await page.getByRole("option", { name: TRIALS.place }).click();
+  await page.getByRole("textbox", { name: "Check-in" }).click();
+  await page.keyboard.type(typedDate(20));
+  await page.keyboard.press("Enter");
+  await page.getByRole("textbox", { name: "Check-out" }).click();
+  await page.keyboard.type(typedDate(22));
+  await page.keyboard.press("Enter");
+  const knock = page.getByRole("button", { name: /search hotels/i });
+  await expect(knock).not.toHaveAttribute("aria-disabled", "true");
+  await knock.click();
+  await page.waitForURL(/\/results\?/);
+  await expect(page.locator('[data-slot="brass-plate"]')).toContainText(/hotels? found/, { timeout: 20_000 });
+}
+
+/** /results -> the trials hotel's door, opened from the list -> /hotel/nd-h-trials. */
+export async function openTrialsDoor(page: Page) {
+  await expect(hotelOption(page, 0)).toBeAttached({ timeout: 20_000 });
+  await hotelOption(page, 0).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(new RegExp(`/hotel/${TRIALS.hotel}\\?`));
+  await expect(page.locator('[data-slot="walk-in"]')).toHaveCount(0, { timeout: 5000 });
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  // The offers load on their own: the room plates and a bookable key are on the page before anyone looks at it.
+  await expect(page.getByRole("tab", { name: /^Trial Twin, sleeps / })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("tabpanel").locator('[data-slot="listbox-item"][data-part="key"]:not([aria-disabled="true"])').first()).toBeVisible();
+}
+
+/** The scenario room's plate, its key in hand, and "Take this key" -> /ledger/:stayId. Returns the stay id. */
+export async function takeKey(page: Page, offerId: string): Promise<string> {
+  const room = TRIAL_ROOMS[offerId] ?? "";
+  await page.getByRole("tab", { name: new RegExp(`^${room.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, sleeps `) }).click();
+  const key = page.getByRole("tabpanel").locator('[data-slot="listbox-item"][data-part="key"]:not([aria-disabled="true"])').first();
+  await key.click();
+  await expect(key.locator('[data-part="state"]')).toHaveText("in your hand");
+  const [created] = await Promise.all([
+    page.waitForResponse((r) => r.url().endsWith("/api/stays") && r.request().method() === "POST"),
+    page.getByRole("button", { name: "Take this key, reserve this room" }).click(),
+  ]);
+  expect(created.status()).toBe(201);
+  // The key in hand is the scenario's own offer, not another rate of the same room.
+  expect((created.request().postDataJSON() as { offerId?: string }).offerId).toBe(offerId);
+  await page.waitForURL(/\/ledger\/[^/?#]+$/);
+  return decodeURIComponent(new URL(page.url()).pathname.split("/").pop() ?? "");
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { sampleOffer, sampleStayView } from "../../../shared/testing/stay-view";
-import { contactEmail, leadGuestName, longDate, stayBreakdown, stayLines } from "./payment-summary";
+import { leadGuestName, longDate, stayBreakdown, stayLines } from "./payment-summary";
 
 const usd = (amount: number) => ({ amount, currency: "USD" });
 
@@ -128,15 +128,5 @@ describe("guests", () => {
   it("has no lead guest without travelers or names", () => {
     expect(leadGuestName(sampleStayView({ travelers: null }))).toBeNull();
     expect(leadGuestName(sampleStayView({ travelers: [{ room: 0, type: "adult", values: { title: "dr" } }] }))).toBeNull();
-  });
-
-  it("reads the contact email, under any key that says email", () => {
-    expect(contactEmail(sampleStayView({ contact: { values: { email: "ada@example.com" } } }))).toBe("ada@example.com");
-    expect(contactEmail(sampleStayView({ contact: { values: { phone: "+44 20 7946 0000", email_address: "ada@example.com" } } }))).toBe(
-      "ada@example.com",
-    );
-    expect(contactEmail(sampleStayView({ contact: null }))).toBeNull();
-    expect(contactEmail(sampleStayView({ contact: { values: { phone: "+44 20 7946 0000" } } }))).toBeNull();
-    expect(contactEmail(sampleStayView({ contact: { values: { email_opt_in: "yes", booking_email: "ada@example.com" } } }))).toBe("ada@example.com");
   });
 });

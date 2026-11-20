@@ -14,7 +14,7 @@ import { JUDGE_NOTICE } from "./judge-notice";
 import PayButton from "./pay-button";
 import { followPaymentStart, getPaymentProvider } from "./payment-provider";
 import type { PaymentProvider, PaymentStart } from "./payment-provider";
-import { contactEmail, leadGuestName, stayBreakdown, stayLines } from "./payment-summary";
+import { leadGuestName, stayBreakdown, stayLines } from "./payment-summary";
 import "./payment.css";
 
 const copy = paymentCopy;
@@ -23,6 +23,8 @@ export interface PaymentPageProps {
   view: StayView;
   /** True while a price change waits for the guest's answer: the Pay control says so and does nothing (R06.7.2). */
   blocked?: boolean;
+  /** The id of the gate's note saying why, for the held restart control's aria-describedby. */
+  lockNoteId?: string;
   /** Test seams. The page reads the provider once; the clock only moves the hold badge's "minutes left". */
   provider?: PaymentProvider;
   now?: () => number;
@@ -68,12 +70,13 @@ const systemNow = () => Date.now();
  * notice and the inactive Pay control. Takes the StayView as a prop, so the stay gate (or a test) decides when it
  * shows: only a stay in `ready_for_payment` reaches it.
  */
-export default function PaymentPage({ view, blocked = false, provider: given, now = systemNow, judgeNotice = JUDGE_NOTICE, handoff = followPaymentStart }: PaymentPageProps) {
+export default function PaymentPage({ view, blocked = false, lockNoteId, provider: given, now = systemNow, judgeNotice = JUDGE_NOTICE, handoff = followPaymentStart }: PaymentPageProps) {
   useRouteAnnouncer(copy.pageName);
   const { presentation } = useFrightView();
   // Read once: phase 2 swaps the provider in the factory, never here.
   const [provider] = useState(() => given ?? getPaymentProvider());
-  // The page is the last look before paying, so the bill starts open; the guest can still close it.
+  // Owner decision (over design.md's "closed by default"): the page is the last look before paying, so the full
+  // breakdown is on the page from the start; the guest can still close it.
   const [closetOpen, setClosetOpen] = useState(true);
   const badge = useHoldBadge(view.expiresAt, now);
   const [payFailed, setPayFailed] = useState(false);
@@ -115,13 +118,13 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
   const lines = stayLines(view);
   const breakdown = stayBreakdown(view);
   const lead = leadGuestName(view);
-  const email = contactEmail(view);
+  // Resolved by the Worker from the contact field typed (or keyed) as email; the page never guesses.
+  const email = view.contactEmail;
   const total = formatMoney(view.total);
   const notice = judgeNotice.trim();
 
   return (
     <div data-slot="payment-page" data-presentation={presentation}>
-      <div data-part="page">
       <h1 tabIndex={-1} data-slot="costume-heading" data-part="plate">
         <span data-slot="costume-name">{copy.plate.costume}</span> <span data-slot="costume-plain">{copy.plate.plain}</span>
       </h1>
@@ -183,13 +186,13 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
                 <dd>{email ?? copy.guests.missing}</dd>
               </div>
             </dl>
-            <ChangeDetails view={view} />
+            <ChangeDetails view={view} locked={blocked} lockNoteId={lockNoteId} />
           </section>
         </div>
 
         <div data-part="fare">
-          {/* On a narrow screen the fare's foot is a bar pinned to the bottom edge; its heading is then for screen readers. */}
-          <h2 data-part="k" className="max-md:sr-only">
+          {/* Below 45rem (the layout's breakpoint) the fare's foot is a bar pinned to the bottom edge; its heading is then for screen readers. */}
+          <h2 data-part="k" className="max-[45rem]:sr-only">
             {copy.pay.heading} <small>{copy.pay.sub}</small>
           </h2>
           <div data-part="foot">
@@ -208,7 +211,6 @@ export default function PaymentPage({ view, blocked = false, provider: given, no
             />
           </div>
         </div>
-      </div>
       </div>
     </div>
   );

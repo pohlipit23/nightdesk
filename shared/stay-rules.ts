@@ -91,6 +91,29 @@ export function isEnvelopeErrorKey(key: string): boolean {
 // inner hyphens. A fixed, documented pattern, not a full RFC 5322 parser. Length is checked before the pattern.
 const EMAIL_PATTERN =
   /^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+
+// A key that names an email address ("email", "email_address", "emailaddress", "contact_email", "contactemail",
+// "bookingemail"), not one about email ("email_opt_in").
+const EMAIL_KEY = /^(?:[a-z0-9]+_)*(?:contact|booking|guest|lead)?e_?mail(?:_?address)?$/;
+
+// The booking contact's own address under the names partners use for it, ahead of any other address-like key
+// ("alternate_email", "guest_email").
+const CONTACT_EMAIL_KEYS: readonly string[] = ["email", "email_address", "emailaddress", "contact_email", "contactemail", "booking_email", "bookingemail"];
+
+/**
+ * The contact fields that may hold the booking contact's email address, from the normalized fields: the first contact
+ * field typed `email` (the known `email` key, or a partner key whose data_type says email) when there is one; else
+ * every contact field whose key names an email address, the contact's own names first, each group in field order.
+ * Empty when the form asks for none.
+ */
+export function contactEmailFields(fields: readonly FieldDef[]): FieldDef[] {
+  const contact = fields.filter((f) => f.scope === "contact");
+  const typed = contact.find((f) => f.type === "email");
+  if (typed) return [typed];
+  const keyed = contact.filter((f) => EMAIL_KEY.test(f.key));
+  return [...keyed.filter((f) => CONTACT_EMAIL_KEYS.includes(f.key)), ...keyed.filter((f) => !CONTACT_EMAIL_KEYS.includes(f.key))];
+}
+
 const PHONE_PATTERN = /^\+?\d+$/;
 const NUMBER_PATTERN = /^-?\d{1,15}(?:\.\d{1,6})?$/;
 

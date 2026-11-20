@@ -1,78 +1,38 @@
 /* The payment page (design.md "Payment page", not in the mock; designed in its language). The bill of passage:
    parchment and ink, typeset, nothing raked, no hall imagery. Left the sheet (the mock's `.d-notice` paper with
    `.d-facts` rows), right the fare (the `.d-sel` well, the `.d-foot` total, the `.d-book` button). Narrow: one
-   column, the fare's foot pinned to the bottom edge. The page lies on the house's wood, as the gallery does, so the
-   mock's well and paper sit on the surface they were drawn for (the search door's lamp glow does not fit the 20 KB
-   CSS budget). Every value is a token. */
+   column, the fare's foot pinned to the bottom edge. The page sits in the stay gate's scene (stay.css), the same
+   lamp-lit door wood as the search door and the ledger, which also hangs the brass plate; the sheet and the
+   columns follow the ledger's measures so the two pages read as one book. Every value is a token. */
 
 /* Tailwind's preflight already zeroes margins, sizes by border box and hides [hidden]. Figures are tabular. */
 [data-slot="payment-page"] {
   display: grid;
+  /* The ledger's plate-to-sheet gap, so the sheet starts at the same height on both pages. */
+  gap: var(--nd-space-4);
+  inline-size: 100%;
+  max-inline-size: 72rem;
+  margin-inline: auto;
   font-variant-numeric: tabular-nums lining-nums;
-  justify-items: center;
-  align-content: start;
-  /* Bleeds to the edges of the main area, under a header one 44 px control row tall (as the search door). */
-  margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
-  min-block-size: calc(100svh - var(--nd-target-min) - var(--nd-space-3) * 2);
-  padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-7);
-  background: var(--nd-wood-grain);
 }
 
-[data-slot="payment-page"] [data-part="page"] {
-  display: grid;
-  gap: var(--nd-space-5);
-  inline-size: min(100%, 68rem);
-}
-
-/* The plate: brass, one nail, hanging a little crooked from it (the search door's `.s-plate`); straight at
-   Lights On, the one presentation branch on this page. */
-[data-slot="payment-page"] [data-part="plate"] {
-  justify-self: start;
-  /* The costume line over the plain one. */
-  display: grid;
-  gap: 0;
-  padding: var(--nd-space-1) var(--nd-space-5);
-  /* TODO(token): the nail is 3 px with a 1 px soft edge, as on the search door; --nd-nail-size is requested. */
-  background:
-    radial-gradient(circle at var(--nd-space-3) 50%, var(--nd-nail) 0 calc(var(--nd-space-1) - 1px), transparent var(--nd-space-1)),
-    var(--nd-brass-plate);
-  border-radius: var(--nd-radius-1);
-  color: var(--nd-ink);
-  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
-  rotate: -2.4deg;
-  font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
-  letter-spacing: var(--nd-tracking-caps);
-  text-transform: uppercase;
-}
-
-[data-slot="payment-page"] [data-part="plate"] [data-slot="costume-name"] {
-  font: inherit;
-}
-
-[data-slot="payment-page"][data-presentation="plain"] [data-part="plate"] {
-  rotate: none;
-}
-
-/* Small capitals headings (the mock's `.d-k`) and the hold fob; their plain line, and the plate's. */
+/* Small capitals headings (the mock's `.d-k`) and the hold fob, and their plain line. */
 [data-slot="payment-page"] :is([data-part="k"], [data-part="fob"]) {
   font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
   letter-spacing: var(--nd-tracking-caps);
   text-transform: uppercase;
 }
 
-[data-slot="payment-page"] :is([data-part="k"] small, [data-part="plate"] [data-slot="costume-plain"]) {
+[data-slot="payment-page"] [data-part="k"] small {
+  margin-inline-start: var(--nd-space-2);
   color: inherit;
   font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
   letter-spacing: 0;
   text-transform: none;
 }
 
-[data-slot="payment-page"] [data-part="k"] small {
-  margin-inline-start: var(--nd-space-2);
-}
-
-/* Headings and notices take focus only from script, on load; they are not operable, so they show no ring. Zero
-   specificity: the plate keeps its own shadow. */
+/* Headings take focus only from script, on load; they are not operable, so they show no ring. Zero specificity:
+   the plate keeps its own shadow. */
 [data-slot="payment-page"] :where([tabindex="-1"]) {
   outline: none;
   box-shadow: none;
@@ -85,15 +45,28 @@
   align-items: start;
 }
 
-/* Paper: the sheet and the notices of the route's other states. */
-[data-slot="payment-page"] :is([data-part="sheet"], [data-part="notice"], [data-part="judge-notice"]) {
+/* Paper: the sheet (the ledger's measures) and the judge notice slip. */
+[data-slot="payment-page"] :is([data-part="sheet"], [data-part="judge-notice"]) {
+  position: relative;
   display: grid;
   gap: var(--nd-space-4);
-  padding: var(--nd-space-5);
+  min-inline-size: 0;
+  padding: var(--nd-space-6) var(--nd-space-6) var(--nd-space-6) calc(var(--nd-space-6) + var(--nd-space-3));
   border-radius: var(--nd-radius-1);
   background: var(--nd-parchment);
   color: var(--nd-ink);
   box-shadow: var(--nd-shadow-3);
+}
+
+/* A ledger's margin rule at Dusk and Witching Hour, as on the ledger sheet: decoration only, absent at Lights On. */
+[data-slot="payment-page"][data-presentation="full"] [data-part="sheet"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--nd-space-5);
+  inline-size: 1px;
+  background: var(--nd-blood);
+  pointer-events: none;
 }
 
 /* The judge notice is a slip, not a sheet. */
@@ -151,7 +124,7 @@
 }
 
 /* The closet and the curse clause are drawn for dark wells; on paper they are ink. */
-[data-slot="payment-page"] :is([data-part="sheet"], [data-part="notice"]) :is([data-slot="closet"], [data-slot="curse-clause"], [data-part="closet-toggle"], [data-part="closet-plain"], [data-slot="costume-plain"], li[data-kind]) {
+[data-slot="payment-page"] [data-part="sheet"] :is([data-slot="closet"], [data-slot="curse-clause"], [data-part="closet-toggle"], [data-part="closet-plain"], [data-slot="costume-plain"], li[data-kind]) {
   color: var(--nd-ink);
 }
 
@@ -197,6 +170,12 @@
   background: var(--nd-veil);
 }
 
+/* While the price banner is pinned to the top, the fare scrolls with the page instead of sticking under it, however
+   tall the banner wraps: the banner carries the new total and the only ways on, and Pay is held meanwhile. */
+[data-slot="stay-scene"]:has([data-slot="price-shift-banner"]) [data-slot="payment-page"] [data-part="fare"] {
+  position: static;
+}
+
 [data-slot="payment-page"] [data-part="foot"] {
   display: grid;
   gap: var(--nd-space-2);
@@ -239,23 +218,20 @@
   color: var(--nd-bone-dim);
 }
 
-/* The route's other states: one parchment notice in the middle. */
-[data-slot="payment-page"] [data-part="notice"] {
-  justify-items: start;
-  inline-size: min(100%, 32rem);
-  margin-block-start: var(--nd-space-6);
-}
-
-[data-slot="payment-page"] [data-slot="api-error"] {
-  padding: 0;
-}
-
-/* Narrow: one column; the fare's well dissolves so its foot can pin to the viewport for the whole page (the
-   mock's phone `.d-foot`). Its heading is then for screen readers only. */
-@media (width < 48rem) {
+/* Narrow (the ledger's breakpoint): one column; the fare's well dissolves so its foot can pin to the viewport for
+   the whole page (the mock's phone `.d-foot`). Its heading is then for screen readers only. */
+@media (width < 45rem) {
   [data-slot="payment-page"] [data-part="layout"] {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--nd-space-4);
+  }
+
+  [data-slot="payment-page"] [data-part="sheet"] {
+    padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-5) calc(var(--nd-space-4) + var(--nd-space-3));
+  }
+
+  [data-slot="payment-page"][data-presentation="full"] [data-part="sheet"]::before {
+    inset-inline-start: var(--nd-space-3);
   }
 
   [data-slot="payment-page"] [data-part="tot"] b {
@@ -267,8 +243,14 @@
   }
 
   /* Keyboard focus scrolled into view stays clear of the pinned bar. */
-  :root:has([data-slot="payment-page"] [data-part="foot"]) {
+  :root:has([data-slot="payment-page"] [data-part="foot"]):not(:has([data-slot="price-shift-banner"])) {
     scroll-padding-block-end: calc(var(--nd-space-8) * 4);
+  }
+
+  /* While a changed price waits, Pay is held and the banner carries the answers: the bar scrolls with the page
+     rather than taking a share of a small screen. */
+  [data-slot="stay-scene"]:has([data-slot="price-shift-banner"]) [data-slot="payment-page"] [data-part="foot"] {
+    position: static;
   }
 
   [data-slot="payment-page"] [data-part="foot"] {

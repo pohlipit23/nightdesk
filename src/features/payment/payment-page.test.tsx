@@ -33,6 +33,7 @@ function readyView(over: Partial<StayView> = {}): StayView {
       { room: 0, type: "adult", values: { first_name: "Edmund", last_name: "Thornfield" } },
     ],
     contact: { values: { email: "ada.thornfield@example.com" } },
+    contactEmail: "ada.thornfield@example.com",
     ...over,
   });
 }
@@ -78,6 +79,17 @@ describe("PaymentPage", () => {
     expect(screen.getByText("Free to cancel until 8 Dec 2026, 18:00 UTC")).toBeInTheDocument();
     expect(screen.getByText("Lead guest").nextElementSibling).toHaveTextContent("Ada Thornfield");
     expect(screen.getByText("Contact email").nextElementSibling).toHaveTextContent("ada.thornfield@example.com");
+  });
+
+  it("shows the email the Worker resolved, not a value it guesses from the contact keys", () => {
+    show({}, readyView({ contact: { values: { email_address: "ada@example.com", booking_email: "edmund@example.com" } }, contactEmail: "edmund@example.com" }));
+    expect(screen.getByText("Contact email").nextElementSibling).toHaveTextContent("edmund@example.com");
+    expect(screen.queryByText("ada@example.com")).not.toBeInTheDocument();
+  });
+
+  it("says Not recorded when the Worker resolved no email", () => {
+    show({}, readyView({ contactEmail: null }));
+    expect(screen.getByText("Contact email").nextElementSibling).toHaveTextContent("Not recorded");
   });
 
   it("moves focus to the heading and names the document on load", () => {
