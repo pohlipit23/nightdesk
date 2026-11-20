@@ -82,7 +82,8 @@ export function WalkIn({ hotelName, doorIndex, onDone }: WalkInProps) {
       for (const a of running) a.cancel();
       release();
       setEnded(true);
-      page?.querySelector<HTMLElement>("h1")?.focus({ preventScroll: true });
+      // Without preventScroll: the router keeps the hall's scroll offset, so the heading is brought into view.
+      page?.querySelector<HTMLElement>("h1")?.focus();
       done.current();
     };
     // A cut decided during setup reports done after the commit, and only if this setup still stands
@@ -215,11 +216,14 @@ export function useWalkInGate(navState: unknown): { walking: boolean; finish: ()
  * there a while after `go` (the navigation did not happen), it is restored. Returns the Promise for the
  * Button's `onClick`.
  */
-export function walkOut(page: HTMLElement | null, go: () => void): Promise<void> {
+export function walkOut(page: HTMLElement | null, go: () => void | Promise<void>): Promise<void> {
   const { pushMs } = walkPhases(readDurationMs("--nd-dur-walk"));
   if (pushMs <= 0 || !canAnimate(page)) {
-    go();
-    return Promise.resolve();
+    try {
+      return Promise.resolve(go()).catch(() => undefined);
+    } catch {
+      return Promise.resolve();
+    }
   }
   // Making the page inert drops focus from Back; it goes back there if the page stays.
   const from = document.activeElement instanceof HTMLElement && page.contains(document.activeElement) ? document.activeElement : null;
@@ -249,7 +253,8 @@ export function walkOut(page: HTMLElement | null, go: () => void): Promise<void>
         return;
       }
       try {
-        go();
+        // A data router's navigate can return a Promise; a rejected one restores the page too.
+        Promise.resolve(go()).catch(restore);
       } catch {
         // The navigation failed outright: the guest stays on the page, as it was.
         restore();

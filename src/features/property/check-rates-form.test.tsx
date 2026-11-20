@@ -149,6 +149,17 @@ describe("CheckRatesForm", () => {
     expect(submitButton()).not.toHaveAttribute("aria-disabled");
   });
 
+  it("holds the button while a count out of range is still being typed", async () => {
+    const user = userEvent.setup();
+    render(<CheckRatesForm initial={prefill} onSubmit={async () => undefined} today={TODAY} />);
+    const adults = screen.getByRole("textbox", { name: adultsLabel(1) });
+    await user.clear(adults);
+    await user.type(adults, "9");
+    expect(adults).toHaveFocus();
+    expect(submitButton()).toHaveAttribute("aria-disabled", "true");
+    expect(submitButton()).toHaveAccessibleDescription(rangeError(adultsLabel(1), 1, MAX_ADULTS));
+  });
+
   it("commits a count still being typed before it submits", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn(async () => undefined);
@@ -160,6 +171,7 @@ describe("CheckRatesForm", () => {
     await act(async () => submitButton().click());
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
     expect(onSubmit).toHaveBeenCalledWith({ checkIn: "2026-12-14", checkOut: "2026-12-16", rooms: [{ adults: 3, children: [] }] });
+    expect(submitButton()).toHaveFocus();
   });
 
   it("keeps the rooms and their guests while a refused room count is typed", async () => {

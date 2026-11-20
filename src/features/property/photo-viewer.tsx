@@ -87,6 +87,7 @@ export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, o
   useEffect(() => {
     const m = memory.current;
     const reconcile = m.id !== null && m.gallery === galleryKey && m.ids !== ids && m.page === page;
+    if (m.gallery !== galleryKey || count === 0) m.id = null;
     m.ids = ids;
     m.gallery = galleryKey;
     if (count === 0) return;

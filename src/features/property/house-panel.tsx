@@ -32,12 +32,19 @@ export function HousePanel({ content, failed, onRetry }: HousePanelProps) {
   // content as loading again meanwhile.
   const [retrying, setRetrying] = useState(false);
   const showFailed = failed || (retrying && content === null);
-  const retry = async () => {
+  const retry = async (event: { currentTarget: HTMLElement }) => {
+    const button = event.currentTarget;
     setRetrying(true);
     try {
       await onRetry();
     } finally {
       setRetrying(false);
+      // The details arrived and Try again is gone: the heading keeps the guest's place.
+      queueMicrotask(() => {
+        if (!button.isConnected && (document.activeElement === null || document.activeElement === document.body)) {
+          document.querySelector<HTMLElement>('[data-slot="room-door"] h1')?.focus();
+        }
+      });
     }
   };
   const amenities = nonEmpty(content?.amenities ?? []);
@@ -50,7 +57,8 @@ export function HousePanel({ content, failed, onRetry }: HousePanelProps) {
       <CostumeHeading costume={tabsCopy.house.name} plain={tabsCopy.house.from} level={2} />
       {/* The live region is always mounted, so the failure is announced when its text arrives. */}
       <div data-part="failed">
-        <div role="status">{showFailed && <p>{notices.contentFailed.plain}</p>}</div>
+        {/* While a retry runs the text clears, so a second failure is announced again. */}
+        <div role="status">{failed && !retrying && <p>{notices.contentFailed.plain}</p>}</div>
         {showFailed && (
           <Button data-part="retry" onClick={retry}>
             {actionsCopy.tryAgain}

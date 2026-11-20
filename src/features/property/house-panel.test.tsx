@@ -79,6 +79,8 @@ describe("HousePanel", () => {
     // The page reports the content as loading again: failed is false, content still null.
     rerender(<HousePanel content={null} failed={false} onRetry={onRetry} />);
     expect(screen.getByRole("button", { name: actionsCopy.tryAgain })).toBe(button);
+    // The status clears while the retry runs, so a second failure is announced again.
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
     await act(async () => settle());
     expect(screen.queryByRole("button", { name: actionsCopy.tryAgain })).toBeNull();
   });

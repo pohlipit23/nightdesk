@@ -187,6 +187,9 @@ function CountInput({ label, value, min, max, required, error, onValue, onRefuse
           <NumberInputControl
             onInput={(event) => {
               text.current = event.currentTarget.value;
+              // Out-of-range text holds the button while it is typed; it is applied or refused on commit.
+              const raw = text.current.trim();
+              report.current(raw !== "" && !wholeText(raw, min, max) ? rangeError(label, min, max) : refused ? rangeError(label, min, max) : null);
             }}
           />
           <NumberInputIncrement aria-label={`Increase ${lowerFirst(label)}`}>+</NumberInputIncrement>
@@ -251,6 +254,8 @@ export function CheckRatesForm({ initial, onSubmit, today }: CheckRatesFormProps
     const active = document.activeElement;
     if (active instanceof HTMLInputElement && section.current?.contains(active)) {
       active.blur();
+      // Keep the guest's place: focus moves to the button that was pressed.
+      section.current?.querySelector<HTMLElement>('[data-part="check"]')?.focus();
       await new Promise((resolve) => window.setTimeout(resolve, 0));
     }
     const v = latest.current;
