@@ -23,6 +23,7 @@ import {
   normalizeCart,
   normalizeOptions,
   normalizePrebook,
+  partnerChoices,
 } from "./shopping";
 
 const cart = (over: Record<string, unknown> = {}) =>
@@ -312,5 +313,27 @@ describe("staging shapes (2026-11-20)", () => {
     ]);
     const contact = normalizeOptions([{ key: "Nationality", importance: "mandatory", product_condition: hotel(true, "") }, { key: "email", importance: "mandatory" }], "contact");
     expect(contact.map((f) => f.key)).toEqual(["email"]);
+  });
+
+  it("offers only the title values the partner lists, and falls back to a list without Mx", () => {
+    const listed = normalizeOptions([{ key: "title", importance: "mandatory", values: ["Mr", { value: "Mrs", label: "Mrs" }, "Miss", "Mr", " ", 7] }], "traveler");
+    expect(listed[0]?.options?.map((o) => o.value)).toEqual(["Mr", "Mrs", "Miss"]);
+    const fallback = normalizeOptions([{ key: "title", importance: "mandatory" }], "contact");
+    expect(fallback[0]?.options?.map((o) => o.value)).toEqual(["Mr", "Ms", "Mrs", "Dr"]);
+    // A country select keeps the frozen ISO list even when the entry lists values.
+    const country = normalizeOptions([{ key: "country_code", importance: "mandatory", options: ["GB"] }], "contact");
+    expect(country[0]?.options?.length).toBeGreaterThan(200);
+    expect(partnerChoices({ options: [] })).toBeUndefined();
+    expect(partnerChoices({ enum: [{ code: "DR", name: "<b>Dr</b>" }] })).toEqual([{ value: "DR", label: "Dr" }]);
+    // Values go back exactly as listed: one with outer spaces is left out, not rewritten.
+    expect(partnerChoices({ values: [" Dr ", "Ms"] })).toEqual([{ value: "Ms", label: "Ms" }]);
+    // A label longer than the schema allows shows the value instead of dropping the choice.
+    expect(partnerChoices({ values: [{ value: "Dr", label: "D".repeat(119) + "\u{1F47B}" }] })).toEqual([{ value: "Dr", label: "Dr" }]);
+    // A repeated entry's list replaces the fallback, at the first entry's place.
+    const repeated = normalizeOptions([{ key: "title", importance: "optional" }, { key: "first_name" }, { key: "title", importance: "mandatory", values: ["Miss"] }], "contact");
+    expect(repeated.map((f) => [f.key, f.required, f.options?.map((o) => o.value)])).toEqual([
+      ["title", true, ["Miss"]],
+      ["first_name", false, undefined],
+    ]);
   });
 });

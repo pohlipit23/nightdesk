@@ -226,6 +226,67 @@ function humanize(key: string): string {
   return words.length === 0 ? key : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+// Keys under which an options entry may list its accepted values. The portal documents none, so each is read
+// leniently; the first that yields a usable choice wins.
+const CHOICE_KEYS = ["options", "values", "allowed_values", "choices", "enum"] as const;
+const MAX_CHOICES = 300;
+
+const OPTION_VALUE_MAX = 64;
+const OPTION_LABEL_MAX = 120;
+const UNTRIMMED = /^\s|\s$/;
+
+function firstString(o: Record<string, unknown>, keys: readonly string[]): string {
+  for (const k of keys) {
+    const v = o[k];
+    if (typeof v === "string" && v.trim().length > 0) return v;
+  }
+  return "";
+}
+
+/**
+ * One listed choice. The value goes back to the partner exactly as listed, so a value that is empty, too long or
+ * carries outer spaces (which the value contract cannot hold) is left out rather than rewritten. The label is
+ * shown as plain text; one that is empty or longer than the schema allows shows the value instead.
+ */
+function choiceOf(item: unknown): FieldOption | null {
+  let value = "";
+  let rawLabel = "";
+  if (typeof item === "string") value = rawLabel = item;
+  else if (typeof item === "object" && item !== null) {
+    const o = item as Record<string, unknown>;
+    value = firstString(o, ["value", "key", "code", "id"]);
+    rawLabel = firstString(o, ["label", "name", "title", "translation_label"]);
+  }
+  if (value.length === 0 || value.length > OPTION_VALUE_MAX || UNTRIMMED.test(value)) return null;
+  const plain = rawLabel.length > 0 ? toPlainText(rawLabel, OPTION_LABEL_MAX).trim() : "";
+  // The cap counts code points; the schema counts UTF-16 units, so a label near the cap may still be too long.
+  const label = plain.length > 0 && plain.length <= OPTION_LABEL_MAX ? plain : value;
+  return { value, label };
+}
+
+/**
+ * The values an options entry lists for its key, or undefined when it lists none Night Desk can read. When the
+ * partner lists values, only those are offered (a title the supplier never listed is refused at booking).
+ */
+export function partnerChoices(raw: unknown): FieldOption[] | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  for (const k of CHOICE_KEYS) {
+    const list = (raw as Record<string, unknown>)[k];
+    if (!Array.isArray(list)) continue;
+    const seen = new Set<string>();
+    const out: FieldOption[] = [];
+    for (const item of list) {
+      const choice = choiceOf(item);
+      if (choice === null || seen.has(choice.value)) continue;
+      seen.add(choice.value);
+      out.push(choice);
+      if (out.length >= MAX_CHOICES) break;
+    }
+    if (out.length > 0) return out;
+  }
+  return undefined;
+}
+
 function unknownLabel(entry: PartnerOption): string {
   const plain = typeof entry.translation_label === "string" ? toPlainText(entry.translation_label, UNKNOWN_LABEL_CAP) : "";
   return plain.length > 0 ? plain : humanize(entry.key);
@@ -240,6 +301,8 @@ function unknownLabel(entry: PartnerOption): string {
 export function normalizeOptions(result: readonly unknown[], scope: FieldScope): FieldDef[] {
   const out: FieldDef[] = [];
   const seen = new Set<string>();
+  // Keys whose options came from a partner list rather than Night Desk's fallback.
+  const listedKeys = new Set<string>();
   for (const raw of result) {
     const parsed = PartnerOptionSchema.safeParse(raw);
     if (!parsed.success) {
@@ -257,16 +320,25 @@ export function normalizeOptions(result: readonly unknown[], scope: FieldScope):
     if (entry.enabled === false || hotel?.enabled === false) continue;
     const importance = hotel?.importance ?? entry.importance;
     const required = typeof importance === "string" && importance.toLowerCase() === "mandatory";
+    const known = Object.hasOwn(KNOWN_FIELDS, key) ? KNOWN_FIELDS[key] : undefined;
+    // Values the partner lists win over Night Desk's own list for a select (title); a country select keeps the
+    // frozen ISO list, which labels every code.
+    const listed = known?.type === "select" && !COUNTRY_KEYS.has(key) ? partnerChoices(raw) : undefined;
     if (seen.has(key)) {
-      // A repeated key keeps its first position; any definition that makes it mandatory makes it mandatory.
+      // A repeated key keeps its first position; any definition that makes it mandatory makes it mandatory, and
+      // the first list the partner gives replaces Night Desk's fallback list.
       const first = out.find((f) => f.key === key);
       if (first && required) first.required = true;
+      if (first && listed && !listedKeys.has(key)) {
+        first.options = listed.map((o) => ({ ...o }));
+        listedKeys.add(key);
+      }
       continue;
     }
     seen.add(key);
-    const known = Object.hasOwn(KNOWN_FIELDS, key) ? KNOWN_FIELDS[key] : undefined;
+    if (listed) listedKeys.add(key);
     if (known) {
-      const options = known.options ?? (COUNTRY_KEYS.has(key) ? COUNTRY_OPTIONS : undefined);
+      const options = listed ?? known.options ?? (COUNTRY_KEYS.has(key) ? COUNTRY_OPTIONS : undefined);
       out.push({
         key,
         label: known.label,

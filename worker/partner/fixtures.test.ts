@@ -371,12 +371,12 @@ describe("shopping fixtures", () => {
     expect(normalizeOptions(PartnerOptionsSchema.parse(dataOf("options.travelers.json")).result, "traveler").map((f) => ({ ...f, options: f.options?.length }))).toMatchSnapshot("options.travelers");
   });
 
-  it("holds at the quoted price for 30 minutes on the injected clock and carries the scenario in the shopping id", async () => {
+  it("holds at the quoted price for 20 minutes, written as staging writes it, on the injected clock and carries the scenario in the shopping id", async () => {
     const { client, clock } = build();
     const offerId = (await client.rooms("nd-search-0001", "nd-h-1002", ctx)).data.map((o) => (o as { id: string }).id)[1] ?? "";
     const quoted = normalizeRooms(await client.rooms("nd-search-0001", "nd-h-1002", ctx), "EUR").offers[1]?.total;
     const cart = await client.openCart("nd-h-1002", { searchId: "nd-search-0001", offerId }, { ...ctx, currency: "EUR" });
-    expect(cart).toEqual({ shoppingId: `${FIXTURE_CART_PREFIX}happy`, total: quoted, previousTotal: quoted, priceChanged: false, expiresAt: new Date(clock.now() + 30 * 60_000).toISOString() });
+    expect(cart).toEqual({ shoppingId: `${FIXTURE_CART_PREFIX}happy`, total: quoted, previousTotal: quoted, priceChanged: false, expiresAt: new Date(clock.now() + 20 * 60_000).toISOString().replace(/\.(\d{3})Z$/, ".$1000+00:00") });
     const changed = await client.openCart(TRIALS_HOTEL_ID, { searchId: "nd-search-trials", offerId: "nd-fixture-offer-cart-price" }, ctx);
     expect(changed).toMatchObject({ shoppingId: `${FIXTURE_CART_PREFIX}cart-price`, total: { amount: 32400, currency: "USD" }, previousTotal: { amount: 30000, currency: "USD" }, priceChanged: true });
     expect(scenarioOfOffer("nd-fixture-offer-nope")).toBe("happy");

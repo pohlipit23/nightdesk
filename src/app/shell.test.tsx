@@ -15,7 +15,8 @@ describe("shell", () => {
   it.each([
     ["/", "Night Desk, Search hotels", "Search hotels"],
     ["/hotel/abc", "Hotel"],
-    ["/ledger/s1", "Ledger"],
+    // Not a stay id the Worker could have issued: the stay gate says so at once.
+    ["/ledger/s1", "No such door on this floor Not found", "Not found"],
     // The payment route reads the stay first; "s1" is no stay id, so it answers with its not-found notice.
     ["/payment/s1", "No such door on this floor Not found", "Not found"],
   ])("%s renders h1 %s, sets the title and focuses the h1", async (path, name, title = name) => {

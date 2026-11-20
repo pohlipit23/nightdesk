@@ -128,8 +128,8 @@ function command(req: CreateStayRequest = request(), owner = OWNER): CreateStayC
 }
 
 const TRAVELERS: Traveler[] = [
-  { room: 0, type: "adult", values: { title: "Mx", first_name: "Ada", last_name: "Lantern" } },
-  { room: 0, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill", nationality: "GB" } },
+  { room: 1, type: "adult", values: { title: "Ms", first_name: "Ada", last_name: "Lantern" } },
+  { room: 1, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill", nationality: "GB" } },
 ];
 const CONTACT: Contact = {
   values: {
@@ -175,10 +175,10 @@ describe("happy path", () => {
     const v = view(created);
     expect(v).toMatchObject({ state: "held", hotel: { id: TRIALS_HOTEL_ID, name: "The Trial Rooms" }, total: usd(30000), dueAtHotel: ["Resort fee"] });
     expect(v.search).toMatchObject({ nights: 3, searchId: request().searchId, currency: "USD" });
-    expect(Date.parse(v.expiresAt)).toBe(T0 + 30 * 60_000);
+    expect(Date.parse(v.expiresAt)).toBe(T0 + 20 * 60_000);
     // Counted for the longest a hold can last before the cart, then shortened to the real expiry.
-    expect(h.registry.setExpiry).toEqual([T0 + CART_GRACE_MS + HOLD_MAX_MS, T0 + 30 * 60_000]);
-    expect(h.alarms.at(-1)).toBe(T0 + 30 * 60_000);
+    expect(h.registry.setExpiry).toEqual([T0 + CART_GRACE_MS + HOLD_MAX_MS, T0 + 20 * 60_000]);
+    expect(h.alarms.at(-1)).toBe(T0 + 20 * 60_000);
 
     const fields = await h.service.fields(OWNER, "cid-f");
     if (!fields.ok) throw new Error("fields failed");
@@ -414,10 +414,10 @@ describe("alarm", () => {
   it("expires a held stay at its expiry, purges at 24 hours, and is idempotent", async () => {
     const h = setup();
     await walk(h, "nd-trials-offer-1", "contact");
-    h.clock.set(T0 + 29 * 60_000);
+    h.clock.set(T0 + 19 * 60_000);
     await h.service.alarm();
     expect(h.store.load()?.state).toBe("contact_saved");
-    h.clock.set(T0 + 30 * 60_000);
+    h.clock.set(T0 + 20 * 60_000);
     await h.service.alarm();
     await h.service.alarm();
     expect(h.store.load()?.state).toBe("expired");
@@ -689,11 +689,11 @@ describe("properties", () => {
           results.push(await h.service.create(command(request(offer))));
           results.push(await h.service.fields(OWNER, "c"));
           const bad: Traveler[] = [
-            { room: 0, type: "adult", values: { title: "Mx", first_name: v.long, last_name: v.last, zz_unknown: v.extra } },
-            { room: 0, type: "adult", values: { title: "Mx", first_name: v.first, last_name: v.last } },
+            { room: 1, type: "adult", values: { title: "Ms", first_name: v.long, last_name: v.last, zz_unknown: v.extra } },
+            { room: 1, type: "adult", values: { title: "Ms", first_name: v.first, last_name: v.last } },
           ];
           results.push(await h.service.saveTravelers(OWNER, { travelers: bad }, "c"));
-          const good: Traveler[] = bad.map((t) => ({ ...t, values: { title: "Mx", first_name: v.first, last_name: v.last } }));
+          const good: Traveler[] = bad.map((t) => ({ ...t, values: { title: "Ms", first_name: v.first, last_name: v.last } }));
           results.push(await h.service.saveTravelers(OWNER, { travelers: good }, "c"));
           results.push(await h.service.saveContact(OWNER, { values: { ...CONTACT.values, email: v.email, postcode: v.postcode } }, "c"));
           results.push(await h.service.saveContact(OWNER, { values: { ...CONTACT.values, first_name: v.first, postcode: v.postcode } }, "c"));
@@ -814,9 +814,9 @@ describe("review round 1 guards", () => {
     h.clock.set(T0 + 2 * REGISTRY_RETRY_MS);
     await h.service.alarm();
     expect(h.store.load()?.registryRetryAt).toBeNull();
-    expect(h.alarms.at(-1)).toBe(T0 + HOLD_DEFAULT_MS);
+    expect(h.alarms.at(-1)).toBe(T0 + 20 * 60_000);
     expect(writes[0]).toBe(T0 + CART_GRACE_MS + HOLD_MAX_MS);
-    expect(writes.slice(1).every((w) => w === T0 + HOLD_DEFAULT_MS)).toBe(true);
+    expect(writes.slice(1).every((w) => w === T0 + 20 * 60_000)).toBe(true);
   });
 
   it("clears an unreadable record when its alarm fires", async () => {

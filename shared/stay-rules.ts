@@ -24,7 +24,9 @@ export const EMAIL_MAX = 254;
 export const PHONE_MIN_DIGITS = 7;
 export const PHONE_MAX_DIGITS = 15;
 
-export const TITLE_OPTIONS: readonly FieldOption[] = ["Mr", "Ms", "Mrs", "Mx", "Dr"].map((t) => ({ value: t, label: t }));
+// The fallback when the options entry lists no title values: only titles the partner lists on staging (no Mx). A
+// list the entry carries replaces this one (worker/partner/shopping.ts partnerChoices).
+export const TITLE_OPTIONS: readonly FieldOption[] = ["Mr", "Ms", "Mrs", "Dr"].map((t) => ({ value: t, label: t }));
 
 export interface KnownField {
   label: string;

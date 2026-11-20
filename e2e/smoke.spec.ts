@@ -6,7 +6,8 @@ const pages = [
   // /results without a search goes back to the search door (R04.4.5).
   { path: "/results", h1: "Night Desk, Search hotels" },
   { path: "/hotel/abc", h1: "Hotel" },
-  { path: "/ledger/s1", h1: "Ledger" },
+  // Not a stay id the Worker could have issued: the stay gate answers at once, with no request.
+  { path: "/ledger/s1", h1: "No such door on this floor Not found" },
   // "s1" is no stay id: the payment route answers with its not-found notice.
   { path: "/payment/s1", h1: "No such door on this floor Not found" },
   { path: "/no-such-page", h1: "This corridor leads nowhere" },

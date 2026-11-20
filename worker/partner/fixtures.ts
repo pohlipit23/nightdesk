@@ -107,11 +107,12 @@ export function scenarioOfShoppingId(shoppingId: string): FixtureScenario {
   return (FIXTURE_SCENARIOS as readonly string[]).includes(name) ? (name as FixtureScenario) : "happy";
 }
 
-// A cart fixture writes its expiry as a duration from now ("+PT30M"); the fixture client resolves it on its clock.
+// A cart fixture writes its expiry as a duration from now ("+PT20M"); the fixture client resolves it on its clock,
+// written as staging writes it: microseconds and a numeric offset ("2026-11-21T04:39:32.123000+00:00").
 export function resolveExpireMarker(value: unknown, now: number): unknown {
   if (typeof value !== "string") return value;
   const m = /^\+PT(\d{1,4})M$/.exec(value);
-  return m ? new Date(now + Number(m[1]) * 60_000).toISOString() : value;
+  return m ? new Date(now + Number(m[1]) * 60_000).toISOString().replace(/\.(\d{3})Z$/, ".$1000+00:00") : value;
 }
 
 export type FixtureLoader = (name: string) => unknown;

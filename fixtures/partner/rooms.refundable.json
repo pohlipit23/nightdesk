@@ -15,7 +15,7 @@
         "value_adds": [{ "title": "Breakfast", "body": "Served 7:00 to 10:00 am" }],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Standard Double Room",
             "board_basis": "Room only",
             "board_code": "RO",
@@ -41,7 +41,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Superior Double Room",
             "board_basis": "Bed and breakfast",
             "board_code": "BB",
@@ -66,7 +66,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Standard Double Room",
             "board_basis": "Room only",
             "board_code": "RO",

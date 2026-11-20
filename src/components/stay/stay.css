@@ -1,0 +1,538 @@
+/* The stay pages (brief 06): parchment and ink laid on the house's door wood, typeset, never raked. Not in the
+   mock; built from its language (`.s-plate`, `.d-sel`, `.d-notice`, `.d-facts`, `.d-bill`, `.d-foot`, `.d-fob`,
+   `.d-bb`) and mapped to tokens. See design.md "Frontend design". */
+
+/* ---- The scene: the same varnished door as the search door, lit by one lamp, edge to edge under the header. ---- */
+[data-slot="stay-scene"] {
+  box-sizing: border-box;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: start;
+  gap: var(--nd-space-4);
+  margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
+  min-block-size: calc(100svh - var(--nd-target-min) - var(--nd-space-3) * 2);
+  padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-7);
+  background:
+    radial-gradient(ellipse 60% 40% at 30% 12%, color-mix(in srgb, var(--nd-lamp) 16%, transparent), transparent 70%),
+    var(--nd-wood-grain);
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-body);
+}
+
+/* ---- The page plate (mock `.s-plate`): brass, one nail, hung a little crooked at Dusk and Witching Hour. ---- */
+[data-slot="stay-scene"] [data-part="plate"] {
+  justify-self: start;
+  display: grid;
+  margin: 0;
+  padding: var(--nd-space-2) var(--nd-space-5) var(--nd-space-1) var(--nd-space-5);
+  /* TODO(token): the nail is 3 px with a 1 px soft edge, as on the search door; --nd-nail-size is requested. */
+  background:
+    radial-gradient(circle at var(--nd-space-3) 50%, var(--nd-nail) 0 calc(var(--nd-space-1) - 1px), transparent var(--nd-space-1)),
+    var(--nd-brass-plate);
+  color: var(--nd-ink);
+  border-radius: var(--nd-radius-1);
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
+  transform-origin: var(--nd-space-3) 50%;
+}
+
+[data-slot="stay-scene"][data-presentation="full"] [data-part="plate"] {
+  rotate: -2.4deg;
+}
+
+[data-slot="stay-scene"] [data-part="plate"] [data-slot="costume-name"] {
+  font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="stay-scene"] [data-part="plate"] [data-slot="costume-plain"] {
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The heading takes focus from script only (page load); it is not in the tab order, so no ring. */
+[data-slot="stay-scene"] [data-part="plate"]:focus {
+  outline: none;
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
+}
+
+/* ---- Notices (mock `.d-notice`): loading, not found, the lapse page and a failed read. ---- */
+[data-slot="stay-notice"] {
+  box-sizing: border-box;
+  justify-self: center;
+  display: grid;
+  gap: var(--nd-space-4);
+  inline-size: min(100%, 32rem);
+  margin-block: var(--nd-space-7) 0;
+  padding: var(--nd-space-6);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  border-radius: var(--nd-radius-1);
+  box-shadow: var(--nd-shadow-3);
+}
+
+[data-slot="stay-notice"] > :is(p, h1, h2) {
+  margin: 0;
+}
+
+[data-slot="stay-notice"] [data-slot="costume-heading"] {
+  display: grid;
+  gap: var(--nd-space-2);
+}
+
+/* Focus arrives here from script only (the page changed); the heading is not operable, so it shows no ring. */
+[data-slot="stay-notice"] [data-slot="costume-heading"]:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+[data-slot="stay-notice"] [data-slot="costume-name"] {
+  font: var(--nd-weight-bold) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-display);
+}
+
+[data-slot="stay-notice"] [data-slot="costume-plain"],
+[data-slot="stay-notice"] [data-part="note"] {
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-ui);
+}
+
+[data-slot="stay-notice"] [data-slot="costume-plain"] {
+  font-weight: var(--nd-weight-semibold);
+}
+
+[data-slot="stay-notice"][data-kind="loading"] {
+  padding: var(--nd-space-4) var(--nd-space-5);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+/* A failed read reuses ApiErrorState from the shell, set on the paper. */
+[data-slot="stay-notice"] [data-slot="api-error"] {
+  padding: 0;
+}
+
+[data-slot="stay-notice"] [data-slot="api-error"] > h2 {
+  font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+}
+
+/* The way out of a notice: a link styled as the primary button (mock `.h-btn.pri`). */
+[data-slot="stay-notice"] [data-part="action"] {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--nd-target-min);
+  min-inline-size: var(--nd-target-min);
+  padding: var(--nd-space-2) var(--nd-space-5);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-blood);
+  color: var(--nd-bone);
+  font: var(--nd-weight-semibold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-ui);
+  text-decoration: none;
+  box-shadow: var(--nd-shadow-2);
+}
+
+[data-slot="stay-notice"] [data-part="action"]:hover {
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-lamp) 16%, transparent), color-mix(in srgb, var(--nd-lamp) 16%, transparent)),
+    var(--nd-blood);
+}
+
+[data-slot="stay-notice"] [data-part="action"]:focus-visible {
+  box-shadow: var(--nd-shadow-focus), var(--nd-shadow-2);
+}
+
+/* ---- The stay summary (mock `.d-sel` on the dark, `.d-facts`, `.d-foot`). ---- */
+[data-slot="stay-summary"] {
+  min-inline-size: 0;
+  color: var(--nd-bone);
+}
+
+[data-slot="stay-summary"] [data-part="details"] {
+  display: grid;
+  gap: var(--nd-space-3);
+  padding: var(--nd-space-4);
+  background: var(--nd-veil);
+  border-inline-start: var(--nd-focus-width) solid var(--nd-blood);
+  box-shadow: var(--nd-shadow-3);
+}
+
+[data-slot="stay-summary"] [data-part="heading"] {
+  display: grid;
+  margin: 0;
+}
+
+[data-slot="stay-summary"] [data-part="heading"] [data-part="costume"] {
+  color: var(--nd-brass-bright);
+  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="stay-summary"] [data-part="heading"] [data-part="plain"] {
+  color: var(--nd-bone-dim);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+[data-slot="stay-summary"] [data-part="facts"] {
+  display: grid;
+  gap: var(--nd-space-1);
+  margin: 0;
+  /* TODO(token): the mock's summary rows are 15px; --nd-text-2 (16px) is used. */
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-snug);
+}
+
+[data-slot="stay-summary"] [data-part="facts"] > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--nd-space-3);
+  padding-block: var(--nd-space-1);
+  border-block-end: 1px dotted currentColor;
+}
+
+[data-slot="stay-summary"] [data-part="facts"] dt {
+  flex: none;
+  color: var(--nd-bone-dim);
+}
+
+[data-slot="stay-summary"] [data-part="facts"] dd {
+  margin: 0;
+  min-inline-size: 0;
+  text-align: end;
+  font-variant-numeric: tabular-nums lining-nums;
+  overflow-wrap: anywhere;
+}
+
+/* TODO(token): the 3px double and solid rules in this file are the mock's; a rule-width token is requested. */
+[data-slot="stay-summary"] [data-part="foot"] {
+  display: grid;
+  gap: var(--nd-space-2);
+  padding-block-start: var(--nd-space-2);
+  border-block-start: 3px double currentColor;
+}
+
+[data-slot="stay-summary"] [data-part="total"] {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--nd-space-3);
+  margin: 0;
+}
+
+/* TODO(token): the mock's total is its hot red (--hot) on wood; --nd-bone is used on the dark. */
+[data-slot="stay-summary"] [data-part="total"] b {
+  font: var(--nd-weight-bold) var(--nd-text-6) / 1 var(--nd-font-display);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+
+[data-slot="stay-summary"] [data-part="bar"] {
+  display: none;
+}
+
+/* ---- The hold fob (mock `.d-fob.ok`). ---- */
+[data-slot="hold-badge"] {
+  justify-self: start;
+  display: inline-block;
+  padding: var(--nd-space-1) var(--nd-space-2) 1px;
+  border-radius: var(--nd-radius-pill);
+  /* TODO(token): the mock's fob is a flat brown with cream text; the brass plate and ink are used. */
+  background: var(--nd-brass-plate);
+  color: var(--nd-ink);
+  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  font-variant-numeric: lining-nums;
+  letter-spacing: var(--nd-tracking-label);
+  text-transform: uppercase;
+  box-shadow: var(--nd-shadow-bevel);
+}
+
+/* Narrow: the summary is a bar pinned to the bottom edge with a "Stay details" disclosure (mock phone `.d-foot`). */
+@media (width < 45rem) {
+  [data-slot="stay-summary"] {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: var(--nd-z-raised);
+    display: grid;
+    margin-inline: calc(var(--nd-space-4) * -1);
+    margin-block-end: calc(var(--nd-space-7) * -1);
+    padding: var(--nd-space-3) var(--nd-space-4);
+    background: var(--nd-ground-sunken);
+    border-block-start: 3px double var(--nd-brass-dim);
+    box-shadow: var(--nd-shadow-up);
+  }
+
+  [data-slot="stay-summary"] [data-part="bar"] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--nd-space-3);
+  }
+
+  [data-slot="stay-summary"] [data-part="bar-lines"] {
+    display: grid;
+    gap: var(--nd-space-1);
+    min-inline-size: 0;
+    margin: 0;
+    line-height: var(--nd-leading-snug);
+  }
+
+  /* Two lines at most when closed; the full names are in the details. */
+  [data-slot="stay-summary"] [data-part="bar-stay"] {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    color: var(--nd-bone-dim);
+    font-size: var(--nd-text-1);
+    overflow-wrap: anywhere;
+  }
+
+  [data-slot="stay-summary"] [data-part="bar-total"] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--nd-space-1) var(--nd-space-2);
+  }
+
+  [data-slot="stay-summary"] [data-part="bar-total"] [data-part="amount"] {
+    font: var(--nd-weight-bold) var(--nd-text-4) / 1 var(--nd-font-display);
+    font-variant-numeric: tabular-nums lining-nums;
+    white-space: nowrap;
+  }
+
+  [data-slot="stay-summary"] [data-part="toggle"] {
+    flex: none;
+  }
+
+  [data-slot="stay-summary"] [data-part="details"] {
+    display: none;
+    margin-block-start: var(--nd-space-3);
+    box-shadow: none;
+  }
+
+  /* Open, the summary lets go of the bottom edge and scrolls with the page, so nothing is covered. */
+  [data-slot="stay-summary"][data-open] {
+    position: static;
+  }
+
+  [data-slot="stay-summary"][data-open] [data-part="details"] {
+    display: grid;
+  }
+}
+
+/* ---- The price shift: dialog (mock `.d-notice` over the scrim) and banner. ---- */
+[data-slot="alert-dialog-content"][data-part="price-shift"] {
+  /* Centred in the viewport: the base reset removes the popover's own auto margin. */
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  block-size: fit-content;
+  max-block-size: calc(100svh - var(--nd-space-6));
+  overflow-y: auto;
+  inline-size: min(28rem, calc(100vw - var(--nd-space-6)));
+  max-inline-size: 28rem;
+  gap: var(--nd-space-4);
+  padding: var(--nd-space-5);
+  border: 0;
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  border-radius: var(--nd-radius-1);
+  box-shadow: var(--nd-shadow-4);
+  transition-property: opacity, translate;
+  transition-duration: var(--nd-dur-2);
+  transition-timing-function: var(--nd-ease-out);
+}
+
+/* A closed dialog stays hidden while it waits to unmount, so it never fades back in. */
+[data-slot="alert-dialog-content"][data-part="price-shift"]:is([data-starting-style], [data-ending-style], [data-closed]) {
+  opacity: 0;
+  translate: 0 calc(var(--nd-space-2) * var(--nd-motion-travel));
+}
+
+[data-slot="alert-dialog-content"][data-part="price-shift"] [data-part="title"] {
+  margin: 0;
+  font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+}
+
+[data-slot="alert-dialog-content"][data-part="price-shift"] [data-part="subtitle"] {
+  margin: 0;
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-ui);
+}
+
+/* Was, now and the difference (mock `.d-bill`). */
+[data-slot="price-figures"] {
+  display: grid;
+  gap: var(--nd-space-1);
+  margin: 0;
+  line-height: var(--nd-leading-snug);
+}
+
+[data-slot="price-figures"] > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--nd-space-3);
+  padding-block: var(--nd-space-1);
+  border-block-end: 1px dotted currentColor;
+}
+
+[data-slot="price-figures"] dd {
+  min-inline-size: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums lining-nums;
+  /* The amount keeps its code beside it (no-break space) and breaks only when it cannot fit at all. */
+  overflow-wrap: anywhere;
+}
+
+[data-slot="price-figures"] [data-part="now"] dd {
+  font: var(--nd-weight-bold) var(--nd-text-6) / 1 var(--nd-font-display);
+}
+
+[data-slot="price-figures"] [data-part="difference"] dd {
+  font-weight: var(--nd-weight-semibold);
+  /* The phrase may wrap on a narrow screen; the amount itself keeps the code and digits together. */
+  white-space: normal;
+  text-align: end;
+}
+
+[data-slot="price-figures"][data-compact] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-1) var(--nd-space-5);
+}
+
+[data-slot="price-figures"][data-compact] > div {
+  justify-content: start;
+  gap: var(--nd-space-2);
+  padding: 0;
+  border: 0;
+}
+
+[data-slot="price-figures"][data-compact] [data-part="now"] dd {
+  font-size: var(--nd-text-4);
+}
+
+/* The two answers (mock `.d-bb`). */
+[data-slot="price-actions"] {
+  display: grid;
+  gap: var(--nd-space-2);
+}
+
+[data-slot="price-actions"] [data-part="row"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--nd-space-2);
+}
+
+[data-slot="price-actions"] [data-part="row"] > [data-slot="button"] {
+  flex: 1 1 auto;
+}
+
+[data-slot="price-actions"] [data-part="note"] {
+  margin: 0;
+  padding-inline-start: var(--nd-space-2);
+  border-inline-start: 3px solid var(--nd-blood);
+  font: var(--nd-weight-semibold) var(--nd-text-1) / var(--nd-leading-body) var(--nd-font-ui);
+}
+
+[data-slot="price-shift-banner"] {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--nd-z-raised);
+  box-sizing: border-box;
+  justify-self: center;
+  inline-size: min(100%, 72rem);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nd-space-2);
+  padding: var(--nd-space-3) var(--nd-space-4);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  border-inline-start: 3px solid var(--nd-blood);
+  border-radius: var(--nd-radius-1);
+  box-shadow: var(--nd-shadow-3);
+}
+
+[data-slot="price-shift-banner"] [data-part="title"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--nd-space-3);
+  margin: 0;
+}
+
+[data-slot="price-shift-banner"] [data-part="title"] [data-part="costume"] {
+  font: var(--nd-weight-bold) var(--nd-text-4) / var(--nd-leading-tight) var(--nd-font-display);
+}
+
+[data-slot="price-shift-banner"] [data-part="title"] [data-part="plain"] {
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+[data-slot="price-shift-banner"] [data-part="lock-note"] {
+  margin: 0;
+  font: var(--nd-weight-semibold) var(--nd-text-1) / var(--nd-leading-body) var(--nd-font-ui);
+}
+
+
+/* Wide: the words on the left, the two answers on the right. */
+@media (width >= 45rem) {
+  [data-slot="price-shift-banner"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    column-gap: var(--nd-space-6);
+    align-items: center;
+  }
+
+  [data-slot="price-shift-banner"] > :not([data-slot="price-actions"]) {
+    grid-column: 1;
+  }
+
+  [data-slot="price-shift-banner"] > [data-slot="price-actions"] {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+
+  [data-slot="price-shift-banner"] [data-slot="price-actions"] [data-part="row"] > [data-slot="button"] {
+    flex: 0 1 auto;
+  }
+}
+
+/* A focused line is never left under the pinned summary bar or the sticky price banner. */
+@media (width < 45rem) {
+  :root:has([data-slot="stay-scene"] [data-slot="stay-summary"]:not([data-open])) {
+    /* The bar's rendered height (set by StaySummary as it changes), with a fallback for the first paint. */
+    scroll-padding-block-end: calc(var(--stay-bar-size, calc(var(--nd-space-8) + var(--nd-space-7))) + var(--nd-space-2));
+  }
+}
+
+:root:has([data-slot="price-shift-banner"]) {
+  scroll-padding-block-start: calc(var(--nd-space-8) * 2);
+}
+
+/* While the banner is pinned on a wide screen, the pinned summary sits below it. On a phone the summary is pinned to
+   the bottom edge and the banner scrolls with the page, so it takes no top inset. */
+@media (width >= 45rem) and (height >= 40rem) {
+  [data-slot="stay-scene"]:has([data-slot="price-shift-banner"]) [data-slot="ledger"] > [data-slot="stay-summary"] {
+    inset-block-start: calc(var(--nd-space-8) * 2 + var(--nd-space-5));
+  }
+}
+
+/* On a short or narrow screen the banner scrolls with the page rather than taking a fixed share of it. */
+@media (height < 40rem), (width < 45rem) {
+  [data-slot="price-shift-banner"] {
+    position: static;
+  }
+
+  :root:has([data-slot="price-shift-banner"]) {
+    scroll-padding-block-start: 0;
+  }
+}

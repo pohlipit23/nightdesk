@@ -4,7 +4,7 @@
     "id": "nd-fixture-cart",
     "product_code": "hotel",
     "confirmed": false,
-    "shopping": { "id": "nd-fixture-cart", "expire_at": "+PT30M", "currency_code": "USD", "status": "open" },
+    "shopping": { "id": "nd-fixture-cart", "expire_at": "+PT20M", "currency_code": "USD", "status": "open" },
     "product": { "price_info": { "total_amount": 300.0, "old_amount": 300.0 } }
   }
 }

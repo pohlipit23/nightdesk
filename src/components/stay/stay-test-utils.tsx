@@ -1,0 +1,60 @@
+// Test helpers for the stay pages (imported by tests only): axe in jsdom and a fixed clock.
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import axe from "axe-core";
+import type { FieldDef } from "../../../shared/schemas/stay";
+import { KNOWN_FIELDS } from "../../../shared/stay-rules";
+import type { FrightLevel } from "../../theme/tokens";
+import FrightDial from "../fright-dial";
+
+export const FRIGHT: readonly FrightLevel[] = ["lights-on", "dusk", "witching-hour"];
+
+const DIAL: Readonly<Record<FrightLevel, string>> = { "lights-on": "Lights On", dusk: "Dusk", "witching-hour": "Witching Hour" };
+
+/** Turns the fright dial the way a guest does (the level API itself stays with the dial and the sound bridge). */
+export async function dialTo(level: FrightLevel): Promise<void> {
+  const { unmount } = render(<FrightDial />);
+  await userEvent.click(screen.getByRole("radio", { name: DIAL[level] }));
+  unmount();
+}
+
+/** A clock fixed half an hour before the sample stay's hold lapses (shared/testing/stay-view.ts). */
+export const SAMPLE_NOW = Date.parse("2026-11-20T12:00:00.000Z");
+
+/**
+ * Serious and critical axe violations in `root`. jsdom has no layout, so colour contrast is left to the browser
+ * checks (Playwright with axe), as is every rule that needs rendering.
+ */
+export async function seriousViolations(root: Element = document.body): Promise<string[]> {
+  const result = await axe.run(root, { rules: { "color-contrast": { enabled: false } }, resultTypes: ["violations"] });
+  return result.violations
+    .filter((v) => v.impact === "serious" || v.impact === "critical")
+    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(" | ")}`);
+}
+
+function knownField(key: string, scope: FieldDef["scope"], required = true): FieldDef {
+  const k = KNOWN_FIELDS[key];
+  return {
+    key,
+    scope,
+    required,
+    label: k?.label ?? key,
+    type: k?.type ?? "text",
+    ...(k?.options ? { options: [...k.options] } : {}),
+    ...(k?.maxLength ? { maxLength: k.maxLength } : {}),
+    ...(k?.autocomplete ? { autocomplete: k.autocomplete } : {}),
+  };
+}
+
+/** A field list like the Worker publishes for a hotel: title and names per guest; names, email, phone for the contact. */
+export function ledgerTestFields(): FieldDef[] {
+  return [
+    knownField("title", "traveler"),
+    knownField("first_name", "traveler"),
+    knownField("last_name", "traveler"),
+    knownField("first_name", "contact"),
+    knownField("last_name", "contact"),
+    knownField("email", "contact"),
+    knownField("phone", "contact", false),
+  ];
+}
