@@ -117,7 +117,7 @@ describe("known fields", () => {
     expect(autocompleteFor("postcode")).toBe("postal-code");
     expect(autocompleteFor("loyalty_ref")).toBeUndefined();
     expect(autocompleteFor("constructor")).toBeUndefined();
-    expect(KNOWN_FIELDS.title?.options?.map((o) => o.value)).toEqual(["Mr", "Ms", "Mrs", "Mx", "Dr"]);
+    expect(KNOWN_FIELDS.title?.options?.map((o) => o.value)).toEqual(["Mr", "Ms", "Mrs", "Dr"]);
   });
 });
 

@@ -226,6 +226,54 @@ function humanize(key: string): string {
   return words.length === 0 ? key : words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+// Keys under which an options entry may list its accepted values. The portal documents none, so each is read
+// leniently; the first that yields a usable choice wins.
+const CHOICE_KEYS = ["options", "values", "allowed_values", "choices", "enum"] as const;
+const MAX_CHOICES = 300;
+
+function choiceOf(item: unknown): FieldOption | null {
+  const pick = (o: Record<string, unknown>, keys: readonly string[]): string => {
+    for (const k of keys) {
+      const v = o[k];
+      if (typeof v === "string" && v.trim().length > 0) return v.trim();
+    }
+    return "";
+  };
+  let value = "";
+  let label = "";
+  if (typeof item === "string") value = label = item.trim();
+  else if (typeof item === "object" && item !== null) {
+    const o = item as Record<string, unknown>;
+    value = pick(o, ["value", "key", "code", "id"]);
+    label = toPlainText(pick(o, ["label", "name", "title", "translation_label"]), 120) || value;
+  }
+  if (value.length === 0 || value.length > 64 || label.length === 0 || label.length > 120) return null;
+  return { value, label: label.trim() };
+}
+
+/**
+ * The values an options entry lists for its key, or undefined when it lists none Night Desk can read. When the
+ * partner lists values, only those are offered (a title the supplier never listed is refused at booking).
+ */
+export function partnerChoices(raw: unknown): FieldOption[] | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  for (const k of CHOICE_KEYS) {
+    const list = (raw as Record<string, unknown>)[k];
+    if (!Array.isArray(list)) continue;
+    const seen = new Set<string>();
+    const out: FieldOption[] = [];
+    for (const item of list) {
+      const choice = choiceOf(item);
+      if (choice === null || seen.has(choice.value)) continue;
+      seen.add(choice.value);
+      out.push(choice);
+      if (out.length >= MAX_CHOICES) break;
+    }
+    if (out.length > 0) return out;
+  }
+  return undefined;
+}
+
 function unknownLabel(entry: PartnerOption): string {
   const plain = typeof entry.translation_label === "string" ? toPlainText(entry.translation_label, UNKNOWN_LABEL_CAP) : "";
   return plain.length > 0 ? plain : humanize(entry.key);
@@ -265,8 +313,11 @@ export function normalizeOptions(result: readonly unknown[], scope: FieldScope):
     }
     seen.add(key);
     const known = Object.hasOwn(KNOWN_FIELDS, key) ? KNOWN_FIELDS[key] : undefined;
+    // Values the partner lists win over Night Desk's own list for a select (title); a country select keeps the
+    // frozen ISO list, which labels every code.
+    const listed = known?.type === "select" && !COUNTRY_KEYS.has(key) ? partnerChoices(raw) : undefined;
     if (known) {
-      const options = known.options ?? (COUNTRY_KEYS.has(key) ? COUNTRY_OPTIONS : undefined);
+      const options = listed ?? known.options ?? (COUNTRY_KEYS.has(key) ? COUNTRY_OPTIONS : undefined);
       out.push({
         key,
         label: known.label,

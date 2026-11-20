@@ -153,7 +153,11 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
       </span>
       {field.description ? <FieldDescription data-part="help">{field.description}</FieldDescription> : null}
       {notice ? <FieldDescription data-part="help">{notice}</FieldDescription> : null}
-      {field.type === "date" ? <FieldDescription data-part="help">{ledgerCopy.dateHint}</FieldDescription> : null}
+      {field.type === "date" ? (
+        <FieldDescription data-part="help">
+          {ledgerCopy.dateHint} <span data-part="example">{ledgerCopy.datePattern}</span>
+        </FieldDescription>
+      ) : null}
       {invalid ? (
         <FieldError match data-part="error">
           <InkBlot />

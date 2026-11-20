@@ -7,6 +7,7 @@ import {
   createLedgerForm,
   firstInvalid,
   hasErrors,
+  inWritingOrder,
   isDirty,
   isGood,
   ledgerReducer,
@@ -133,5 +134,13 @@ describe("helpers", () => {
 
   it("gives the local calendar date", () => {
     expect(localTodayIso(new Date(2026, 0, 5, 23, 30).getTime())).toBe("2026-01-05");
+  });
+});
+
+describe("inWritingOrder", () => {
+  it("puts title and name before birth and country, and keeps unknown keys in partner order after them", () => {
+    const f = (key: string) => ({ key, label: key, scope: "traveler" as const, required: false, type: "text" as const });
+    const order = inWritingOrder([f("zz_b"), f("birthday"), f("title"), f("zz_a"), f("last_name"), f("nationality"), f("first_name")]).map((x) => x.key);
+    expect(order).toEqual(["title", "first_name", "last_name", "birthday", "nationality", "zz_b", "zz_a"]);
   });
 });

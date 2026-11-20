@@ -280,6 +280,11 @@
   font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
 }
 
+/* The example date is never split at its hyphens. */
+[data-slot="ledger"] [data-part="line"] [data-part="example"] {
+  white-space: nowrap;
+}
+
 [data-slot="ledger"] [data-part="line"] [data-part="error"] {
   display: flex;
   align-items: baseline;

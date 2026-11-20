@@ -25,7 +25,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Trial Twin",
             "board_basis": "Room only",
             "board_code": "RO",
@@ -75,7 +75,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Trial Twin, price rises at the hold",
             "board_basis": "Room only",
             "board_code": "RO",
@@ -125,7 +125,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Trial Twin, price rises at the check",
             "board_basis": "Room only",
             "board_code": "RO",
@@ -175,7 +175,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Trial Twin, price falls at the check",
             "board_basis": "Room only",
             "board_code": "RO",
@@ -225,7 +225,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Trial Twin, slips away at the check",
             "board_basis": "Room only",
             "board_code": "RO",
@@ -275,7 +275,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Trial Twin, the line goes quiet",
             "board_basis": "Room only",
             "board_code": "RO",
@@ -325,7 +325,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Trial Twin, the spirits are restless",
             "board_basis": "Room only",
             "board_code": "RO",
@@ -375,7 +375,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Trial Twin, postcode refused",
             "board_basis": "Room only",
             "board_code": "RO",
@@ -425,7 +425,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Trial Twin, the hold fails",
             "board_basis": "Room only",
             "board_code": "RO",
@@ -475,7 +475,7 @@
         "value_adds": [],
         "rooms": [
           {
-            "idx": 0,
+            "idx": 1,
             "name": "Trial Twin, the cart vanishes",
             "board_basis": "Room only",
             "board_code": "RO",

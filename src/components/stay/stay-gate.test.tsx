@@ -116,7 +116,9 @@ describe("StayGate branches", () => {
     [sampleStayView({ state: "failed", failure: "hold_failed" }), "This room slipped away The room could not be held"],
   ])("shows the lapse page for %#", async (view, name) => {
     setup(view);
-    expect(await screen.findByRole("heading", { level: 1, name })).toHaveFocus();
+    const heading = await screen.findByRole("heading", { level: 1, name });
+    // Focus moves in an effect after the heading is in the document; under load the two can be a tick apart.
+    await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByRole("link", { name: "Search again" })).toHaveAttribute("href", hotelUrl(view));
     // No guest detail on the lapse page.
     expect(screen.queryByText(/Lantern/)).not.toBeInTheDocument();

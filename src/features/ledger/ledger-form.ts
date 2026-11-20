@@ -39,9 +39,41 @@ export function contactKey(fieldKey: string): string {
   return `c.${fieldKey}`;
 }
 
+// The order a person writes their details in: title and name first, then birth and country, then how to reach
+// them and where. The partner may list them in any order (staging puts the date of birth between title and name);
+// keys not named here keep the partner's order after these.
+const LINE_ORDER: readonly string[] = [
+  "title",
+  "first_name",
+  "given_name",
+  "last_name",
+  "family_name",
+  "birthday",
+  "date_of_birth",
+  "nationality",
+  "email",
+  "phone",
+  "phone_number",
+  "address",
+  "city",
+  "postcode",
+  "postal_code",
+  "country_code",
+];
+
+function lineRank(key: string): number {
+  const at = LINE_ORDER.indexOf(key);
+  return at < 0 ? LINE_ORDER.length : at;
+}
+
+/** The fields in writing order; a stable sort, so keys not in LINE_ORDER keep the partner's order. */
+export function inWritingOrder(fields: readonly FieldDef[]): FieldDef[] {
+  return [...fields].sort((a, b) => lineRank(a.key) - lineRank(b.key));
+}
+
 function buildInputs(fields: readonly FieldDef[], envelopes: readonly Traveler[]): LedgerInput[] {
-  const travelerFields = fields.filter((f) => f.scope === "traveler");
-  const contactFields = fields.filter((f) => f.scope === "contact");
+  const travelerFields = inWritingOrder(fields.filter((f) => f.scope === "traveler"));
+  const contactFields = inWritingOrder(fields.filter((f) => f.scope === "contact"));
   const out: LedgerInput[] = [];
   envelopes.forEach((_, i) => {
     for (const field of travelerFields) out.push({ key: travelerKey(i, field.key), section: "travelers", field, traveler: i });

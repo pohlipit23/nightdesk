@@ -48,8 +48,8 @@ async function errorOf(res: Response) {
 }
 
 const TRAVELERS = [
-  { room: 0, type: "adult", values: { title: "Mx", first_name: "Ada", last_name: "Lantern" } },
-  { room: 0, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill" } },
+  { room: 1, type: "adult", values: { title: "Ms", first_name: "Ada", last_name: "Lantern" } },
+  { room: 1, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill" } },
 ];
 const CONTACT = {
   values: {
