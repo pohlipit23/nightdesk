@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import { sampleStayView } from "../../../shared/testing/stay-view";
+import { JUDGE_NOTICE } from "./judge-notice";
+import { noopPaymentProvider } from "./noop-payment-provider";
+import { getPaymentProvider } from "./payment-provider";
+
+describe("payment provider seam (R06.8.5)", () => {
+  it("the one factory returns the noop provider in phase 1", () => {
+    expect(getPaymentProvider()).toBe(noopPaymentProvider);
+    expect(getPaymentProvider().id).toBe("noop");
+  });
+
+  it("the noop provider is never available and begins nothing", async () => {
+    expect(noopPaymentProvider.isAvailable()).toBe(false);
+    await expect(noopPaymentProvider.begin(sampleStayView({ state: "ready_for_payment" }))).resolves.toEqual({ kind: "unavailable" });
+  });
+
+  it("the judge notice is empty in phase 1 (R06.8.6)", () => {
+    expect(JUDGE_NOTICE).toBe("");
+  });
+});

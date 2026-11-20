@@ -4,17 +4,33 @@
    the `.d-book` button). One column on narrow screens, the fare last and its foot pinned to the bottom edge.
    Scoped under [data-slot="payment-page"]. Every value is a token. */
 
+/* The page is laid on the dark wood of the house, lit by the same lamp as the search door, so the mock's
+   `.d-sel` well and `.d-notice` paper sit on the surface they were drawn for. It bleeds to the edges of the main
+   area, as the search door does at `/`. No hall imagery, no scenery. */
 [data-slot="payment-page"] {
   box-sizing: border-box;
   display: grid;
-  gap: var(--nd-space-5);
+  justify-items: center;
   align-content: start;
-  inline-size: min(100%, 72rem);
-  margin-inline: auto;
+  margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
+  /* The header is one control row tall: a 44 px control with 12 px above and below. */
+  min-block-size: calc(100svh - var(--nd-target-min) - var(--nd-space-3) * 2);
+  padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-7);
+  background:
+    radial-gradient(ellipse 60% 50% at 32% 30%, color-mix(in srgb, var(--nd-lamp) 16%, transparent), transparent 70%),
+    var(--nd-wood-grain);
   color: var(--nd-bone);
   font-family: var(--nd-font-ui);
   font-size: var(--nd-text-2);
   line-height: var(--nd-leading-snug);
+}
+
+[data-slot="payment-page"] [data-part="page"] {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--nd-space-5);
+  align-content: start;
+  inline-size: min(100%, 68rem);
 }
 
 [data-slot="payment-page"] :is(p, h1, h2, dl, dd, ul, ol) {
@@ -95,8 +111,7 @@
   box-sizing: border-box;
   display: grid;
   gap: var(--nd-space-4);
-  max-inline-size: calc(var(--nd-measure) + var(--nd-space-6) * 2);
-  padding: var(--nd-space-6);
+  padding: var(--nd-space-6) var(--nd-space-6) var(--nd-space-6) var(--nd-space-7);
   border-radius: var(--nd-radius-1);
   background: var(--nd-parchment);
   color: var(--nd-ink);
@@ -301,11 +316,15 @@
   box-shadow: var(--nd-shadow-3);
 }
 
-/* The foot (the mock's `.d-foot`): the total over the Pay control. */
+/* The foot: the hold, then the mock's `.d-foot` (a double rule, the total, the Pay control). */
 [data-slot="payment-page"] [data-part="foot"] {
   display: grid;
   gap: var(--nd-space-2);
-  padding-block-start: var(--nd-space-3);
+}
+
+[data-slot="payment-page"] [data-part="fare"] [data-part="tot"] {
+  margin-block-start: var(--nd-space-1);
+  padding-block-start: var(--nd-space-2);
   border-block-start: var(--nd-space-1) double currentColor;
 }
 
@@ -376,45 +395,65 @@
   text-underline-offset: var(--nd-space-1);
 }
 
-/* ---- Narrow: one column, the fare last, its foot pinned to the bottom edge ---- */
+/* ---- Narrow: one column, the fare last, its foot pinned to the bottom edge (the mock's phone `.d-foot`) ---- */
 @media (width < 48rem) {
   [data-slot="payment-page"] [data-part="layout"] {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--nd-space-5);
+    gap: var(--nd-space-4);
   }
 
   [data-slot="payment-page"] [data-part="sheet"] {
-    max-inline-size: none;
-    padding: var(--nd-space-4);
+    padding: var(--nd-space-4) var(--nd-space-4) var(--nd-space-5) var(--nd-space-5);
   }
 
   [data-slot="payment-page"][data-presentation="full"] [data-part="sheet"]::before {
-    inset-inline-start: var(--nd-space-2);
+    inset-inline-start: var(--nd-space-3);
   }
 
-  [data-slot="payment-page"] [data-part="tot"] b {
+  [data-slot="payment-page"] [data-part="sheet"] [data-part="tot"] b {
     font-size: var(--nd-text-6);
   }
 
-  /* The fare's well dissolves into the page so its foot can pin to the viewport for the whole page. */
+  /* The fare's well dissolves into the page so its foot can pin to the viewport for the whole page. Its heading
+     stays for screen readers; on screen the bar speaks for itself. */
   [data-slot="payment-page"] [data-part="fare"] {
     display: contents;
   }
 
-  [data-slot="payment-page"] [data-part="fare"] > :not([data-part="foot"]) {
-    margin-inline: var(--nd-space-1);
+  [data-slot="payment-page"] [data-part="fare"] > [data-part="k"] {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   [data-slot="payment-page"] [data-part="foot"] {
     position: sticky;
     bottom: 0;
     z-index: var(--nd-z-bar);
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--nd-space-2) var(--nd-space-3);
     margin-inline: calc(var(--nd-space-4) * -1);
-    margin-block-end: calc(var(--nd-space-5) * -1);
-    padding: var(--nd-space-3) var(--nd-space-4) var(--nd-space-3);
+    margin-block-end: calc(var(--nd-space-7) * -1);
+    padding: var(--nd-space-3) var(--nd-space-4);
     border-block-start: var(--nd-space-1) double var(--nd-brass-dim);
     background: var(--nd-ground-sunken);
     box-shadow: var(--nd-shadow-up);
+  }
+
+  [data-slot="payment-page"] [data-part="foot"] > :not([data-part="fob"], [data-part="tot"]) {
+    grid-column: 1 / -1;
+  }
+
+  [data-slot="payment-page"] [data-part="foot"] > [data-part="tot"] {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    justify-content: flex-end;
+    column-gap: var(--nd-space-2);
   }
 
   [data-slot="payment-page"] [data-part="fare"] [data-part="tot"] b {
