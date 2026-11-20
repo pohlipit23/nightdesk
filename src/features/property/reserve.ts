@@ -23,10 +23,13 @@ export function createStayInput(view: OfferView, ctx: SearchContext, propertyId:
   };
 }
 
-/** Seconds until a hold lapses; 0 when the body carried no usable value (the page then shows no time). */
+/**
+ * Seconds until a hold lapses, exactly as the Worker sent them; 0 when the body carried no whole number
+ * from 1 to 3600, so the page shows the plain line without a time rather than one it made up.
+ */
 function holdWait(value: number | undefined): number {
-  if (value === undefined || !Number.isFinite(value)) return 0;
-  return Math.min(MAX_HOLD_WAIT_SEC, Math.max(0, Math.ceil(value)));
+  if (value === undefined || !Number.isInteger(value) || value < 1 || value > MAX_HOLD_WAIT_SEC) return 0;
+  return value;
 }
 
 export function outcomeOf(error: unknown): ReserveOutcome {

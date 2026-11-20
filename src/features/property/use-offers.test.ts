@@ -587,11 +587,35 @@ describe("useOffers: a context that is gone", () => {
     const msUntilExpiry = (n: number, start: number) => Math.max(0, Math.min(start, n) + LIFETIME - n);
     const { rooms, deps } = setup({ msUntilExpiry });
     const { result } = renderHook(() => useOffers("p1", context({ startedAt: T0 + 60_000 }), deps));
-    now = T0 + LIFETIME;
-    act(() => vi.advanceTimersByTime(LIFETIME));
+    now = T0 + LIFETIME + 1;
+    act(() => vi.advanceTimersByTime(LIFETIME + 1));
+    expect(result.current.status).toBe("expired");
     await act(async () => rooms[0]?.resolve(roomsOf(offer("a"))));
     expect(result.current.status).toBe("expired");
     expect(result.current.views[0]?.selectable).toBe(false);
+  });
+
+  it("asks the clock again when the timer fires, and waits on when it was set back", async () => {
+    const { rooms, deps } = setup();
+    const { result } = renderHook(() => useOffers("p1", context(), deps));
+    await act(async () => rooms[0]?.resolve(roomsOf(offer("a"))));
+    now = T0 + LIFETIME - 60_000; // the system clock moved back a minute
+    act(() => vi.advanceTimersByTime(LIFETIME));
+    expect(result.current.status).toBe("ready");
+    now = T0 + LIFETIME + 1;
+    act(() => vi.advanceTimersByTime(60_001));
+    expect(result.current.status).toBe("expired");
+  });
+
+  it("turns a failed load into Expired at the lifetime, so Search again replaces Try again", async () => {
+    const { rooms, deps } = setup();
+    const { result } = renderHook(() => useOffers("p1", context(), deps));
+    await act(async () => rooms[0]?.reject(apiError("rate_limited", 5)));
+    expect(result.current.status).toBe("limited");
+    now = T0 + LIFETIME + 1;
+    act(() => vi.advanceTimersByTime(LIFETIME + 1));
+    expect(result.current.status).toBe("expired");
+    expect(result.current.error).toBeNull();
   });
 
   it("loads afresh when the context goes away and comes back", async () => {

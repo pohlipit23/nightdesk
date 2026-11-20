@@ -323,4 +323,38 @@ describe("sameName", () => {
     expect(sameName("ललित", "ललिता")).toBe(false);
     expect(sameName("ललित", "ललित")).toBe(true);
   });
+
+  it("folds the final sigma", () => {
+    expect(sameName("ΟΣ", "οσ")).toBe(true);
+  });
+});
+
+describe("runPropertySearch: places with the same name", () => {
+  it("tries each distinct matching place until one holds the property, at the request pace", async () => {
+    const places: PlacesResponse = {
+      places: [
+        { id: "pl-a", name: "Alder Quay Hotel", locationType: "place_id" },
+        { id: "pl-a", name: "Alder Quay Hotel", locationType: "place_id" },
+        { id: "pl-b", name: "Alder Quay Hotel", locationType: "place_id" },
+      ],
+    };
+    const p = port([page({ results: [hotel("other")] }), page({ searchId: "sid.b", results: [hotel("nd-h-1001")] })], places);
+    const { clock, wait } = steppingClock();
+    const result = await runPropertySearch(input({ location: null }), p, clock, wait);
+    expect(result).toMatchObject({ kind: "found", searchId: "sid.b", location: { id: "pl-b" } });
+    expect(p.search.mock.calls.map((c) => c[0].location.id)).toEqual(["pl-a", "pl-b"]);
+    expect(wait).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends no search after the caller aborts during a wait that ignores the signal", async () => {
+    const controller = new AbortController();
+    const p = port([page({ progress: 0.2 }), page({ results: [hotel("nd-h-1001")] })]);
+    const { clock } = steppingClock();
+    const wait: Wait = () => {
+      controller.abort(new DOMException("left", "AbortError"));
+      return Promise.resolve();
+    };
+    await expect(runPropertySearch(input({ signal: controller.signal }), p, clock, wait)).rejects.toMatchObject({ name: "AbortError" });
+    expect(p.search).toHaveBeenCalledTimes(1);
+  });
 });

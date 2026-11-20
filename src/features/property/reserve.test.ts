@@ -111,14 +111,13 @@ describe("reserve", () => {
       kind: "too_many",
       retryAfter: 840,
     });
-    await expect(reserve(view(), ctx(), "p", () => Promise.reject(apiError("too_many_stays", 99_999)))).resolves.toEqual({
-      kind: "too_many",
-      retryAfter: 3600,
-    });
-    await expect(reserve(view(), ctx(), "p", () => Promise.reject(apiError("too_many_stays")))).resolves.toEqual({
-      kind: "too_many",
-      retryAfter: 0,
-    });
+    // A value outside the contract (whole seconds 1 to 3600) gives no time at all, never a made-up one.
+    for (const bad of [99_999, 0, -5, 12.5, Number.NaN, undefined]) {
+      await expect(reserve(view(), ctx(), "p", () => Promise.reject(apiError("too_many_stays", bad)))).resolves.toEqual({
+        kind: "too_many",
+        retryAfter: 0,
+      });
+    }
   });
 
   it("maps a network failure to failed and never rejects", async () => {

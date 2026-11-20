@@ -1,7 +1,8 @@
 // Starts the room door's requests the moment a door opens in the hall, before the lazy route has loaded
-// (R05.1.1, R05.9.1). Each entry holds only an in-flight promise: the page claims it once, and an entry
-// nobody claims is dropped (and its request aborted) after PRELOAD_TTL_MS. Offers are never cached: a
-// rooms response leaves this module with its one claim.
+// (R05.1.1, R05.9.1). Each entry holds one request's promise (which may already have settled when the
+// page claims it): the page claims it once, and an entry nobody claims is dropped (and its request
+// aborted) after PRELOAD_TTL_MS. Offers are never cached: nothing here keeps a rooms response after its
+// one claim or after the TTL.
 import type { SupportedCurrency } from "../../../shared/currency";
 import type { RoomsResponse } from "../../../shared/schemas/offer";
 import type { ImagesResponse, PropertyContent } from "../../../shared/schemas/property";

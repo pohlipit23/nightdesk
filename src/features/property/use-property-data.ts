@@ -18,6 +18,11 @@ export interface PropertyData {
     data: PropertyContent | null;
     /** The API error of a failed, not found or limited load; null for a network failure. */
     error: ApiError | null;
+    /**
+     * What the failed load threw, unchanged, for `classifyApiError` (a Turnstile failure during session
+     * renewal is a plain Error, not an API error). Null unless the load failed.
+     */
+    cause: unknown;
     /** Repeats the content request only; resolves when it has settled. */
     retry(): Promise<void>;
   };
@@ -173,6 +178,7 @@ interface ContentLoad {
   status: ContentStatus;
   data: PropertyContent | null;
   error: ApiError | null;
+  cause: unknown;
 }
 
 interface ImagePages {
@@ -236,14 +242,20 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
     (key, result) => {
       setContent(
         result.ok
-          ? { key, status: "ready", data: result.value, error: null }
-          : { key, status: contentStatusOf(result.error), data: null, error: apiErrorOf(result.error) },
+          ? { key, status: "ready", data: result.value, error: null, cause: null }
+          : { key, status: contentStatusOf(result.error), data: null, error: apiErrorOf(result.error), cause: result.error },
       );
       release(key);
     },
   );
 
+  // The committed visit and image page, for callbacks kept from an earlier render: one from a visit the
+  // page has left does nothing (and a kept retry settles at once).
+  const committedVisit = useRef(visitKey);
+  const committedPage = useRef(0);
+
   const retry = useCallback((): Promise<void> => {
+    if (committedVisit.current !== visitKey) return Promise.resolve();
     attempts.current += 1;
     const next = attempts.current;
     const settled = waitFor(JSON.stringify([propertyId, visit, next]));
@@ -257,6 +269,10 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
   const [pages, setPages] = useState<ImagePages>(() => firstPages(visitKey));
   const [failed, setFailed] = useState<{ visitKey: string; ids: ReadonlySet<string> }>({ visitKey, ids: new Set() });
   const pagesNow = pages.visitKey === visitKey ? pages : firstPages(visitKey);
+  useLayoutEffect(() => {
+    committedVisit.current = visitKey;
+    committedPage.current = pagesNow.page;
+  }, [visitKey, pagesNow.page]);
   // The later page in flight; also the synchronous guard, so two calls in one batch send one request.
   const nextRef = useRef<{ page: number; controller: AbortController } | null>(null);
 
@@ -312,10 +328,12 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
 
   const loadNext = useCallback(() => {
     if (held || !pagesNow.hasMore || pagesNow.loadingNext || pagesNow.page === 0) return;
+    if (committedVisit.current !== visitKey || committedPage.current !== pagesNow.page) return;
     fetchPage(pagesNow.page + 1);
-  }, [fetchPage, held, pagesNow.hasMore, pagesNow.loadingNext, pagesNow.page]);
+  }, [fetchPage, held, pagesNow.hasMore, pagesNow.loadingNext, pagesNow.page, visitKey]);
 
   const retryImages = useCallback(() => {
+    if (committedVisit.current !== visitKey) return;
     if (pagesNow.failedPage === 1) {
       attempts.current += 1;
       const next = attempts.current;
@@ -332,6 +350,7 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
 
   const markFailed = useCallback(
     (id: string) => {
+      if (committedVisit.current !== visitKey) return;
       setFailed((prev) => {
         const ids = prev.visitKey === visitKey ? prev.ids : new Set<string>();
         if (ids.has(id)) return prev;
@@ -344,9 +363,9 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
   );
 
   // Nothing usable on screen means no carousel to ask for more: ask for the next page here, from the
-  // committed list, never after an error (those wait for a retry).
+  // committed list, never after a failed page (it waits for a retry).
   const autoPages = useRef({ visitKey, count: 0 });
-  const needMore = list.length === 0 && pagesNow.page > 0 && pagesNow.hasMore && !pagesNow.loadingNext && pagesNow.error === null;
+  const needMore = list.length === 0 && pagesNow.page > 0 && pagesNow.hasMore && !pagesNow.loadingNext && pagesNow.failedPage === null;
   const nextPage = pagesNow.page + 1;
   useEffect(() => {
     if (!needMore) return;
@@ -361,6 +380,7 @@ export function usePropertyData(propertyId: string, deps?: { api?: PropertyApi }
       status: current?.status ?? "loading",
       data: current?.data ?? null,
       error: current?.error ?? null,
+      cause: current?.cause ?? null,
       retry,
     },
     images: {

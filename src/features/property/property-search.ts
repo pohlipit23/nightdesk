@@ -53,9 +53,10 @@ export function sameName(a: string, b: string): boolean {
   const fold = (s: string) =>
     s
       .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
+      .replace(/[\u0300-\u036f]/g, "")
       .normalize("NFC")
       .toLowerCase()
+      .replace(/\u03c2/g, "\u03c3") // final sigma folds to sigma, as Unicode case folding does
       .trim()
       .replace(/\s+/g, " ");
   return fold(a) === fold(b);
@@ -100,6 +101,7 @@ async function pollFor(request: SearchRequest, propertyId: string, run: Run): Pr
     if (startedAt !== null) {
       if (clock.now() + POLL_INTERVAL_MS >= deadline) return { kind: "not_found" };
       await wait(POLL_INTERVAL_MS, signal);
+      signal.throwIfAborted();
     }
     if (clock.now() >= deadline) return { kind: "not_found" };
     startedAt ??= clock.now();
@@ -141,8 +143,10 @@ async function byDestination(input: PropertySearchInput, run: Run): Promise<Prop
   // Without a name the search cannot be limited to this hotel; an unfiltered destination search would
   // page through other hotels and then say no rooms are left without having looked.
   if (filterName === "") return { kind: "unsearchable" };
-  let location: SearchState["location"] | null = input.location;
-  if (location === null) {
+  let locations: SearchState["location"][];
+  if (input.location !== null) {
+    locations = [input.location];
+  } else {
     // No destination to re-run (a shared link): look the hotel up as a place of its own. The places
     // endpoint returns destinations only, so this finds a hotel only when a place carries its exact name;
     // otherwise the page says it cannot be searched on its own (R05.8.4, OQ1).
@@ -151,14 +155,32 @@ async function byDestination(input: PropertySearchInput, run: Run): Promise<Prop
     const { places } = await run.port.places(q, run.signal);
     run.signal.throwIfAborted();
     if (run.clock.now() >= run.deadline) return { kind: "not_found" };
-    const place = places.find((p) => sameName(p.name, name));
-    if (!place) return { kind: "unsearchable" };
-    location = { id: place.id, type: place.locationType, name: place.name };
+    // Place names are not unique: every distinct matching place is tried, in the order returned.
+    const seen = new Set<string>();
+    locations = places
+      .filter((p) => sameName(p.name, name))
+      .filter((p) => {
+        const key = JSON.stringify([p.id, p.locationType]);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      })
+      .map((p) => ({ id: p.id, type: p.locationType, name: p.name }));
+    if (locations.length === 0) return { kind: "unsearchable" };
   }
-  const request = baseRequest(input, { id: location.id, type: location.type });
-  request.filter = { name: filterName };
-  const result = await pollFor(request, input.propertyId, run);
-  return result.kind === "found" ? { ...result, location } : result;
+  for (const [index, location] of locations.entries()) {
+    if (index > 0) {
+      // The next destination is a new search: keep to the same request pace and the same deadline.
+      if (run.clock.now() + POLL_INTERVAL_MS >= run.deadline) return { kind: "not_found" };
+      await run.wait(POLL_INTERVAL_MS, run.signal);
+      run.signal.throwIfAborted();
+    }
+    const request = baseRequest(input, { id: location.id, type: location.type });
+    request.filter = { name: filterName };
+    const result = await pollFor(request, input.propertyId, run);
+    if (result.kind === "found") return { ...result, location };
+  }
+  return { kind: "not_found" };
 }
 
 const STRATEGIES: Readonly<Record<SearchStrategy, Strategy>> = {

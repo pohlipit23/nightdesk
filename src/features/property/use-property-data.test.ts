@@ -419,4 +419,56 @@ describe("usePropertyData: images", () => {
     unmount();
     expect(signal?.aborted).toBe(true);
   });
+
+  it("does not repeat a later page that failed without an API error while the gallery is empty", async () => {
+    const { api, images } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.resolve(imagePage([], true)));
+    expect(api.getPropertyImages).toHaveBeenCalledTimes(2);
+    await act(async () => images[1]?.reject(new TypeError("Failed to fetch")));
+    expect(api.getPropertyImages).toHaveBeenCalledTimes(2);
+    expect(result.current.images.error).toBeNull();
+  });
+
+  it("ignores a loadNext kept from before the next page arrived", async () => {
+    const { api, images } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    await act(async () => images[0]?.resolve(imagePage(["a"], true)));
+    const kept = result.current.images.loadNext;
+    act(() => kept());
+    await act(async () => images[1]?.resolve(imagePage(["b"], true)));
+    act(() => kept());
+    expect(api.getPropertyImages).toHaveBeenCalledTimes(2);
+    expect(result.current.images.loadingNext).toBe(false);
+  });
+
+  it("ignores callbacks kept from a visit the page has left", async () => {
+    const { api, images, content: calls } = controlledApi();
+    const { result, rerender } = renderHook(({ id }) => usePropertyData(id, { api }), { initialProps: { id: "p1" } });
+    await act(async () => {
+      calls[0]?.reject(apiError("partner_timeout"));
+      images[0]?.resolve(imagePage(["a"], false));
+    });
+    const keptRetry = result.current.content.retry;
+    const keptMarkFailed = result.current.images.markFailed;
+    rerender({ id: "p2" });
+    await act(async () => images[1]?.resolve(imagePage(["a", "x"], false)));
+    act(() => result.current.images.markFailed("x"));
+    act(() => keptMarkFailed("a"));
+    expect(result.current.images.list.map((i) => i.id)).toEqual(["a"]);
+    const getCalls = api.getProperty.mock.calls.length;
+    await act(async () => {
+      await keptRetry();
+    });
+    expect(api.getProperty.mock.calls.length).toBe(getCalls);
+  });
+
+  it("keeps the original failure for the shared error states", async () => {
+    const { api, content: calls } = controlledApi();
+    const { result } = renderHook(() => usePropertyData("p1", { api }));
+    const turnstile = new Error("turnstile_blocked");
+    await act(async () => calls[0]?.reject(turnstile));
+    expect(result.current.content.cause).toBe(turnstile);
+    expect(result.current.content.error).toBeNull();
+  });
 });
