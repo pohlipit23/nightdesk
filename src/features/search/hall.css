@@ -298,6 +298,10 @@
   animation-play-state: var(--nd-ambient-state);
 }
 
+[data-doc="hidden"] [data-slot="hall"] [data-part="pool"] {
+  animation-play-state: paused;
+}
+
 @keyframes hall-pool {
   from {
     transform: scale(calc(1 - 0.14 * var(--nd-motion-travel)));
@@ -532,6 +536,12 @@
 
 [data-slot="hall"] [data-part="sign-name"] {
   font: var(--nd-weight-bold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+  /* A very long name keeps room for the total and the rating; the full name is in the status line. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 
 [data-slot="hall"] [data-part="sign-line"] {

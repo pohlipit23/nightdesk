@@ -11,7 +11,8 @@ export const EYE_Z = 700;
 /** Height of the horizon in the view (`--oy`), wide and narrow. */
 /** On a short wide stage the horizon keeps the current door's blade sign inside the stage. */
 export const HORIZON_WIDE = "max(42%, 296px)";
-export const HORIZON_NARROW = "38%";
+/** On a short narrow stage the horizon stays where the mock's phone frame has it (255 px into the view). */
+export const HORIZON_NARROW = "max(38%, 255px)";
 /** Block size of the hall: the mock's 800 px stage, and its narrow `clamp(560px, 100svh - 110px, 760px)`. */
 export const HALL_BLOCK = "clamp(35rem, calc(100svh - 7rem), 50rem)";
 export const HALL_BLOCK_NARROW = "clamp(560px, calc(100svh - 110px), 760px)";

@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, RefObject } from "react";
 import Tally from "../../components/tally";
 import { useFrightView } from "../../theme/fright";
-import { mark, space } from "../../theme/tokens";
+import { mark } from "../../theme/tokens";
 import { CELL_H, tallyBox } from "../../components/raked-strokes";
 import { segmentDarkness } from "./doors";
 import { DOORS_AHEAD, DOORS_BEHIND, EYE_R, FEET_TILE_H, SEGMENT_DEPTH, TAIL_SEGMENTS, WALL_SLOTS, fogSegment } from "./hall-geometry";
@@ -15,7 +15,6 @@ import { MOUTH, SLUMP_SEGMENT, eyeOpacity, figureDepth, sceneryFor } from "./sce
 import type { SegmentScenery } from "./scenery-plan";
 
 const TALLY_HEIGHT = Number.parseFloat(mark["--nd-mark-3"]);
-const TALLY_MARGIN = Number.parseFloat(space["--nd-space-5"]);
 const FEET_TILES = Math.ceil(SEGMENT_DEPTH / FEET_TILE_H);
 
 const placed = (item: WallItem): CSSProperties =>
@@ -30,7 +29,7 @@ const placed = (item: WallItem): CSSProperties =>
 function tallyHeight(nights: number, x: number): number {
   const box = tallyBox(nights);
   if (box.width <= 0) return TALLY_HEIGHT;
-  const room = SEGMENT_DEPTH - x - TALLY_MARGIN;
+  const room = SEGMENT_DEPTH - x;
   return Math.min(TALLY_HEIGHT, (room * CELL_H) / box.width);
 }
 
@@ -308,7 +307,7 @@ export function useCreep({ enabled, intervalMs, walkMs, searchKey, at, rootRef, 
       setState((s) => ({ ...s, dip: true }));
       // The figure moves only while the light is down and the hall is still in view.
       later(walkMs, () => {
-        if (onScreen()) setState((s) => ({ ...s, creep: s.creep + 1 }));
+        if (onScreen() && nearer.current) setState((s) => ({ ...s, creep: s.creep + 1 }));
       });
       later(walkMs * 2, () => setState((s) => ({ ...s, dip: false })));
     }, intervalMs);

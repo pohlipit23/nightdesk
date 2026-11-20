@@ -426,7 +426,8 @@ describe("Hall", () => {
 
   it("brings more doors in at Arrow Up on the last door, as Walk on does", () => {
     const { props, view } = renderHall({ current: 6, canShowMore: true });
-    expect(fireEvent.keyDown(view, { key: "ArrowUp" })).toBe(false);
+    // The current door does not move, so the key keeps its default action.
+    expect(fireEvent.keyDown(view, { key: "ArrowUp" })).toBe(true);
     expect(props.onShowMore).toHaveBeenCalledTimes(1);
   });
 
@@ -437,6 +438,9 @@ describe("Hall", () => {
     rerender({ searchKey: "k2" });
     fireEvent.click(screen.getByRole("button", { name: "Next hotel" }));
     expect(onShowMore).toHaveBeenCalledTimes(2);
+    rerender({ searchKey: "k1" });
+    fireEvent.click(screen.getByRole("button", { name: "Show more hotels" }));
+    expect(onShowMore).toHaveBeenCalledTimes(3);
   });
 
   it("keeps focus where the guest left it when Show more hotels goes away", () => {

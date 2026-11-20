@@ -79,13 +79,18 @@ export function Hall({
     // At the last door with more to show, Walk on brings the next doors in (R04.11.5, R04.11.12).
     if (hasCurrent && at === doors.length - 1 && canShowMore) return showMore();
   };
+  // A new search never waits on a page of an earlier one, even when its key comes back.
+  useEffect(() => {
+    moreInFlight.current = null;
+  }, [searchKey]);
+
   // Arrow Up does what Walk on does, including bringing more doors in at the last door.
   const arrow = (direction: 1 | -1): boolean => {
     if (step(direction)) return true;
     if (direction === 1 && !frozen && hasCurrent && at === doors.length - 1 && canShowMore) {
-      // A failed page shows in the results page's own error line; the key press needs no answer.
+      // A failed page shows in the results page's own error line; the key press needs no answer. The
+      // current door does not move, so the key keeps its default action.
       showMore().catch(() => {});
-      return true;
     }
     return false;
   };
@@ -129,8 +134,9 @@ export function Hall({
         const box = root.getBoundingClientRect();
         if (box.width === 0 || box.height === 0) return;
         // -0.5 to 0.5 across the hall, as the mock; CSS scales by the tilt degrees and --nd-motion-travel.
-        root.style.setProperty("--hall-tilt-x", ((event.clientX - box.left) / box.width - 0.5).toFixed(3));
-        root.style.setProperty("--hall-tilt-y", ((event.clientY - box.top) / box.height - 0.5).toFixed(3));
+        const tilt = (n: number) => Math.min(0.5, Math.max(-0.5, n)).toFixed(3);
+        root.style.setProperty("--hall-tilt-x", tilt((event.clientX - box.left) / box.width - 0.5));
+        root.style.setProperty("--hall-tilt-y", tilt((event.clientY - box.top) / box.height - 0.5));
       });
     };
     root.addEventListener("keydown", onKeyDown);
@@ -205,6 +211,8 @@ export function Hall({
       <div data-part="vignette" aria-hidden="true" />
       <div data-part="dip" aria-hidden="true" data-dip={dip ? "" : undefined} />
       <HallControls
+        // Remounted per search, so no Button stays pending on an earlier search's page request.
+        key={searchKey}
         statusLine={statusLine}
         doorCount={doors.length}
         current={hasCurrent ? at : null}
