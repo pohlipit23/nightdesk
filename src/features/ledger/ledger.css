@@ -209,6 +209,12 @@
   transition: border-color var(--nd-dur-1) var(--nd-ease-out);
 }
 
+/* The example date is a hint in ink, lighter than an entry; the label says what the line is. */
+[data-slot="ledger"] [data-part="line"] [data-slot="input"]::placeholder {
+  color: var(--nd-ink);
+  opacity: var(--nd-opacity-struck);
+}
+
 [data-slot="ledger"] [data-part="line"] [data-slot="select-trigger"]::after {
   color: var(--nd-ink);
 }
