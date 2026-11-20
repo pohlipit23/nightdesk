@@ -1,0 +1,257 @@
+// Tolerant schemas, normalizers and body builders for the partner's shopping calls (cart, options, travelers,
+// contact, prebook), written from https://developers.altovo.io. Only the fields Night Desk reads are required;
+// everything else is dropped. Amounts arrive in major units (a number, or a decimal string) and leave as Money.
+import { z } from "zod";
+import type { Money } from "../../shared/schemas/search";
+import {
+  FIELD_KEY_PATTERN,
+  MAX_VALUE_KEYS,
+  RESERVED_TRAVELER_KEYS,
+  type Contact,
+  type FieldDef,
+  type FieldOption,
+  type FieldScope,
+  type FieldType,
+  type Traveler,
+} from "../../shared/schemas/stay";
+import { KNOWN_FIELDS } from "../../shared/stay-rules";
+import { pickValues } from "../stay/fields";
+import { partnerCurrency, toMinorUnits } from "./normalize";
+import { toPlainText } from "./sanitize";
+import { PartnerFailureError } from "./schemas";
+
+export type OptionsGroup = "travelers" | "booking-contacts";
+export const SCOPE_OF_GROUP: Readonly<Record<OptionsGroup, FieldScope>> = { travelers: "traveler", "booking-contacts": "contact" };
+
+// A decimal amount as the partner writes it: a JSON number, or a string such as "51.70".
+const AmountSchema = z.union([
+  z.number(),
+  z
+    .string()
+    .trim()
+    .regex(/^-?\d{1,15}(?:\.\d{1,6})?$/)
+    .transform(Number),
+]);
+
+export const PartnerCartSchema = z.object({
+  shoppingId: z.string().min(1),
+  shopping: z
+    .object({
+      expire_at: z.string().nullish(),
+      currency_code: z.string().nullish(),
+    })
+    .nullish(),
+  product: z
+    .object({
+      price_info: z
+        .object({
+          total_amount: AmountSchema.nullish(),
+          old_amount: AmountSchema.nullish(),
+          price_changed: z.boolean().nullish(),
+        })
+        .nullish(),
+    })
+    .nullish(),
+});
+export type PartnerCart = z.infer<typeof PartnerCartSchema>;
+
+const HotelConditionSchema = z.object({
+  enabled: z.boolean().nullish(),
+  importance: z.string().nullish(),
+});
+
+export const PartnerOptionSchema = z.object({
+  key: z.string(),
+  group: z.string().nullish(),
+  enabled: z.boolean().nullish(),
+  importance: z.string().nullish(),
+  data_type: z.string().nullish(),
+  translation_label: z.string().nullish(),
+  product_condition: z
+    .object({ products: z.object({ hotel: HotelConditionSchema.nullish() }).nullish() })
+    .nullish(),
+});
+export type PartnerOption = z.infer<typeof PartnerOptionSchema>;
+
+// Entries stay unknown here so one malformed entry is dropped by the normalizer instead of failing the list.
+export const PartnerOptionsSchema = z.object({ result: z.array(z.unknown()).default([]) });
+
+// Success bodies of the two saves. Night Desk reads nothing from them.
+export const PartnerSavedSchema = z.unknown();
+
+export const PartnerPrebookSchema = z.object({
+  error_items: z.array(z.unknown()).nullish(),
+  // The hotel prebook documents no total; when one is present it binds (R06.10.10).
+  total_amount: AmountSchema.nullish(),
+  total_currency: z.string().nullish(),
+  currency_code: z.string().nullish(),
+});
+export type PartnerPrebook = z.infer<typeof PartnerPrebookSchema>;
+
+export interface CartResult {
+  shoppingId: string;
+  total: Money | null;
+  previousTotal: Money | null;
+  priceChanged: boolean;
+  /** The partner's expire_at as sent; the service parses and clamps it (R06.10.2). */
+  expiresAt: string | null;
+}
+
+export interface PrebookResult {
+  errorItemCount: number;
+  total: Money | null;
+}
+
+function contract(fieldPath: string): never {
+  throw new PartnerFailureError({ kind: "contract", fieldPath });
+}
+
+// The stay never changes currency: an amount in any other currency cannot be compared or shown, so it is a contract
+// failure rather than a silent relabel.
+function stayMoney(amount: number | null | undefined, currency: string, fieldPath: string): Money | null {
+  if (amount === null || amount === undefined) return null;
+  if (!Number.isFinite(amount) || amount < 0) return contract(fieldPath);
+  return { amount: toMinorUnits(amount, currency), currency };
+}
+
+function currencyOf(sent: string | null | undefined, stayCurrency: string, fieldPath: string): string {
+  const stay = stayCurrency.toUpperCase();
+  if (sent === null || sent === undefined) return stay;
+  const code = partnerCurrency(sent);
+  if (code === undefined || code !== stay) return contract(fieldPath);
+  return stay;
+}
+
+export function normalizeCart(cart: PartnerCart, stayCurrency: string): CartResult {
+  const currency = currencyOf(cart.shopping?.currency_code, stayCurrency, "shopping.currency_code");
+  const price = cart.product?.price_info;
+  return {
+    shoppingId: cart.shoppingId,
+    total: stayMoney(price?.total_amount, currency, "product.price_info.total_amount"),
+    previousTotal: stayMoney(price?.old_amount, currency, "product.price_info.old_amount"),
+    priceChanged: price?.price_changed === true,
+    expiresAt: typeof cart.shopping?.expire_at === "string" && cart.shopping.expire_at.length > 0 ? cart.shopping.expire_at : null,
+  };
+}
+
+export function normalizePrebook(prebook: PartnerPrebook, stayCurrency: string): PrebookResult {
+  const currency = currencyOf(prebook.total_currency ?? prebook.currency_code, stayCurrency, "total_currency");
+  return {
+    errorItemCount: (prebook.error_items ?? []).length,
+    total: stayMoney(prebook.total_amount, currency, "total_amount"),
+  };
+}
+
+// ISO 3166-1 alpha-2, frozen. Labels come from Intl once, at module load, and fall back to the code.
+const COUNTRY_CODES =
+  "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(
+    " ",
+  );
+
+function countryOptions(): FieldOption[] {
+  let names: Intl.DisplayNames | undefined;
+  try {
+    names = new Intl.DisplayNames(["en-GB"], { type: "region" });
+  } catch {
+    names = undefined;
+  }
+  const label = (code: string): string => {
+    try {
+      const name = names?.of(code)?.trim();
+      return name && name.length > 0 && name.length <= 120 ? name : code;
+    } catch {
+      return code;
+    }
+  };
+  return COUNTRY_CODES.map((code) => ({ value: code, label: label(code) })).sort((a, b) => a.label.localeCompare(b.label, "en-GB"));
+}
+
+export const COUNTRY_OPTIONS: readonly FieldOption[] = Object.freeze(countryOptions());
+const COUNTRY_KEYS: ReadonlySet<string> = new Set(["country_code", "nationality"]);
+export const UNKNOWN_LABEL_CAP = 60;
+
+function dataType(value: string | null | undefined): FieldType {
+  switch ((value ?? "").toLowerCase()) {
+    case "number":
+    case "integer":
+      return "number";
+    case "date":
+      return "date";
+    case "email":
+      return "email";
+    default:
+      // "string" and anything unknown is plain text (R06.3.4).
+      return "text";
+  }
+}
+
+function humanize(key: string): string {
+  const words = key.replace(/_/g, " ").replace(/\s+/g, " ").trim();
+  return words.length === 0 ? key : words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+function unknownLabel(entry: PartnerOption): string {
+  const plain = typeof entry.translation_label === "string" ? toPlainText(entry.translation_label, UNKNOWN_LABEL_CAP) : "";
+  return plain.length > 0 ? plain : humanize(entry.key);
+}
+
+/**
+ * One FieldDef per enabled key, in partner order (R06.3.2 to R06.3.4, R06.10.5). Dropped: disabled entries, entries
+ * the hotel condition disables, traveler envelope keys, keys that cannot be a value map key, repeats, and anything past
+ * MAX_VALUE_KEYS. Labels, types, limits and autocomplete come from KNOWN_FIELDS; unknown keys get a plain label from
+ * translation_label (or the key itself) and a type from data_type, text when unknown.
+ */
+export function normalizeOptions(result: readonly unknown[], scope: FieldScope): FieldDef[] {
+  const out: FieldDef[] = [];
+  const seen = new Set<string>();
+  for (const raw of result) {
+    if (out.length >= MAX_VALUE_KEYS) break;
+    const parsed = PartnerOptionSchema.safeParse(raw);
+    if (!parsed.success) continue;
+    const entry = parsed.data;
+    const key = entry.key;
+    if (!FIELD_KEY_PATTERN.test(key) || seen.has(key)) continue;
+    if (scope === "traveler" && RESERVED_TRAVELER_KEYS.includes(key)) continue;
+    const hotel = entry.product_condition?.products?.hotel;
+    if (entry.enabled === false || hotel?.enabled === false) continue;
+    seen.add(key);
+    const importance = hotel?.importance ?? entry.importance;
+    const required = typeof importance === "string" && importance.toLowerCase() === "mandatory";
+    const known = Object.hasOwn(KNOWN_FIELDS, key) ? KNOWN_FIELDS[key] : undefined;
+    if (known) {
+      const options = known.options ?? (COUNTRY_KEYS.has(key) ? COUNTRY_OPTIONS : undefined);
+      out.push({
+        key,
+        label: known.label,
+        scope,
+        required,
+        type: known.type,
+        ...(options ? { options: options.map((o) => ({ ...o })) } : {}),
+        ...(known.maxLength === undefined ? {} : { maxLength: known.maxLength }),
+        autocomplete: known.autocomplete,
+      });
+    } else {
+      out.push({ key, label: unknownLabel(entry), scope, required, type: dataType(entry.data_type) });
+    }
+  }
+  return out;
+}
+
+/** The travelers body: always `renew: true` (R06.10.4), each traveler with the stored traveler keys only. */
+export function buildTravelersBody(travelers: readonly Traveler[], fields: readonly FieldDef[]) {
+  return {
+    renew: true,
+    travelers: travelers.map((t) => ({
+      ...pickValues(t.values, fields, "traveler"),
+      // Envelope keys last, so no value can stand in for them.
+      type: t.type,
+      room: t.room,
+      ...(t.type === "child" && t.age !== undefined ? { age: t.age } : {}),
+    })),
+  };
+}
+
+/** The contact body: the stored contact keys only (R06.5.6). */
+export function buildContactBody(contact: Contact, fields: readonly FieldDef[]) {
+  return { contact: pickValues(contact.values, fields, "contact") };
+}

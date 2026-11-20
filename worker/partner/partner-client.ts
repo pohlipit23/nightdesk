@@ -1,6 +1,22 @@
 import type { ZodType } from "zod";
 import { resolveCurrency } from "../../shared/currency";
+import type { Contact, FieldDef, Traveler } from "../../shared/schemas/stay";
 import { SLOW_CALL_MS, consoleCallLogger, type CallLogger } from "../lib/call-logger";
+import {
+  PartnerCartSchema,
+  PartnerOptionsSchema,
+  PartnerPrebookSchema,
+  PartnerSavedSchema,
+  SCOPE_OF_GROUP,
+  buildContactBody,
+  buildTravelersBody,
+  normalizeCart,
+  normalizeOptions,
+  normalizePrebook,
+  type CartResult,
+  type OptionsGroup,
+  type PrebookResult,
+} from "./shopping";
 import {
   PartnerErrorObjectSchema,
   PartnerEnvelopeSchema,
@@ -37,6 +53,13 @@ export interface PartnerClient {
   property(id: string, ctx: PartnerCallContext, etag?: string): Promise<PartnerPropertyResult>;
   images(id: string, page: number, perPage: number, ctx: PartnerCallContext): Promise<PartnerImages>;
   rooms(searchId: string, propertyId: string, ctx: PartnerCallContext): Promise<PartnerRooms>;
+  // Shopping (brief 06). Every call sends the hotel vertical; every call after the cart sends ctx.shoppingId.
+  // ctx.currency is the stay currency: amounts in any other currency are a contract failure.
+  openCart(propertyId: string, input: { searchId: string; offerId: string }, ctx: PartnerCallContext): Promise<CartResult>;
+  shoppingOptions(group: OptionsGroup, ctx: PartnerCallContext): Promise<FieldDef[]>;
+  setTravelers(travelers: readonly Traveler[], fields: readonly FieldDef[], ctx: PartnerCallContext): Promise<void>;
+  setContact(contact: Contact, fields: readonly FieldDef[], ctx: PartnerCallContext): Promise<void>;
+  prebook(ctx: PartnerCallContext): Promise<PrebookResult>;
 }
 
 export type CallOutcome = number | "network" | "timeout";
@@ -44,6 +67,19 @@ export type CallOutcome = number | "network" | "timeout";
 export const RETRY_DELAY_MS = 250;
 export const TIMEOUT_SHORT_MS = 10_000;
 export const TIMEOUT_LONG_MS = 20_000;
+export const TIMEOUT_PREBOOK_MS = 30_000;
+
+/** The X-Shopping-Id every call after the cart needs. Missing is a programming error, never a guess. */
+export function shoppingIdOf(ctx: PartnerCallContext): string {
+  if (typeof ctx.shoppingId !== "string" || ctx.shoppingId.length === 0) throw new PartnerFailureError({ kind: "config" });
+  return ctx.shoppingId;
+}
+
+/** The options payload: `{result: [...]}`, or the bare list. */
+export function optionEntries(data: unknown, correlationId?: string): unknown[] {
+  if (Array.isArray(data)) return data;
+  return parseWith(PartnerOptionsSchema, data, correlationId).result;
+}
 
 export function shouldRetry(method: string, outcome: CallOutcome, attempt: number): boolean {
   if (method.toUpperCase() !== "GET" || attempt !== 1) return false;
@@ -304,6 +340,83 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
       );
       // The partner nests the offer list inside its envelope: data.data holds the offers.
       return parseWith(PartnerRoomsDataSchema, r.data, r.correlationId);
+    },
+
+    // Places a supplier hold. Sent once: shouldRetry never retries a POST. No shopping id exists yet.
+    async openCart(propertyId, input, ctx) {
+      const rest: PartnerCallContext = { ...ctx };
+      delete rest.shoppingId;
+      const r = jsonOf(
+        await run({
+          route: "cart",
+          method: "POST",
+          path: `shopping/${encodeURIComponent(propertyId)}`,
+          body: { vertical: "hotel", searchId: input.searchId, meta: { offer_id: input.offerId } },
+          ctx: { ...rest, vertical: "hotel" },
+          timeoutMs: TIMEOUT_LONG_MS,
+        }),
+      );
+      return normalizeCart(parseWith(PartnerCartSchema, r.data, r.correlationId), resolveCurrency(ctx.currency));
+    },
+
+    async shoppingOptions(group, ctx) {
+      const shoppingId = shoppingIdOf(ctx);
+      const r = jsonOf(
+        await run({
+          route: "options",
+          method: "GET",
+          path: "shopping/options",
+          query: { group },
+          ctx: { ...ctx, shoppingId, vertical: "hotel" },
+          timeoutMs: TIMEOUT_SHORT_MS,
+        }),
+      );
+      return normalizeOptions(optionEntries(r.data, r.correlationId), SCOPE_OF_GROUP[group]);
+    },
+
+    async setTravelers(travelers, fields, ctx) {
+      const shoppingId = shoppingIdOf(ctx);
+      const r = jsonOf(
+        await run({
+          route: "travelers",
+          method: "POST",
+          path: "shopping/travelers",
+          body: buildTravelersBody(travelers, fields),
+          ctx: { ...ctx, shoppingId, vertical: "hotel" },
+          timeoutMs: TIMEOUT_SHORT_MS,
+        }),
+      );
+      parseWith(PartnerSavedSchema, r.data, r.correlationId);
+    },
+
+    async setContact(contact, fields, ctx) {
+      const shoppingId = shoppingIdOf(ctx);
+      const r = jsonOf(
+        await run({
+          route: "contact",
+          method: "POST",
+          path: "shopping/contact",
+          body: buildContactBody(contact, fields),
+          ctx: { ...ctx, shoppingId, vertical: "hotel" },
+          timeoutMs: TIMEOUT_SHORT_MS,
+        }),
+      );
+      parseWith(PartnerSavedSchema, r.data, r.correlationId);
+    },
+
+    // X-Vertical: hotel is required here: the partner defaults prebook to flights.
+    async prebook(ctx) {
+      const shoppingId = shoppingIdOf(ctx);
+      const r = jsonOf(
+        await run({
+          route: "prebook",
+          method: "POST",
+          path: "shopping/prebook",
+          ctx: { ...ctx, shoppingId, vertical: "hotel" },
+          timeoutMs: TIMEOUT_PREBOOK_MS,
+        }),
+      );
+      return normalizePrebook(parseWith(PartnerPrebookSchema, r.data, r.correlationId), resolveCurrency(ctx.currency));
     },
   };
 }

@@ -1,0 +1,6 @@
+{
+  "errorId": "nd-fixture-contact-rejected",
+  "httpStatus": 422,
+  "message": "Fixture error: a contact detail was not accepted.",
+  "context": { "field": "postcode" }
+}

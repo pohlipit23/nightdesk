@@ -1,0 +1,17 @@
+{
+  "data": {
+    "result": [
+      { "key": "title", "group": "booking-contacts", "enabled": true, "importance": "optional", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "mandatory", "route_type": "any" } } } },
+      { "key": "first_name", "group": "booking-contacts", "enabled": true, "importance": "mandatory", "data_type": "string", "translation_label": null, "product_condition": null },
+      { "key": "last_name", "group": "booking-contacts", "enabled": true, "importance": "mandatory", "data_type": "string", "translation_label": null, "product_condition": null },
+      { "key": "email", "group": "booking-contacts", "enabled": true, "importance": "mandatory", "data_type": "email", "translation_label": null, "product_condition": null },
+      { "key": "phone", "group": "booking-contacts", "enabled": true, "importance": "mandatory", "data_type": "string", "translation_label": null, "product_condition": null },
+      { "key": "country_code", "group": "booking-contacts", "enabled": true, "importance": "mandatory", "data_type": "string", "translation_label": null, "product_condition": null },
+      { "key": "address", "group": "booking-contacts", "enabled": true, "importance": "optional", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "mandatory", "route_type": "any" } } } },
+      { "key": "city", "group": "booking-contacts", "enabled": true, "importance": "optional", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "mandatory", "route_type": "any" } } } },
+      { "key": "postcode", "group": "booking-contacts", "enabled": true, "importance": "optional", "data_type": "string", "translation_label": null, "product_condition": { "products": { "hotel": { "enabled": true, "importance": "mandatory", "route_type": "any" } } } }
+    ],
+    "product_codes": ["hotel"],
+    "has_international": false
+  }
+}

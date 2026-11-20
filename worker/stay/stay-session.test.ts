@@ -1,0 +1,257 @@
+// The stay flow in the Workers runtime: the real routes, the real StaySession and StayRegistry objects, fixture mode.
+import { env } from "cloudflare:workers";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { describe, expect, it } from "vitest";
+import type { ApiErrorBody } from "../../shared/errors";
+import { FieldsResponseSchema, StayViewSchema, type FieldDef, type StayView } from "../../shared/schemas/stay";
+import { createApp } from "../index";
+import { bindSearchId } from "../lib/search-binding";
+import { COOKIE_NAME, signSession } from "../lib/session";
+import { TRIALS_HOTEL_ID } from "../partner/fixtures";
+import { SECRET, stubEnv } from "../routes/test-utils";
+import { STAY_KEY, type StayRecord } from "./store";
+
+const app = createApp();
+
+function newSid(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function client(sid = newSid()) {
+  async function call(method: string, path: string, body?: unknown): Promise<Response> {
+    const iat = Math.floor(Date.now() / 1000);
+    const cookie = `${COOKIE_NAME}=${await signSession({ sid, iat }, SECRET)}`;
+    const init: RequestInit = { method, headers: { Cookie: cookie, "content-type": "application/json" } };
+    if (body !== undefined) init.body = JSON.stringify(body);
+    const res = await app.request(`https://example.com${path}`, init, stubEnv());
+    // R06.10.11 on every stay response.
+    expect(res.headers.get("Cache-Control"), `${method} ${path}`).toBe("no-store");
+    return res;
+  }
+  async function create(offerId = "nd-trials-offer-1", propertyId = TRIALS_HOTEL_ID): Promise<Response> {
+    return call("POST", "/api/stays", {
+      propertyId,
+      searchId: await bindSearchId("nd-search-trials", sid, SECRET),
+      offerId,
+      search: { checkIn: "2026-12-10", checkOut: "2026-12-13", rooms: [{ adults: 2, children: [] }], currency: "USD" },
+    });
+  }
+  return { sid, call, create };
+}
+
+async function data<T = StayView>(res: Response): Promise<T> {
+  return ((await res.json()) as { data: T }).data;
+}
+async function errorOf(res: Response) {
+  return ((await res.json()) as ApiErrorBody).error;
+}
+
+const TRAVELERS = [
+  { room: 0, type: "adult", values: { title: "Mx", first_name: "Ada", last_name: "Lantern" } },
+  { room: 0, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill" } },
+];
+const CONTACT = {
+  values: {
+    title: "Ms",
+    first_name: "Ada",
+    last_name: "Lantern",
+    email: "ada@example.test",
+    phone: "+44 20 7946 0000",
+    country_code: "GB",
+    address: "1 Lamp Street",
+    city: "Brindle Bay",
+    postcode: "BB1 1AA",
+  },
+};
+
+async function createdView(c: ReturnType<typeof client>, offerId?: string): Promise<StayView> {
+  const res = await c.create(offerId);
+  expect(res.status).toBe(201);
+  return data(res);
+}
+
+async function toContact(c: ReturnType<typeof client>, offerId: string): Promise<string> {
+  const id = (await createdView(c, offerId)).stayId;
+  expect((await c.call("GET", `/api/stays/${id}/fields`)).status).toBe(200);
+  expect((await c.call("PUT", `/api/stays/${id}/travelers`, { travelers: TRAVELERS })).status).toBe(200);
+  expect((await c.call("PUT", `/api/stays/${id}/contact`, CONTACT)).status).toBe(200);
+  return id;
+}
+
+function stayStub(stayId: string) {
+  return env.STAY_SESSION.get(env.STAY_SESSION.idFromName(stayId));
+}
+
+describe("stay flow through the routes and both objects", () => {
+  it("runs the happy path end to end in fixture mode", async () => {
+    const c = client();
+    const res = await c.create();
+    expect(res.status).toBe(201);
+    expect(res.headers.get("X-Night-Desk-Fixture")).toBe("1");
+    const created = await data(res);
+    expect(StayViewSchema.safeParse(created).success).toBe(true);
+    expect(created).toMatchObject({ state: "held", hotel: { id: TRIALS_HOTEL_ID, name: "The Trial Rooms" }, total: { amount: 30000, currency: "USD" } });
+    const id = created.stayId;
+
+    expect(await data(await c.call("GET", `/api/stays/${id}`))).toEqual(created);
+    const fieldsRes = await c.call("GET", `/api/stays/${id}/fields`);
+    const fields = await data<{ fields: FieldDef[] }>(fieldsRes);
+    expect(FieldsResponseSchema.safeParse(fields).success).toBe(true);
+    expect(fields.fields.length).toBeGreaterThan(5);
+
+    expect((await data(await c.call("PUT", `/api/stays/${id}/travelers`, { travelers: TRAVELERS }))).state).toBe("travelers_saved");
+    expect((await data(await c.call("PUT", `/api/stays/${id}/contact`, CONTACT))).state).toBe("contact_saved");
+    const ready = await data(await c.call("POST", `/api/stays/${id}/prebook`));
+    expect(ready).toMatchObject({ state: "ready_for_payment", total: { amount: 30000 }, acknowledgedTotal: { amount: 30000 } });
+    expect(JSON.stringify(ready)).not.toContain("nd-fixture-cart");
+  });
+
+  it("answers 404 to another session's cookie on every route", async () => {
+    const owner = client();
+    const id = (await createdView(owner)).stayId;
+    const other = client();
+    for (const [method, path, body] of [
+      ["GET", `/api/stays/${id}`, undefined],
+      ["GET", `/api/stays/${id}/fields`, undefined],
+      ["PUT", `/api/stays/${id}/travelers`, { travelers: TRAVELERS }],
+      ["PUT", `/api/stays/${id}/contact`, CONTACT],
+      ["POST", `/api/stays/${id}/prebook`, {}],
+      ["POST", `/api/stays/${id}/acknowledge-price`, { total: { amount: 30000, currency: "USD" } }],
+    ] as const) {
+      const res = await other.call(method, path, body);
+      expect(res.status, `${method} ${path}`).toBe(404);
+      expect((await errorOf(res)).code).toBe("not_found");
+    }
+    expect((await owner.call("GET", `/api/stays/${id}`)).status).toBe(200);
+  });
+
+  it("answers invalid_state without calling the partner", async () => {
+    const c = client();
+    // The busy fixture answers 429 to any prebook: a 409 shows the partner was never asked.
+    const id = (await createdView(c, "nd-fixture-offer-busy")).stayId;
+    const res = await c.call("POST", `/api/stays/${id}/prebook`);
+    expect(res.status).toBe(409);
+    expect(await errorOf(res)).toMatchObject({ code: "invalid_state", message: "This stay is held." });
+  });
+
+  it("refuses a fourth open stay with 429 too_many_stays and a Retry-After", async () => {
+    const c = client();
+    for (let i = 0; i < 3; i += 1) expect((await c.create()).status).toBe(201);
+    const res = await c.create();
+    expect(res.status).toBe(429);
+    expect((await errorOf(res)).code).toBe("too_many_stays");
+    const retryAfter = Number(res.headers.get("Retry-After"));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(30 * 60);
+  });
+
+  it("frees the slot of a failed hold", async () => {
+    const c = client();
+    for (let i = 0; i < 3; i += 1) expect((await c.create("nd-fixture-offer-cart-fails")).status).toBe(502);
+    expect((await c.create()).status).toBe(201);
+  });
+});
+
+describe("fixture scenarios through the routes", () => {
+  it("cart price change, then the price accepted", async () => {
+    const c = client();
+    const changed = await createdView(c, "nd-fixture-offer-cart-price");
+    expect(changed).toMatchObject({ state: "price_changed", priceChange: { resumeTo: "held", current: { amount: 32400 } } });
+    const stale = await c.call("POST", `/api/stays/${changed.stayId}/acknowledge-price`, { total: { amount: 30000, currency: "USD" } });
+    expect(stale.status).toBe(409);
+    const held = await data(await c.call("POST", `/api/stays/${changed.stayId}/acknowledge-price`, { total: { amount: 32400, currency: "USD" } }));
+    expect(held).toMatchObject({ state: "held", total: { amount: 32400 }, acknowledgedTotal: { amount: 32400 } });
+  });
+
+  it.each([
+    ["nd-fixture-offer-prebook-up", 32400],
+    ["nd-fixture-offer-prebook-down", 27600],
+  ])("%s: price change at prebook, accepted to ready_for_payment", async (offerId, amount) => {
+    const c = client();
+    const id = await toContact(c, offerId);
+    expect(await data(await c.call("POST", `/api/stays/${id}/prebook`))).toMatchObject({ state: "price_changed", priceChange: { resumeTo: "ready_for_payment" } });
+    const ready = await data(await c.call("POST", `/api/stays/${id}/acknowledge-price`, { total: { amount, currency: "USD" } }));
+    expect(ready).toMatchObject({ state: "ready_for_payment", total: { amount }, acknowledgedTotal: { amount } });
+  });
+
+  it("error items: failed, room_unavailable", async () => {
+    const c = client();
+    const id = await toContact(c, "nd-fixture-offer-slips");
+    expect(await data(await c.call("POST", `/api/stays/${id}/prebook`))).toMatchObject({ state: "failed", failure: "room_unavailable" });
+  });
+
+  it("quiet prebook: 504, state unchanged", async () => {
+    const c = client();
+    const id = await toContact(c, "nd-fixture-offer-quiet");
+    const res = await c.call("POST", `/api/stays/${id}/prebook`);
+    expect(res.status).toBe(504);
+    expect((await data(await c.call("GET", `/api/stays/${id}`))).state).toBe("contact_saved");
+  });
+
+  it("busy prebook: 429 rate_limited with Retry-After 8", async () => {
+    const c = client();
+    const id = await toContact(c, "nd-fixture-offer-busy");
+    const res = await c.call("POST", `/api/stays/${id}/prebook`);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe("8");
+    expect(await errorOf(res)).toMatchObject({ code: "rate_limited", retryAfter: 8 });
+  });
+
+  it("rejected contact: 400 with a field entry for the postcode", async () => {
+    const c = client();
+    const id = (await createdView(c, "nd-fixture-offer-rejected")).stayId;
+    await c.call("GET", `/api/stays/${id}/fields`);
+    await c.call("PUT", `/api/stays/${id}/travelers`, { travelers: TRAVELERS });
+    const res = await c.call("PUT", `/api/stays/${id}/contact`, CONTACT);
+    expect(res.status).toBe(400);
+    const error = await errorOf(res);
+    expect(Object.keys(error.fields ?? {})).toEqual(["c.postcode"]);
+    expect(JSON.stringify(error)).not.toContain("BB1");
+  });
+
+  it("failing cart: 502 and no stay to read", async () => {
+    const c = client();
+    expect((await c.create("nd-fixture-offer-cart-fails")).status).toBe(502);
+  });
+
+  it("vanished cart: the next call expires the stay", async () => {
+    const c = client();
+    const id = (await createdView(c, "nd-fixture-offer-gone")).stayId;
+    const res = await c.call("GET", `/api/stays/${id}/fields`);
+    expect(res.status).toBe(409);
+    expect((await data(await c.call("GET", `/api/stays/${id}`))).state).toBe("expired");
+  });
+});
+
+describe("alarms", () => {
+  it("expire the hold at its expiry and purge everything at 24 hours", async () => {
+    const c = client();
+    const id = await toContact(c, "nd-trials-offer-1");
+    const stub = stayStub(id);
+
+    // Not due yet: the alarm changes nothing.
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect((await data(await c.call("GET", `/api/stays/${id}`))).state).toBe("contact_saved");
+
+    await runInDurableObject(stub, async (_instance, state) => {
+      const record = state.storage.kv.get<StayRecord>(STAY_KEY);
+      if (!record) throw new Error("no record");
+      state.storage.kv.put(STAY_KEY, { ...record, expiresAt: Date.now() - 1000 });
+    });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect((await data(await c.call("GET", `/api/stays/${id}`))).state).toBe("expired");
+
+    await runInDurableObject(stub, async (_instance, state) => {
+      const record = state.storage.kv.get<StayRecord>(STAY_KEY);
+      if (!record) throw new Error("no record");
+      state.storage.kv.put(STAY_KEY, { ...record, purgeAt: Date.now() - 1000 });
+    });
+    expect(await runDurableObjectAlarm(stub)).toBe(true);
+    expect((await c.call("GET", `/api/stays/${id}`)).status).toBe(404);
+    await runInDurableObject(stub, async (_instance, state) => {
+      expect(state.storage.kv.get(STAY_KEY)).toBeUndefined();
+      expect([...state.storage.kv.list()]).toEqual([]);
+      expect(await state.storage.getAlarm()).toBeNull();
+    });
+  });
+});

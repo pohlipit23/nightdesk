@@ -1,0 +1,514 @@
+{
+  "data": {
+    "data": [
+      {
+        "id": "nd-trials-offer-1",
+        "price_info": {
+          "total_amount": 300,
+          "tax_amount": 36
+        },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-08T18:00:00Z",
+        "cancellations": [
+          {
+            "from_date": "2026-11-20T00:00:00Z",
+            "to_date": "2026-12-08T18:00:00Z",
+            "amount": 0
+          },
+          {
+            "from_date": "2026-12-08T18:00:00Z",
+            "to_date": null,
+            "amount": 100
+          }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Trial Twin",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": {
+              "square_meters": 20
+            },
+            "occupancy": {
+              "adults": 2,
+              "children": 0
+            },
+            "beds": [
+              {
+                "size": "Twin",
+                "type": "bed",
+                "quantity": 2
+              }
+            ],
+            "amenities": [
+              "Desk"
+            ],
+            "images": [],
+            "property_room_id": "nd-room-t01"
+          }
+        ]
+      },
+      {
+        "id": "nd-fixture-offer-cart-price",
+        "price_info": {
+          "total_amount": 300,
+          "tax_amount": 36
+        },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-08T18:00:00Z",
+        "cancellations": [
+          {
+            "from_date": "2026-11-20T00:00:00Z",
+            "to_date": "2026-12-08T18:00:00Z",
+            "amount": 0
+          },
+          {
+            "from_date": "2026-12-08T18:00:00Z",
+            "to_date": null,
+            "amount": 100
+          }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Trial Twin, price rises at the hold",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": {
+              "square_meters": 20
+            },
+            "occupancy": {
+              "adults": 2,
+              "children": 0
+            },
+            "beds": [
+              {
+                "size": "Twin",
+                "type": "bed",
+                "quantity": 2
+              }
+            ],
+            "amenities": [
+              "Desk"
+            ],
+            "images": [],
+            "property_room_id": "nd-room-t02"
+          }
+        ]
+      },
+      {
+        "id": "nd-fixture-offer-prebook-up",
+        "price_info": {
+          "total_amount": 300,
+          "tax_amount": 36
+        },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-08T18:00:00Z",
+        "cancellations": [
+          {
+            "from_date": "2026-11-20T00:00:00Z",
+            "to_date": "2026-12-08T18:00:00Z",
+            "amount": 0
+          },
+          {
+            "from_date": "2026-12-08T18:00:00Z",
+            "to_date": null,
+            "amount": 100
+          }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Trial Twin, price rises at the check",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": {
+              "square_meters": 20
+            },
+            "occupancy": {
+              "adults": 2,
+              "children": 0
+            },
+            "beds": [
+              {
+                "size": "Twin",
+                "type": "bed",
+                "quantity": 2
+              }
+            ],
+            "amenities": [
+              "Desk"
+            ],
+            "images": [],
+            "property_room_id": "nd-room-t03"
+          }
+        ]
+      },
+      {
+        "id": "nd-fixture-offer-prebook-down",
+        "price_info": {
+          "total_amount": 300,
+          "tax_amount": 36
+        },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-08T18:00:00Z",
+        "cancellations": [
+          {
+            "from_date": "2026-11-20T00:00:00Z",
+            "to_date": "2026-12-08T18:00:00Z",
+            "amount": 0
+          },
+          {
+            "from_date": "2026-12-08T18:00:00Z",
+            "to_date": null,
+            "amount": 100
+          }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Trial Twin, price falls at the check",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": {
+              "square_meters": 20
+            },
+            "occupancy": {
+              "adults": 2,
+              "children": 0
+            },
+            "beds": [
+              {
+                "size": "Twin",
+                "type": "bed",
+                "quantity": 2
+              }
+            ],
+            "amenities": [
+              "Desk"
+            ],
+            "images": [],
+            "property_room_id": "nd-room-t04"
+          }
+        ]
+      },
+      {
+        "id": "nd-fixture-offer-slips",
+        "price_info": {
+          "total_amount": 300,
+          "tax_amount": 36
+        },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-08T18:00:00Z",
+        "cancellations": [
+          {
+            "from_date": "2026-11-20T00:00:00Z",
+            "to_date": "2026-12-08T18:00:00Z",
+            "amount": 0
+          },
+          {
+            "from_date": "2026-12-08T18:00:00Z",
+            "to_date": null,
+            "amount": 100
+          }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Trial Twin, slips away at the check",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": {
+              "square_meters": 20
+            },
+            "occupancy": {
+              "adults": 2,
+              "children": 0
+            },
+            "beds": [
+              {
+                "size": "Twin",
+                "type": "bed",
+                "quantity": 2
+              }
+            ],
+            "amenities": [
+              "Desk"
+            ],
+            "images": [],
+            "property_room_id": "nd-room-t05"
+          }
+        ]
+      },
+      {
+        "id": "nd-fixture-offer-quiet",
+        "price_info": {
+          "total_amount": 300,
+          "tax_amount": 36
+        },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-08T18:00:00Z",
+        "cancellations": [
+          {
+            "from_date": "2026-11-20T00:00:00Z",
+            "to_date": "2026-12-08T18:00:00Z",
+            "amount": 0
+          },
+          {
+            "from_date": "2026-12-08T18:00:00Z",
+            "to_date": null,
+            "amount": 100
+          }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Trial Twin, the line goes quiet",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": {
+              "square_meters": 20
+            },
+            "occupancy": {
+              "adults": 2,
+              "children": 0
+            },
+            "beds": [
+              {
+                "size": "Twin",
+                "type": "bed",
+                "quantity": 2
+              }
+            ],
+            "amenities": [
+              "Desk"
+            ],
+            "images": [],
+            "property_room_id": "nd-room-t06"
+          }
+        ]
+      },
+      {
+        "id": "nd-fixture-offer-busy",
+        "price_info": {
+          "total_amount": 300,
+          "tax_amount": 36
+        },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-08T18:00:00Z",
+        "cancellations": [
+          {
+            "from_date": "2026-11-20T00:00:00Z",
+            "to_date": "2026-12-08T18:00:00Z",
+            "amount": 0
+          },
+          {
+            "from_date": "2026-12-08T18:00:00Z",
+            "to_date": null,
+            "amount": 100
+          }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Trial Twin, the spirits are restless",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": {
+              "square_meters": 20
+            },
+            "occupancy": {
+              "adults": 2,
+              "children": 0
+            },
+            "beds": [
+              {
+                "size": "Twin",
+                "type": "bed",
+                "quantity": 2
+              }
+            ],
+            "amenities": [
+              "Desk"
+            ],
+            "images": [],
+            "property_room_id": "nd-room-t07"
+          }
+        ]
+      },
+      {
+        "id": "nd-fixture-offer-rejected",
+        "price_info": {
+          "total_amount": 300,
+          "tax_amount": 36
+        },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-08T18:00:00Z",
+        "cancellations": [
+          {
+            "from_date": "2026-11-20T00:00:00Z",
+            "to_date": "2026-12-08T18:00:00Z",
+            "amount": 0
+          },
+          {
+            "from_date": "2026-12-08T18:00:00Z",
+            "to_date": null,
+            "amount": 100
+          }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Trial Twin, postcode refused",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": {
+              "square_meters": 20
+            },
+            "occupancy": {
+              "adults": 2,
+              "children": 0
+            },
+            "beds": [
+              {
+                "size": "Twin",
+                "type": "bed",
+                "quantity": 2
+              }
+            ],
+            "amenities": [
+              "Desk"
+            ],
+            "images": [],
+            "property_room_id": "nd-room-t08"
+          }
+        ]
+      },
+      {
+        "id": "nd-fixture-offer-cart-fails",
+        "price_info": {
+          "total_amount": 300,
+          "tax_amount": 36
+        },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-08T18:00:00Z",
+        "cancellations": [
+          {
+            "from_date": "2026-11-20T00:00:00Z",
+            "to_date": "2026-12-08T18:00:00Z",
+            "amount": 0
+          },
+          {
+            "from_date": "2026-12-08T18:00:00Z",
+            "to_date": null,
+            "amount": 100
+          }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Trial Twin, the hold fails",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": {
+              "square_meters": 20
+            },
+            "occupancy": {
+              "adults": 2,
+              "children": 0
+            },
+            "beds": [
+              {
+                "size": "Twin",
+                "type": "bed",
+                "quantity": 2
+              }
+            ],
+            "amenities": [
+              "Desk"
+            ],
+            "images": [],
+            "property_room_id": "nd-room-t09"
+          }
+        ]
+      },
+      {
+        "id": "nd-fixture-offer-gone",
+        "price_info": {
+          "total_amount": 300,
+          "tax_amount": 36
+        },
+        "non_refundable": false,
+        "free_cancellation": true,
+        "free_cancellation_deadline": "2026-12-08T18:00:00Z",
+        "cancellations": [
+          {
+            "from_date": "2026-11-20T00:00:00Z",
+            "to_date": "2026-12-08T18:00:00Z",
+            "amount": 0
+          },
+          {
+            "from_date": "2026-12-08T18:00:00Z",
+            "to_date": null,
+            "amount": 100
+          }
+        ],
+        "value_adds": [],
+        "rooms": [
+          {
+            "idx": 0,
+            "name": "Trial Twin, the cart vanishes",
+            "board_basis": "Room only",
+            "board_code": "RO",
+            "area": {
+              "square_meters": 20
+            },
+            "occupancy": {
+              "adults": 2,
+              "children": 0
+            },
+            "beds": [
+              {
+                "size": "Twin",
+                "type": "bed",
+                "quantity": 2
+              }
+            ],
+            "amenities": [
+              "Desk"
+            ],
+            "images": [],
+            "property_room_id": "nd-room-t10"
+          }
+        ]
+      }
+    ],
+    "meta": {
+      "board_basis_codes": [
+        {
+          "code": "RO",
+          "label": "Room only"
+        }
+      ]
+    }
+  }
+}

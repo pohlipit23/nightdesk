@@ -29,7 +29,7 @@ export function parseRetryAfter(header: string | null | undefined): number {
 }
 
 export interface MappedFailure {
-  status: 400 | 404 | 410 | 429 | 500 | 502 | 504;
+  status: 400 | 404 | 409 | 410 | 429 | 500 | 502 | 504;
   body: ApiErrorBody;
   headers?: { "Retry-After": string };
 }
@@ -117,4 +117,74 @@ export function mapPartnerFailure(
       return build(502, "partner_unavailable", id);
     }
   }
+}
+
+// Route names of the shopping calls, as the call logger records them.
+export const SHOPPING_ROUTES = ["cart", "options", "travelers", "contact", "prebook"] as const;
+export type ShoppingRoute = (typeof SHOPPING_ROUTES)[number];
+
+function contextOf(failure: PartnerFailure): Record<string, unknown> | undefined {
+  if (failure.kind !== "http") return undefined;
+  const context = failure.partnerError?.context;
+  return typeof context === "object" && context !== null && !Array.isArray(context) ? (context as Record<string, unknown>) : undefined;
+}
+
+/** The engine's machine-readable error code from `context.upstream_error`, when the partner sends one. */
+export function upstreamErrorOf(failure: PartnerFailure): string | undefined {
+  const value = contextOf(failure)?.upstream_error;
+  return typeof value === "string" && value.length > 0 && value.length <= 64 ? value : undefined;
+}
+
+const KEY_HOLDERS = ["field", "key", "param", "parameter", "name"] as const;
+const LIST_HOLDERS = ["fields", "keys", "params", "errors", "invalid_fields"] as const;
+
+/**
+ * A field key the partner names in a rejection's `context`, only when it is one of `known` (the stored field list of
+ * the scope). Only structure is read: single-key holders (`field`, `key`, `param`), lists of keys or of objects with
+ * such a holder, and the keys of an object map. Message text is never read (R06.5.5).
+ */
+export function contextFieldKey(failure: PartnerFailure, known: readonly string[]): string | undefined {
+  const context = contextOf(failure);
+  if (context === undefined) return undefined;
+  const allowed = new Set(known);
+  const candidates: unknown[] = [];
+  for (const holder of KEY_HOLDERS) candidates.push(context[holder]);
+  for (const holder of LIST_HOLDERS) {
+    const list = context[holder];
+    if (Array.isArray(list)) {
+      for (const item of list.slice(0, 50)) {
+        if (typeof item === "object" && item !== null) {
+          for (const k of KEY_HOLDERS) candidates.push((item as Record<string, unknown>)[k]);
+        } else candidates.push(item);
+      }
+    } else if (typeof list === "object" && list !== null) {
+      candidates.push(...Object.keys(list).slice(0, 50));
+    }
+  }
+  for (const c of candidates) {
+    if (typeof c !== "string") continue;
+    // A dotted path such as "travelers.0.first_name" names its last segment.
+    const key = c.split(".").at(-1) ?? "";
+    if (allowed.has(key)) return key;
+  }
+  return undefined;
+}
+
+const OFFER_GONE_UPSTREAM = "OfferExpired";
+
+/**
+ * Maps a shopping call failure. The cart adds one rule: the engine's `OfferExpired`, or a 404 or 410 for the offer,
+ * means the room is gone (409 offer_unavailable, R06.2.2). Everything else is the partner-proxy table. What a failure
+ * does to the stay (expire on a 404 after the cart, keep the state on a rejected value) is the stay service's call.
+ */
+export function mapShoppingFailure(
+  failure: PartnerFailure,
+  genId: () => string,
+  options: MapOptions & { route: ShoppingRoute },
+): MappedFailure {
+  if (options.route === "cart" && failure.kind === "http") {
+    const gone = upstreamErrorOf(failure) === OFFER_GONE_UPSTREAM || failure.status === 404 || failure.status === 410;
+    if (gone && failure.status >= 400 && failure.status < 500) return build(409, "offer_unavailable", pickCorrelation(failure, genId));
+  }
+  return mapPartnerFailure(failure, genId, options);
 }

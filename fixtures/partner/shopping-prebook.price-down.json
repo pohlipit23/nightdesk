@@ -1,0 +1,8 @@
+{
+  "data": {
+    "shopping": { "id": "nd-fixture-cart", "status": "held" },
+    "confirmed_products": [{ "product_code": "hotel" }],
+    "error_items": [],
+    "total_amount": 276.0
+  }
+}

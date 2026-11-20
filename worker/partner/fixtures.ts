@@ -1,4 +1,17 @@
 import errorRateLimited from "../../fixtures/partner/error.rate-limited.json";
+import optionsBookingContacts from "../../fixtures/partner/options.booking-contacts.json";
+import optionsTravelers from "../../fixtures/partner/options.travelers.json";
+import roomsTrials from "../../fixtures/partner/rooms.trials.json";
+import searchTrials from "../../fixtures/partner/search.trials.json";
+import shoppingCartHeld from "../../fixtures/partner/shopping-cart.held.json";
+import shoppingCartPriceChanged from "../../fixtures/partner/shopping-cart.price-changed.json";
+import shoppingContactRejected from "../../fixtures/partner/shopping-contact.rejected.json";
+import shoppingContactSaved from "../../fixtures/partner/shopping-contact.saved.json";
+import shoppingPrebookConfirmed from "../../fixtures/partner/shopping-prebook.confirmed.json";
+import shoppingPrebookErrorItems from "../../fixtures/partner/shopping-prebook.error-items.json";
+import shoppingPrebookPriceDown from "../../fixtures/partner/shopping-prebook.price-down.json";
+import shoppingPrebookPriceUp from "../../fixtures/partner/shopping-prebook.price-up.json";
+import shoppingTravelersSaved from "../../fixtures/partner/shopping-travelers.saved.json";
 import errorUpstreamFailure from "../../fixtures/partner/error.upstream-failure.json";
 import imagesPage1 from "../../fixtures/partner/images.page-1.json";
 import placesDefault from "../../fixtures/partner/places.default.json";
@@ -7,8 +20,18 @@ import roomsRefundable from "../../fixtures/partner/rooms.refundable.json";
 import searchComplete from "../../fixtures/partner/search.complete.json";
 import searchEmpty from "../../fixtures/partner/search.empty.json";
 import searchStreamScript from "../../fixtures/partner/search-stream.script.json";
-import type { PartnerClient } from "./partner-client";
-import { parseWith } from "./partner-client";
+import { resolveCurrency } from "../../shared/currency";
+import type { PartnerCallContext, PartnerClient } from "./partner-client";
+import { optionEntries, parseWith } from "./partner-client";
+import {
+  PartnerCartSchema,
+  PartnerPrebookSchema,
+  SCOPE_OF_GROUP,
+  normalizeCart,
+  normalizeOptions,
+  normalizePrebook,
+  type PartnerCart,
+} from "./shopping";
 import {
   PartnerEnvelopeSchema,
   PartnerErrorObjectSchema,
@@ -26,6 +49,7 @@ import {
   type PartnerOffer,
   type PartnerProperty,
   type PartnerRoomsData,
+  type PartnerSearchData,
   type PartnerStream,
 } from "./schemas";
 import { z } from "zod";
@@ -42,6 +66,47 @@ export const FIXTURE_ETAG = '"nd-fixture-property-1"';
 export const FIXTURE_FRAME_GAP_MS = 400;
 const FIXTURE_RETRY_AFTER = "8";
 
+// The trials hotel (brief 06): one invented hotel whose offers each select a stay scenario. It appears only for this
+// destination, so every other fixture search, hotel and snapshot is unchanged.
+export const TRIALS_DESTINATION = "nd-fixture-trials";
+export const TRIALS_HOTEL_ID = "nd-h-trials";
+export const TRIALS_PLACE = { id: TRIALS_DESTINATION, code: null, type: "region", name: "The Trial Rooms" } as const;
+// Reserved offer ids nd-fixture-offer-<scenario>. Any other offer is the happy path.
+export const FIXTURE_OFFER_PREFIX = "nd-fixture-offer-";
+export const FIXTURE_SCENARIOS = [
+  "cart-price", // the cart reports a higher price
+  "prebook-up", // the prebook total rises
+  "prebook-down", // the prebook total falls
+  "slips", // prebook error_items
+  "quiet", // prebook timeout, at once
+  "busy", // prebook 429, Retry-After 8
+  "rejected", // contact 422 naming postcode
+  "cart-fails", // cart 502
+  "gone", // the cart is gone (404) on every later call
+] as const;
+export type FixtureScenario = (typeof FIXTURE_SCENARIOS)[number] | "happy";
+// The fixture cart carries its scenario in the shopping id, so every later call is stateless and deterministic.
+export const FIXTURE_CART_PREFIX = "nd-fixture-cart.";
+
+export function scenarioOfOffer(offerId: string): FixtureScenario {
+  if (!offerId.startsWith(FIXTURE_OFFER_PREFIX)) return "happy";
+  const name = offerId.slice(FIXTURE_OFFER_PREFIX.length);
+  return (FIXTURE_SCENARIOS as readonly string[]).includes(name) ? (name as FixtureScenario) : "happy";
+}
+
+export function scenarioOfShoppingId(shoppingId: string): FixtureScenario {
+  if (!shoppingId.startsWith(FIXTURE_CART_PREFIX)) return "happy";
+  const name = shoppingId.slice(FIXTURE_CART_PREFIX.length);
+  return (FIXTURE_SCENARIOS as readonly string[]).includes(name) ? (name as FixtureScenario) : "happy";
+}
+
+// A cart fixture writes its expiry as a duration from now ("+PT30M"); the fixture client resolves it on its clock.
+export function resolveExpireMarker(value: unknown, now: number): unknown {
+  if (typeof value !== "string") return value;
+  const m = /^\+PT(\d{1,4})M$/.exec(value);
+  return m ? new Date(now + Number(m[1]) * 60_000).toISOString() : value;
+}
+
 export type FixtureLoader = (name: string) => unknown;
 
 const BUNDLE: Record<string, unknown> = {
@@ -54,6 +119,19 @@ const BUNDLE: Record<string, unknown> = {
   "rooms.refundable.json": roomsRefundable,
   "error.rate-limited.json": errorRateLimited,
   "error.upstream-failure.json": errorUpstreamFailure,
+  "search.trials.json": searchTrials,
+  "rooms.trials.json": roomsTrials,
+  "shopping-cart.held.json": shoppingCartHeld,
+  "shopping-cart.price-changed.json": shoppingCartPriceChanged,
+  "options.travelers.json": optionsTravelers,
+  "options.booking-contacts.json": optionsBookingContacts,
+  "shopping-travelers.saved.json": shoppingTravelersSaved,
+  "shopping-contact.saved.json": shoppingContactSaved,
+  "shopping-contact.rejected.json": shoppingContactRejected,
+  "shopping-prebook.confirmed.json": shoppingPrebookConfirmed,
+  "shopping-prebook.price-up.json": shoppingPrebookPriceUp,
+  "shopping-prebook.price-down.json": shoppingPrebookPriceDown,
+  "shopping-prebook.error-items.json": shoppingPrebookErrorItems,
 };
 
 export const FIXTURE_NAMES: readonly string[] = Object.keys(BUNDLE);
@@ -139,7 +217,7 @@ export function encodeSseFrame(frame: ScriptFrame): Uint8Array {
 
 export function createFixtureClient(
   loader: FixtureLoader,
-  _clock: { now(): number },
+  clock: { now(): number },
   sleep: (ms: number) => Promise<void>,
 ): PartnerClient {
   function raw(name: string): unknown {
@@ -171,12 +249,52 @@ export function createFixtureClient(
   }
 
   function searchHotel(id: string): PartnerHotelResult | undefined {
-    const page = parseWith(PartnerSearchDataSchema, data("search.complete.json"));
+    const name = id === TRIALS_HOTEL_ID ? "search.trials.json" : "search.complete.json";
+    const page = parseWith(PartnerSearchDataSchema, data(name));
     for (const raw of page.results) {
       const hotel = PartnerHotelResultSchema.safeParse(raw);
       if (hotel.success && hotel.data.id === id) return hotel.data;
     }
     return undefined;
+  }
+
+  function roomsOf(searchId: string, propertyId: string): PartnerRoomsData {
+    if (searchId === EXPIRED_SEARCH_ID) return fail({ kind: "http", status: 410, searchContext: true });
+    // The trials offers keep their reserved ids, so they are served as written.
+    if (propertyId === TRIALS_HOTEL_ID) return parseWith(PartnerRoomsDataSchema, data("rooms.trials.json"));
+    const rooms = parseWith(PartnerRoomsDataSchema, data("rooms.refundable.json"));
+    const hotel = searchHotel(propertyId);
+    return hotel ? roomsFor(rooms, hotel) : rooms;
+  }
+
+  // The major-unit price the fixture rooms call quotes for an offer, so a happy cart holds exactly that price.
+  function offerPrice(searchId: string, propertyId: string, offerId: string): number | undefined {
+    try {
+      for (const raw of roomsOf(searchId, propertyId).data) {
+        const offer = PartnerOfferSchema.safeParse(raw);
+        if (offer.success && offer.data.id === offerId) return offer.data.price_info.total_amount;
+      }
+    } catch {
+      // No price to copy: the cart fixture's own amounts stand.
+    }
+    return undefined;
+  }
+
+  function scenarioOf(ctx: PartnerCallContext): FixtureScenario {
+    if (typeof ctx.shoppingId !== "string" || ctx.shoppingId.length === 0) return fail({ kind: "config" });
+    return scenarioOfShoppingId(ctx.shoppingId);
+  }
+
+  function goneIfVanished(scenario: FixtureScenario): void {
+    if (scenario === "gone") fail({ kind: "http", status: 404, partnerError: { errorId: "nd-fixture-cart-gone", httpStatus: 404 } });
+  }
+
+  function framesFor(page: PartnerSearchData): ScriptFrame[] {
+    return [
+      { event: "meta", data: { search_id: page.search_id, ...(page.currency ? { currency: page.currency } : {}) } },
+      { event: "results", data: { search_id: page.search_id, progress: 1, results: page.results } },
+      { event: "done", data: { total_count: page.results.length } },
+    ];
   }
 
   function throwIfReserved(destination: string): void {
@@ -217,18 +335,24 @@ export function createFixtureClient(
   return {
     isFixture: true,
 
-    async places() {
-      return parseWith(PartnerPlacesDataSchema, data("places.default.json"));
+    async places(q) {
+      const places = parseWith(PartnerPlacesDataSchema, data("places.default.json"));
+      // The trials destination is offered only to a query that asks for it.
+      return /trial/i.test(q) ? { ...places, places: [...places.places, { ...TRIALS_PLACE }] } : places;
     },
 
     async search(req) {
       throwIfReserved(req.location_id);
+      if (req.location_id === TRIALS_DESTINATION) return parseWith(PartnerSearchDataSchema, data("search.trials.json"));
       const name = req.location_id === EMPTY_DESTINATION ? "search.empty.json" : "search.complete.json";
       return parseWith(PartnerSearchDataSchema, data(name));
     },
 
     async searchStream(req) {
       throwIfReserved(req.location_id);
+      if (req.location_id === TRIALS_DESTINATION) {
+        return framesToStream(framesFor(parseWith(PartnerSearchDataSchema, data("search.trials.json"))));
+      }
       if (req.location_id === EMPTY_DESTINATION) {
         const page = parseWith(PartnerSearchDataSchema, data("search.empty.json"));
         return framesToStream([
@@ -256,10 +380,68 @@ export function createFixtureClient(
     },
 
     async rooms(searchId, propertyId) {
-      if (searchId === EXPIRED_SEARCH_ID) return fail({ kind: "http", status: 410, searchContext: true });
-      const rooms = parseWith(PartnerRoomsDataSchema, data("rooms.refundable.json"));
-      const hotel = searchHotel(propertyId);
-      return hotel ? roomsFor(rooms, hotel) : rooms;
+      return roomsOf(searchId, propertyId);
+    },
+
+    async openCart(propertyId, input, ctx) {
+      const scenario = scenarioOfOffer(input.offerId);
+      if (scenario === "cart-fails") errorFixture("error.upstream-failure.json");
+      const template = parseWith(
+        PartnerCartSchema,
+        data(scenario === "cart-price" ? "shopping-cart.price-changed.json" : "shopping-cart.held.json"),
+      );
+      // The cart holds what the rooms call quoted; the price-changed case moves it by the fixture's own difference.
+      const quoted = offerPrice(input.searchId, propertyId, input.offerId);
+      const price = template.product?.price_info;
+      const delta = (price?.total_amount ?? 0) - (price?.old_amount ?? price?.total_amount ?? 0);
+      const total = quoted === undefined ? price?.total_amount : Math.round((quoted + delta) * 100) / 100;
+      const cart: PartnerCart = {
+        ...template,
+        shoppingId: `${FIXTURE_CART_PREFIX}${scenario}`,
+        shopping: {
+          ...template.shopping,
+          expire_at: resolveExpireMarker(template.shopping?.expire_at, clock.now()) as string | null | undefined,
+          // A fixture cart is always in the stay currency.
+          currency_code: resolveCurrency(ctx.currency),
+        },
+        product: { price_info: { ...price, total_amount: total, old_amount: quoted ?? price?.old_amount } },
+      };
+      return normalizeCart(cart, resolveCurrency(ctx.currency));
+    },
+
+    async shoppingOptions(group, ctx) {
+      goneIfVanished(scenarioOf(ctx));
+      const name = group === "travelers" ? "options.travelers.json" : "options.booking-contacts.json";
+      return normalizeOptions(optionEntries(data(name)), SCOPE_OF_GROUP[group]);
+    },
+
+    async setTravelers(_travelers, _fields, ctx) {
+      goneIfVanished(scenarioOf(ctx));
+      data("shopping-travelers.saved.json");
+    },
+
+    async setContact(_contact, _fields, ctx) {
+      const scenario = scenarioOf(ctx);
+      goneIfVanished(scenario);
+      if (scenario === "rejected") errorFixture("shopping-contact.rejected.json");
+      data("shopping-contact.saved.json");
+    },
+
+    async prebook(ctx) {
+      const scenario = scenarioOf(ctx);
+      goneIfVanished(scenario);
+      // A timeout at once: the 30 s partner wait is not replayed.
+      if (scenario === "quiet") return fail({ kind: "timeout" });
+      if (scenario === "busy") errorFixture("error.rate-limited.json");
+      const name =
+        scenario === "slips"
+          ? "shopping-prebook.error-items.json"
+          : scenario === "prebook-up"
+            ? "shopping-prebook.price-up.json"
+            : scenario === "prebook-down"
+              ? "shopping-prebook.price-down.json"
+              : "shopping-prebook.confirmed.json";
+      return normalizePrebook(parseWith(PartnerPrebookSchema, data(name)), resolveCurrency(ctx.currency));
     },
   };
 }
