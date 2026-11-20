@@ -150,6 +150,38 @@ export function Hall({
     };
   }, []);
 
+  // How far down the page the hall starts (the app header and anything above it), so the hall fills the
+  // screen under it and the bar of Buttons is never below the fold (HALL_BLOCK in hall-geometry.ts).
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const measure = () => {
+      const top = `${Math.max(0, Math.round(root.getBoundingClientRect().top + window.scrollY))}px`;
+      if (root.style.getPropertyValue("--hall-top") !== top) root.style.setProperty("--hall-top", top);
+    };
+    // The observer watches the body (the header above the hall can change height without a window resize,
+    // as a font swap rewraps it). The hall's own height is part of the body's, so the change is made in
+    // the next frame, never inside the observer's delivery; the top does not depend on the hall's height,
+    // so it settles after one pass.
+    let frame = 0;
+    const later = () => {
+      if (frame !== 0) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        measure();
+      });
+    };
+    measure();
+    window.addEventListener("resize", later);
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(later);
+    observer?.observe(document.body);
+    return () => {
+      window.removeEventListener("resize", later);
+      observer?.disconnect();
+      if (frame !== 0) cancelAnimationFrame(frame);
+    };
+  }, []);
+
   const { creep, dip } = useCreep({
     enabled: view.scenery === "changing" && profile.travel > 0 && status === "complete" && !frozen && doors.length > 0,
     intervalMs: profile.durMs.ambient * 1.5,

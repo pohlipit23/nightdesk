@@ -113,7 +113,7 @@ describe("SearchDoor at /", () => {
     expect(button).toHaveAttribute("aria-describedby", "knock-reasons");
     const reasons = within(document.getElementById("knock-reasons") as HTMLElement).getAllByRole("listitem");
     expect(reasons.map((r) => r.textContent)).toEqual([doorCopy.reasons.chooseDestination, doorCopy.reasons.chooseDates]);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName("Night Desk Search hotels");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName("Night Desk, Search hotels");
   });
 
   it("goes from Destination to Knock by keyboard and navigates to /results with the search", async () => {
@@ -334,7 +334,7 @@ describe("SearchDoor in place", () => {
 
   it("focuses its heading, shows the count and offers Knock again and Walk the hall", async () => {
     openInPlace();
-    const heading = screen.getByRole("heading", { level: 2, name: "Night Desk Search hotels" });
+    const heading = screen.getByRole("heading", { level: 2, name: "Night Desk, Search hotels" });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByText("8 hotels found")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: doorCopy.knockAgain.name })).toBeInTheDocument();

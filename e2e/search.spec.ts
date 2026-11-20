@@ -66,6 +66,9 @@ test.describe("from the search door", () => {
 
   for (const level of ["dusk", "lights-on"] as const) {
     test(`${level}: / -> Knock -> /results -> open a hotel -> back -> in-place door`, async ({ page }) => {
+      // The whole journey with four axe passes takes about 25 s alone, close to the default 30 s when the
+      // suite runs in parallel.
+      test.setTimeout(60_000);
       const { streams } = await open(page, level);
       await page.goto("/");
       await expect(page.getByRole("heading", { level: 1, name: /search hotels/i })).toBeVisible();
