@@ -31,6 +31,11 @@ const CSS_BUDGET_BYTES = 20 * 1024;
 const assets = join(root, "assets");
 const cssFiles = existsSync(assets) ? readdirSync(assets).filter((f) => f.endsWith(".css")) : [];
 const initialCss = new Set([...html.matchAll(/<link[^>]+href="\/?assets\/([^"]+\.css)"/g)].map((m) => m[1]));
+const missingCss = [...initialCss].filter((file) => !cssFiles.includes(file));
+if (missingCss.length > 0) {
+  console.error(`index.html links CSS that is not in the build: ${missingCss.join(", ")}`);
+  process.exit(1);
+}
 let cssTotal = 0;
 for (const file of cssFiles) {
   const size = gzipSync(readFileSync(join(assets, file))).length;

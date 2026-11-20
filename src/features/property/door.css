@@ -155,6 +155,20 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
   gap: var(--nd-space-3);
 }
 
+/* The outcome region is always there (so its first words are announced) but takes no room when empty. */
+[data-slot="door-instead"] > [data-part="outcome"] {
+  display: grid;
+  gap: var(--nd-space-3);
+}
+
+[data-slot="door-instead"] > [data-part="outcome"]:empty {
+  position: absolute;
+}
+
+[data-slot="door-instead"]:has(> [data-part="outcome"]:empty:only-child) {
+  margin-block-end: calc(var(--nd-space-3) * -1);
+}
+
 [data-slot="door-check"] {
   inline-size: 100%;
   padding: var(--nd-space-4);
@@ -235,12 +249,21 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* A room group without photographs: the keys and their foot in one column. */
-[data-slot="door-panel"][data-view="none"] {
-  grid-template-columns: minmax(0, var(--nd-measure));
-  grid-template-areas:
-    "offers"
-    "foot";
+/* A room group without photographs: the keys and their foot in one column, a reading measure wide. */
+@media (width >= 48rem) {
+  [data-slot="door-panel"][data-view="none"] {
+    grid-template-columns: minmax(0, var(--nd-measure));
+    grid-template-areas:
+      "offers"
+      "foot";
+  }
+}
+
+/* A short window cannot hold the whole gallery: it scrolls with the page instead of sticking. */
+@media (height < 40rem) {
+  [data-slot="door-panel"] > [data-area="view"] {
+    position: static;
+  }
 }
 
 /* ---- Narrow (below 768 px): the keys before the photographs, the bar at the foot of the viewport ---- */

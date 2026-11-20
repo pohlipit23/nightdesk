@@ -196,6 +196,52 @@ describe("PropertyPage", () => {
     for (const option of screen.getAllByRole("option")) expect(option).toHaveAttribute("aria-selected", "false");
   });
 
+  it("treats 410 search_expired from Take this key as an expired search: keys struck, Search again takes focus", async () => {
+    const user = userEvent.setup();
+    // The Worker answers 410 when the stay's dates, party or currency differ from the signed search.
+    const { ports } = portsWith({ createStay: vi.fn(() => Promise.reject(apiError("search_expired", 410))) });
+    renderDoor(ports);
+    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    expect(await screen.findByText("The night has moved on")).toBeInTheDocument();
+    expect(screen.getByText("These prices have expired")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search again" })).toHaveFocus();
+    for (const option of screen.getAllByRole("option")) expect(option).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Take this key, reserve this room" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("sends one stay request at a time across the plates, and a late taken clears only the key that was sent", async () => {
+    const user = userEvent.setup();
+    const stay = deferred<{ stayId: string }>();
+    const createStay = vi.fn(() => stay.promise);
+    const { ports, api } = portsWith({ createStay });
+    renderDoor(ports);
+    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    // Another plate's bar while the first request runs: held, no second request.
+    await user.click(screen.getByRole("tab", { name: /^Attic Single/ }));
+    const attic = screen.getByRole("option", { name: /USD\s520\stotal/ });
+    await user.click(attic);
+    await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    expect(createStay).toHaveBeenCalledTimes(1);
+    await act(async () => stay.reject(apiError("offer_unavailable", 409)));
+    expect(await screen.findByText("That key has just been taken")).toBeInTheDocument();
+    expect(api.getRooms).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("option", { name: /USD\s520\stotal/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("does not leave for the ledger when the guest stepped away before the stay answered", async () => {
+    const user = userEvent.setup();
+    const stay = deferred<{ stayId: string }>();
+    const { ports } = portsWith({ createStay: vi.fn(() => stay.promise) });
+    const view = renderDoor(ports);
+    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    view.unmount();
+    await act(async () => stay.resolve({ stayId: "late" }));
+    expect(screen.queryByText("Ledger late")).toBeNull();
+  });
+
   it("keeps the key and says when a hold lapses on too_many_stays", async () => {
     const user = userEvent.setup();
     const error = new ApiClientError({ code: "too_many_stays", message: "x", correlationId: "t", retryAfter: 600 } as never, 429);

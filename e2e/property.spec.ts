@@ -262,6 +262,27 @@ for (const level of ["dusk", "lights-on"] as const) {
   });
 }
 
+test("phone: the reserve bar stays at the foot of the viewport while the panel runs on below", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "dusk");
+  await openDoor(page);
+  await expect(keys(page).first()).toBeVisible();
+  const panelBottom = await page.locator('[data-slot="door-panel"][data-kind="room"]').first().evaluate((el) => el.getBoundingClientRect().bottom);
+  expect(panelBottom).toBeGreaterThan(844);
+  const bar = await reserveButton(page).boundingBox();
+  expect(bar).not.toBeNull();
+  expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBeLessThanOrEqual(844);
+  // The rates come before the photographs on a phone, in the DOM as on screen.
+  const order = await page.evaluate(() => {
+    const panel = document.querySelector('[data-slot="door-panel"][data-kind="room"]');
+    const rates = panel?.querySelector('[data-area="offers"]');
+    const view = panel?.querySelector('[data-area="view"]');
+    return rates && view ? rates.compareDocumentPosition(view) & Node.DOCUMENT_POSITION_FOLLOWING : -1;
+  });
+  expect(order).toBeGreaterThan(0);
+});
+
 test.describe("unhappy paths", () => {
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -335,6 +356,23 @@ test.describe("unhappy paths", () => {
     expect(await axe(page)).toEqual([]);
   });
 
+  test("410 search_expired on Take this key (criteria differ from the signed search): The night has moved on", async ({ page }) => {
+    await open(page, "dusk");
+    await page.route("**/api/stays", (route) =>
+      route.request().method() === "POST"
+        ? route.fulfill({ status: 410, contentType: "application/json", body: errorBody("search_expired") })
+        : route.fallback(),
+    );
+    await openDoor(page);
+    await bookable(page).first().click();
+    await reserveButton(page).click();
+    await expect(page.getByText("The night has moved on")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Search again" })).toBeFocused();
+    await expect(reserveButton(page)).toHaveAttribute("aria-disabled", "true");
+    await expect(page).toHaveURL(/\/hotel\//);
+    expect(await axe(page)).toEqual([]);
+  });
+
   test("content 404: No such door on this floor", async ({ page }) => {
     await open(page, "dusk");
     await page.goto(`/hotel/nd-fixture-404?${QUERY}`);
@@ -357,7 +395,8 @@ test.describe("unhappy paths", () => {
     // The new search lives in page memory: never in the URL, and no navigation state claims the hall.
     expect(page.url()).not.toMatch(/[?&](sid|st)=/);
     const nav = await page.evaluate(() => (window.history.state as { usr?: unknown } | null)?.usr ?? null);
-    expect(nav).toBeNull();
+    expect(nav).not.toHaveProperty("searchId");
+    expect(nav).not.toHaveProperty("v");
     // Back goes to results with the search, since the page was not reached from the hall.
     await page.getByRole("button", { name: "Back to the hall, back to results" }).click();
     await page.waitForURL(/\/results\?/);
