@@ -22,10 +22,15 @@ export function previousDoor(doors: readonly Door[], current: number): number | 
   return inHall(doors, current) && inHall(doors, current - 1) ? current - 1 : null;
 }
 
-/** The doors drawn around `current`: from DOORS_BEHIND behind to DOORS_AHEAD ahead (R04.11.16). */
-export function visibleDoors(doors: readonly Door[], current: number): Door[] {
+/**
+ * The doors drawn around `current`: from DOORS_BEHIND behind to `ahead` ahead, at most DOORS_AHEAD
+ * (R04.11.16). At Witching Hour the hall passes fewer, so no door stands beyond the figure (P04.18).
+ */
+export function visibleDoors(doors: readonly Door[], current: number, ahead: number = DOORS_AHEAD): Door[] {
   if (!inHall(doors, current)) return [];
-  return doors.slice(Math.max(0, current - DOORS_BEHIND), Math.min(doors.length, current + DOORS_AHEAD + 1));
+  // A reach that is not a number draws no doors ahead, but keeps the current door and the one behind (P04.11).
+  const reach = Number.isNaN(ahead) ? 0 : Math.max(0, Math.min(DOORS_AHEAD, Math.floor(ahead)));
+  return doors.slice(Math.max(0, current - DOORS_BEHIND), Math.min(doors.length, current + reach + 1));
 }
 
 /**

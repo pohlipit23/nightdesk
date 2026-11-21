@@ -63,6 +63,19 @@ describe("shell", () => {
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveFocus();
   });
 
+  // Amended 2026-11-21 (owner UAT, R02.3.11): the page stylesheets read the scenery flag from <main>.
+  it("mirrors the scenery flag on main as the dial moves, without a reload", async () => {
+    await open("/nowhere");
+    await screen.findByRole("link", { name: "Back to the front desk" });
+    const main = document.querySelector('[data-shell="main"]') as HTMLElement;
+    await userEvent.click(screen.getByRole("radio", { name: "Witching Hour" }));
+    expect(main).toHaveAttribute("data-scenery", "changing");
+    await userEvent.click(screen.getByRole("radio", { name: "Lights On" }));
+    expect(main).toHaveAttribute("data-scenery", "none");
+    await userEvent.click(screen.getByRole("radio", { name: "Dusk" }));
+    expect(main).toHaveAttribute("data-scenery", "still");
+  });
+
   it("shows the error boundary page instead of a blank screen", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const Boom = () => {

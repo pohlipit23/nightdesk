@@ -212,3 +212,11 @@ Conventions that apply to every task:
 - [x] F8. Token lint gaps: scan test files and fixtures where possible, catch multi-line declarations, scan `.jsx`, and stop flagging HTML entities as hex. _Requirements: R02.9_
 - [x] F9. Let `DialogContent` omit its built-in Close button when the caller supplies one. _Requirements: R02.7_
 - [x] F10. Add a currency to the gallery toast "The total is now 412." _Requirements: R02.7.1_
+
+
+## Amendment 2026-11-21 (owner UAT, D11): Witching Hour differs from Dusk on the hall and every page
+
+- [x] A1. Amend the steering levels table, R02.3.11, R02.3.12 and the Design table before building. _Requirements: R02.3.5, R02.3.11, R02.3.12_
+- [x] A2. Mirror the scenery flag as `data-scenery` on the Shell's `<main>`; put the page touches in `src/app/witching-hour.css` (stay scene and room door glow, stay plate, aged and scratched sheets, scorched notices, the hall's deeper vignette) and the deeper photo grade beside the photographs. _Requirements: R02.3.8, R02.3.11, R02.3.12_
+- [x] A3. Hall (spec 04, amended the same day): the figure's head start, the creep reachable from the first door, the fog and the drawn doors stopping at the figure, the lit eyes and the dying lamp. _Requirements: R02.3.11, R02.3.6_
+- [x] A4. Unit tests (figure depth at door 0, drawn doors and fog, the Shell's flag) and an e2e spec (`e2e/witching-hour.spec.ts`) for each page at Dusk, Witching Hour and Witching Hour with reduced motion, and for a dial change without a reload. _Requirements: R02.3.11, R02.3.12_

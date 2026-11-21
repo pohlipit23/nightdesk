@@ -49,7 +49,11 @@
   filter: var(--nd-photo-grade);
   opacity: var(--nd-opacity-struck);
   rotate: 14deg;
-  transition: opacity var(--nd-dur-2) var(--nd-ease-out);
+  /* The grade changes slowly when the dial moves (Witching Hour deepens it: src/app/witching-hour.css); at once
+     under reduced motion and at Lights On, where --nd-motion-travel is 0. */
+  transition:
+    opacity var(--nd-dur-2) var(--nd-ease-out),
+    filter calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) var(--nd-ease-in-out);
 }
 
 [data-slot="photo-viewer"] [data-part="thumb"][aria-pressed="true"] :is(img, [data-part="thumb-empty"]) {
@@ -136,6 +140,9 @@
   block-size: 100%;
   object-fit: cover;
   filter: var(--nd-photo-grade);
+  /* The grade changes slowly when the dial moves (Witching Hour deepens it: src/app/witching-hour.css); at once
+     under reduced motion and at Lights On, where --nd-motion-travel is 0. */
+  transition: filter calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) var(--nd-ease-in-out);
 }
 
 /* A photograph arriving: it drops in from a little above (no travel at Lights On or reduced motion). */

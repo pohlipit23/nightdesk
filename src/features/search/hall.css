@@ -599,8 +599,10 @@
   transition: transform var(--nd-dur-walk) var(--nd-ease-walk);
 }
 
-/* The figure moves smoothly only while the light is down; on a walk it takes its new place at once. */
-[data-slot="hall"][data-creeping] [data-part="figure"] {
+/* The figure moves smoothly only while the light is down; on a walk it takes its new place at once. The fog
+   and the dying lamp, which stand by it at Witching Hour, move with it. */
+/* More specific than a cut (a restored search stays cut until the first walk), so a creep still glides. */
+[data-slot="hall"][data-creeping] [data-part="view"] :is([data-part="figure"], [data-part="dying-lamp"]) {
   transition: transform var(--nd-dur-walk) var(--nd-ease-walk);
 }
 
@@ -630,8 +632,115 @@
   opacity: var(--figure-eyes);
 }
 
+/* A soft glint round each eye, so two points of light read down the hall (amended 2026-11-21, owner UAT). */
+[data-slot="hall"] [data-part="figure-glint"] {
+  fill: var(--nd-bone);
+  opacity: calc(var(--figure-eyes) * 0.3);
+}
+
+/* ---- Witching Hour: the lamp that dies (amended 2026-11-21, owner UAT) ---- */
+
+/* A bare bulb on a long cord just before the figure. It has no shade and its own failing colour, so it never
+   reads as a door's Lamp, and it hangs beyond the last drawn door, so it never stands for a found door. It
+   fades out once, over --nd-dur-ambient after half of that: one slow fall to dark, never a flicker and never
+   relit (R02.3.6). Under reduced motion --nd-ambient-state holds it before it starts: lit, and still. */
+[data-slot="hall"] [data-part="dying-lamp"] {
+  position: absolute;
+  inset-inline-start: calc(var(--hall-lamp-w) / -2);
+  inset-block-start: var(--hall-lamp-y);
+  inline-size: var(--hall-lamp-w);
+  block-size: calc(var(--hall-lamp-cord) * 2 + var(--nd-space-5));
+  transform: translateZ(calc(var(--lamp-at) * var(--hall-seg) * -1));
+  pointer-events: none;
+  background: linear-gradient(var(--nd-ground), var(--nd-ground)) 50% 0 / var(--nd-focus-width) calc(var(--hall-lamp-cord) * 2) no-repeat;
+}
+
+[data-slot="hall"] [data-part="dying-bulb"] {
+  position: absolute;
+  inset-inline-start: calc(50% - var(--nd-space-5) / 2);
+  inset-block-start: calc(var(--hall-lamp-cord) * 2);
+  inline-size: var(--nd-space-5);
+  block-size: var(--nd-space-5);
+  border-radius: var(--nd-radius-pill);
+  background: var(--nd-ground-raised);
+}
+
+[data-slot="hall"] [data-part="dying-bulb"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(
+    circle at 50% 40%,
+    var(--nd-lamp-core) 0 12%,
+    var(--nd-lamp-dying) 42%,
+    color-mix(in srgb, var(--nd-lamp-dying) 40%, transparent) 72%,
+    transparent
+  );
+}
+
+[data-slot="hall"] [data-part="dying-lamp"]::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc((var(--hall-lamp-w) - var(--hall-glow)) / 2);
+  inset-block-start: calc(var(--hall-lamp-cord) * 2 + var(--nd-space-5) / 2 - var(--hall-glow) / 2);
+  inline-size: var(--hall-glow);
+  block-size: var(--hall-glow);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--nd-lamp-dying) 55%, transparent) 0 8%,
+    color-mix(in srgb, var(--nd-lamp-dying) 18%, transparent) 30%,
+    transparent 60%
+  );
+}
+
+[data-slot="hall"] [data-part="dying-bulb"]::before,
+[data-slot="hall"] [data-part="dying-lamp"]::after {
+  animation-name: hall-lamp-dies;
+  animation-duration: var(--nd-dur-ambient);
+  animation-delay: calc(var(--nd-dur-ambient) / 2);
+  animation-timing-function: var(--nd-ease-in-out);
+  animation-fill-mode: both;
+  animation-play-state: var(--nd-ambient-state);
+}
+
+[data-doc="hidden"] [data-slot="hall"] [data-part="dying-bulb"]::before,
+[data-doc="hidden"] [data-slot="hall"] [data-part="dying-lamp"]::after {
+  animation-play-state: paused;
+}
+
+/* Under reduced motion it is lit and still, also when reduced motion is switched on after it has died. */
+[data-slot="hall"] [data-part="dying-lamp"][data-still] [data-part="dying-bulb"]::before,
+[data-slot="hall"] [data-part="dying-lamp"][data-still]::after {
+  animation-name: none;
+}
+
+/* At Witching Hour the fog stands just behind the figure, so on a walk it takes its new place at once, as the
+   figure, its lamp and the drawn doors do: only the eye moves, past scenery already in its final place, so
+   the fog never passes in front of the figure and no door is ever drawn behind it. Under the dip of a creep
+   the three move together. */
+[data-slot="hall"] [data-scenery="changing"] [data-part="fog"] {
+  transition: none;
+}
+
+[data-slot="hall"][data-creeping] [data-part="view"] [data-scenery="changing"] [data-part="fog"] {
+  transition: transform var(--nd-dur-walk) var(--nd-ease-walk);
+}
+
+@keyframes hall-lamp-dies {
+  from {
+    opacity: 1;
+  }
+  45% {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 /* A restore, or a hall with no doors: no walk is replayed (R04.12.7, R04.11.14). */
-[data-slot="hall"][data-cut] :is([data-part="track"], [data-part="fog"], [data-part="figure"]) {
+[data-slot="hall"][data-cut] :is([data-part="track"], [data-part="fog"], [data-part="figure"], [data-part="dying-lamp"]) {
   transition: none;
 }
 
