@@ -368,6 +368,20 @@ describe("SearchDoor in place", () => {
     expect(screen.queryByRole("combobox", { name: named(doorCopy.destination) })).toBeNull();
   });
 
+  it("closes only the calendar opened by focusing Check-in on Escape, then walks back (R04.2.8, R04.10.4)", async () => {
+    const user = userEvent.setup();
+    const spies = openInPlace("stay-dates");
+    const picker = () => document.querySelector('[data-part="picker"]') as HTMLElement;
+    await waitFor(() => expect(screen.getByRole("textbox", { name: doorCopy.stayDates.checkIn })).toHaveFocus());
+    await waitFor(() => expect(picker()).toHaveAttribute("data-open"));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(picker()).not.toHaveAttribute("data-open"));
+    expect(spies.onWalkTheHall).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: doorCopy.stayDates.checkIn })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(spies.onWalkTheHall).toHaveBeenCalledTimes(1);
+  });
+
   it("walks back on Escape when focus has fallen to the page body", async () => {
     const spies = openInPlace();
     (document.activeElement as HTMLElement | null)?.blur();

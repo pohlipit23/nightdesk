@@ -118,6 +118,52 @@ test.describe("from the search door", () => {
   }
 });
 
+test.describe("stay dates", () => {
+  test.use({ locale: "en-GB" });
+
+  test("dusk: focusing a date input opens the calendar, focus stays in it and typing works (R04.2.8)", async ({ page }) => {
+    await open(page, "dusk");
+    await page.goto("/");
+    const checkIn = page.getByRole("textbox", { name: "Check-in" });
+    const checkOut = page.getByRole("textbox", { name: "Check-out" });
+    const calendar = page.getByRole("dialog", { name: "Choose dates" });
+    await checkIn.click();
+    await expect(calendar).toBeVisible();
+    await expect(checkIn).toBeFocused();
+    // Escape closes it and it stays closed; a click opens it again.
+    await page.keyboard.press("Escape");
+    await expect(calendar).toBeHidden();
+    await expect(checkIn).toBeFocused();
+    await checkIn.click();
+    await expect(calendar).toBeVisible();
+    await page.keyboard.type(typed(20));
+    await expect(checkIn).toHaveValue(typed(20));
+    await page.keyboard.press("Tab");
+    await expect(checkOut).toBeFocused();
+    await expect(calendar).toBeVisible();
+    await page.keyboard.type(typed(23));
+    await page.keyboard.press("Enter");
+    // The range finished by typing closes the calendar.
+    await expect(calendar).toBeHidden();
+    await expect(page.getByText("3 nights")).toBeVisible();
+  });
+
+  test("dusk, narrow: the open calendar does not cover Check-out (R04.2.8)", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "dusk");
+    await page.goto("/");
+    await page.getByRole("textbox", { name: "Check-in" }).click();
+    const calendar = page.getByRole("dialog", { name: "Choose dates" });
+    await expect(calendar).toBeVisible();
+    const out = await page.getByRole("textbox", { name: "Check-out" }).boundingBox();
+    const box = await calendar.boundingBox();
+    expect(out && box).toBeTruthy();
+    if (!out || !box) return;
+    const overlaps = out.x < box.x + box.width && box.x < out.x + out.width && out.y < box.y + box.height && box.y < out.y + out.height;
+    expect(overlaps).toBe(false);
+  });
+});
+
 for (const level of FRIGHT_LEVELS) {
   test(`${level}: results, open door 3 from the list, hand off to /hotel/:id and come back`, async ({ page }) => {
     const { streams } = await open(page, level);

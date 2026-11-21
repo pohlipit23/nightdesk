@@ -1,9 +1,17 @@
 // Stay dates (Requirement 2): one Date Picker range for check-in and check-out, the night count in plain
-// type, and each chosen day and month raked above its input (R04.2.6).
-import { useEffect } from "react";
-import type { Ref } from "react";
+// type, and each chosen day and month raked above its input (R04.2.6). Focus or a click on either input
+// opens the calendar with focus left in the input, so the guest can type or pick (R04.2.8).
+import { useEffect, useRef, useState } from "react";
+import type { FocusEvent, KeyboardEvent, Ref, RefObject } from "react";
 import { MAX_NIGHTS } from "../../../shared/search-request-rules";
-import { DatePicker, DatePickerContent, DatePickerInput, DatePickerTrigger } from "../../components/date-picker";
+import {
+  createDatePickerController,
+  DatePicker,
+  DatePickerContent,
+  DatePickerInput,
+  DatePickerTrigger,
+  openDatePickerKeepingFocus,
+} from "../../components/date-picker";
 import { mark } from "../../theme/tokens";
 import { doorCopy, nightsText, stayDatesError } from "./copy";
 import { CostumeLabel } from "./costume-label";
@@ -18,6 +26,8 @@ const ECHO = Number.parseFloat(mark["--nd-mark-1"]);
 /** A stay of 1 to 30 nights: the Date Picker counts both ends (R04.2.2). */
 export const MIN_RANGE_DAYS = 2;
 export const MAX_RANGE_DAYS = MAX_NIGHTS + 1;
+/** The calendar's anchor: this field's picker. One search door is on the page at a time. */
+const PICKER_ANCHOR = '[data-field="stay-dates"] [data-part="picker"]';
 
 export interface StayDatesFieldProps {
   range: [string, string] | null;
@@ -35,21 +45,98 @@ function InvalidReport({ invalid, onChange }: { invalid: boolean; onChange: (inv
   return null;
 }
 
+/**
+ * Opens the calendar on focus or a click of a date input, keeping focus in the input (R04.2.8). Escape, a
+ * picked end date, an outside press and focus leaving the field (Tab or Shift+Tab out) close it as the SDK
+ * does; the SDK's focus-out rule treats this field's own inputs as outside, so a move between them is kept.
+ */
+function useOpenOnFocus(field: RefObject<HTMLElement | null>) {
+  const [controller] = useState(createDatePickerController);
+  // Set by every close and spent by the next focus of a date input, so focus the popup hands back to an
+  // input after closing (the SDK's own Alt+Down open returns there) never reopens it. Cleared as soon as
+  // focus moves anywhere else, so it never swallows a later, deliberate focus.
+  const skipFocus = useRef(false);
+
+  const ownInput = (target: EventTarget | null | undefined): boolean =>
+    target instanceof Element &&
+    target.closest('[data-slot="date-picker-input"]') !== null &&
+    field.current?.contains(target) === true;
+
+  const open = () => {
+    if (!controller.isOpen()) openDatePickerKeepingFocus(controller);
+  };
+
+  return {
+    controller,
+    onOpenChange: (next: boolean, details: { reason: string; event?: Event; cancel: () => void }) => {
+      if (next) return;
+      // A press on, or focus moving to, one of this field's inputs is not outside the field: keep the calendar
+      // open instead of closing it (and opening it again on the click or focus).
+      if ((details.reason === "outside-press" || details.reason === "focus-out") && ownInput(details.event?.target)) {
+        details.cancel();
+        return;
+      }
+      // Focus that went elsewhere (another field, another window) is never handed back to an input.
+      skipFocus.current = !["focus-out", "outside-press", "window-blur"].includes(details.reason);
+    },
+    // On the picker root: React's focus events bubble, so these see the inputs, the trigger and the calendar.
+    onFocus: (event: FocusEvent<HTMLElement>) => {
+      if (!ownInput(event.target)) {
+        skipFocus.current = false;
+        return;
+      }
+      if (skipFocus.current) {
+        skipFocus.current = false;
+        return;
+      }
+      open();
+    },
+    onBlur: (event: FocusEvent<HTMLElement>) => {
+      const next = event.relatedTarget;
+      const leaving = !(next instanceof Node && event.currentTarget.contains(next));
+      if (leaving || ownInput(event.target)) skipFocus.current = false;
+    },
+    onClick: (event: { target: EventTarget }) => {
+      if (ownInput(event.target)) open();
+    },
+    onKeyDown: (event: KeyboardEvent<HTMLElement>) => {
+      // Alt+Down in an input moves into the open calendar; when it is closed the SDK's own Alt+Down opens it.
+      if (event.key === "ArrowDown" && event.altKey && ownInput(event.target) && controller.isOpen()) {
+        event.preventDefault();
+        controller.focus();
+      }
+    },
+  };
+}
+
 export function StayDatesField({ range, showError, today, onRangeChange, onInvalidChange, checkInRef }: StayDatesFieldProps) {
   const wide = useWide();
   const nights = range ? nightsBetween(range[0], range[1]) : Number.NaN;
   const describedBy = showError ? "stay-error" : undefined;
+  const fieldRef = useRef<HTMLDivElement>(null);
+  const { controller, onOpenChange, onFocus, onBlur, onClick, onKeyDown } = useOpenOnFocus(fieldRef);
   return (
-    <div data-part="cell" data-field="stay-dates">
+    <div data-part="cell" data-field="stay-dates" ref={fieldRef}>
       <CostumeLabel costume={copy.costume} plain={copy.label} as={(children) => <span id="stay-label">{children}</span>} />
       <DatePicker
         mode="range"
         role="group"
         aria-labelledby="stay-label"
         data-part="picker"
+        controller={controller}
+        onOpenChange={onOpenChange}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        onClick={onClick}
+        onKeyDown={onKeyDown}
         locale="en-GB"
         value={range}
-        onValueChange={(value) => onRangeChange(Array.isArray(value) ? [value[0], value[1]] : null)}
+        onValueChange={(value, details) => {
+          onRangeChange(Array.isArray(value) ? [value[0], value[1]] : null);
+          // A range finished by typing closes the calendar, as a picked end date does, so it does not stay
+          // over the rest of the door. After the SDK's own commit, not in the middle of it.
+          if (Array.isArray(value) && details.reason === "input-commit") queueMicrotask(() => controller.close());
+        }}
         min={today}
         max={addDays(today, BOOKING_HORIZON_DAYS)}
         today={today}
@@ -71,7 +158,9 @@ export function StayDatesField({ range, showError, today, onRangeChange, onInval
               <DatePickerInput end aria-label={copy.checkOut} placeholder={copy.checkOut} aria-describedby={describedBy} />
               <DatePickerTrigger />
             </div>
-            <DatePickerContent />
+            {/* Below the whole field, not the Check-in input: on a narrow screen Check-out sits under Check-in,
+                and a calendar opened on focus must not cover the input the guest goes to next. */}
+            <DatePickerContent anchor={PICKER_ANCHOR} />
           </>
         )}
       </DatePicker>
