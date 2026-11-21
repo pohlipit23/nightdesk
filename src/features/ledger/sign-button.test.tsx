@@ -1,9 +1,12 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SignButton } from "./sign-button";
 import type { SignButtonProps } from "./sign-button";
 import { SIGN_HOLD_MS } from "./sign-gate";
+import { color } from "../../theme/tokens";
 
 vi.mock("../../sound/use-sound", () => ({ useSound: () => ({ play: vi.fn() }) }));
 
@@ -208,6 +211,161 @@ describe("SignButton, one path for every signature (R07.8.4, R07.8.5)", () => {
     expect(onSign).not.toHaveBeenCalled();
   });
 });
+describe("SignButton, a release that waited in the queue (R07.8.4)", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+  afterEach(() => vi.useRealTimers());
+
+  /** A pointer event stamped as the browser stamps it, `ago` ms before now on the performance clock. */
+  const stamped = (type: "pointerUp" | "pointerDown", target: Element, ago: number, init: object) => {
+    const event = createEvent[type](target, init);
+    Object.defineProperty(event, "timeStamp", { value: performance.now() - ago });
+    fireEvent(target, event);
+  };
+
+  it("signs nothing for an early release that the main thread delivered after the deadline", () => {
+    const clock = { t: 0 };
+    const onSign = vi.fn(async () => true);
+    render(<SignButton onSign={onSign} pending={false} held={false} hold playThumb={vi.fn()} now={() => clock.t} />);
+    const button = screen.getByRole("button", { name: /^Sign/ });
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 1 });
+    // The guest let go at 880 ms; the handler runs at 905 ms, 25 ms later, with no timer yet fired.
+    clock.t = SIGN_HOLD_MS + 5;
+    stamped("pointerUp", button, 25, { pointerId: 1 });
+    expect(onSign).not.toHaveBeenCalled();
+    expect(button).not.toHaveAttribute("data-holding");
+    act(() => void vi.advanceTimersByTime(SIGN_HOLD_MS * 2));
+    expect(onSign).not.toHaveBeenCalled();
+  });
+
+  it("still signs a release that really came after the deadline, however late it was handled", () => {
+    const clock = { t: 0 };
+    const onSign = vi.fn(async () => true);
+    render(<SignButton onSign={onSign} pending={false} held={false} hold playThumb={vi.fn()} now={() => clock.t} />);
+    const button = screen.getByRole("button", { name: /^Sign/ });
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 1 });
+    clock.t = SIGN_HOLD_MS + 40;
+    stamped("pointerUp", button, 10, { pointerId: 1 });
+    expect(onSign).toHaveBeenCalledTimes(1);
+  });
+
+  it("dates the press by when it happened too, so a press handled late does not look longer than it was", () => {
+    const clock = { t: 100 };
+    const onSign = vi.fn(async () => true);
+    render(<SignButton onSign={onSign} pending={false} held={false} hold playThumb={vi.fn()} now={() => clock.t} />);
+    const button = screen.getByRole("button", { name: /^Sign/ });
+    // The press began 30 ms before its handler ran (at 100 ms on the injected clock): it began at 70 ms.
+    stamped("pointerDown", button, 30, { pointerType: "touch", button: 0, pointerId: 1 });
+    clock.t = 70 + SIGN_HOLD_MS - 5;
+    fireEvent.pointerUp(button, { pointerId: 1 });
+    expect(onSign).not.toHaveBeenCalled();
+  });
+});
+
+describe("SignButton, a click from a dropped hold (R07.8.8)", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+  afterEach(() => vi.useRealTimers());
+
+  const reduce = (utils: ReturnType<typeof setup>) =>
+    utils.rerender(<SignButton onSign={utils.onSign} pending={false} held={false} hold={false} playThumb={utils.playThumb} now={() => 300} />);
+
+  it("signs nothing when reduced motion switches on mid-hold and the guest releases over Sign", () => {
+    const utils = setup();
+    fireEvent.pointerDown(utils.button, { pointerType: "touch", button: 0, pointerId: 1 });
+    utils.wait(300);
+    reduce(utils);
+    fireEvent.pointerUp(utils.button, { pointerId: 1 });
+    fireEvent.click(utils.button, { detail: 1 });
+    expect(utils.onSign).not.toHaveBeenCalled();
+    utils.wait(SIGN_HOLD_MS * 2);
+    expect(utils.onSign).not.toHaveBeenCalled();
+  });
+
+  it("signs a fresh press at reduced motion afterwards, even when the dropped hold's click never came", () => {
+    const utils = setup();
+    fireEvent.pointerDown(utils.button, { pointerType: "touch", button: 0, pointerId: 1 });
+    utils.wait(300);
+    reduce(utils);
+    // The guest slid off: no click came, so the flag is still set until the next press.
+    fireEvent.pointerUp(utils.button, { pointerId: 1 });
+    expect(utils.onSign).not.toHaveBeenCalled();
+    fireEvent.pointerDown(utils.button, { pointerType: "touch", button: 0, pointerId: 2 });
+    fireEvent.pointerUp(utils.button, { pointerId: 2 });
+    fireEvent.click(utils.button, { detail: 1 });
+    expect(utils.onSign).toHaveBeenCalledTimes(1);
+  });
+
+  it("signs by key at once after a dropped hold, and the next pointer click after the dropped one signs", async () => {
+    const utils = setup();
+    fireEvent.pointerDown(utils.button, { pointerType: "touch", button: 0, pointerId: 1 });
+    utils.wait(300);
+    reduce(utils);
+    fireEvent.click(utils.button, { detail: 0 });
+    expect(utils.onSign).toHaveBeenCalledTimes(1);
+    await act(async () => undefined);
+    fireEvent.click(utils.button, { detail: 1 });
+    expect(utils.onSign).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(utils.button, { pointerType: "mouse", button: 0, pointerId: 3 });
+    fireEvent.click(utils.button, { detail: 1 });
+    expect(utils.onSign).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not suppress a plain reduced motion tap that was never a hold", () => {
+    const utils = setup({ hold: false });
+    fireEvent.pointerDown(utils.button, { pointerType: "touch", button: 0, pointerId: 1 });
+    fireEvent.pointerUp(utils.button, { pointerId: 1 });
+    fireEvent.click(utils.button, { detail: 1 });
+    expect(utils.onSign).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the fill's contrast (R07.8.11)", () => {
+  type Rgb = [number, number, number];
+  const parse = (hex: string): Rgb => {
+    const n = Number.parseInt(hex.slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  };
+  const luminance = ([r, g, b]: Rgb) => {
+    const lin = (v: number) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  };
+  const contrast = (a: Rgb, b: Rgb) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const mix = (a: Rgb, b: Rgb, share: number): Rgb => a.map((v, i) => v * (1 - share) + (b[i] as number) * share) as Rgb;
+  const blood = parse(color["--nd-blood"]);
+  const hover = mix(blood, parse(color["--nd-lamp"]), 0.16);
+  const css = readFileSync(join(process.cwd(), "src/features/ledger/sign.css"), "utf8");
+
+  it("sits each stroke of the fill on a bone edge: a second path per stroke, and a stylesheet rule for it", () => {
+    const { button } = setup();
+    const fill = button.querySelector('[data-part="sign-fill"]') as SVGElement;
+    const paths = [...fill.querySelectorAll("path")];
+    expect(paths).toHaveLength(8);
+    paths.forEach((path, i) => expect(path.hasAttribute("data-edge")).toBe(i % 2 === 0));
+    // The edge is under its stroke: the same path d, first in paint order.
+    paths.forEach((path, i) => {
+      if (i % 2 === 0) expect(path.getAttribute("d")).toBe(paths[i + 1]?.getAttribute("d"));
+    });
+    expect(button.querySelector('[data-part="sign-thumb"] [data-edge]')).toBeNull();
+    expect(css).toMatch(/\[data-part="sign-fill"\] path\[data-edge\] \{[^}]*stroke: var\(--nd-bone\);[^}]*\}/);
+    const edge = Number(/path\[data-edge\] \{[^}]*stroke-width: ([\d.]+);/.exec(css)?.[1]);
+    const wet = Number(/\[data-part="sign-fill"\] \{[^}]*stroke-width: ([\d.]+);/.exec(css)?.[1]);
+    expect(edge).toBeGreaterThan(wet);
+  });
+
+  it.each([
+    ["resting", blood],
+    ["hovered", hover],
+  ])("keeps the progress at least 3:1 against the button %s, edge against the button and blood against the edge", (_state, background) => {
+    const bone = parse(color["--nd-bone"]);
+    expect(contrast(bone, background)).toBeGreaterThanOrEqual(3);
+    expect(contrast(bone, parse(color["--nd-blood-wet"]))).toBeGreaterThanOrEqual(3);
+    // Without the edge the wet blood alone would not read on the button: the reason for it.
+    expect(contrast(parse(color["--nd-blood-wet"]), background)).toBeLessThan(3);
+  });
+});
+
 describe("SignButton, by key and by assistive technology (R07.8.5)", () => {
   it("signs at once on Enter and on Space, with no hold", async () => {
     const { button, onSign, playThumb } = setup();

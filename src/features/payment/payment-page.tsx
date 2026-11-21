@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { usePageTurn } from "../../components/blood/page-turn";
+import { coverAllowedNow, usePageTurn } from "../../components/blood/page-turn";
 import ClosetBreakdown from "../../components/closet-breakdown";
 import CurseClause from "../../components/curse-clause";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
@@ -85,7 +85,9 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
   const { presentation } = useFrightView();
   const { turn } = usePageTurn();
   // `pay` awaits the provider, so the `turn` it closed over can be stale by then: the guest may have chosen reduced
-  // motion or Lights On while the start was on its way. The turn is read again when it begins.
+  // motion or Lights On while the start was on its way. The latest `turn` is read when the start arrives, and the fright
+  // store itself is asked then too (coverAllowedNow), because the latest render may not have seen a change made in the
+  // same tick as the resolution.
   const latestTurn = useRef(turn);
   useEffect(() => {
     latestTurn.current = turn;
@@ -126,11 +128,11 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
     try {
       const start = await provider.begin(pressed);
       if (!mayPay(pressed)) return;
-      // Hands on the glass are wired where the provider moves the guest on to the confirmation (R07.9.6): a hand-off that
-      // stays in the app (a client-side route change) plays them, under the motion preference as it is now. A hosted
-      // checkout leaves by a full page load, which no in-memory turn survives, so that hand-off is only followed (and
-      // the confirmation, on the guest's return, is a page of its own). Nothing followed shows the note.
-      const covered = staysInApp(start);
+      // Hands on the glass at the hand-off (R07.9.6): a hand-off that stays in the app (a client-side route change) plays
+      // them, under the motion preference as it is now. A hosted checkout leaves by a full page load, which no in-memory
+      // turn survives, so that hand-off is only followed: in phase 1 the step to the confirmation is a cut, and in phase 2
+      // the confirmation route plays the turn itself on a verified return. Nothing followed shows the note.
+      const covered = staysInApp(start) && coverAllowedNow();
       const followed = covered ? latestTurn.current(() => handoff(start), (done) => done) : handoff(start);
       if (!followed) setPayFailed(true);
     } catch {

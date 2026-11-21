@@ -572,6 +572,41 @@ describe("signed in blood (R07.8, R07.9)", () => {
       off();
     });
 
+    it("reads the motion preference again when the prebook answers: Lights On chosen while it was pending means no cover", async () => {
+      await lampTo("witching-hour");
+      const off = pageTurns.mount();
+      const apply = vi.fn();
+      const view = savedView();
+      const late = deferredPrebook();
+      mountLedger(fakeApi({ prebook: late.prebook as never }), fakeGate(view, { apply }));
+      await screen.findByRole("group", { name: /^Lead guest/ });
+      await pressContinue();
+      await waitFor(() => expect(late.prebook).toHaveBeenCalled());
+      await lampTo("lights-on");
+      await act(async () => late.release(sampleStayView({ state: "ready_for_payment" })));
+      expect(apply).toHaveBeenCalledTimes(1);
+      expect(pageTurns.getSnapshot()).toBeNull();
+      off();
+      await lampTo("witching-hour");
+    });
+
+    it("covers the handoff when full motion was chosen while the prebook was pending", async () => {
+      await lampTo("lights-on");
+      const off = pageTurns.mount();
+      const apply = vi.fn();
+      const view = savedView();
+      const late = deferredPrebook();
+      mountLedger(fakeApi({ prebook: late.prebook as never }), fakeGate(view, { apply }));
+      await screen.findByRole("group", { name: /^Lead guest/ });
+      await pressContinue();
+      await waitFor(() => expect(late.prebook).toHaveBeenCalled());
+      await lampTo("witching-hour");
+      await act(async () => late.release(sampleStayView({ state: "ready_for_payment" })));
+      expect(apply).toHaveBeenCalledTimes(1);
+      expect(pageTurns.getSnapshot()).not.toBeNull();
+      off();
+    });
+
     it("starts no cover for a prebook answer that arrives after the guest left, and still hands the stay to the gate", async () => {
       const off = pageTurns.mount();
       const apply = vi.fn();

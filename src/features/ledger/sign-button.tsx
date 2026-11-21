@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent } from "react";
 import { Button } from "../../components/button";
 import { useSound } from "../../sound/use-sound";
@@ -35,12 +35,27 @@ const THUMB_PATHS = [
   "M12 10v5.2c0 1.7-.2 3-.7 4.2",
 ];
 
-/** The thumbprint's strokes. The `sign-fill` copy is the same drawing in blood, clipped to the hold's progress. */
+/**
+ * How long an event sat in the queue before its handler ran, so a pointer event is dated when it happened and not when
+ * React got to it. A browser stamps events on the `performance.now` clock; a stamp from another clock (an epoch time)
+ * reads as no wait, which falls back to the handler's own time.
+ */
+const waited = (event: { timeStamp: number }): number =>
+  typeof performance === "undefined" ? 0 : Math.max(0, performance.now() - event.timeStamp);
+
+/**
+ * The thumbprint's strokes. The `sign-fill` copy is the same drawing in blood, clipped to the hold's progress, and
+ * each of its strokes sits on a bone edge of its own (`data-edge`), so the progress shows against the button's own
+ * blood colour: wet blood on that red is only about 2:1.
+ */
 function Thumbprint({ part, style }: { part: "sign-thumb" | "sign-fill"; style?: CSSProperties | undefined }) {
   return (
     <svg data-part={part} style={style} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
       {THUMB_PATHS.map((d) => (
-        <path key={d} d={d} />
+        <Fragment key={d}>
+          {part === "sign-fill" ? <path data-edge="" d={d} /> : null}
+          <path d={d} />
+        </Fragment>
       ))}
     </svg>
   );
@@ -66,6 +81,8 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
   const contact = useRef<number | null>(null);
   /** The button the hold began on, clicked when the hold completes. */
   const target = useRef<HTMLElement | null>(null);
+  /** The pointer click that follows a hold which was given up while the pointer was still down is not a signature. */
+  const droppedHold = useRef(false);
   const play = playThumb ?? (() => sound.play("thumb-press"));
 
   const stop = () => {
@@ -94,6 +111,9 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
     if (!idle) return;
     stop();
     gate.cancel();
+    // A hold cut off with the pointer still down (reduced motion switched on, say) leaves a release that the browser
+    // follows with a click: that click belongs to the dropped hold and signs nothing.
+    if (contact.current !== null) droppedHold.current = true;
     contact.current = null;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- stop and gate are stable for the control's life
   }, [idle]);
@@ -101,11 +121,13 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
   useEffect(() => stop, []);
 
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
+    // A fresh press begins a new gesture, whatever became of the last one.
+    droppedHold.current = false;
     if (idle || contact.current !== null) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
     contact.current = event.pointerId;
     target.current = event.currentTarget;
-    gate.down(now());
+    gate.down(now() - waited(event));
     setHolding(true);
     stop();
     timer.current = setTimeout(() => {
@@ -116,8 +138,9 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
   };
   const onPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
     if (contact.current !== event.pointerId) return;
-    // A release at or after SIGN_HOLD_MS completes the hold even if its timer has not run yet.
-    const completed = gate.up(now());
+    // A release at or after SIGN_HOLD_MS completes the hold even if its timer has not run yet. It is dated by when the
+    // guest let go: a release that waited in a busy queue until after the deadline is still an early release.
+    const completed = gate.up(now() - waited(event));
     end();
     if (completed && live.current) event.currentTarget.click();
   };
@@ -159,6 +182,11 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
           if (hold) event.preventDefault();
         }}
         onClick={(event) => {
+          // A pointer click ends the gesture; one from a dropped hold signs nothing. A key (detail 0) always signs.
+          if (droppedHold.current && event.detail > 0) {
+            droppedHold.current = false;
+            return undefined;
+          }
           if (hold && !gate.click(event.detail)) return undefined;
           return sign();
         }}

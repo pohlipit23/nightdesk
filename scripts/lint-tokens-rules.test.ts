@@ -283,3 +283,70 @@ describe("checkText gaps closed by F8", () => {
     expect(checkLine("<p style={{ color: '#fff' }}>&#169;</p>", { path: "src/features/a.tsx", lineNo: 1 }).length).toBeGreaterThan(0);
   });
 });
+
+describe("the marks-only rule judges each use on its own (ocr round 2)", () => {
+  const CSS = "src/features/payment/payment.css";
+  const TSX = "src/features/ledger/ledger-page.tsx";
+  const lines = (text: string, path: string) => checkText(text, path).filter((v) => /blood-wet/.test(v.message)).map((v) => v.line);
+
+  it("recognises the opt-out note only inside a real comment", () => {
+    expect(lines(".nd-blood-mark .price { color: var(--nd-blood-wet); }", CSS)).toEqual([1]);
+    expect(lines('.price[data-x="nd-blood-mark"] { color: var(--nd-blood-wet); }', CSS)).toEqual([1]);
+    expect(lines('<p className="nd-blood-mark" style={{ color: "var(--nd-blood-wet)" }}>Total</p>', TSX)).toEqual([1]);
+    expect(lines('const note = "nd-blood-mark";\nconst style = { color: "var(--nd-blood-wet)" };', TSX)).toEqual([2]);
+    expect(lines("/* nd-blood-mark: the aria-hidden echo */ .echo { color: var(--nd-blood-wet); }", CSS)).toEqual([]);
+    expect(lines("/* nd-blood-mark */\n.echo { color: var(--nd-blood-wet); }", CSS)).toEqual([2]);
+    expect(lines(".echo { color: var(--nd-blood-wet); } /* nd-blood-mark */", CSS)).toEqual([]);
+    expect(lines('const s = { color: "var(--nd-blood-wet)" }; // nd-blood-mark: the echo', TSX)).toEqual([]);
+    expect(lines('<i style={{ color: "var(--nd-blood-wet)" }} />{/* nd-blood-mark */}', TSX)).toEqual([]);
+  });
+
+  it("lets an allowed style property never hide a text colour beside it", () => {
+    expect(lines('<span style={{ background: "var(--nd-ground)", color: "var(--nd-blood-wet)" }}>Total</span>', TSX)).toEqual([1]);
+    expect(lines('<span style={{ background: "var(--nd-blood-wet)", color: "var(--nd-bone)" }}>Total</span>', TSX)).toEqual([]);
+    expect(lines('<span style={{ background: "var(--nd-blood-wet)", color: "var(--nd-blood-wet)" }}>Total</span>', TSX)).toEqual([1]);
+    expect(lines('const a = {\n  background: "var(--nd-blood-wet)",\n  color:\n    "var(--nd-blood-wet)",\n};', TSX)).toEqual([4]);
+    expect(lines('<i style={{ boxShadow: `0 0 0 1px ${x}, 0 0 4px var(--nd-blood-wet)` }} />', TSX)).toEqual([]);
+    expect(lines('<i style={{ ["--price"]: "var(--nd-blood-wet)", "--other": "var(--nd-blood-wet)" }} />', TSX)).toEqual([1]);
+  });
+
+  it("matches CSS declarations in CSS only, so an allowed declaration does not swallow the next one", () => {
+    expect(lines(".x { background: var(--nd-ground); color: var(--nd-blood-wet); }", CSS)).toEqual([1]);
+    expect(lines(".x { color: var(--nd-bone); background: var(--nd-blood-wet) }", CSS)).toEqual([]);
+    expect(lines(".x {\n  background: url(a;b.png) var(--nd-blood-wet);\n  color: var(--nd-blood-wet);\n}", CSS)).toEqual([3]);
+  });
+
+  it("accounts for a declaration that spans lines and reports the line with the token", () => {
+    expect(lines(".x {\n  background:\n    var(--nd-blood-wet);\n}", CSS)).toEqual([]);
+    expect(lines(".x {\n  background: linear-gradient(\n    90deg,\n    var(--nd-blood-wet),\n    transparent\n  );\n}", CSS)).toEqual([]);
+    expect(lines(".x {\n  box-shadow:\n    0 0 0 1px var(--nd-ground),\n    0 0 4px var(--nd-blood-wet);\n}", CSS)).toEqual([]);
+    expect(lines(".x {\n  color:\n    var(--nd-blood-wet);\n}", CSS)).toEqual([3]);
+    expect(lines(".x {\n  color:\n    var(--nd-blood-wet); /* nd-blood-mark */\n}", CSS)).toEqual([]);
+    expect(lines(".x {\n  color: /* nd-blood-mark */\n    var(--nd-blood-wet);\n}", CSS)).toEqual([]);
+  });
+
+  it("rejects a background that paints text, however the rule is laid out", () => {
+    const rule = (extra: string) => `.price {\n  background: var(--nd-blood-wet);\n${extra}\n  color: transparent;\n}`;
+    expect(lines(rule("  background-clip: text;"), CSS)).toEqual([2]);
+    expect(lines(rule("  -webkit-background-clip: text;"), CSS)).toEqual([2]);
+    expect(lines(".price {\n  color: transparent;\n  -webkit-background-clip: text;\n  background-image: linear-gradient(var(--nd-blood-wet), var(--nd-ground));\n}", CSS)).toEqual([4]);
+    expect(lines(".price { background: var(--nd-blood-wet) text; color: transparent; }", CSS)).toEqual([1]);
+    expect(lines(rule("  background-clip: border-box;"), CSS)).toEqual([]);
+    expect(lines(".a { background-clip: text; }\n.b { background: var(--nd-blood-wet); }", CSS)).toEqual([]);
+    expect(lines('<p style={{ background: "var(--nd-blood-wet)", WebkitBackgroundClip: "text", color: "transparent" }}>1</p>', TSX)).toEqual([1]);
+    expect(lines('<p className="bg-blood-wet bg-clip-text text-transparent">1</p>', TSX)).toEqual([1]);
+    expect(lines('<p className="bg-blood-wet rounded-1">1</p>', TSX)).toEqual([]);
+  });
+
+  it("allows fill and stroke attributes on decorative SVG shapes only", () => {
+    expect(lines('<path stroke="var(--nd-blood-wet)" d="M0 0" />', TSX)).toEqual([]);
+    expect(lines('<circle fill="var(--nd-blood-wet)" />', TSX)).toEqual([]);
+    expect(lines('<path\n  d="M0 0 L1 1"\n  strokeWidth={2}\n  stroke="var(--nd-blood-wet)"\n/>', TSX)).toEqual([]);
+    expect(lines('<path fill={active ? "var(--nd-blood-wet)" : "none"} />', TSX)).toEqual([]);
+    expect(lines('<text fill="var(--nd-blood-wet)">$120</text>', TSX)).toEqual([1]);
+    expect(lines('<path color="var(--nd-blood-wet)" />', TSX)).toEqual([1]);
+    expect(lines('<path id="var(--nd-blood-wet)" />', TSX)).toEqual([1]);
+    expect(lines('const fill = "var(--nd-blood-wet)";', TSX)).toEqual([1]);
+    expect(lines('<svg><path d="x" /></svg>;\nconst fill = "var(--nd-blood-wet)";', TSX)).toEqual([2]);
+  });
+});

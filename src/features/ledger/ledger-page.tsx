@@ -3,7 +3,7 @@ import { Link } from "react-router";
 import type { FieldDef, StayView, Traveler } from "../../../shared/schemas/stay";
 import { expectedTravelers, leadIndex, offerFitsSearch } from "../../../shared/stay-rules";
 import { ApiErrorState } from "../../app/api-error-state";
-import { usePageTurn } from "../../components/blood/page-turn";
+import { coverAllowedNow, usePageTurn } from "../../components/blood/page-turn";
 import { classifyApiError, DEFAULT_RETRY_AFTER_SEC } from "../../app/api-error-kind";
 import { Button } from "../../components/button";
 import { useSecondsUntil } from "../../components/stay/price-actions";
@@ -218,6 +218,13 @@ interface SheetProps {
 function LedgerSheet({ view, gate, api, fields, playPen, playThumb }: SheetProps) {
   const { presentation, motion } = useFrightView();
   const { turn } = usePageTurn();
+  // `perform` awaits saves and the prebook, so the `turn` it closed over can be stale by the time the stay is handed on:
+  // the guest may have changed the motion preference or the level meanwhile. The latest `turn` is read after the await,
+  // and the fright store itself is asked then too (coverAllowedNow), as the payment hand-off does.
+  const latestTurn = useRef(turn);
+  useEffect(() => {
+    latestTurn.current = turn;
+  }, [turn]);
   const [envelopes] = useState<Traveler[]>(() => expectedTravelers(view.search, view.offer.rooms));
   const [groups] = useState(() => guestGroups(view, envelopes));
   const [initial] = useState<LedgerForm>(() => createLedgerForm(fields, envelopes, view));
@@ -373,7 +380,7 @@ function LedgerSheet({ view, gate, api, fields, playPen, playThumb }: SheetProps
           // On to payment under hands on the glass (R07.7.1); a stay that stays here (a changed price) has no cover, and
           // neither has an answer that arrives after the guest left the ledger: nothing was handed on, so no hands appear
           // on an unrelated page (the gate still reconciles the stay if it is mounted).
-          if (routeForState(next.state) === "payment" && alive.current) turn(() => gate.apply(next));
+          if (routeForState(next.state) === "payment" && alive.current && coverAllowedNow()) latestTurn.current(() => gate.apply(next));
           else gate.apply(next);
         } catch (err) {
           setSaid("");

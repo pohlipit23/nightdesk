@@ -11,22 +11,39 @@ import BloodCanvas from "./blood-canvas";
 import type { Source } from "./blood-engine";
 import { handprint } from "./handprint";
 import type { PageTurnStore, TurnState } from "./page-turn";
-import { nextChangeAfter, phaseAt, SMEAR_AT_MS, stageOf } from "./page-turn-timing";
+import { cueDelay, nextChangeAfter, phaseAt, SMEAR_AT_MS, stageOf, wipeCanFinish } from "./page-turn-timing";
 import { dripOrigins, printPlan } from "./print-plan";
 import "./page-turn.css";
 
 const PRINT_W = Number.parseFloat(space["--nd-space-8"]);
 
-function useElapsed(turn: TurnState, store: PageTurnStore): number {
-  const [elapsed, setElapsed] = useState(() => store.now() - turn.startedAt);
+interface Elapsed {
+  ms: number;
+  /** The elapsed time at the first reading that showed the smear: when the wipe began to cross. Null before then. */
+  wipeStart: number | null;
+}
+
+const reading = (previous: Elapsed | null, ms: number): Elapsed => ({
+  ms,
+  wipeStart: previous?.wipeStart ?? (ms >= SMEAR_AT_MS ? ms : null),
+});
+
+function useElapsed(turn: TurnState, store: PageTurnStore): Elapsed {
+  const [elapsed, setElapsed] = useState(() => reading(null, store.now() - turn.startedAt));
   useEffect(() => {
     // The next boundary after what was rendered, not after what the clock says now: a render at 590 ms whose effect
     // runs at 610 ms must still come to the 600 ms boundary, at once (the delay clamps to zero), and not skip it.
-    const next = nextChangeAfter(elapsed);
+    const next = nextChangeAfter(elapsed.ms);
     if (next === null) return;
-    const handle = setTimeout(() => setElapsed(store.now() - turn.startedAt), Math.max(0, next - (store.now() - turn.startedAt)));
+    const handle = setTimeout(
+      () => {
+        const ms = store.now() - turn.startedAt;
+        setElapsed((previous) => reading(previous, ms));
+      },
+      Math.max(0, next - (store.now() - turn.startedAt)),
+    );
     return () => clearTimeout(handle);
-  }, [elapsed, store, turn]);
+  }, [elapsed.ms, store, turn]);
   return elapsed;
 }
 
@@ -49,13 +66,14 @@ export interface PageTurnStageProps {
 export default function PageTurnStage({ turn, store }: PageTurnStageProps) {
   const { presentation, motion } = useFrightView();
   const sound = useSound();
-  const elapsed = useElapsed(turn, store);
+  const { ms: elapsed, wipeStart } = useElapsed(turn, store);
   const phase = phaseAt(elapsed);
   const plan = useMemo(() => printPlan(turn.id), [turn.id]);
   const screen = useScreen();
-  // A stage that first mounts after the smear has begun (a cold load of its chunk) would show a cover with nothing
-  // to wipe from, so it plays nothing: the page has already cut.
-  const [late] = useState(() => elapsed >= SMEAR_AT_MS);
+  // A stage whose smear first shows too late for the wipe to cross before the fade begins plays nothing: the page has
+  // already cut. That is a cold load of the chunk past the smear, and equally a timer that ran from the cover straight
+  // into the fade, which would start the wipe and the fade together and never cover the screen.
+  const late = wipeStart !== null && !wipeCanFinish(wipeStart);
   // A guest who switches to Lights On or reduced motion mid-turn gets a cut (R07.7.5): no cover, no prints, no cue.
   const playing = presentation === "full" && motion === "full" && !late;
 
@@ -64,14 +82,31 @@ export default function PageTurnStage({ turn, store }: PageTurnStageProps) {
     if (!playing) store.end(turn.id);
   }, [playing, store, turn.id]);
 
-  // One hand-slap per print that has landed; a stage that arrives late voices what it can (the engine's own gap applies).
+  // One hand-slap per print that has landed. The sound engine drops a cue that comes under its gap after the last one
+  // played, and counts from when play() is called, not from when a print was due: so each slap is dispatched at least
+  // CUE_GAP_MS after the one before it in real time, and one a first slap pushed late waits for its turn.
   const voiced = useRef(0);
+  const lastVoicedAt = useRef<number | null>(null);
   const { play } = sound;
   useEffect(() => {
-    if (!playing || phase.prints <= voiced.current) return;
-    voiced.current = phase.prints;
-    play("hand-slap");
-  }, [playing, phase.prints, play]);
+    if (!playing) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const voice = () => {
+      timer = undefined;
+      if (voiced.current >= phase.prints) return;
+      const wait = cueDelay(lastVoicedAt.current, store.now());
+      if (wait > 0) {
+        timer = setTimeout(voice, wait);
+        return;
+      }
+      voiced.current += 1;
+      lastVoicedAt.current = store.now();
+      play("hand-slap");
+      voice();
+    };
+    voice();
+    return () => clearTimeout(timer);
+  }, [playing, phase.prints, play, store]);
 
   const landedCount = Math.min(phase.prints, plan.length);
   const sources = useMemo<Source[]>(

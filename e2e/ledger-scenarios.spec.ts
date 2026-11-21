@@ -7,6 +7,7 @@ import {
   continueButton,
   createStay,
   fillLead,
+  holdFirstRequest,
   ledgerHeading,
   line,
   open,
@@ -183,13 +184,13 @@ test.describe("Ledger scenarios", () => {
     page.on("request", (r) => {
       if (r.method() !== "GET" && r.url().includes(`/api/stays/${stayId}`)) writes.push(new URL(r.url()).pathname.split("/").pop() ?? "");
     });
-    await page.route(`**/api/stays/${stayId}/travelers`, async (route) => {
-      await new Promise((r) => setTimeout(r, 800));
-      await route.continue();
-    });
+    // The first travelers request is held until both retries have been pressed, however slow the runner is.
+    const held = await holdFirstRequest(page, `**/api/stays/${stayId}/travelers`);
     await pressContinue(page);
+    await held.intercepted;
     await pressContinue(page, { force: true });
     await pressContinue(page, { force: true });
+    held.release();
     await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
     // One run: the travelers, the contact and the price check, once each.
     expect(writes).toEqual(["travelers", "contact", "prebook"]);

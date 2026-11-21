@@ -173,6 +173,8 @@ const store = createFrightStore(browserEnv());
 export const getFrightLevel = store.getLevel;
 export const setFrightLevel = store.setLevel;
 export const subscribeFright = store.subscribe;
+/** The current view, read from the store itself (not a React snapshot), for a continuation that runs after an await. */
+export const getFrightView = store.getView;
 
 export function useFrightView(): FrightView {
   return useSyncExternalStore(store.subscribe, store.getView, store.getView);

@@ -10,6 +10,7 @@ import { viewOf } from "../../theme/fright";
 import type { FrightView } from "../../theme/fright";
 import { FRIGHT_LEVELS } from "../../theme/tokens";
 import { pageTurns } from "../../components/blood/page-turn";
+import { lampTo } from "../../components/stay/stay-test-utils";
 import PaymentPage from "./payment-page";
 import type { PaymentPageProps } from "./payment-page";
 import type { PaymentProvider } from "./payment-provider";
@@ -327,6 +328,33 @@ describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () 
     expect(handoff).toHaveBeenCalledTimes(1);
     expect(pageTurns.getSnapshot()).toBeNull();
     off();
+  });
+
+  it("asks the fright store when the start resolves, not the last render: Lights On chosen in the same tick means no cover", async () => {
+    // The rendered view stays full motion: nothing re-renders the page between the choice and the resolution.
+    fright.view = viewOf("witching-hour", false);
+    const off = pageTurns.mount();
+    let resolve: (s: typeof start) => void = () => undefined;
+    const begin = () => new Promise<typeof start>((r) => (resolve = r));
+    const handoff = vi.fn(() => true);
+    render(
+      <RouterProvider
+        router={createMemoryRouter(
+          [{ path: "*", element: <PaymentPage now={() => NOW} view={readyView()} provider={{ id: "t", isAvailable: () => true, begin }} handoff={handoff} staysInApp={() => true} /> }],
+          { initialEntries: [`/payment/${SAMPLE_STAY_ID}`] },
+        )}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+    try {
+      await lampTo("lights-on");
+      await act(async () => resolve(start));
+      expect(handoff).toHaveBeenCalledTimes(1);
+      expect(pageTurns.getSnapshot()).toBeNull();
+    } finally {
+      await lampTo("witching-hour");
+      off();
+    }
   });
 
   it("does not cover a start that was not followed", async () => {

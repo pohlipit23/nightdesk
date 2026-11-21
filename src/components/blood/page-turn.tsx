@@ -7,7 +7,8 @@
 
 import { Component, lazy, Suspense, useCallback, useEffect, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { useFrightView } from "../../theme/fright";
+import { matchPath } from "react-router";
+import { getFrightView, useFrightView } from "../../theme/fright";
 import { PAGE_TURN_MS } from "./page-turn-timing";
 
 export { PAGE_TURN_MS };
@@ -116,6 +117,17 @@ export function usePageTurn(store: PageTurnStore = pageTurns): PageTurn {
   return { turn };
 }
 
+/**
+ * Whether the fright store allows a cover right now: Witching Hour with motion not reduced. `usePageTurn` knows only what
+ * its last render saw, so a continuation that runs after an await (a start that resolves, a pre-book that returns) can
+ * hold a `turn` that is already stale; it asks this at the moment it would cover. It reads the store's own view,
+ * which is current even before its change event has reached React.
+ */
+export function coverAllowedNow(): boolean {
+  const view = getFrightView();
+  return view.presentation === "full" && view.motion === "full";
+}
+
 const importStage = () => import("./page-turn-stage");
 const Stage = lazy(importStage);
 
@@ -137,11 +149,15 @@ class StageBoundary extends Component<{ children: ReactNode }, { failed: boolean
 
 const PRELOAD_AFTER_MS = 3000;
 
-/** The routes a turn leaves from: the room to the guests, the guests to payment, payment to the confirmation (R07.7.1). */
-const TURN_ROUTE = /^\/(?:hotel|ledger|payment)\/[^/]+/;
+/**
+ * The routes a turn leaves from: the room to the guests, the guests to payment, payment to the confirmation (R07.7.1).
+ * These are the router's own patterns (routes.tsx), matched the way it matches: case-insensitive, a trailing slash
+ * allowed, one segment for the parameter and nothing after it, so `/payment/stay-1/unknown` (a 404) is not one.
+ */
+export const TURN_ROUTE_PATTERNS: readonly string[] = ["/hotel/:id", "/ledger/:stayId", "/payment/:stayId"];
 
 export function isTurnRoute(pathname: string): boolean {
-  return TURN_ROUTE.test(pathname);
+  return TURN_ROUTE_PATTERNS.some((path) => matchPath({ path, caseSensitive: false, end: true }, pathname) !== null);
 }
 
 export interface PageTurnLayerProps {
@@ -157,7 +173,8 @@ export function PageTurnLayer({ store = pageTurns, preload = true, preloadStage 
   const turn = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   useEffect(() => store.mount(), [store]);
   // A turn cannot play at Lights On or reduced motion, so the stage is not downloaded for those guests.
-  const preloads = preload && presentation === "full" && motion === "full";
+  const plays = presentation === "full" && motion === "full";
+  const preloads = preload && plays;
   useEffect(() => {
     if (!preloads) return;
     const handle = setTimeout(preloadStage, PRELOAD_AFTER_MS);
@@ -166,6 +183,12 @@ export function PageTurnLayer({ store = pageTurns, preload = true, preloadStage 
   // The cover is aria-hidden and inert, so a guest who presses Tab while it plays would have focus moving on a page
   // they cannot see (the wipe is above the header). Resuming keyboard navigation ends the decoration.
   const turnId = turn === null ? null : turn.id;
+  // A turn that preferences do not allow is over, not paused. The layer ends it here rather than leaving it to the
+  // lazy stage's own effect, which does not exist while the chunk is still loading: a guest who switched to Lights On
+  // or reduced motion and back in that time would otherwise find the old turn playing.
+  useEffect(() => {
+    if (!plays && turnId !== null) store.end(turnId);
+  }, [plays, store, turnId]);
   useEffect(() => {
     if (turnId === null) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -174,7 +197,7 @@ export function PageTurnLayer({ store = pageTurns, preload = true, preloadStage 
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [store, turnId]);
-  if (turn === null) return null;
+  if (turn === null || !plays) return null;
   return (
     <StageBoundary key={turn.id}>
       <Suspense fallback={null}>

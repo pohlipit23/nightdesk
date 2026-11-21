@@ -3,7 +3,7 @@ import type { AudioContextLike, AudioNodeLike, GainNodeLike } from "./audio-type
 import { CUES, DOOR_TAP_LEVEL } from "./cues";
 
 interface Recorded {
-  gains: { node: GainNodeLike; first: number | null; connected: boolean; disconnected: boolean }[];
+  gains: { node: GainNodeLike; first: number | null; ramps: number[]; connected: boolean; disconnected: boolean }[];
   sources: { onended: (() => void) | null }[];
   destinationConnections: AudioNodeLike[];
 }
@@ -11,13 +11,15 @@ interface Recorded {
 /** A recording context: which gain nodes exist, what each starts at, and what is disconnected when the sources end. */
 function recordingContext(): { ctx: AudioContextLike; rec: Recorded; destination: AudioNodeLike } {
   const rec: Recorded = { gains: [], sources: [], destinationConnections: [] };
-  const param = (onFirst?: (v: number) => void) => ({
+  const param = (onFirst?: (v: number) => void, onRamp?: (v: number) => void) => ({
     value: 0,
     setValueAtTime(v: number) {
       onFirst?.(v);
     },
     linearRampToValueAtTime() {},
-    exponentialRampToValueAtTime() {},
+    exponentialRampToValueAtTime(v: number) {
+      onRamp?.(v);
+    },
     cancelScheduledValues() {},
   });
   const destination: AudioNodeLike = { connect() {}, disconnect() {} };
@@ -27,11 +29,14 @@ function recordingContext(): { ctx: AudioContextLike; rec: Recorded; destination
     sampleRate: 100,
     destination,
     createGain() {
-      const entry = { node: null as unknown as GainNodeLike, first: null as number | null, connected: false, disconnected: false };
+      const entry = { node: null as unknown as GainNodeLike, first: null as number | null, ramps: [] as number[], connected: false, disconnected: false };
       const node: GainNodeLike = {
-        gain: param((v) => {
-          if (entry.first === null) entry.first = v;
-        }),
+        gain: param(
+          (v) => {
+            if (entry.first === null) entry.first = v;
+          },
+          (v) => entry.ramps.push(v),
+        ),
         connect(to) {
           entry.connected = true;
           if (to === destination) rec.destinationConnections.push(node);
@@ -79,6 +84,22 @@ describe("door-tap (R07.4.7)", () => {
     expect(DOOR_TAP_LEVEL).toBeLessThan(0.5);
   });
 
+  it("scales the fade endpoints with the level, so the tap follows the knock's curve at a lower level", () => {
+    const tap = recordingContext();
+    CUES["door-tap"].start(tap.ctx, tap.destination, 0);
+    const knock = recordingContext();
+    CUES["door-knock"].start(knock.ctx, knock.destination, 0);
+    expect(knock.rec.gains[0]?.ramps).toEqual([0.001]);
+    expect(knock.rec.gains[1]?.ramps).toEqual([0.001]);
+    expect(tap.rec.gains[0]?.ramps[0]).toBeCloseTo(0.001 * DOOR_TAP_LEVEL, 12);
+    expect(tap.rec.gains[1]?.ramps[0]).toBeCloseTo(0.001 * DOOR_TAP_LEVEL, 12);
+    // The start-to-end ratio is the knock's first thud's: the same curve, scaled.
+    for (const i of [0, 1]) {
+      const ratio = (tap.rec.gains[i]?.first ?? 0) / (tap.rec.gains[i]?.ramps[0] ?? 1);
+      expect(ratio).toBeCloseTo((knock.rec.gains[i]?.first ?? 0) / (knock.rec.gains[i]?.ramps[0] ?? 1), 6);
+    }
+  });
+
   it("connects every gain node to the destination and disconnects them all when its sources end", () => {
     const { ctx, rec, destination } = recordingContext();
     CUES["door-tap"].start(ctx, destination, 0);
@@ -101,5 +122,6 @@ describe("shared sine layer", () => {
     const thumb = recordingContext();
     CUES["thumb-press"].start(thumb.ctx, thumb.destination, 0);
     expect(thumb.rec.gains.map((g) => g.first)).toEqual([0.55]);
+    expect(thumb.rec.gains.map((g) => g.ramps)).toEqual([[0.001]]);
   });
 });

@@ -7,8 +7,21 @@ import { CUE_MIN_GAP_MS, createCueGate } from "../../sound/sound-state";
 import { createPageTurnStore, isTurnRoute, PageTurnLayer, usePageTurn, PAGE_TURN_MS } from "./page-turn";
 import type { PageTurnClock } from "./page-turn";
 import PageTurnStage from "./page-turn-stage";
-import { CUE_GAP_MS, FADE_AT_MS, MAX_PRINTS, nextChangeAfter, phaseAt, PRINT_AT_MS, SMEAR_AT_MS, stageOf } from "./page-turn-timing";
-import { dripOrigins, PRINT_ASPECT, printPlan } from "./print-plan";
+import {
+  CUE_GAP_MS,
+  cueDelay,
+  FADE_AT_MS,
+  MAX_PRINTS,
+  nextChangeAfter,
+  phaseAt,
+  PRINT_AT_MS,
+  SMEAR_AT_MS,
+  stageOf,
+  WIPE_START_SLACK_MS,
+  wipeCanFinish,
+} from "./page-turn-timing";
+import { handprint } from "./handprint";
+import { DRIP_POINTS, dripOrigins, PRINT_ASPECT, PRINT_VIEWBOX, printPlan } from "./print-plan";
 import type { PrintPlan } from "./print-plan";
 
 const FULL: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
@@ -27,6 +40,9 @@ vi.mock("./blood-canvas", () => ({
     return <canvas data-testid="blood" aria-hidden="true" />;
   },
 }));
+
+/** The stage's manual clock, for a `play` fake that stamps each call with it. */
+const clockNow = { read: () => 0 };
 
 /** A manual clock, so the cap timer can be run without waiting. */
 function manualClock() {
@@ -85,6 +101,20 @@ describe("the page turn's clock", () => {
     expect(PRINT_AT_MS.map((at) => gate.allow("hand-slap", at))).toEqual(PRINT_AT_MS.map(() => true));
   });
 
+  it("spaces a cue from the last one that was played, not from when its print was due", () => {
+    expect(cueDelay(null, 0)).toBe(0);
+    expect(cueDelay(20, 300)).toBe(20);
+    expect(cueDelay(20, 320)).toBe(0);
+    expect(cueDelay(20, 5000)).toBe(0);
+  });
+
+  it("lets a wipe that starts on time, or within the slack, finish before the fade", () => {
+    expect(wipeCanFinish(SMEAR_AT_MS)).toBe(true);
+    expect(wipeCanFinish(SMEAR_AT_MS + WIPE_START_SLACK_MS)).toBe(true);
+    expect(wipeCanFinish(SMEAR_AT_MS + WIPE_START_SLACK_MS + 1)).toBe(false);
+    expect(wipeCanFinish(FADE_AT_MS)).toBe(false);
+  });
+
   it("finds the next change, and none after the cap", () => {
     expect(nextChangeAfter(0)).toBe(300);
     expect(nextChangeAfter(PAGE_TURN_MS)).toBeNull();
@@ -136,19 +166,55 @@ describe("the page turn's clock", () => {
     );
   });
 
-  it("rotates the foot of the palm about the print's centre, as the stylesheet does", () => {
-    // Centre of a 1000 by 1000 screen, no turn: the foot is below the centre by PALM_BOTTOM of the height.
+  it("turns the drip points about the print's centre, as the stylesheet does", () => {
+    // Centre of a 1000 by 1000 screen at the drawing's own scale (a 70 px print of size 1): units are px.
     const upright = { x: 50, y: 50, rotate: 0, size: 1, mirrored: false };
+    const first = DRIP_POINTS[0] as { u: number; v: number };
+    const dx = first.u - 35;
+    const dy = first.v - 95;
     const [a0] = dripOrigins(upright, { w: 1000, h: 1000 }, 70);
-    expect(a0?.x).toBeCloseTo(500 - 9, 6);
-    expect(a0?.y).toBeCloseTo(500 + 190 * (59 / 190) - 95, 6);
-    // A quarter turn swings that offset from below-left to the left-below: the foot's y offset becomes an x offset.
+    expect(a0?.x).toBeCloseTo(500 + dx, 6);
+    expect(a0?.y).toBeCloseTo(500 + dy, 6);
+    // A quarter turn swings the offset: (dx, dy) becomes (-dy, dx).
     const [turned] = dripOrigins({ ...upright, rotate: 90 }, { w: 1000, h: 1000 }, 70);
-    expect(turned?.x).toBeCloseTo(500 - (59 - 95), 6);
-    expect(turned?.y).toBeCloseTo(500 - 9, 6);
+    expect(turned?.x).toBeCloseTo(500 - dy, 6);
+    expect(turned?.y).toBeCloseTo(500 + dx, 6);
     // Mirrored, the sideways offset flips.
     const [mirrored] = dripOrigins({ ...upright, mirrored: true }, { w: 1000, h: 1000 }, 70);
-    expect(mirrored?.x).toBeCloseTo(500 + 9, 6);
+    expect(mirrored?.x).toBeCloseTo(500 - dx, 6);
+    expect(mirrored?.y).toBeCloseTo(500 + dy, 6);
+    // The offsets scale with the print: a print twice as wide moves each point twice as far from the centre.
+    const [wide] = dripOrigins(upright, { w: 1000, h: 1000 }, 140);
+    expect(wide?.x).toBeCloseTo(500 + 2 * dx, 6);
+    expect(wide?.y).toBeCloseTo(500 + 2 * dy, 6);
+  });
+
+  // Feature: ui-redesign, Property: a drip starts on the drawn hand (the palm, where the smear leaves it), not beside it
+  it("starts every drip inside the palm and on a dragged finger of the drawing, in the drawing's own units", () => {
+    const { container } = render(handprint());
+    const palm = container.querySelector('[data-part="print"] ellipse') as SVGEllipseElement;
+    const [cx, cy, rx, ry] = ["cx", "cy", "rx", "ry"].map((name) => Number(palm.getAttribute(name)));
+    const smear = [...container.querySelectorAll('[data-part="smear"] rect')].map((r) => ({
+      x: Number(r.getAttribute("x")),
+      y: Number(r.getAttribute("y")),
+      w: Number(r.getAttribute("width")),
+      h: Number(r.getAttribute("height")),
+      r: Number(r.getAttribute("rx")),
+    }));
+    const inRoundedRect = (u: number, v: number, s: (typeof smear)[number]) => {
+      if (u < s.x || u > s.x + s.w || v < s.y || v > s.y + s.h) return false;
+      // The corners are quarter circles of radius `r`.
+      const nearX = u < s.x + s.r ? s.x + s.r : u > s.x + s.w - s.r ? s.x + s.w - s.r : u;
+      const nearY = v < s.y + s.r ? s.y + s.r : v > s.y + s.h - s.r ? s.y + s.h - s.r : v;
+      return Math.hypot(u - nearX, v - nearY) <= s.r;
+    };
+    expect(DRIP_POINTS).toHaveLength(2);
+    for (const { u, v } of DRIP_POINTS) {
+      expect(((u - (cx as number)) / (rx as number)) ** 2 + ((v - (cy as number)) / (ry as number)) ** 2).toBeLessThan(1);
+      expect(smear.some((s) => inRoundedRect(u, v, s))).toBe(true);
+    }
+    expect(PRINT_VIEWBOX).toEqual({ w: 70, h: 190 });
+    expect(container.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 70 190");
   });
 
   // Feature: ui-redesign, Property: no turn shows more than four prints
@@ -283,6 +349,7 @@ describe("PageTurnStage", () => {
     state.view = view;
     const time = manualClock();
     time.advance(startAt);
+    clockNow.read = time.clock.now;
     const store = createPageTurnStore(time.clock);
     store.mount();
     store.start();
@@ -415,6 +482,70 @@ describe("PageTurnStage", () => {
     expect(store.getSnapshot()).toBeNull();
   });
 
+  it("dispatches the hand-slaps a cue gap apart in real time, so the real gate voices every one after a late first slap", () => {
+    const gate = createCueGate(CUE_MIN_GAP_MS);
+    const dispatched: number[] = [];
+    const voiced: boolean[] = [];
+    play.mockImplementation((cue: "hand-slap") => {
+      dispatched.push(clockNow.read());
+      voiced.push(gate.allow(cue, clockNow.read()));
+    });
+    try {
+      // The first slap runs 20 ms late (a render, a busy thread): the second print is due at 300 ms, only 280 ms after it.
+      const { step, hands } = stageOnClock(20);
+      expect(dispatched).toEqual([20]);
+      step(280);
+      expect(hands()).toBe(2);
+      expect(dispatched).toEqual([20]);
+      step(20);
+      expect(dispatched).toEqual([20, 320]);
+      step(CUE_GAP_MS);
+      expect(dispatched).toEqual([20, 320, 620]);
+      step(PAGE_TURN_MS);
+      expect(dispatched).toHaveLength(MAX_PRINTS);
+      for (let i = 1; i < dispatched.length; i++) {
+        expect((dispatched[i] as number) - (dispatched[i - 1] as number)).toBeGreaterThanOrEqual(CUE_MIN_GAP_MS);
+      }
+      expect(voiced).toEqual(dispatched.map(() => true));
+    } finally {
+      play.mockReset();
+    }
+  });
+
+  it("stops a slap that is still waiting for its gap when the turn is cut", () => {
+    const { rerender, turn, store, step } = stageOnClock(20);
+    step(280);
+    expect(play).toHaveBeenCalledTimes(1);
+    state.view = REDUCED;
+    rerender(<PageTurnStage turn={{ ...turn, startedAt: 0 }} store={store} />);
+    step(PAGE_TURN_MS);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("cuts instead of starting the wipe and the fade together when the timer runs from the cover into the fade", () => {
+    const { layer, hands, step, store } = stageOnClock();
+    expect(layer()).toHaveAttribute("data-phase", "cover");
+    step(FADE_AT_MS + 20);
+    expect(layer()).toBeNull();
+    expect(hands()).toBe(0);
+    expect(store.getSnapshot()).toBeNull();
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("cuts a smear that first shows too late to cross before the fade, and plays one that is only a little late", () => {
+    const late = stageOnClock();
+    late.step(SMEAR_AT_MS + WIPE_START_SLACK_MS + 10);
+    expect(late.layer()).toBeNull();
+    expect(late.store.getSnapshot()).toBeNull();
+    late.unmount();
+
+    const near = stageOnClock();
+    near.step(SMEAR_AT_MS + WIPE_START_SLACK_MS - 10);
+    expect(near.layer()).toHaveAttribute("data-phase", "smear");
+    near.step(FADE_AT_MS);
+    expect(near.layer()).toHaveAttribute("data-phase", "fade");
+  });
+
   it("places the drips on the rendered palms and moves them when the screen is resized", () => {
     const { step } = stageOnClock();
     step(CUE_GAP_MS);
@@ -484,6 +615,13 @@ describe("PageTurnLayer preload and keyboard (R07.7.6)", () => {
     expect(isTurnRoute("/ledger/stay-1")).toBe(true);
     expect(isTurnRoute("/payment/stay-1")).toBe(true);
     for (const path of ["/", "/results", "/confirmation/stay-1", "/gallery", "/nowhere", "/hotel", "/hotel/"]) {
+      expect(isTurnRoute(path)).toBe(false);
+    }
+  });
+
+  it("matches the way the router does: case-insensitive, a trailing slash allowed, nothing after the parameter", () => {
+    for (const path of ["/Hotel/h-1", "/HOTEL/h-1/", "/Ledger/stay-1", "/payment/stay-1/"]) expect(isTurnRoute(path)).toBe(true);
+    for (const path of ["/payment/stay-1/unknown", "/hotel/h-1/extra", "/ledger/stay-1/x/y", "/hotels/h-1", "/hotel//"]) {
       expect(isTurnRoute(path)).toBe(false);
     }
   });

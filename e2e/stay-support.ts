@@ -170,6 +170,32 @@ export async function pressContinue(page: Page, options: { force?: boolean } = {
   } else await target.click(options);
 }
 
+/**
+ * Holds the first request that matches `url` until `release()` is called; any later one goes straight through.
+ * `intercepted` settles once that first request has reached the route handler, so a test acts on the request being in
+ * flight and not on a guess at how long it takes: a fixed delay is too short on a slow runner, and the request can finish
+ * (and the page move on) before the test's next step lands.
+ */
+export async function holdFirstRequest(page: Page, url: string): Promise<{ intercepted: Promise<void>; release: () => void }> {
+  let release: () => void = () => undefined;
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let notify: () => void = () => undefined;
+  const intercepted = new Promise<void>((resolve) => {
+    notify = resolve;
+  });
+  let first = true;
+  await page.route(url, async (route) => {
+    if (!first) return route.continue();
+    first = false;
+    notify();
+    await released;
+    await route.continue();
+  });
+  return { intercepted, release };
+}
+
 export const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 export const payButton = (page: Page) => page.getByRole("button", { name: /^Pay the ferryman, pay USD\s[\d,.]+ and book$/ });
 export const ledgerHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Sign the ledger Guest details" });

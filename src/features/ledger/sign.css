@@ -1,7 +1,7 @@
 /* The hold-to-sign control (R07.8.4): Continue to payment as a thumbprint held until the print has filled with blood.
    The progress is on the thumbprint itself: the print is drawn twice, the second copy in blood and clipped from the
    bottom up by clip-path (inset), so the strokes of the mark fill and the button behind them does not. The hold's
-   length is set in script from SIGN_HOLD_MS. Wet blood is a mark colour here, used for the strokes only. Typeset at every level. */
+   length is set in script from SIGN_HOLD_MS. Wet blood is a mark colour here, used for the strokes only, on a bone edge. Typeset at every level. */
 
 [data-slot="ledger"] [data-slot="button"][data-sign] {
   position: relative;
@@ -43,13 +43,20 @@
   opacity: 0.55;
 }
 
-/* The same print in wet blood, thicker so it reads on the button's own blood colour, clipped to nothing and opened
-   from the bottom up. Released early it drains back down. */
+/* The same print in wet blood, thicker, clipped to nothing and opened from the bottom up. Released early it drains
+   back down. Wet blood on the button's own blood colour is only about 2:1, and the fill is the one sign of progress,
+   so every stroke of it sits on a bone edge (the first path of each pair): bone against the button is well over 3:1, and
+   wet blood against the bone edge is over 3:1 too, at rest and under the hover tint. */
 [data-slot="ledger"] [data-part="sign-fill"] {
   stroke: var(--nd-blood-wet);
   stroke-width: 2.8;
   clip-path: inset(100% 0 0 0);
   transition: clip-path var(--nd-dur-2) var(--nd-ease-out);
+}
+
+[data-slot="ledger"] [data-part="sign-fill"] path[data-edge] {
+  stroke: var(--nd-bone);
+  stroke-width: 4.8;
 }
 
 /* While held it fills evenly over SIGN_HOLD_MS (the duration is set inline). */

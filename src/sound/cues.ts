@@ -24,15 +24,19 @@ function releaseWith(source: SourceNodeLike, ...nodes: AudioNodeLike[]): void {
   };
 }
 
-/** One falling sine with its own envelope: the body of a thud or a thumb. `peak` is the starting gain. */
+/** One falling sine with its own envelope: the body of a thud or a thumb. `peak` is the starting gain, `floor` the gain it fades to. */
 interface SineLayer {
   fromHz: number;
   toHz: number;
   sweepSec: number;
   peak: number;
+  floor?: number;
   fadeSec: number;
   stopSec: number;
 }
+
+/** The gain an envelope fades to: audibly nothing, but above zero because an exponential ramp cannot reach zero. */
+const SILENCE = 0.001;
 
 function sineLayer(ctx: AudioContextLike, destination: AudioNodeLike, when: number, layer: SineLayer): void {
   const osc = ctx.createOscillator();
@@ -41,7 +45,7 @@ function sineLayer(ctx: AudioContextLike, destination: AudioNodeLike, when: numb
   osc.frequency.setValueAtTime(layer.fromHz, when);
   osc.frequency.exponentialRampToValueAtTime(layer.toHz, when + layer.sweepSec);
   gain.gain.setValueAtTime(layer.peak, when);
-  gain.gain.exponentialRampToValueAtTime(0.001, when + layer.fadeSec);
+  gain.gain.exponentialRampToValueAtTime(layer.floor ?? SILENCE, when + layer.fadeSec);
   osc.connect(gain);
   gain.connect(destination);
   releaseWith(osc, gain);
@@ -49,9 +53,9 @@ function sineLayer(ctx: AudioContextLike, destination: AudioNodeLike, when: numb
   osc.stop(when + layer.stopSec);
 }
 
-/** The damp thud. `level` scales both of its envelopes (1 is a knock; less is quieter) with no node of its own. */
+/** The damp thud. `level` scales both of its envelopes, starts and fade endpoints alike (1 is a knock; less is quieter), with no node of its own. */
 function thud(ctx: AudioContextLike, destination: AudioNodeLike, when: number, level = 1): void {
-  sineLayer(ctx, destination, when, { fromHz: 130, toHz: 45, sweepSec: 0.18, peak: 0.9 * level, fadeSec: 0.24, stopSec: 0.26 });
+  sineLayer(ctx, destination, when, { fromHz: 130, toHz: 45, sweepSec: 0.18, peak: 0.9 * level, floor: SILENCE * level, fadeSec: 0.24, stopSec: 0.26 });
 
   const click = ctx.createBufferSource();
   const lowpass = ctx.createBiquadFilter();
@@ -60,7 +64,7 @@ function thud(ctx: AudioContextLike, destination: AudioNodeLike, when: number, l
   lowpass.type = "lowpass";
   lowpass.frequency.setValueAtTime(420, when);
   clickGain.gain.setValueAtTime(0.4 * level, when);
-  clickGain.gain.exponentialRampToValueAtTime(0.001, when + 0.04);
+  clickGain.gain.exponentialRampToValueAtTime(SILENCE * level, when + 0.04);
   click.connect(lowpass);
   lowpass.connect(clickGain);
   clickGain.connect(destination);

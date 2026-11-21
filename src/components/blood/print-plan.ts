@@ -17,8 +17,8 @@ export interface PrintPlan {
 
 /** The handprint drawing's own proportions (70 by 190 units, see handprint() in handprint.tsx). */
 export const PRINT_ASPECT = 190 / 70;
-/** Where the palm ends, as a share of the print's height: the drips start there. */
-export const PALM_BOTTOM = 59 / 190;
+/** The drawing's width and height in its own units; the print turns and mirrors about the middle of this box. */
+export const PRINT_VIEWBOX = { w: 70, h: 190 } as const;
 
 export function printPlan(turn: number, count: number = MAX_PRINTS): PrintPlan[] {
   const rng = mulberry32(Math.imul(turn, 7919) + 13);
@@ -31,10 +31,14 @@ export function printPlan(turn: number, count: number = MAX_PRINTS): PrintPlan[]
   }));
 }
 
-/** The two places a print drips from, measured from the palm's centre line, in px, before the print's own turn. */
-const DRIP_OFFSETS: readonly { dx: number; dy: number }[] = [
-  { dx: -9, dy: 0 },
-  { dx: 11, dy: -4 },
+/**
+ * The two places a print drips from, in the drawing's own 70 by 190 units: each lies inside the palm (the ellipse at
+ * 35,40 with radii 17 and 19) where the dragged fingers leave it, so the drip starts on drawn blood. They are scaled
+ * to the print's size, then mirrored and turned with it.
+ */
+export const DRIP_POINTS: readonly { u: number; v: number }[] = [
+  { u: 33, v: 58 },
+  { u: 45, v: 54 },
 ];
 
 export interface DripOrigin {
@@ -43,23 +47,25 @@ export interface DripOrigin {
 }
 
 /**
- * Where a landed print drips from, in px on a screen `screen` wide and high: the foot of the palm, moved by the same
- * transform the stylesheet gives the hand (centred on the print, rotated by `rotate`, mirrored when `mirrored`), so
- * the drips start on the drawn palm of a turned or mirrored hand and follow it when the screen is resized.
+ * Where a landed print drips from, in px on a screen `screen` wide and high: the points of DRIP_POINTS, scaled from the
+ * drawing's units to the print's size, then moved by the same transform the stylesheet gives the hand (centred on the
+ * print, mirrored when `mirrored`, rotated by `rotate`), so the drips start on the drawn palm of a turned or mirrored
+ * hand and follow it when the screen is resized.
  * `printWidth` is the print's base width in px (`--nd-space-8`).
  */
 export function dripOrigins(print: PrintPlan, screen: { w: number; h: number }, printWidth: number): DripOrigin[] {
-  const height = printWidth * print.size * PRINT_ASPECT;
+  const scale = (printWidth * print.size) / PRINT_VIEWBOX.w;
   const cx = (print.x / 100) * screen.w;
   const cy = (print.y / 100) * screen.h;
   const radians = (print.rotate * Math.PI) / 180;
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
-  const footY = height * PALM_BOTTOM - height / 2;
-  return DRIP_OFFSETS.map(({ dx, dy }) => {
-    // CSS applies scaleX first (the mirror), then the rotation, about the print's centre.
+  return DRIP_POINTS.map(({ u, v }) => {
+    // The point's offset from the drawing's centre, in px. CSS applies scaleX first (the mirror), then the rotation,
+    // about the print's centre.
+    const dx = (u - PRINT_VIEWBOX.w / 2) * scale;
     const lx = print.mirrored ? -dx : dx;
-    const ly = footY + dy;
+    const ly = (v - PRINT_VIEWBOX.h / 2) * scale;
     return { x: cx + lx * cos - ly * sin, y: cy + lx * sin + ly * cos };
   });
 }

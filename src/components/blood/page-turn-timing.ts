@@ -6,8 +6,17 @@ import { CUE_MIN_GAP_MS } from "../../sound/sound-state";
 
 /** The whole turn, and the timer cap that ends it whatever the page does (R07.7.7). */
 export const PAGE_TURN_MS = 1400;
-/** The sound engine's least gap between two plays of one cue. */
+/** The sound engine's least gap between two plays of one cue. It measures actual play() calls, not planned deadlines. */
 export const CUE_GAP_MS = CUE_MIN_GAP_MS;
+
+/**
+ * How long to wait before the next hand-slap may be played: none yet played (null) or the gap already kept is zero.
+ * The stage plays its cues through this, so a first cue that ran late (a render, a busy thread) pushes the next one
+ * out instead of letting the engine drop it for coming under CUE_GAP_MS after it.
+ */
+export function cueDelay(lastPlayedAtMs: number | null, nowMs: number): number {
+  return lastPlayedAtMs === null ? 0 : Math.max(0, lastPlayedAtMs + CUE_GAP_MS - nowMs);
+}
 /**
  * When each print lands (R07.7.2 allows up to four, R07.7.4 one hand-slap per print at most one per CUE_GAP_MS). The
  * prints are CUE_GAP_MS apart, so the engine voices every one of them on an on-time turn instead of dropping each
@@ -20,6 +29,20 @@ export const MAX_PRINTS = Math.min(PRINT_AT_MS.length, 4);
 export const SMEAR_AT_MS = 600;
 /** The new page is under the cover by now; the cover fades by opacity over --nd-dur-2 and is gone by PAGE_TURN_MS. */
 export const FADE_AT_MS = 1080;
+/** The wipe takes this long to cross (--nd-dur-3): from the smear's start to the fade's. */
+export const WIPE_MS = FADE_AT_MS - SMEAR_AT_MS;
+/** How late the smear may first show and still be called on time: timer and render jitter, not a stalled page. */
+export const WIPE_START_SLACK_MS = 30;
+
+/**
+ * Whether a wipe that first showed at `startedAtMs` can still cross before the fade starts at FADE_AT_MS. The cap
+ * leaves no room to delay the fade, so a stage that shows its smear later than this (it was first drawn late, or its
+ * timer ran past the boundaries) plays nothing: the page has cut already, and a wipe and a fade started together
+ * would never cover the screen before the layer goes.
+ */
+export function wipeCanFinish(startedAtMs: number): boolean {
+  return startedAtMs <= SMEAR_AT_MS + WIPE_START_SLACK_MS;
+}
 
 export interface TurnPhase {
   /** How many prints have landed by this time. */
