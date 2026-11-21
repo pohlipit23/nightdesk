@@ -81,6 +81,11 @@ test("320 px: every key's total has the first row, and the words under it are wh
     // The words start under the total, not beside it.
     expect(words!.y).toBeGreaterThanOrEqual(total!.y + total!.height - 1);
     expect(words!.x).toBeLessThanOrEqual(total!.x + 4);
+    // "Non-refundable" sits on one line: it no longer breaks inside the word.
+    const fob = key.locator('[data-part="fob"]');
+    if ((await fob.count()) > 0 && /refundable/i.test((await fob.textContent()) ?? "")) {
+      expect((await fob.boundingBox())!.height).toBeLessThanOrEqual(34);
+    }
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

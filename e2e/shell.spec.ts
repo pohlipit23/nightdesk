@@ -98,6 +98,22 @@ for (const level of FRIGHT_LEVELS) {
   });
 }
 
+test("320 px: the header shrinks again when the Lights On note goes, and the scenes follow its height", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await open(page, "lights-on");
+  await page.goto("/no-such-page");
+  const measured = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--shell-header"));
+  const tall = (await header(page).boundingBox())?.height ?? 0;
+  expect(tall).toBeGreaterThan(124);
+  expect(await measured()).toBe(`${Math.round(tall)}px`);
+  await header(page).getByRole("radio", { name: "Dusk" }).click();
+  await expect.poll(async () => (await header(page).boundingBox())?.height ?? 0).toBeLessThanOrEqual(124);
+  const short = (await header(page).boundingBox())?.height ?? 0;
+  await expect.poll(measured).toBe(`${Math.round(short)}px`);
+  // The 404 scene fills the rest of the viewport exactly: no scroll.
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(640);
+});
+
 test("reduced motion: the loading notice is simply there, with no movement", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "witching-hour");

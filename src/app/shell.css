@@ -21,7 +21,6 @@
   grid-template-areas: "brand note sound dial";
   align-items: center;
   gap: var(--nd-space-2) var(--nd-space-4);
-  min-block-size: var(--shell-header);
   padding: var(--nd-space-2) var(--nd-space-4);
   background: var(--nd-ground-raised);
   box-shadow: var(--nd-shadow-keyline);

@@ -441,3 +441,12 @@
     pointer-events: auto;
   }
 }
+
+/* At mid widths the plate's reserved height (three lines) is taller than that offset: start under it. */
+@media (48rem <= width < 75rem) and (height < 32rem) {
+  [data-presentation="hall"] [data-slot="search-notices"] {
+    margin-block-start: calc(
+      var(--nd-text-2) * var(--nd-leading-snug) * 2 + var(--nd-text-1) * var(--nd-leading-snug) + var(--nd-space-2) * 2 + var(--nd-space-3) * 2
+    );
+  }
+}
