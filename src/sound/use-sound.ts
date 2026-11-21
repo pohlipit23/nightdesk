@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore } from "react";
 import { getFrightLevel, subscribeFright } from "../theme/fright";
 import type { FrightLevel } from "../theme/tokens";
 import { createSoundEngine } from "./engine";
@@ -157,11 +157,10 @@ export interface SoundApi extends SoundSnapshot {
 export function useSound(): SoundApi {
   const current = installSound();
   const snapshot = useSyncExternalStore(current.subscribe, current.getSnapshot, current.getSnapshot);
-  return {
-    ...snapshot,
-    play: (cue) => current.engine.play(cue),
-    setAmbient: (on) => current.engine.setAmbient(on),
-    toggle: current.toggle,
-  };
+  // Stable across renders, so an effect that depends on them (the hall's ambient bed) runs only when its
+  // own inputs change, not on every render.
+  const play = useCallback((cue: SoundCue) => current.engine.play(cue), [current]);
+  const setAmbient = useCallback((on: boolean) => current.engine.setAmbient(on), [current]);
+  return { ...snapshot, play, setAmbient, toggle: current.toggle };
 }
 

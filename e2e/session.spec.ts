@@ -60,7 +60,7 @@ const errorJson = (code: string, extra: Record<string, unknown> = {}) =>
 
 for (const level of FRIGHT_LEVELS) {
   test.describe(`session at ${level}`, () => {
-    test("Turnstile, then session, then one retry", async ({ page }) => {
+    test("a cold browser makes the session first: Turnstile, session, then the request, with no 401", async ({ page }) => {
       const calls: string[] = [];
       page.on("response", (res) => {
         const url = new URL(res.url());
@@ -69,12 +69,13 @@ for (const level of FRIGHT_LEVELS) {
       await open(page, level);
       await check(page).click();
       await expect(page.getByRole("status").filter({ hasText: "Session ready." })).toBeVisible({ timeout: READY_MS });
-      expect(calls).toEqual(["GET /api/places 401", "POST /api/session 204", "GET /api/places 200"]);
+      expect(calls).toEqual(["POST /api/session 204", "GET /api/places 200"]);
       const renders = await page.evaluate(() => (window as unknown as { __ndRenders: { action: string }[] }).__ndRenders);
       expect(renders).toHaveLength(1);
       expect(renders[0]?.action).toBe("session");
       const cookies = await page.context().cookies();
       expect(cookies.find((c) => c.name === "nd_session")).toMatchObject({ httpOnly: true, sameSite: "Lax" });
+      expect(cookies.find((c) => c.name === "nd_session_hint")).toMatchObject({ value: "1", httpOnly: false, sameSite: "Lax" });
     });
 
     test("Turnstile failures offer Try again, and plain help after the third", async ({ page }) => {

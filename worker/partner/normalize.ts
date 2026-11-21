@@ -254,6 +254,15 @@ export function normalizeImages(data: PartnerImagesData, perPage: number): Image
   return { images, hasMore: data.has_more, totalCount: Math.max(0, Math.round(data.total_count)) };
 }
 
+/**
+ * The name a guest picks from: the partner's long name ("London, England, United Kingdom"), so the Londons
+ * in England, Ontario and Kentucky read apart. Stray spaces before commas are closed up. The short name
+ * when there is no long one.
+ */
+function placeName(name: string, longName: string | null | undefined): string {
+  const long = typeof longName === "string" ? longName.replace(/\s+,/g, ",").replace(/\s{2,}/g, " ").trim() : "";
+  return long !== "" ? long : name;
+}
 export function normalizePlaces(data: PartnerPlacesData): PlacesResponse {
   const places: Place[] = [];
   for (const raw of data.places) {
@@ -261,7 +270,7 @@ export function normalizePlaces(data: PartnerPlacesData): PlacesResponse {
     if (!parsed.success) continue;
     const mapped = mapPlaceType(parsed.data.type, parsed.data.id, parsed.data.code);
     if (!mapped) continue;
-    places.push({ id: mapped.id, name: toPlainText(parsed.data.name, CAPTION_CAP), locationType: mapped.locationType });
+    places.push({ id: mapped.id, name: toPlainText(placeName(parsed.data.name, parsed.data.long_name), CAPTION_CAP), locationType: mapped.locationType });
   }
   // The partner `properties` list is single hotels, which Night Desk does not offer as a search target.
   return { places };

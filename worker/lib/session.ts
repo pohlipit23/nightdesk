@@ -5,6 +5,7 @@ import type { StayRegistry } from "../stay/StayRegistry";
 import { b64urlEncode, tryB64urlDecode, utf8 } from "./base64url";
 import { errorResponse } from "./errors";
 import { SESSION_EXEMPT } from "./paths";
+import { SESSION_HINT_COOKIE } from "../../shared/turnstile";
 
 export interface SessionPayload {
   sid: string; // 32 hex chars
@@ -96,6 +97,12 @@ export function buildCookie(token: string, opts: { secure: boolean }): string {
   return attrs.join("; ");
 }
 
+/** The readable hint beside the session cookie (SESSION_HINT_COOKIE): same lifetime, no id in it. */
+export function buildHintCookie(opts: { secure: boolean }): string {
+  const attrs = [`${SESSION_HINT_COOKIE}=1`, "SameSite=Lax", "Path=/", `Max-Age=${SESSION_TTL_SEC}`];
+  if (opts.secure) attrs.push("Secure");
+  return attrs.join("; ");
+}
 export function isLocalHost(url: string): boolean {
   const host = new URL(url).hostname;
   return host === "localhost" || host === "127.0.0.1" || host === "[::1]";

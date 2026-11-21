@@ -533,8 +533,12 @@
     var(--nd-shadow-bevel),
     0 var(--nd-space-5) var(--nd-space-3) calc(var(--nd-space-5) * -1) color-mix(in srgb, var(--nd-shade) 60%, transparent);
   overflow-wrap: anywhere;
-  /* A tall sign can overlap the leaf in the picture; clicks pass through to the door. */
-  pointer-events: none;
+  /* The sign names its door, so a click on it does what a click on the leaf does (Hall's click handler
+     reads the door index from either). */
+  cursor: pointer;
+}
+[data-slot="hall"][data-opened] [data-part="sign"] {
+  cursor: default;
 }
 
 [data-slot="hall"] [data-part="sign"][data-side="right"] {

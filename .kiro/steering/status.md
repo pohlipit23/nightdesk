@@ -23,6 +23,12 @@ Last updated: 2026-11-21 (specs 04 to 06 built outside Kiro). Hooks 1 to 5 plus 
 - Witching Hour now differs from Dusk in the hall and on room door, ledger, payment and notices. The search door has no touch yet.
 - Back from the ledger shows the hall at Dusk and Witching Hour and the plain list at Lights On, as designed (e2e added).
 
+## Owner UAT 2 (2026-11-21)
+
+- Any rate can be booked: only an expired offer is blocked; non-refundable and closed-window rates show their terms on the fob. The Worker no longer refuses them. Specs 05 and 06 requirements still say refundable only and need amending.
+- Session hint cookie `nd_session_hint=1` (readable, no id) is set with the session; the SPA makes the session first when it is absent.
+- The hall now turns on the ambient bed; it was never started before.
+
 ## Changed outside Kiro on 2026-11-20
 
 - All four Worker secrets are set on Cloudflare. `PARTNER_API_BASE_URL` is a required secret, not a var. Do not add it to `vars` in `wrangler.jsonc` (Wrangler rejects a name that is both).

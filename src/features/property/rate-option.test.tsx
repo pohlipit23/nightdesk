@@ -48,16 +48,20 @@ function offerOf(total: Money, patch: Partial<Offer> = {}): Offer {
   };
 }
 
-function viewOf(total: Money, blockedReason: BlockedReason | null = null, patch: Partial<Offer> = {}, phrase = "free cancellation until 8 Dec 2026, 18:00 UTC"): OfferView {
+/** `reason` is the fob's terms note, or `expired`, the one reason that blocks a key. */
+function viewOf(total: Money, reason: BlockedReason | null = null, patch: Partial<Offer> = {}, phrase = "free cancellation until 8 Dec 2026, 18:00 UTC"): OfferView {
+  const blockedReason = reason === "expired" ? "expired" : null;
+  const termsNote = reason === "expired" ? null : reason;
   return {
     offer: offerOf(total, patch),
     selectable: blockedReason === null,
     blockedReason,
+    termsNote,
     label: `Garden Twin, breakfast included, 2 single beds, ${phrase}, ${formatMoney(total)} total`,
     board: "Breakfast included",
     groupName: "Garden Twin",
     // As toOfferView words it: the deadline named only when the label says the window ended.
-    endedDeadline: blockedReason === "deadline_passed" && phrase.startsWith(ENDED) ? phrase.slice(ENDED.length) : null,
+    endedDeadline: termsNote === "deadline_passed" && phrase.startsWith(ENDED) ? phrase.slice(ENDED.length) : null,
   };
 }
 
@@ -149,18 +153,15 @@ describe("RateOption", () => {
     expect(container.querySelector('[data-part="name"]')?.textContent).toBe("Garden Twin");
   });
 
-  it("a non-refundable key is visible, priced, disabled, raked through, and says why with the demo note", () => {
+  it("a non-refundable key can be taken, and its fob says it is non-refundable (owner, 2026-11-21)", () => {
     const view = viewOf(usd(38800), "non_refundable", { refundable: false, freeCancellationDeadline: null, cancellations: [{ from: "2026-11-20T00:00:00Z", to: null, fee: usd(38800) }] }, "non-refundable");
     const { container } = renderKey(view);
     const option = screen.getByRole("option", { name: view.label });
-    expect(option).toHaveAttribute("aria-disabled", "true");
-    expect(container.querySelector('[data-slot="raked"]')).toHaveAttribute("data-state", "struck");
+    expect(option).not.toHaveAttribute("aria-disabled", "true");
+    expect(container.querySelector('[data-slot="raked"]')).not.toHaveAttribute("data-state", "struck");
     expect(container.querySelector('[data-part="fob"]')?.textContent).toBe("Non-refundable");
     expect(container.querySelector('[data-part="fob"]')).toHaveAttribute("data-ok", "false");
-    expect(container.querySelector('[data-part="reason"]')?.textContent).toBe(
-      "Night Desk only books free-cancellation rates during the demo period",
-    );
-    expect(option).toHaveAccessibleDescription("Non-refundable Night Desk only books free-cancellation rates during the demo period");
+    expect(container.querySelector('[data-part="reason"]')).toBeNull();
   });
 
   it("a passed deadline names the deadline only when the view says it ended", () => {
@@ -173,7 +174,7 @@ describe("RateOption", () => {
     expect(other.container.querySelector('[data-part="fob"]')?.textContent).toBe("The free cancellation deadline could not be confirmed");
   });
 
-  it("a key without terms or with expired prices says so, without the demo note", () => {
+  it("a key without terms or with expired prices says so", () => {
     const noTerms = viewOf(usd(61050), "no_terms", { freeCancellationDeadline: null }, "no free cancellation");
     const first = renderKey(noTerms);
     expect(first.container.querySelector('[data-part="fob"]')?.textContent).toBe("No cancellation terms were provided");
@@ -251,7 +252,8 @@ describe("RateOption", () => {
       fc.assert(
         fc.property(money, reason, fc.boolean(), levels, (total, blocked, selected, level) => {
           at(level);
-          const { container } = renderKey(viewOf(total, blocked), { selected: selected && blocked === null });
+          const struck = blocked === "expired";
+          const { container } = renderKey(viewOf(total, blocked), { selected: selected && !struck });
           try {
             for (const drawing of container.querySelectorAll('[data-slot="raked"][data-mode="drawn"]')) {
               const svg = drawing.querySelector("svg");
@@ -262,7 +264,7 @@ describe("RateOption", () => {
               // The digits drawn plus the typeset minor part read as the formatted amount, never another one.
               const minor = container.querySelector('[data-part="minor"]')?.textContent ?? "";
               expect(formatMoney(total).replace(/[^\d.]/g, "")).toBe(`${twin}${minor}`);
-              expect(drawing.getAttribute("data-state")).toBe(blocked !== null ? "struck" : selected ? "chosen" : "rest");
+              expect(drawing.getAttribute("data-state")).toBe(struck ? "struck" : selected ? "chosen" : "rest");
             }
           } finally {
             cleanup();

@@ -68,7 +68,7 @@ export function HallDoor({ door, current, dark, scenery, nights, opening }: Hall
         <b data-part="plate">{index + 1}</b>
         <i data-part="knob" />
       </div>
-      <BladeSign hotel={hotel} side={side} />
+      <BladeSign hotel={hotel} side={side} doorIndex={index} />
       {dressed && slumpScenery(scenery)}
     </div>
   );

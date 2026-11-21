@@ -315,16 +315,17 @@ describe("create failures", () => {
     expect(h.count("openCart")).toBe(0);
   });
 
-  it("answers 409 offer_unavailable for an offer no longer listed, and 400 for a non-refundable one", async () => {
+  it("answers 409 offer_unavailable for an offer no longer listed", async () => {
     const h = setup();
     expect(failure(await h.service.create(command(request("nd-no-such-offer"))))).toMatchObject({ status: 409, error: { code: "offer_unavailable" } });
-    const nonRefundable = { ...request("nd-offer-3-1001"), propertyId: "nd-h-1001" };
-    expect(failure(await h.service.create({ ...command(nonRefundable), partnerSearchId: "nd-search-0001" }))).toMatchObject({
-      status: 400,
-      error: { code: "invalid_request", message: "Only free-cancellation rates can be booked." },
-    });
     expect(h.store.load()).toBeNull();
     expect(h.count("openCart")).toBe(0);
+  });
+  it("holds a non-refundable offer like any other (owner, 2026-11-21: staging books any rate)", async () => {
+    const h = setup();
+    const nonRefundable = { ...request("nd-offer-3-1001"), propertyId: "nd-h-1001" };
+    expect(view(await h.service.create({ ...command(nonRefundable), partnerSearchId: "nd-search-0001" }))).toMatchObject({ state: "held" });
+    expect(h.count("openCart")).toBe(1);
   });
 
   it.each<[string, PartnerFailure, number, string]>([
@@ -947,13 +948,13 @@ describe("review round 3 guards", () => {
     expect(t.registry.setExpiry).toEqual([T0 + CART_GRACE_MS + HOLD_MAX_MS]);
   });
 
-  it("refuses an offer whose free-cancellation window has closed", async () => {
+  it("holds an offer whose free-cancellation window has closed (owner, 2026-11-21: staging books any rate)", async () => {
     // The fixture dates follow the fixture client's clock, so the offers are read on T0 (free until 2026-12-08T18:00Z)
     // while the service runs on 2026-12-09.
     const quoted = createFixtureClient(bundledFixtureLoader, createClock(T0), createSleep(createClock(T0)));
     const h = setup({ clock: createClock(Date.UTC(2026, 11, 9)), over: { rooms: quoted.rooms.bind(quoted) } });
-    expect(failure(await h.service.create(command()))).toMatchObject({ status: 400, error: { message: "Only free-cancellation rates can be booked." } });
-    expect(h.count("openCart")).toBe(0);
+    expect(view(await h.service.create(command()))).toMatchObject({ state: "held" });
+    expect(h.count("openCart")).toBe(1);
   });
 
   it("keeps the slot of a hold that outlives the retention deadline when the data is purged", async () => {

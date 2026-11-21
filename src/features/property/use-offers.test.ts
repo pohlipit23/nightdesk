@@ -60,8 +60,9 @@ const roomsOf = (...offers: Offer[]): RoomsResponse => ({ offers, boardLabels: {
 const derive: DeriveOffers = (rooms, _now, expired) => ({
   views: rooms.offers.map((o) => ({
     offer: o,
-    selectable: !expired && o.refundable,
-    blockedReason: expired ? "expired" : o.refundable ? null : "non_refundable",
+    selectable: !expired,
+    blockedReason: expired ? "expired" : null,
+    termsNote: o.refundable ? null : "non_refundable",
     label: o.id,
     board: null,
     groupName: "Garden Twin",

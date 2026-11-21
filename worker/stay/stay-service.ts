@@ -16,7 +16,6 @@ import {
   type StayView,
   type Traveler,
 } from "../../shared/schemas/stay";
-import { freeWindowStatus } from "../../shared/cancellation-timeline";
 import { moneyEquals } from "../../shared/stay-money";
 import { latestTodayIso, leadIndex, limitFieldErrors, offerFitsSearch, validateContact, validateTravelers } from "../../shared/stay-rules";
 import {
@@ -53,7 +52,6 @@ const REGISTRY_ATTEMPTS = 3;
 const LANGUAGE = "en-US" as const;
 
 export const STAY_NOT_FOUND_MESSAGE = "No such door on this floor.";
-export const NOT_REFUNDABLE_MESSAGE = "Only free-cancellation rates can be booked.";
 export const LOAD_FIELDS_FIRST_MESSAGE = "Load the guest fields first.";
 export const CHECK_FIELDS_MESSAGE = "Check the marked details.";
 export const PRICE_MOVED_MESSAGE = "The price has changed again. Reload to see it.";
@@ -446,8 +444,7 @@ export function createStayService(deps: StayDeps): StayService {
       }
       const offer = offers.find((o) => o.id === req.offerId);
       if (!offer) return err(409, "offer_unavailable", GUEST_MESSAGES.offer_unavailable, cid);
-      // Refundable alone is not enough: a free-cancellation window that has already closed cannot be booked either.
-      if (!offer.refundable || freeWindowStatus(offer, deps.now()).kind === "ended") return err(400, "invalid_request", NOT_REFUNDABLE_MESSAGE, cid);
+      // Every rate can be held, refundable or not (owner, 2026-11-21: staging books any rate).
       // The offer as the view will publish it: anything the shared schema refuses is the partner's, refused before a hold.
       if (!OfferSchema.safeParse(offer).success) {
         return fromMapped(mapPartnerFailure({ kind: "contract", fieldPath: "offer", correlationId: cid }, () => cid, mapOptions("rooms")));

@@ -51,6 +51,8 @@ function offer(id: string, total: number, over: Partial<Offer> = {}): Offer {
 }
 
 const view = (o: Offer): OfferView => toOfferView(o, NOW, false, {});
+/** Only an expired offer is blocked now (any staging rate can be booked), so a blocked key is an expired one. */
+const expiredView = (o: Offer): OfferView => toOfferView(o, NOW, true, {});
 
 describe("groupKeyOf", () => {
   it("joins the room ids in idx order", () => {
@@ -113,7 +115,7 @@ describe("groupOffers occupancy", () => {
 describe("groupOffers", () => {
   it("groups the fixture's offers by room and orders them by total", () => {
     // fixtures/partner/rooms.refundable.json: nd-offer-1 and nd-offer-3 share nd-room-101; nd-offer-3 is
-    // non-refundable and cheaper.
+    // non-refundable and cheaper, and bookable like any other rate.
     const views = [
       view(offer("nd-offer-1", 48600, { rooms: [room({ images: ["https://img.example.test/r/101-lg.jpg"] })] })),
       view(offer("nd-offer-2", 55200, { rooms: [room({ name: "Superior Double Room", propertyRoomId: "nd-room-102" })] })),
@@ -122,7 +124,7 @@ describe("groupOffers", () => {
     const groups = groupOffers(views);
     expect(groups.map((g) => g.name)).toEqual(["Standard Double Room", "Superior Double Room"]);
     expect(groups[0]?.offers.map((v) => v.offer.id)).toEqual(["nd-offer-3", "nd-offer-1"]);
-    expect(groups[0]?.fromTotal).toEqual(usd(48600));
+    expect(groups[0]?.fromTotal).toEqual(usd(42900));
     expect(groups[0]?.occupancy).toBe(2);
     expect(groups[0]?.images).toEqual(["https://img.example.test/r/101-lg.jpg"]);
   });
@@ -141,7 +143,7 @@ describe("groupOffers", () => {
 
   it("puts groups with no Selectable key last, by their lowest total", () => {
     const blocked = (id: string, total: number, roomId: string) =>
-      view(offer(id, total, { refundable: false, rooms: [room({ propertyRoomId: roomId })] }));
+      expiredView(offer(id, total, { rooms: [room({ propertyRoomId: roomId })] }));
     const open = (id: string, total: number, roomId: string) => view(offer(id, total, { rooms: [room({ propertyRoomId: roomId })] }));
     const groups = groupOffers([blocked("x", 50, "c"), open("y", 900, "a"), blocked("z", 10, "d"), open("w", 300, "b")]);
     expect(groups.map((g) => g.rooms[0]?.propertyRoomId)).toEqual(["b", "a", "d", "c"]);
@@ -151,12 +153,12 @@ describe("groupOffers", () => {
 describe("initialTab and revealBatches", () => {
   it("opens on the first group with a Selectable key, else the house", () => {
     const groups = groupOffers([
-      view(offer("a", 100, { refundable: false, rooms: [room({ propertyRoomId: "a" })] })),
+      expiredView(offer("a", 100, { rooms: [room({ propertyRoomId: "a" })] })),
       view(offer("b", 200, { rooms: [room({ propertyRoomId: "b" })] })),
     ]);
     expect(initialTab(groups)).toBe(groups[0]?.key);
     expect(groups[0]?.rooms[0]?.propertyRoomId).toBe("b");
-    expect(initialTab(groupOffers([view(offer("c", 1, { refundable: false }))]))).toBe("house");
+    expect(initialTab(groupOffers([expiredView(offer("c", 1))]))).toBe("house");
     expect(initialTab([])).toBe("house");
   });
 
@@ -174,7 +176,7 @@ describe("plateLabel", () => {
   it("names the room, its occupancy and the lowest bookable total", () => {
     const [g] = groupOffers([view(offer("a", 41237))]);
     expect(plateLabel(g as RoomGroup)).toBe(`Standard Double Room, sleeps 2, from ${formatMoney(usd(41237))}`);
-    const [h] = groupOffers([view(offer("b", 100, { refundable: false, rooms: [room({ occupancy: null })] }))]);
+    const [h] = groupOffers([expiredView(offer("b", 100, { rooms: [room({ occupancy: null })] }))]);
     expect(plateLabel(h as RoomGroup)).toBe("Standard Double Room, no bookable rate");
   });
 });
@@ -341,7 +343,7 @@ describe("properties", () => {
         const firstBookable = groups.find((g) => g.offers.some((v) => v.selectable));
         expect(tab).toBe(firstBookable?.key ?? tabsCopy.houseValue);
         // The derived keys and plates carry no selection: choosing a key is the guest's alone.
-        for (const v of views) expect(Object.keys(v).sort()).toEqual(["blockedReason", "board", "endedDeadline", "groupName", "label", "offer", "selectable"]);
+        for (const v of views) expect(Object.keys(v).sort()).toEqual(["blockedReason", "board", "endedDeadline", "groupName", "label", "offer", "selectable", "termsNote"]);
         for (const g of groups) {
           expect(Object.keys(g).sort()).toEqual(["fromTotal", "images", "key", "name", "occupancy", "offers", "rooms"]);
         }

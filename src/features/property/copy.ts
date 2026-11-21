@@ -85,7 +85,6 @@ export const ratesCopy = {
   /** The state text beside an unselected and a selected key's total (R05.3.15). */
   state: { total: "total", inYourHand: "in your hand" },
   nonRefundable: "Non-refundable",
-  demoNote: "Night Desk only books free-cancellation rates during the demo period",
 } as const;
 
 /** The Listbox name: "Rates for Garden Twin". */
@@ -94,12 +93,6 @@ export const ratesFor = (groupName: string): string => `Rates for ${groupName}`;
 /** The fob of a key with an open free window: "Free to cancel until 12 Dec 2026, 18:00 UTC". */
 export const freeToCancelFob = offerTermsCopy.curseClause.freeUntil;
 
-/** The Blocked_Reasons that also show `ratesCopy.demoNote` (R05.3.4). */
-export const DEMO_NOTE_REASONS: ReadonlySet<BlockedReason> = new Set<BlockedReason>([
-  "non_refundable",
-  "deadline_passed",
-  "no_free_window",
-]);
 
 /**
  * The reason line of a key that cannot be taken (R05.3.4, R05.3.14). `deadline` is the formatted end of
@@ -236,7 +229,7 @@ export const notices = {
   empty: { costume: "Nothing is raked on this door", plain: "No rooms left for these dates" },
   noneSelectable: {
     costume: null,
-    plain: "None of these rates can be booked here. Night Desk only books free-cancellation rates during the demo period.",
+    plain: "None of these rates can be booked here. Search again for fresh prices.",
   },
   taken: { costume: "That key has just been taken", plain: "This room is no longer available. Choose another key." },
 

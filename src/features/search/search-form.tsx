@@ -77,6 +77,11 @@ export function SearchForm(props: SearchFormProps) {
     return props.mode === "page" ? props.onKnock(fresh.state) : props.onKnockAgain(fresh.state);
   };
   const knockText = inPlace ? doorCopy.knockAgain : doorCopy.knock;
+  // In place, an edited destination, dates or party make Knock again the main action: "Walk the hall" goes
+  // back to the search already shown, and pressing it after picking a new place looked like a search that
+  // kept returning the old one.
+  const edited = props.mode === "in-place" && result.ok && searchKey(result.state) !== searchKey(props.current);
+  const knockVariant = !inPlace || edited ? "primary" : "plain";
 
   return (
     <form data-part="form" noValidate onSubmit={(event: FormEvent) => event.preventDefault()}>
@@ -110,7 +115,7 @@ export function SearchForm(props: SearchFormProps) {
       {inPlace && <p data-part="count">{props.countText}</p>}
       <div data-part="go">
         <Button
-          variant={inPlace ? "plain" : "primary"}
+          variant={knockVariant}
           // The name begins with the visible costume words, then the plain meaning (WCAG 2.5.3).
           aria-label={knockText.name}
           disabled={blocked}
@@ -121,7 +126,7 @@ export function SearchForm(props: SearchFormProps) {
           <ButtonText text={knockText} />
         </Button>
         {inPlace && (
-          <Button variant="primary" aria-label={doorCopy.walkTheHall.name} onClick={() => props.onWalkTheHall()}>
+          <Button variant={edited ? "plain" : "primary"} aria-label={doorCopy.walkTheHall.name} onClick={() => props.onWalkTheHall()}>
             <ButtonText text={doorCopy.walkTheHall} />
           </Button>
         )}

@@ -235,7 +235,8 @@
   fill: var(--nd-blood-dry);
   pointer-events: none;
   opacity: 1;
-  transition: opacity var(--nd-dur-2) var(--nd-ease-out);
+  /* Scaled by travel like the hall's scenery fades: under reduced motion the print is simply there. */
+  transition: opacity calc(var(--nd-dur-2) * var(--nd-motion-travel)) var(--nd-ease-out);
 }
 
 @starting-style {

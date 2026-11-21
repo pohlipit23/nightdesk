@@ -32,6 +32,19 @@ describe("apiFetch", () => {
     expect(getToken).toHaveBeenCalledWith("site");
   });
 
+  it("makes the session first when the tab has none, so the first request is not answered 401", async () => {
+    let known = false;
+    const calls: string[] = [];
+    const queue = [() => new Response(null, { status: 204 }), () => Response.json({ ok: 1 }), () => Response.json({ ok: 2 })];
+    const fetchImpl = (async (input: RequestInfo | URL) => {
+      calls.push(String(input));
+      return queue.shift()!();
+    }) as unknown as typeof fetch;
+    const client = createApiClient({ fetchImpl, getToken: async () => "tok", siteKey: "site", sessionHint: { known: () => known, remember: () => (known = true) } });
+    expect(await client.apiFetch("/api/x")).toEqual({ ok: 1 });
+    expect(await client.apiFetch("/api/x")).toEqual({ ok: 2 });
+    expect(calls).toEqual(["/api/session", "/api/x", "/api/x"]);
+  });
   it("surfaces a second 401 without a third request", async () => {
     const { client, calls } = setup([unauthorized, () => new Response(null, { status: 204 }), unauthorized]);
     await expect(client.apiFetch("/api/x")).rejects.toMatchObject({ status: 401, body: { code: "session_required" } });

@@ -298,7 +298,10 @@ describe("properties", () => {
             }
             if (terminal) break;
           }
-          if (!terminal) expected.push({ type: "error" });
+          // A clean close without a terminal frame is a finished search when progress reached 1 (it closes with
+          // done), else an error.
+          const full = specs.some((s) => s.kind === "results" && s.progress !== undefined && s.progress >= 1);
+          if (!terminal) expected.push({ type: full ? "done" : "error" });
 
           const frames = framesOf(out.chunks);
           expect(frames.map((f) => ({ type: f.type, ...(f.type === "results" ? { hotels: f.hotels.length } : {}) }))).toEqual(expected);

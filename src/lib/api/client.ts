@@ -1,5 +1,6 @@
 import type { ApiError, ApiErrorBody } from "../../../shared/errors";
 import { ErrorBodySchema } from "../../../shared/schemas/errors-body";
+import { SESSION_HINT_COOKIE } from "../../../shared/turnstile";
 import { getTurnstileToken } from "./turnstile";
 
 export class ApiClientError extends Error {
@@ -27,6 +28,13 @@ export interface ApiDeps {
   fetchImpl: typeof fetch;
   getToken: (siteKey: string) => Promise<string>;
   siteKey: string;
+  /**
+   * Whether the browser already holds a session. The session cookie is HttpOnly, so the page reads the
+   * Worker's hint cookie instead; without it a cold first request is sent bare, answered 401 and logged by
+   * the browser as a console error.
+   * Absent in tests: no session call is made ahead of the first request.
+   */
+  sessionHint?: { known(): boolean; remember(): void };
 }
 
 const defaultDeps = (): ApiDeps => ({
@@ -35,6 +43,14 @@ const defaultDeps = (): ApiDeps => ({
   siteKey: __TURNSTILE_SITE_KEY__,
 });
 
+/** The Worker's readable hint cookie (SESSION_HINT_COOKIE), shared by every tab and expiring with the session. */
+function browserSessionHint(): NonNullable<ApiDeps["sessionHint"]> {
+  return {
+    known: () => document.cookie.split(";").some((part) => part.trim() === `${SESSION_HINT_COOKIE}=1`),
+    // The Worker sets the hint with the session cookie.
+    remember: () => undefined,
+  };
+}
 function isApiErrorBody(value: unknown): value is ApiErrorBody {
   if (typeof value !== "object" || value === null) return false;
   const err = (value as { error?: unknown }).error;
@@ -96,6 +112,7 @@ export function createApiClient(overrides: Partial<ApiDeps> = {}) {
           body: JSON.stringify({ token }),
         });
         if (!res.ok) throw new ApiClientError(await parseError(res), res.status);
+        deps.sessionHint?.remember();
       } finally {
         inflight = null;
       }
@@ -106,6 +123,10 @@ export function createApiClient(overrides: Partial<ApiDeps> = {}) {
   // One request with the session retry: 401 session_required -> ensureSession -> resend once.
   async function sendWithSession(path: string, init?: RequestInit): Promise<Response> {
     const send = () => deps.fetchImpl(path, { ...init, credentials: "same-origin" });
+    if (deps.sessionHint && !deps.sessionHint.known()) {
+      await ensureSession();
+      if (init?.signal?.aborted) throw init.signal.reason ?? new DOMException("Aborted", "AbortError");
+    }
     const res = await send();
     if (res.status === 401 && (await readErrorBody(res))?.code === "session_required") {
       await ensureSession();
@@ -141,7 +162,7 @@ export function createApiClient(overrides: Partial<ApiDeps> = {}) {
 
 export type ApiClient = ReturnType<typeof createApiClient>;
 
-const client = createApiClient();
+const client = createApiClient({ sessionHint: browserSessionHint() });
 export const apiFetch = client.apiFetch;
 export const apiFetchResponse = client.apiFetchResponse;
 export const ensureSession = client.ensureSession;

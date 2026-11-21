@@ -6,7 +6,7 @@ import { freeWindowEnd } from "../../../shared/cancellation-timeline";
 import { formatMoney, majorWholeDigits, minorPart } from "../../../shared/money";
 import { formatPartnerTime } from "../../../shared/partner-time";
 import { useFrightView } from "../../theme/fright";
-import { blockedReasonText, DEMO_NOTE_REASONS, freeToCancelFob, ratesCopy } from "./copy";
+import { blockedReasonText, freeToCancelFob, ratesCopy } from "./copy";
 import DoorScenery from "./door-scenery";
 import { bedSummary } from "./offer-view";
 import type { OfferView, RateOptionProps } from "./types";
@@ -18,11 +18,12 @@ import "./rates.css";
  * line never disagrees with the label and a deadline that could not be confirmed is never called ended.
  */
 function fobText(view: OfferView): string {
-  if (view.blockedReason === null) {
+  if (view.blockedReason !== null) return blockedReasonText(view.blockedReason, null);
+  if (view.termsNote === null) {
     const end = freeWindowEnd(view.offer);
     return end === null ? "" : freeToCancelFob(formatPartnerTime(end));
   }
-  return blockedReasonText(view.blockedReason, view.blockedReason === "deadline_passed" ? view.endedDeadline : null);
+  return blockedReasonText(view.termsNote, view.termsNote === "deadline_passed" ? view.endedDeadline : null);
 }
 
 /** From this many drawn digits the total takes the whole first row of a key. */
@@ -51,7 +52,7 @@ function KeyIcon() {
 export default function RateOption({ view, selected, drawn, markHeight }: RateOptionProps) {
   const { presentation } = useFrightView();
   const id = useId();
-  const { offer, selectable, blockedReason } = view;
+  const { offer, selectable } = view;
   const total = formatMoney(offer.total);
   const minor = minorPart(offer.total);
   // The drawing has no sign, so a negative amount (never expected) is typeset rather than drawn as positive.
@@ -60,8 +61,7 @@ export default function RateOption({ view, selected, drawn, markHeight }: RateOp
   const raked = presentation === "full" && drawn && offer.total.amount >= 0 && digits.length <= MAX_RAKED_CHARS;
   const beds = bedSummary(offer.rooms);
   const fob = fobText(view);
-  const note = blockedReason !== null && DEMO_NOTE_REASONS.has(blockedReason);
-  const describedBy = [fob !== "" ? `${id}-fob` : null, note ? `${id}-note` : null].filter((x) => x !== null);
+  const describedBy = fob !== "" ? [`${id}-fob`] : [];
 
   let state: "struck" | "chosen" | "rest" = "rest";
   if (!selectable) state = "struck";
@@ -102,16 +102,11 @@ export default function RateOption({ view, selected, drawn, markHeight }: RateOp
       <KeyIcon />
       <span data-part="terms" aria-hidden="true">
         {fob !== "" && (
-          <span id={`${id}-fob`} data-part="fob" data-ok={selectable ? "true" : "false"}>
+          <span id={`${id}-fob`} data-part="fob" data-ok={selectable && view.termsNote === null ? "true" : "false"}>
             {fob}
           </span>
         )}
         {beds !== null && <span data-part="beds">{beds}</span>}
-        {note && (
-          <em id={`${id}-note`} data-part="reason">
-            {ratesCopy.demoNote}
-          </em>
-        )}
       </span>
       {selected && <DoorScenery anchor="selected-key" />}
     </ListboxItem>

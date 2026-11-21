@@ -40,11 +40,10 @@ describe("copy", () => {
     expect(copy.curseClauseCopy.heading).toEqual({ costume: "The curse clause", plain: "Cancellation terms" });
   });
 
-  it("gives every Blocked_Reason a line, and the demo note to the three refundability reasons", () => {
+  it("gives every Blocked_Reason a line", () => {
     expect(copy.blockedReasonText("non_refundable", null)).toBe("Non-refundable");
     expect(copy.blockedReasonText("deadline_passed", "8 Dec 2026, 18:00 UTC")).toBe("Free cancellation ended 8 Dec 2026, 18:00 UTC");
     expect(copy.blockedReasonText("no_terms", null)).toBe("No cancellation terms were provided");
-    expect([...copy.DEMO_NOTE_REASONS].sort()).toEqual(["deadline_passed", "no_free_window", "non_refundable"]);
   });
 
   it("builds the label, closet and timeline lines", () => {

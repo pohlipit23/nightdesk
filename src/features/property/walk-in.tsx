@@ -97,7 +97,9 @@ export function WalkIn({ hotelName, doorIndex, onDone }: WalkInProps) {
     let phaseTimer = 0;
     const { turnMs, pushMs } = walkPhases(readDurationMs("--nd-dur-walk"));
     const t = travel();
-    const s = side === "left" ? -1 : 1;
+    // The turn starts from the hall's own view of that wall: a left-wall door is drawn at rotateY(90deg) in
+    // the hall (hall.css), a right-wall door at -90deg. The opposite sign swung the wall in from the wrong side.
+    const s = side === "left" ? 1 : -1;
     // The door hangs on the side it was seen from and swings away from the guest.
     const h = side === "left" ? 1 : -1;
 

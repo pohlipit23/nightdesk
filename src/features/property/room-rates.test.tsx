@@ -40,7 +40,9 @@ function viewOf(id: string, amount: number, selectable = true): OfferView {
   return {
     offer,
     selectable,
-    blockedReason: selectable ? null : "non_refundable",
+    // Only expiry blocks a key, so an unselectable key here is an expired one.
+    blockedReason: selectable ? null : "expired",
+    termsNote: null,
     label: `Garden Twin, room only, ${selectable ? "free cancellation until 8 Dec 2026, 18:00 UTC" : "non-refundable"}, USD ${amount / 100} total, ${id}`,
     board: "Room only",
     groupName: "Garden Twin",

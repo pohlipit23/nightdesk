@@ -21,6 +21,8 @@ export const PartnerPlaceSchema = z.object({
   code: NullableString,
   type: z.string(),
   name: z.string(),
+  /** "London, England, United Kingdom": tells apart places that share a name. */
+  long_name: NullableString,
 });
 
 export const PartnerPlacesDataSchema = z.object({

@@ -15,12 +15,21 @@ export const roomsInOrder = (rooms: readonly OfferRoom[]): OfferRoom[] => [...ro
 const present = (s: string | null | undefined): s is string => typeof s === "string" && s.trim() !== "";
 
 /**
- * Why the offer cannot be taken, or null when it can (P05.3). First match wins: `expired`, `no_terms`
- * (no deadline and no entries), `non_refundable`, `no_free_window`, `deadline_passed` (a window that is
- * not certainly open now: ended, unreadable, or contradicted by a paid entry; `freeWindowStatus`).
+ * Why the offer cannot be taken, or null when it can (P05.3). Only an expired offer is blocked: on staging
+ * every rate can be booked, so non-refundable rates and closed free windows are bookable too (owner,
+ * 2026-11-21). Their terms still read plainly in the label and the curse clause. The other reasons stay in
+ * `BlockedReason` for their copy.
  */
-export function blockedReasonOf(offer: Offer, nowMs: number, expired: boolean): BlockedReason | null {
-  if (expired) return "expired";
+export function blockedReasonOf(_offer: Offer, _nowMs: number, expired: boolean): BlockedReason | null {
+  return expired ? "expired" : null;
+}
+/**
+ * What the key's fob says about the cancellation terms when they are not an open free window, or null when
+ * they are. First match wins: `no_terms` (no deadline and no entries), `non_refundable`, `no_free_window`,
+ * `deadline_passed` (a window that is not certainly open now: ended, unreadable, or contradicted by a paid
+ * entry; `freeWindowStatus`). Information only: none of these blocks the key.
+ */
+export function termsNoteOf(offer: Offer, nowMs: number): Exclude<BlockedReason, "expired"> | null {
   if (offer.freeCancellationDeadline === null && offer.cancellations.length === 0) return "no_terms";
   if (!offer.refundable) return "non_refundable";
   const status = freeWindowStatus(offer, nowMs);
@@ -108,15 +117,17 @@ export function offerLabel(offer: Offer, groupName: string, nowMs: number, board
 /** One key's view of an offer. `expired` is true while the offers are Expired (R05.7.2). */
 export function toOfferView(offer: Offer, nowMs: number, expired: boolean, boardLabels: Record<string, string>): OfferView {
   const blockedReason = blockedReasonOf(offer, nowMs, expired);
+  const termsNote = termsNoteOf(offer, nowMs);
   const groupName = groupNameOf(offer);
   const board = offerBoard(offer, boardLabels);
   return {
     offer,
     selectable: blockedReason === null,
     blockedReason,
+    termsNote,
     label: labelOf(offer, groupName, board, nowMs),
     board,
     groupName,
-    endedDeadline: blockedReason === "deadline_passed" ? endedDeadlineOf(offer, nowMs) : null,
+    endedDeadline: termsNote === "deadline_passed" ? endedDeadlineOf(offer, nowMs) : null,
   };
 }

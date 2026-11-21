@@ -55,6 +55,16 @@ describe("POST /api/session", () => {
     }
   });
 
+  it("sets a readable hint cookie beside the session, with no id in it and the same lifetime", async () => {
+    mockTurnstile("pass");
+    const res = await createApp({ now: () => NOW }).request("https://example.com/api/session", post("tok"), stubEnv());
+    const cookies = res.headers.getSetCookie();
+    expect(cookies).toHaveLength(2);
+    const hint = cookies.find((c) => c.startsWith("nd_session_hint=")) ?? "";
+    expect(hint.split(";")[0]).toBe("nd_session_hint=1");
+    expect(hint).not.toContain("HttpOnly");
+    for (const part of ["SameSite=Lax", "Path=/", `Max-Age=${SESSION_TTL_SEC}`, "Secure"]) expect(hint).toContain(part);
+  });
   it("omits Secure on localhost", async () => {
     mockTurnstile("pass");
     const res = await createApp().request("http://localhost/api/session", post("tok"), stubEnv());

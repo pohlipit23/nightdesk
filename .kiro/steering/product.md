@@ -63,7 +63,7 @@ Imagery and words follow different rules:
 
 - Hotels only. One flow: search, results, property, rooms, guest details, payment, confirmation.
 - English only. No user accounts.
-- Refundable offers only.
+- Any rate the partner returns can be booked, refundable or not (owner, 2026-11-21: staging books any rate). Only an expired offer is blocked; every key still shows its cancellation terms.
 
 ## Phases
 

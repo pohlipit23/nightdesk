@@ -328,6 +328,11 @@
   min-inline-size: 0;
 }
 
+/* The Rooms stepper lines up with the steppers of room 1, which sit one legend gap and one label line
+   lower (the room legend is level with the Rooms label). */
+[data-slot="search-door"] [data-part="rooms"] > [data-part="count-field"] > [data-slot="number-input"] {
+  margin-block-start: calc(var(--nd-text-1) * var(--nd-leading-snug));
+}
 /* Each room sits beside the Rooms input, its adults and children side by side, ages below. */
 [data-slot="search-door"] [data-part="room"] {
   grid-column: 2 / -1;
@@ -364,6 +369,7 @@
 [data-slot="search-door"] [data-part="count-field"] > [data-slot="field-label"] {
   font-family: var(--nd-font-ui);
   font-size: var(--nd-text-1);
+  line-height: var(--nd-leading-snug);
   font-weight: var(--nd-weight-regular);
   letter-spacing: 0;
   color: var(--nd-bone-dim);
@@ -679,6 +685,9 @@
   [data-slot="search-door"] [data-part="room"] {
     grid-column: auto;
     grid-template-columns: minmax(0, 1fr);
+  }
+  [data-slot="search-door"] [data-part="rooms"] > [data-part="count-field"] > [data-slot="number-input"] {
+    margin-block-start: 0;
   }
 
   /* Each date's echo sits over its own input; two echoes side by side do not fit a phone. */

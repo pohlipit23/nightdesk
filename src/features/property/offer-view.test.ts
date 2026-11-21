@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { freeWindowEnd } from "../../../shared/cancellation-timeline";
+import { freeWindowEnd, freeWindowStatus } from "../../../shared/cancellation-timeline";
 import { formatMoney } from "../../../shared/money";
 import { certainlyNotBefore, formatPartnerTime, partnerInstant, UNZONED_LABEL } from "../../../shared/partner-time";
 import type { Offer, OfferRoom } from "../../../shared/schemas/offer";
@@ -53,26 +53,19 @@ describe("blockedReasonOf", () => {
     expect(blockedReasonOf(offer(), NOW, false)).toBeNull();
   });
 
-  it("checks the reasons in order: expired, no terms, non-refundable, no free window, deadline passed", () => {
+  it("blocks only an expired offer: non-refundable, termless and closed-window rates can be taken (owner, 2026-11-21)", () => {
     const noTerms = offer({ refundable: false, freeCancellationDeadline: null, cancellations: [] });
     expect(blockedReasonOf(noTerms, NOW, true)).toBe("expired");
-    expect(blockedReasonOf(noTerms, NOW, false)).toBe("no_terms");
-    expect(blockedReasonOf(offer({ refundable: false }), NOW, false)).toBe("non_refundable");
+    expect(blockedReasonOf(noTerms, NOW, false)).toBeNull();
+    expect(blockedReasonOf(offer({ refundable: false }), NOW, false)).toBeNull();
     const noWindow = offer({
       freeCancellationDeadline: null,
       cancellations: [{ from: "2026-11-20T00:00:00Z", to: null, fee: usd(100) }],
     });
-    expect(blockedReasonOf(noWindow, NOW, false)).toBe("no_free_window");
-    expect(blockedReasonOf(offer(), Date.UTC(2026, 11, 8, 18), false)).toBe("deadline_passed");
-    expect(blockedReasonOf(offer({ freeCancellationDeadline: "by the end of the week" }), NOW, false)).toBe("deadline_passed");
+    expect(blockedReasonOf(noWindow, NOW, false)).toBeNull();
+    expect(blockedReasonOf(offer(), Date.UTC(2026, 11, 8, 18), false)).toBeNull();
+    expect(blockedReasonOf(offer({ freeCancellationDeadline: "by the end of the week" }), NOW, false)).toBeNull();
   });
-
-  it("reads a deadline with no offset at its earliest instant", () => {
-    const unzoned = offer({ freeCancellationDeadline: "2026-12-08T18:00:00", cancellations: [] });
-    expect(blockedReasonOf(unzoned, Date.UTC(2026, 11, 8, 3, 59), false)).toBeNull();
-    expect(blockedReasonOf(unzoned, Date.UTC(2026, 11, 8, 4), false)).toBe("deadline_passed");
-  });
-
   it("labels a deadline with no offset as ended only once every reading of it has passed, as the reason line does", () => {
     const unzoned = offer({ freeCancellationDeadline: "2026-12-08T18:00:00", cancellations: [] });
     expect(offerLabel(unzoned, "Room", Date.UTC(2026, 11, 8, 3), {})).toContain("free cancellation until 8 Dec 2026, 18:00");
@@ -87,22 +80,15 @@ describe("blockedReasonOf", () => {
     expect(endedDeadlineOf(unzoned, latest)).toBe(`8 Dec 2026, 18:00 ${UNZONED_LABEL}`);
   });
 
-  it("does not offer a window that a paid entry may start inside", () => {
+  it("does not promise a free window that a paid entry may start inside, though the rate can be taken", () => {
     const contradicted = offer({
       freeCancellationDeadline: "2026-12-10T00:00:00Z",
       cancellations: [{ from: "2026-12-08T00:00:00Z", to: null, fee: usd(100) }],
     });
-    expect(blockedReasonOf(contradicted, NOW, false)).toBe("deadline_passed");
+    expect(blockedReasonOf(contradicted, NOW, false)).toBeNull();
     expect(offerLabel(contradicted, "Room", NOW, {})).toContain("free cancellation deadline could not be confirmed");
   });
-
-  it("blocks a deadline that was sent blank instead of guessing one from the entries", () => {
-    const blank = offer({ freeCancellationDeadline: " " });
-    expect(blockedReasonOf(blank, NOW, false)).toBe("deadline_passed");
-    expect(blockedReasonOf(offer({ freeCancellationDeadline: "", cancellations: [] }), NOW, false)).toBe("deadline_passed");
-  });
 });
-
 describe("boardOf, offerBoard and bedSummary", () => {
   it("takes the room's board text, else the label of its code, else nothing", () => {
     expect(boardOf(room(), BOARD_LABELS)).toBe("Room only");
@@ -162,12 +148,10 @@ describe("offerLabel and toOfferView", () => {
     expect(toOfferView(offer(), NOW, true, BOARD_LABELS)).toMatchObject({ selectable: false, blockedReason: "expired", endedDeadline: null });
   });
 
-  it("names the ended deadline for the reason line with the label's clock, and only once it certainly ended", () => {
-    expect(toOfferView(offer(), NOW, false, BOARD_LABELS).endedDeadline).toBeNull();
+  it("keeps a rate whose free window ended selectable, with the ended window in its label", () => {
     const ended = toOfferView(offer(), Date.UTC(2026, 11, 9), false, BOARD_LABELS);
-    expect(ended).toMatchObject({ blockedReason: "deadline_passed", endedDeadline: "8 Dec 2026, 18:00 UTC" });
-    const unzoned = offer({ freeCancellationDeadline: "2026-12-08T18:00:00", cancellations: [] });
-    expect(toOfferView(unzoned, Date.UTC(2026, 11, 8, 4), false, BOARD_LABELS)).toMatchObject({ blockedReason: "deadline_passed", endedDeadline: null });
+    expect(ended).toMatchObject({ selectable: true, blockedReason: null, termsNote: "deadline_passed", endedDeadline: "8 Dec 2026, 18:00 UTC" });
+    expect(ended.label).toContain("free cancellation ended 8 Dec 2026, 18:00");
   });
 });
 
@@ -214,20 +198,14 @@ describe("properties", () => {
   });
   const now = fc.integer({ min: Date.UTC(2026, 10, 14), max: Date.UTC(2026, 10, 26) });
 
-  // Feature: property-and-key-rack, Property 3: Selectable exactly when refundable, open window, terms and not expired
-  it("P05.3: selectable exactly when refundable, with terms, an open free window and not expired", () => {
+  // Feature: property-and-key-rack, Property 3: Selectable exactly when not expired (owner, 2026-11-21: any
+  // staging rate can be booked, so refundability and the free window no longer gate the key)
+  it("P05.3: selectable exactly when not expired, whatever the cancellation terms", () => {
     fc.assert(
       fc.property(arbOffer, now, fc.boolean(), (o, nowMs, expired) => {
         clock.set(nowMs);
         const view = toOfferView(o, clock.now(), expired, BOARD_LABELS);
-        const hasTerms = o.freeCancellationDeadline !== null || o.cancellations.length > 0;
-        // The window is open when its end is after now even at the earliest reading, and no paid entry may
-        // start before that end (terms that contradict themselves promise nothing).
-        const end = freeWindowEnd(o);
-        const endMs = end === null ? null : partnerInstant(end);
-        const consistent = end !== null && o.cancellations.every((c) => c.fee.amount === 0 || certainlyNotBefore(c.from, end));
-        const open = endMs !== null && endMs > clock.now() && consistent;
-        expect(view.selectable).toBe(o.refundable && hasTerms && open && !expired);
+        expect(view.selectable).toBe(!expired);
         expect(view.blockedReason === null).toBe(view.selectable);
         if (expired) expect(view.blockedReason).toBe("expired");
       }),
@@ -245,15 +223,19 @@ describe("properties", () => {
         expect(view.label.endsWith(`, ${formatMoney(o.total)} total`)).toBe(true);
         expect(/free cancellation|non-refundable/.test(view.label)).toBe(true);
         expect(view.label.includes("non-refundable")).toBe(!o.refundable);
-        // The label promises a free window exactly when the key can be taken on its terms.
+        // The label promises a free window exactly when a refundable rate's window is certainly open now.
         const end = freeWindowEnd(o);
-        const open = !expired && view.selectable;
+        const open = o.refundable && freeWindowStatus(o, nowMs).kind === "open";
         if (open && end !== null) expect(view.label).toContain(`free cancellation until ${formatPartnerTime(end)}`);
-        if (o.refundable && !view.label.includes("free cancellation until")) {
-          expect(toOfferView(o, nowMs, false, BOARD_LABELS).selectable).toBe(false);
+        // A promised free window is one that is certainly open now: its end is after now at the earliest
+        // reading and no paid entry may start before it.
+        if (view.label.includes("free cancellation until") && end !== null) {
+          const endMs = partnerInstant(end);
+          expect(endMs !== null && endMs > nowMs).toBe(true);
+          expect(o.cancellations.every((c) => c.fee.amount === 0 || certainlyNotBefore(c.from, end))).toBe(true);
         }
         // The reason line names an ended deadline exactly when the label says the window ended.
-        if (view.blockedReason !== "deadline_passed") expect(view.endedDeadline).toBeNull();
+        if (view.termsNote !== "deadline_passed") expect(view.endedDeadline).toBeNull();
         else if (view.endedDeadline === null) expect(view.label).not.toContain("free cancellation ended");
         else expect(view.label).toContain(`free cancellation ended ${view.endedDeadline}`);
       }),

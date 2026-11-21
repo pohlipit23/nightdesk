@@ -392,9 +392,9 @@ describe("PropertyPage", () => {
     const { ports, api } = portsWith();
     api.getRooms.mockReturnValue(Promise.resolve({ offers: [offer("dup", 100, { refundable: false }), offer("dup", 200)], boardLabels: {} }));
     renderDoor(ports);
-    expect(await screen.findByText(/None of these rates can be booked here/)).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("tab", { name: /^Garden Twin/ }));
+    await userEvent.setup().click(await screen.findByRole("tab", { name: /^Garden Twin/ }));
     expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(screen.getByRole("option", { name: /non-refundable/ })).toBeInTheDocument();
   });
 
   it("keeps the hall's name when the details come with a blank name", async () => {
@@ -546,11 +546,12 @@ describe("PropertyPage", () => {
     expect(screen.queryByRole("tablist")).toBeNull();
   });
 
-  it("says when offers exist but none can be booked", async () => {
+  it("offers a non-refundable rate as a key that can be taken (owner, 2026-11-21)", async () => {
     const { ports, api } = portsWith();
     api.getRooms.mockReturnValue(Promise.resolve({ offers: [offer("x", 100, { refundable: false })], boardLabels: {} }));
     renderDoor(ports);
-    expect(await screen.findByText(/None of these rates can be booked here/)).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "The house, Photographs and details" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("tab", { name: /^Garden Twin/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByText(/None of these rates can be booked here/)).toBeNull();
+    expect(screen.getByRole("option")).not.toHaveAttribute("aria-disabled", "true");
   });
 });

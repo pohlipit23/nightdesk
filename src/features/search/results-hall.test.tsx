@@ -12,7 +12,8 @@ import type { FrightView } from "../../theme/fright";
 import { createHeldStore } from "./held-run";
 import ResultsPage from "./results-page";
 
-vi.mock("../../sound/use-sound", () => ({ useSound: () => ({ play: vi.fn() }) }));
+const sound = vi.hoisted(() => ({ play: () => undefined, setAmbient: () => undefined }));
+vi.mock("../../sound/use-sound", () => ({ useSound: () => sound }));
 vi.mock("../../theme/fright", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../theme/fright")>();
   const dusk: FrightView = { presentation: "full", scenery: "still", motion: "reduced" };

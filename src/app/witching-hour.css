@@ -39,6 +39,17 @@
   opacity: 1;
   visibility: visible;
 }
+/* The room door at Witching Hour (owner UAT 2, "looks identical to Dusk"): the dark closes in further, and
+   old blood has dried into the wood at the foot of the door and down its far edge. Under the content, as the
+   edge above; never on a photograph, a plate or a key. */
+[data-shell="main"][data-scenery="changing"] [data-slot="room-door"]::before {
+  background:
+    radial-gradient(ellipse 22% 9% at 12% 100%, color-mix(in srgb, var(--nd-blood-dry) 70%, transparent), transparent 70%),
+    radial-gradient(ellipse 14% 6% at 30% 99%, color-mix(in srgb, var(--nd-blood-dry) 55%, transparent), transparent 70%),
+    linear-gradient(transparent 40%, color-mix(in srgb, var(--nd-blood-dry) 45%, transparent)) 99% 100% / var(--nd-space-1) 55% no-repeat,
+    linear-gradient(transparent 55%, color-mix(in srgb, var(--nd-blood-dry) 35%, transparent)) 97.5% 100% / var(--nd-space-1) 35% no-repeat,
+    radial-gradient(ellipse 75% 62% at 50% 35%, transparent 32%, color-mix(in srgb, var(--nd-shade) 82%, transparent));
+}
 
 /* ---- The lamp over each scene gutters: a failing glow over the lamplight that swells and shrinks slowly ---- */
 
@@ -72,7 +83,7 @@
 
 /* Over the room door's own lamp (door.css) and the stay scene's (components/stay/stay.css). */
 [data-slot="room-door"]::after {
-  background: radial-gradient(ellipse 55% 45% at 28% 46%, color-mix(in srgb, var(--nd-lamp-dying) 26%, transparent), transparent 70%);
+  background: radial-gradient(ellipse 55% 45% at 28% 46%, color-mix(in srgb, var(--nd-lamp-dying) 40%, transparent), transparent 70%);
   transform-origin: 28% 46%;
 }
 
@@ -101,6 +112,14 @@
   filter: var(--nd-photo-grade) saturate(0.7) brightness(0.82);
 }
 
+/* The room plates have worked loose on their nails. The chosen plate still stands straight, so the selected
+   state reads as it does at Dusk. */
+[data-shell="main"][data-scenery="changing"] [data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"]:not([data-selected]) {
+  rotate: -3.5deg;
+}
+[data-shell="main"][data-scenery="changing"] [data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"]:not([data-selected]):nth-child(3n) {
+  rotate: 2.8deg;
+}
 /* ---- The ledger and the payment page: typeset as ever, the paper aged ---- */
 
 /* The plate has slipped on its one nail (Dusk hangs it at -2.4deg; its far end still clears the scene's top

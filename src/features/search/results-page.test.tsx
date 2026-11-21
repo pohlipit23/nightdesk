@@ -19,6 +19,7 @@ import type { HallProps } from "./types";
 import type { HotelSearchDeps } from "./use-hotel-search";
 
 const play = vi.fn();
+const setAmbient = vi.fn();
 
 // The presentation flag as a small store, so a dial change re-renders the page as the real one does.
 const DUSK: FrightView = { presentation: "full", scenery: "still", motion: "full" };
@@ -45,7 +46,7 @@ vi.mock("../../theme/fright", async (importOriginal) => {
   return { ...real, useFrightView: () => useSyncExternalStore(dial.subscribe, dial.get) as FrightView };
 });
 const setView = (view: FrightView) => act(() => dial.set(view));
-vi.mock("../../sound/use-sound", () => ({ useSound: () => ({ play }) }));
+vi.mock("../../sound/use-sound", () => ({ useSound: () => ({ play, setAmbient }) }));
 
 // The hall (lane C) is tested on its own; here a stand-in records the HallProps the page passes.
 const hallProps: { current?: HallProps } = {};

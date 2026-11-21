@@ -27,8 +27,10 @@ export type BlockedReason = "expired" | "no_terms" | "non_refundable" | "no_free
 export interface OfferView {
   offer: Offer;
   selectable: boolean;
-  /** Null exactly when `selectable` is true (P05.3). */
+  /** Null exactly when `selectable` is true (P05.3). Only `expired` blocks a key. */
   blockedReason: BlockedReason | null;
+  /** The cancellation terms when they are not an open free window (`termsNoteOf`); shown on the fob, never blocking. */
+  termsNote: Exclude<BlockedReason, "expired"> | null;
   /** The full accessible label of R05.3.2: group name, board, beds, cancellation phrase, total. */
   label: string;
   /**
@@ -40,7 +42,7 @@ export interface OfferView {
   /** The room group name: room names in `idx` order joined with " and ". */
   groupName: string;
   /**
-   * For a `deadline_passed` key, the formatted deadline `blockedReasonText` names (`endedDeadlineOf`, with
+   * For a key whose `termsNote` is `deadline_passed`, the formatted deadline `blockedReasonText` names (`endedDeadlineOf`, with
    * the same clock as the label): null when the window's end could not be confirmed, and for any other key.
    */
   endedDeadline: string | null;

@@ -24,6 +24,7 @@ const view: OfferView = {
   offer,
   selectable: true,
   blockedReason: null,
+  termsNote: null,
   label: "Garden Twin, breakfast included, free cancellation until 8 Dec 2026, 18:00 UTC, USD\u00a0412.37 total",
   board: "Breakfast included",
   groupName: "Garden Twin",

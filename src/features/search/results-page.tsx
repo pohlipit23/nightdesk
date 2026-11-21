@@ -129,7 +129,14 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
   const presentation = useFrightView().presentation === "plain" ? "list" : "hall";
   const [controller] = useState(() => createListboxController());
   const { message: liveMessage, announce } = useLiveRegion();
-  const { play } = useSound();
+  const { play, setAmbient } = useSound();
+  // The ambient bed belongs to the hall (`ambient-hall`): on while the hall is shown, off when the plain list
+  // replaces it or the page is left. The engine still keeps it silent while muted, hidden or at Lights On.
+  // Nothing turned it on before, so the hall had no sound at all (owner UAT 2).
+  useEffect(() => {
+    setAmbient(presentation === "hall");
+    return () => setAmbient(false);
+  }, [presentation, setAmbient]);
   const heading = useRef<HTMLHeadingElement>(null);
   const plate = useRef<HTMLButtonElement>(null);
   const [listFocused, setListFocused] = useState(false);

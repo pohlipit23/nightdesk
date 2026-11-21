@@ -29,10 +29,10 @@
   display: grid;
   justify-items: center;
   align-content: center;
-  gap: var(--nd-space-1);
+  gap: 0;
   min-width: 0;
   min-height: var(--nd-target-min);
-  padding: var(--nd-space-3) var(--nd-space-3) var(--nd-space-2);
+  padding: var(--nd-space-2) var(--nd-space-3);
   border-radius: var(--nd-radius-1);
   background:
     radial-gradient(circle at var(--nd-space-2) var(--nd-space-2), var(--nd-nail) 0 var(--nd-radius-1), transparent var(--nd-space-1)),
@@ -69,9 +69,17 @@
   box-shadow: var(--nd-shadow-focus), var(--nd-shadow-bevel), var(--nd-shadow-3);
 }
 
+/* Partner room names run long ("Club Room, Club Lounge Access, 2 Single Size Beds"): two lines at most on
+   the plate, so the plates stay short. The whole name is still in the tab's text, so its accessible name
+   and the rates heading below keep every word. */
 [data-slot="room-plates"] [data-part="plate-name"] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
   font-family: var(--nd-font-display);
-  font-size: var(--nd-text-2);
+  font-size: var(--nd-text-1);
   font-weight: var(--nd-weight-bold);
   line-height: var(--nd-leading-snug);
   overflow-wrap: anywhere;

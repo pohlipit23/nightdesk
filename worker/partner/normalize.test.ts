@@ -192,6 +192,17 @@ describe("properties", () => {
 });
 
 describe("normalizePlaces scope", () => {
+  it("names a place by its long name, so places that share a name read apart", () => {
+    const out = normalizePlaces(
+      PartnerPlacesDataSchema.parse({
+        places: [
+          { id: "1", type: "administrative_area_level_4", code: null, name: "Westerly", long_name: "Westerly , Fenmark, Invented Isles" },
+          { id: "2", type: "administrative_area_level_4", code: null, name: "Westerly", long_name: null },
+        ],
+      }),
+    );
+    expect(out.places.map((p) => p.name)).toEqual(["Westerly, Fenmark, Invented Isles", "Westerly"]);
+  });
   it("keeps an unknown type as place_id and drops a property row and the partner properties list", () => {
     const out = normalizePlaces(
       PartnerPlacesDataSchema.parse({

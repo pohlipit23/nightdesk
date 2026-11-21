@@ -339,7 +339,7 @@ test.describe("unhappy paths", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
   });
 
-  test("mixed offers: blocked keys stay readable, two plates, a multi-room plate, Show more rates", async ({ page }) => {
+  test("mixed offers: every rate can be taken with its terms on the fob, two plates, a multi-room plate, Show more rates", async ({ page }) => {
     await open(page, "dusk");
     await page.route(/\/api\/search\/[^/]+\/rooms/, fulfillRooms(MIXED));
     await openDoor(page);
@@ -348,13 +348,13 @@ test.describe("unhappy paths", () => {
     await expect(page.getByRole("tab", { name: /^Garden Twin and Attic Single, sleeps 4/ })).toBeVisible();
     const panel = page.getByRole("tabpanel");
     await expect(panel.getByRole("listbox", { name: "Rates for Garden Twin" })).toBeVisible();
-    // Total ascending: the three blocked keys come first, each disabled with its reason.
+    // Total ascending: the three keys without an open free window come first. Any staging rate can be booked
+    // (owner, 2026-11-21), so none is disabled; each fob says what its terms are.
     await expect(keys(page)).toHaveCount(5);
-    await expect(keys(page).nth(0)).toHaveAttribute("aria-disabled", "true");
+    await expect(keys(page).nth(0)).not.toHaveAttribute("aria-disabled", "true");
     await expect(keys(page).nth(0)).toContainText("Non-refundable");
     await expect(keys(page).nth(1)).toContainText("Free cancellation ended");
     await expect(keys(page).nth(2)).toContainText("No cancellation terms were provided");
-    await expect(page.locator('[data-part="key"][data-disabled] [data-slot="raked-text"], [data-part="key"][aria-disabled="true"] svg').first()).toBeAttached();
     await page.getByRole("button", { name: "Show more rates" }).click();
     await expect(keys(page)).toHaveCount(7);
     await expect(keys(page).nth(5)).toHaveAttribute("data-drawn", "false");
