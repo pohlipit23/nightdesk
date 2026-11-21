@@ -159,7 +159,6 @@ export function useBlood(canvasRef: RefObject<HTMLCanvasElement | null>, options
       engine.current = null;
     };
     // The canvas, the level of motion, the seed and the config start a fresh engine; sources change in place below.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canvasRef, presentation, motion, seed, configKey, env, maxDpr]);
 
   useEffect(() => {

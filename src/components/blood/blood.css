@@ -16,3 +16,87 @@
   pointer-events: none;
   z-index: var(--nd-z-scenery);
 }
+
+/* ---- The echo: typed text written in blood above its field (R07.8.2). Decoration; the field shows the text. ---- */
+[data-slot="blood-echo"] {
+  position: relative;
+  display: block;
+  min-block-size: var(--nd-space-7);
+  pointer-events: none;
+  user-select: none;
+}
+
+[data-slot="blood-echo"][data-presentation="plain"] {
+  display: inline;
+  min-block-size: 0;
+  color: var(--nd-ink);
+}
+
+/* The text sits over its own drips. It is one line: a longer entry is cut here and whole in the field. */
+[data-slot="blood-echo"] [data-part="text"] {
+  position: relative;
+  z-index: var(--nd-z-content);
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--nd-blood-wet);
+  font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-label);
+  transition: color var(--nd-dur-3) var(--nd-ease-out);
+}
+
+[data-slot="blood-echo"][data-casing="upper"] [data-part="text"] {
+  text-transform: uppercase;
+}
+
+/* Dried: the colour the page keeps. */
+[data-slot="blood-echo"][data-dry] [data-part="text"] {
+  color: var(--nd-blood);
+}
+
+/* A name signed on a deed is larger and slanted, still in the display face. */
+[data-slot="blood-echo"][data-variant="signature"] {
+  min-block-size: calc(var(--nd-space-7) + var(--nd-space-4));
+}
+
+[data-slot="blood-echo"][data-variant="signature"] [data-part="text"] {
+  font: var(--nd-weight-medium) italic var(--nd-text-7) / var(--nd-leading-tight) var(--nd-font-display);
+  letter-spacing: 0;
+}
+
+/* ---- Marks: the underline of an accepted line and the blot beside an error (R07.8.7). ---- */
+[data-slot="blood-underline"] {
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 0 50%;
+  animation: nd-blood-underline var(--nd-dur-3) var(--nd-ease-out) both;
+}
+
+[data-slot="blood-underline"] path {
+  fill: none;
+  stroke: var(--nd-blood);
+  stroke-width: 2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+[data-slot="blood-underline"][data-wet] path {
+  stroke: var(--nd-blood-wet);
+}
+
+/* The stroke runs out from the left as the line is drawn; with no travel it is simply there. */
+@keyframes nd-blood-underline {
+  from {
+    transform: scaleX(calc(1 - var(--nd-motion-travel)));
+  }
+}
+
+[data-slot="blood-blot"] {
+  flex: none;
+  inline-size: 0.9em;
+  block-size: 0.9em;
+  translate: 0 0.1em;
+  fill: var(--nd-blood);
+  stroke: var(--nd-ember);
+  stroke-width: 1;
+}

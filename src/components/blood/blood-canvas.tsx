@@ -43,7 +43,7 @@ export default function BloodCanvas({ className, shine = true, ...options }: Blo
           ) : null}
         </filter>
       </svg>
-      <canvas ref={canvas} data-slot="blood-canvas" className={className} aria-hidden="true" role="presentation" style={style} />
+      <canvas ref={canvas} data-slot="blood-canvas" className={className} aria-hidden="true" style={style} />
     </>
   );
 }

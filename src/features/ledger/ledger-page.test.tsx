@@ -43,6 +43,17 @@ function inRouter(node: ReactNode) {
   render(<RouterProvider router={createMemoryRouter([{ path: "*", element: node }])} />);
 }
 
+// At Witching Hour the step is the hold-to-sign button ("Sign, continue to payment"); at Lights On it is the plain Button.
+const CONTINUE = /^(Sign, continue to payment|Continue to payment)$/;
+const continueButton = () => screen.getByRole("button", { name: CONTINUE });
+/** Presses the step the way every guest can: Enter on the sign button (it signs at once), a click on the plain Button. */
+async function pressContinue(button: HTMLElement = continueButton()): Promise<void> {
+  if (button.hasAttribute("data-sign")) {
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+  } else await userEvent.click(button);
+}
+
 const leadGroup = () => screen.getByRole("group", { name: /^Lead guest/ });
 
 /** Renders the ledger alone, with a gate that records what the page asks of it. */
@@ -82,7 +93,7 @@ describe("the ledger's shape (R06.4.1, amended 2026-11-21, owner UAT)", () => {
     expect(screen.queryByRole("textbox", { name: /Phone/ })).toBeNull();
     const party = screen.getByRole("region", { name: "Your party" });
     expect(within(party).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Room 1 - Garden Twin", "Room 2 - Lamp Room"]);
-    expect(within(party).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Lead guest", "Adult 2", "Child 1, age 7", "Adult 1"]);
+    expect(within(party).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Lead guest", "With Adult 2", "With Child 1, age 7", "With Adult 1"]);
     expect(within(party).queryByRole("textbox")).toBeNull();
   });
 
@@ -110,7 +121,7 @@ describe("the ledger's shape (R06.4.1, amended 2026-11-21, owner UAT)", () => {
     await renderLedger();
     expect(screen.queryByRole("button", { name: "Save guests" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Save contact" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Continue to payment" })).toBeInTheDocument();
+    expect(continueButton()).toBeInTheDocument();
   });
 });
 
@@ -128,7 +139,7 @@ describe("validation", () => {
 
   it("on Continue marks every line, sends nothing and focuses the first invalid line", async () => {
     const { api } = await renderLedger();
-    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await pressContinue();
     await waitFor(() => expect(document.activeElement?.closest("[data-key]")).toHaveAttribute("data-key", "lead.title"));
     expect(api.saveTravelers).not.toHaveBeenCalled();
     expect(screen.getByText("Family name - enter this detail.")).toBeInTheDocument();
@@ -161,7 +172,7 @@ describe("saving", () => {
   it("sends the lead guest's lines to the lead traveler and the contact, the other guest bare, then prebooks", async () => {
     const { api, gate } = await renderLedger();
     await fillLead();
-    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await pressContinue();
     await waitFor(() => expect(api.prebook).toHaveBeenCalledTimes(1));
     expect(api.saveTravelers).toHaveBeenCalledWith(SAMPLE_STAY_ID, [
       { room: 0, type: "adult", values: { title: "Ms", first_name: "Ada", last_name: "Hopper" } },
@@ -181,7 +192,7 @@ describe("saving", () => {
     });
     await renderLedger(sampleStayView(), api);
     await fillLead();
-    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await pressContinue();
     const family = within(leadGroup()).getByRole("textbox", { name: /Family name/ });
     await waitFor(() => expect(family).toHaveFocus());
     expect(family).toHaveAttribute("aria-invalid", "true");
@@ -196,7 +207,7 @@ describe("saving", () => {
     });
     await renderLedger(sampleStayView(), api);
     await fillLead();
-    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await pressContinue();
     const note = await screen.findByRole("alert");
     expect(note).toHaveTextContent("The booking system did not accept this booking's details. Try again, or choose another room.");
     await waitFor(() => expect(note).toHaveFocus());
@@ -215,7 +226,7 @@ describe("saving", () => {
     });
     await renderLedger(sampleStayView(), api);
     await fillLead();
-    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await pressContinue();
     expect(await screen.findByText("The line went quiet. The desk could not confirm the save - try again.")).toBeInTheDocument();
     expect(api.prebook).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
@@ -231,7 +242,7 @@ describe("saving", () => {
     await renderLedger(savedView(), api);
     await userEvent.click(within(leadGroup()).getByRole("combobox", { name: /Title/ }));
     await userEvent.click(await screen.findByRole("option", { name: "Dr" }));
-    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await pressContinue();
     await waitFor(() => expect(api.prebook).toHaveBeenCalledTimes(1));
     expect(api.saveContact).toHaveBeenCalledWith(SAMPLE_STAY_ID, { values: { first_name: "Ada", last_name: "Lovelace", email: "ada@example.test" } });
   });
@@ -244,15 +255,16 @@ describe("saving", () => {
     });
     await renderLedger(sampleStayView(), api);
     await fillLead();
-    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await pressContinue();
     expect(await screen.findByRole("alert")).toHaveTextContent("The booking system did not accept these details. Check them and try again.");
   });
 
   it("holds the action while the price waits, with the reason", async () => {
     await renderLedger(sampleStayView(), fakeApi(), fakeGate(sampleStayView(), { locked: true }));
-    const b = screen.getByRole("button", { name: "Continue to payment" });
+    const b = continueButton();
     expect(b).toHaveAttribute("aria-disabled", "true");
-    expect(b).toHaveAttribute("aria-describedby", "lock-note");
+    // The sign button is also described by its hint (R07.8.5); the lock note is still there to say why it is held.
+    expect((b.getAttribute("aria-describedby") ?? "").split(" ")).toContain("lock-note");
   });
 
   it("writes no guest value to storage, the URL or history (R06.4.8)", async () => {
@@ -261,7 +273,7 @@ describe("saving", () => {
     const replace = vi.spyOn(window.history, "replaceState");
     const { api } = await renderLedger();
     await fillLead("Zelda");
-    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await pressContinue();
     await waitFor(() => expect(api.prebook).toHaveBeenCalled());
     const written = [...setItem.mock.calls, ...push.mock.calls, ...replace.mock.calls].map((c) => JSON.stringify(c)).join(" ");
     expect(written).not.toContain("Zelda");
@@ -291,7 +303,7 @@ function renderFlow(prebook: LedgerApi["prebook"], over: Partial<LedgerApi> = {}
   return { api, router };
 }
 
-const cont = async () => userEvent.click(await screen.findByRole("button", { name: "Continue to payment" }));
+const cont = async () => pressContinue(await screen.findByRole("button", { name: CONTINUE }));
 
 describe("Continue to payment (R06.6.6)", () => {
   it("fills a saved ledger from the stay, prebooks it and moves to the payment page", async () => {
@@ -356,7 +368,7 @@ describe("Continue to payment (R06.6.6)", () => {
     expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
     expect(document.querySelector('[data-slot="api-error-countdown"]')).toHaveTextContent("Too many requests. Try again in 8 seconds.");
     expect(screen.getByRole("button", { name: "Try again" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByRole("button", { name: "Continue to payment" })).toHaveAttribute("aria-disabled", "true");
+    expect(continueButton()).toHaveAttribute("aria-disabled", "true");
   });
 
   it("asks for the details again when the price check answers 409 and the stay stays on the ledger", async () => {
@@ -409,8 +421,109 @@ describe("accessibility", () => {
     await lampTo(level);
     await renderLedger();
     expect(await seriousViolations()).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await pressContinue();
     await screen.findByText("Family name - enter this detail.");
     expect(await seriousViolations()).toEqual([]);
+  });
+});
+
+describe("signed in blood (R07.8, R07.9)", () => {
+  it("names the sheet 'Terms of residence' with its plain meaning, under the plate", async () => {
+    await renderLedger();
+    expect(screen.getByRole("heading", { level: 2, name: "Terms of residence Guest details" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Sign the ledger Guest details" })).toBeInTheDocument();
+  });
+
+  it("has the hold-to-sign control at Witching Hour: its name, its hint and a thumb", async () => {
+    await renderLedger();
+    const sign = screen.getByRole("button", { name: "Sign, continue to payment" });
+    expect(sign).toHaveAccessibleDescription("Hold to sign, or press Enter or Space");
+    expect(screen.queryByRole("button", { name: "Continue to payment" })).toBeNull();
+  });
+
+  it("signs with Enter at once and runs the same continue path", async () => {
+    const { api } = await renderLedger(savedView());
+    await pressContinue();
+    await waitFor(() => expect(api.prebook).toHaveBeenCalledTimes(1));
+  });
+
+  it("signs nothing on a quick press with a pointer", async () => {
+    const { api } = await renderLedger(savedView());
+    await userEvent.click(continueButton());
+    expect(api.prebook).not.toHaveBeenCalled();
+    expect(api.saveTravelers).not.toHaveBeenCalled();
+  });
+
+  it("plays the thumb-press cue when the guest signs", async () => {
+    const playThumb = vi.fn();
+    inRouter(
+      <div data-slot="stay-scene">
+        <LedgerPage view={savedView()} gate={fakeGate(savedView())} api={fakeApi()} playPen={vi.fn()} playThumb={playThumb} />
+      </div>,
+    );
+    await screen.findByRole("group", { name: /^Lead guest/ });
+    await pressContinue();
+    expect(playThumb).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the plain Continue button at Lights On, with no thumb and no hint", async () => {
+    await lampTo("lights-on");
+    const { api } = await renderLedger(savedView());
+    const button = screen.getByRole("button", { name: "Continue to payment" });
+    expect(button).not.toHaveAttribute("data-sign");
+    expect(screen.queryByText(/Hold to sign/)).toBeNull();
+    await userEvent.click(button);
+    await waitFor(() => expect(api.prebook).toHaveBeenCalledTimes(1));
+  });
+
+  it("rewrites what is typed in blood above the field, aria-hidden, and leaves the Input as it was", async () => {
+    await renderLedger();
+    const given = within(leadGroup()).getByRole("textbox", { name: /Given name/ });
+    await userEvent.type(given, "Anna");
+    expect(given).toHaveValue("Anna");
+    expect(given).toHaveAttribute("autocomplete", "given-name");
+    const line = given.closest('[data-key]') as HTMLElement;
+    const echo = line.querySelector('[data-slot="blood-echo"]') as HTMLElement;
+    expect(echo).toHaveAttribute("aria-hidden", "true");
+    expect(echo.textContent).toBe("Anna");
+    // It sits above the control, after the label, and is not part of the label or the control.
+    expect(echo.compareDocumentPosition(given) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(line).queryByText("Anna")).toBeNull();
+  });
+
+  it("underlines an accepted line in blood and puts a blot beside an error, both hidden from assistive technology", async () => {
+    await renderLedger();
+    const given = within(leadGroup()).getByRole("textbox", { name: /Given name/ });
+    await userEvent.click(given);
+    await userEvent.tab();
+    const line = given.closest('[data-key]') as HTMLElement;
+    expect(line.querySelector('[data-slot="blood-blot"]')).toHaveAttribute("aria-hidden", "true");
+    expect(given).toHaveAccessibleDescription("Given name - enter this detail.");
+    await userEvent.type(given, "Ada");
+    await userEvent.tab();
+    expect(line.querySelector('[data-slot="blood-underline"]')).toHaveAttribute("aria-hidden", "true");
+    expect(line.querySelector('[data-slot="blood-blot"]')).toBeNull();
+  });
+
+  it("draws no blood at Lights On", async () => {
+    await lampTo("lights-on");
+    await renderLedger();
+    const given = within(leadGroup()).getByRole("textbox", { name: /Given name/ });
+    await userEvent.type(given, "Anna");
+    expect(document.querySelector('[data-slot="blood-echo"]')).toBeNull();
+    expect(document.querySelector('[data-slot="blood-underline"]')).toBeNull();
+  });
+
+  it("never writes money, dates or terms in blood: the stay summary has no echo", async () => {
+    await renderLedger();
+    const summary = document.querySelector('[data-slot="stay-summary"]');
+    expect(summary?.querySelector('[data-slot="blood-echo"], [data-slot="blood-canvas"]') ?? null).toBeNull();
+  });
+
+  it("hands the prebooked stay to the gate, as before, when no page turn layer is mounted", async () => {
+    const apply = vi.fn();
+    await renderLedger(savedView(), fakeApi(), fakeGate(savedView(), { apply }));
+    await pressContinue();
+    await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
   });
 });

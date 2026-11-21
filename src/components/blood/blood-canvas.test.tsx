@@ -33,11 +33,10 @@ afterEach(() => {
 });
 
 describe("BloodCanvas (R07.6.3, R07.6.6)", () => {
-  it("is one canvas and one filter, hidden from assistive technology and presentational", () => {
+  it("is one canvas and one filter, hidden from assistive technology", () => {
     const { container } = render(<BloodCanvas sources={[{ x: 5, y: 5, rate: 1 }]} seed={1} />);
     const canvas = container.querySelector("canvas");
     expect(canvas).toHaveAttribute("aria-hidden", "true");
-    expect(canvas).toHaveAttribute("role", "presentation");
     expect(container.querySelectorAll("canvas")).toHaveLength(1);
     expect(container.querySelectorAll("filter")).toHaveLength(1);
     expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
