@@ -2,9 +2,10 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { TRIALS, iso, ledgerHeading, open, paymentHeading, toLedger, toPrebook } from "./stay-support";
 
-// Witching Hour against Dusk (amended 2026-11-21, owner UAT: D11, R02.3.11, R02.3.12), fixture mode. Each page
-// shows its Witching Hour touches at Witching Hour and none at Dusk; moving the dial changes the page within
-// two seconds without a reload; and under reduced motion every Witching Hour movement is paused.
+// Witching Hour against Lights On (amended 2026-11-21, owner UAT: D11, R02.3.11, R02.3.12), fixture mode. Each
+// page shows its Witching Hour touches at Witching Hour and none at Lights On; moving the lamp on the brand
+// changes the page within two seconds without a reload; and under reduced motion every Witching Hour movement
+// is paused.
 
 const QUERY = new URLSearchParams({ loc: "nd-place-brindle", lt: "place_id", ln: "Brindle Bay", in: iso(20), out: iso(23), rooms: "2" }).toString();
 const WITCHING_ANIMATIONS = ["nd-witching-gutter", "hall-lamp-dies"];
@@ -30,7 +31,7 @@ function witchingAnimations(page: Page): Promise<Array<{ name: string; state: st
 }
 
 /**
- * A dial change shows within two seconds: the fade has visibly begun by then. It then settles at its end; under
+ * A lamp change shows within two seconds: the fade has visibly begun by then. It then settles at its end; under
  * a loaded test machine frames come slowly, so the settled value gets longer.
  */
 async function settles(page: Page, selector: string, which: "::before" | "::after", end: 0 | 1) {
@@ -53,7 +54,10 @@ async function settles(page: Page, selector: string, which: "::before" | "::afte
 }
 
 const main = (page: Page) => page.locator('[data-shell="main"]');
-const dial = (page: Page, name: "Dusk" | "Witching Hour") => page.getByRole("radio", { name, exact: true });
+// The lamp on the dot of the i in the brand: "Lights on, plain list" while at Witching Hour, "Lights off, the
+// hall" while at Lights On.
+const toLightsOn = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Lights on, plain list" });
+const toWitchingHour = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Lights off, the hall" });
 
 async function toResults(page: Page) {
   await page.goto(`/results?${QUERY}`);
@@ -79,46 +83,48 @@ async function toPaymentPage(page: Page) {
   await expect(paymentHeading(page)).toBeVisible({ timeout: 20_000 });
 }
 
-test.describe("Witching Hour differs from Dusk", () => {
+test.describe("Witching Hour differs from Lights On", () => {
   // Each test walks a whole stay or waits out a creep; give a loaded machine room.
   test.describe.configure({ timeout: 90_000 });
 
-  test("the hall: a nearer figure with lit eyes, a lamp that dies and a deeper dark, none of it at Dusk", async ({ page }) => {
-    await open(page, "dusk");
+  test("the hall: a figure with lit eyes, a lamp that dies and a deeper dark at Witching Hour, a plain list at Lights On", async ({ page }) => {
+    await open(page, "witching-hour");
     await toResults(page);
-    await expect(main(page)).toHaveAttribute("data-scenery", "still");
-    const figure = () => page.locator('[data-slot="hall"] [data-part="figure"]').evaluate((el) => Number((el as HTMLElement).style.getPropertyValue("--figure")));
-    const duskFigure = await figure();
-    await expect(page.locator('[data-slot="hall"] [data-part="dying-lamp"]')).toHaveCount(0);
-    await expect(page.locator('[data-slot="hall"] [data-part="figure-eyes"]')).toHaveCount(0);
-    expect(await pseudo(page, '[data-slot="hall"] > [data-part="vignette"]', "::after", "opacity")).toBe("0");
-    expect(await witchingAnimations(page)).toEqual([]);
-
-    // The dial, without a reload: the change shows within two seconds.
-    await dial(page, "Witching Hour").click();
     await expect(main(page)).toHaveAttribute("data-scenery", "changing");
     await expect(page.locator('[data-slot="hall"] [data-part="dying-lamp"]')).toHaveCount(1);
     await expect(page.locator('[data-slot="hall"] [data-part="figure-eyes"] circle')).toHaveCount(2);
-    expect(await figure()).toBeLessThan(duskFigure);
     await settles(page, '[data-slot="hall"] > [data-part="vignette"]', "::after", 1);
     const running = await witchingAnimations(page);
     expect(running.map((a) => a.name)).toContain("hall-lamp-dies");
     expect(running.every((a) => a.state !== "paused")).toBe(true);
 
-    await dial(page, "Dusk").click();
+    // The lamp, without a reload: the change shows within two seconds. Lights On is the plain list, with no
+    // hall and none of the Witching Hour touches.
+    await toLightsOn(page).click();
+    await expect(main(page)).toHaveAttribute("data-scenery", "none", { timeout: 2000 });
+    await expect(page.locator('[data-slot="results"]')).toHaveAttribute("data-presentation", "list", { timeout: 2000 });
+    await expect(page.locator('[data-slot="hall"]')).toHaveCount(0, { timeout: 2000 });
     await expect(page.locator('[data-slot="hall"] [data-part="dying-lamp"]')).toHaveCount(0);
-    await settles(page, '[data-slot="hall"] > [data-part="vignette"]', "::after", 0);
+    await expect(page.locator('[data-slot="hall"] [data-part="figure-eyes"]')).toHaveCount(0);
+    expect(await witchingAnimations(page)).toEqual([]);
+
+    // And back: the hall returns, with its Witching Hour touches, again without a reload.
+    await toWitchingHour(page).click();
+    await expect(main(page)).toHaveAttribute("data-scenery", "changing", { timeout: 2000 });
+    await expect(page.locator('[data-slot="hall"] [data-part="dying-lamp"]')).toHaveCount(1, { timeout: 2000 });
+    await expect(page.locator('[data-slot="hall"] [data-part="figure-eyes"] circle')).toHaveCount(2);
+    await settles(page, '[data-slot="hall"] > [data-part="vignette"]', "::after", 1);
   });
 
   test("the room door: a darker edge, a guttering glow and a deeper grade at Witching Hour only", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "lights-on");
     await toProperty(page);
     const door = '[data-slot="room-door"]';
     expect(await pseudo(page, door, "::before", "opacity")).toBe("0");
     expect(await pseudo(page, door, "::after", "opacity")).toBe("0");
     expect(await witchingAnimations(page)).toEqual([]);
 
-    await dial(page, "Witching Hour").click();
+    await toWitchingHour(page).click();
     await settles(page, door, "::before", 1);
     await settles(page, door, "::after", 1);
     expect(await pseudo(page, door, "::after", "animation-name")).toBe("nd-witching-gutter");
@@ -128,7 +134,7 @@ test.describe("Witching Hour differs from Dusk", () => {
       await expect.poll(() => photo.evaluate((el) => getComputedStyle(el).filter)).toContain("saturate(0.7)");
     }
 
-    await dial(page, "Dusk").click();
+    await toLightsOn(page).click();
     await settles(page, door, "::before", 0);
     await settles(page, door, "::after", 0);
     expect(await pseudo(page, door, "::after", "animation-name")).toBe("none");
@@ -158,8 +164,8 @@ test.describe("Witching Hour differs from Dusk", () => {
       });
       expect(clear.reach).toBeLessThanOrEqual(clear.pad);
 
-      await dial(page, "Dusk").click();
-      await expect(main(page)).toHaveAttribute("data-scenery", "still");
+      await toLightsOn(page).click();
+      await expect(main(page)).toHaveAttribute("data-scenery", "none");
       await settles(page, scene, "::before", 0);
       await settles(page, scene, "::after", 0);
       expect(await pseudo(page, scene, "::after", "animation-name")).toBe("none");
@@ -205,11 +211,11 @@ test.describe("Witching Hour under reduced motion", () => {
       const animations = await witchingAnimations(page);
       expect(animations.map((a) => a.name)).toContain("nd-witching-gutter");
       expect(animations.filter((a) => a.state === "running")).toEqual([]);
-      // A dial change is made at once: no fade to wait for under reduced motion.
+      // A lamp change is made at once: no fade to wait for under reduced motion.
       const scene = name === "the room door" ? '[data-slot="room-door"]' : '[data-slot="stay-scene"]';
       expect(await pseudo(page, scene, "::before", "opacity")).toBe("1");
-      await dial(page, "Dusk").click();
-      await expect(main(page)).toHaveAttribute("data-scenery", "still");
+      await toLightsOn(page).click();
+      await expect(main(page)).toHaveAttribute("data-scenery", "none");
       expect(await pseudo(page, scene, "::before", "opacity")).toBe("0");
       expect(await pseudo(page, scene, "::after", "opacity")).toBe("0");
     });

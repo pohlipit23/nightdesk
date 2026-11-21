@@ -4,14 +4,14 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FrightView } from "../../theme/fright";
 
-const state = vi.hoisted(() => ({ view: { presentation: "full", scenery: "still", motion: "full" } as FrightView }));
+const state = vi.hoisted(() => ({ view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
 
 import { photoCopy } from "./copy";
 import { altOf, NEAR_END, PhotoViewer, photoFromImage, photoFromUrl } from "./photo-viewer";
 import type { Photo, PhotoViewerProps } from "./types";
 
-const FULL: FrightView = { presentation: "full", scenery: "still", motion: "full" };
+const FULL: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
 const PLAIN: FrightView = { presentation: "plain", scenery: "none", motion: "reduced" };
 
 const photos: Photo[] = [

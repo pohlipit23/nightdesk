@@ -4,7 +4,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FrightView } from "../../theme/fright";
 
-const state = vi.hoisted(() => ({ view: { presentation: "full", scenery: "still", motion: "full" } as FrightView }));
+const state = vi.hoisted(() => ({ view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
 
 import { photoCopy } from "./copy";
@@ -34,7 +34,7 @@ function Opener() {
 
 const views: FrightView[] = [
   { presentation: "full", scenery: "changing", motion: "full" },
-  { presentation: "full", scenery: "still", motion: "full" },
+  { presentation: "full", scenery: "changing", motion: "full" },
   { presentation: "plain", scenery: "none", motion: "reduced" },
 ];
 

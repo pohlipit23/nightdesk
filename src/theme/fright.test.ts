@@ -1,12 +1,12 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { createFrightStore, isFrightLevel, profileOf, resolveLevel, viewOf } from "./fright";
+import { createFrightStore, isFrightLevel, migrateStoredLevel, profileOf, resolveLevel, viewOf } from "./fright";
 import type { FrightEnv } from "./fright";
 import { FRIGHT_LEVELS, motionByLevel, reducedMotion } from "./tokens";
 import type { FrightLevel } from "./tokens";
 
 const levelArb = fc.constantFrom(...FRIGHT_LEVELS);
-const storedArb = fc.oneof(levelArb, fc.string(), fc.constant(null));
+const storedArb = fc.oneof(levelArb, fc.constant("dusk"), fc.string(), fc.constant(null));
 
 describe("properties", () => {
   // Feature: design-system, Property 1: Resolved level and motion profile
@@ -16,7 +16,8 @@ describe("properties", () => {
         const resolved = resolveLevel(stored, reduced);
         expect(FRIGHT_LEVELS).toContain(resolved);
         if (isFrightLevel(stored)) expect(resolved).toBe(stored);
-        else expect(resolved).toBe(reduced ? "lights-on" : "dusk");
+        else if (stored === "dusk") expect(resolved).toBe("witching-hour");
+        else expect(resolved).toBe(reduced ? "lights-on" : "witching-hour");
 
         const profile = profileOf(level, reduced);
         const expected = reduced ? { ...motionByLevel[level], ...reducedMotion } : motionByLevel[level];
@@ -34,7 +35,7 @@ describe("properties", () => {
       fc.property(levelArb, fc.boolean(), (level, reduced) => {
         const view = viewOf(level, reduced);
         expect(view.presentation).toBe(level === "lights-on" ? "plain" : "full");
-        expect(view.scenery).toBe({ "lights-on": "none", dusk: "still", "witching-hour": "changing" }[level]);
+        expect(view.scenery).toBe({ "lights-on": "none", "witching-hour": "changing" }[level]);
         expect(view.motion).toBe(level === "lights-on" || reduced ? "reduced" : "full");
         expect(viewOf(level, !reduced).presentation).toBe(view.presentation);
         expect(viewOf(level, !reduced).scenery).toBe(view.scenery);
@@ -44,18 +45,19 @@ describe("properties", () => {
   });
 });
 
-// Amended 2026-11-21 (owner UAT, D11): the tokens give Witching Hour the Dusk motion values, so the scenery
-// flag is the one thing that sets the two apart; every Witching Hour difference hangs on it (R02.3.11).
-describe("Witching Hour against Dusk", () => {
-  it("differs from Dusk in the scenery flag, at either motion setting, and in nothing the tokens set", () => {
+// Amended 2026-11-21 (owner UAT): Dusk is gone, two levels remain. Every Witching Hour difference from the
+// plain list hangs on the scenery flag (R02.3.11), and the tokens give the hall the full motion profile.
+describe("two fright levels", () => {
+  it("has exactly Lights On and Witching Hour, with Witching Hour the default", () => {
+    expect([...FRIGHT_LEVELS]).toEqual(["lights-on", "witching-hour"]);
+    expect(resolveLevel(null, false)).toBe("witching-hour");
+    expect(isFrightLevel("dusk")).toBe(false);
+  });
+
+  it("gives Witching Hour changing scenery and Lights On none, at either motion setting", () => {
     for (const reduced of [false, true]) {
-      const dusk = viewOf("dusk", reduced);
-      const witching = viewOf("witching-hour", reduced);
-      expect(dusk.scenery).toBe("still");
-      expect(witching.scenery).toBe("changing");
-      expect(witching.presentation).toBe(dusk.presentation);
-      expect(witching.motion).toBe(dusk.motion);
-      expect(profileOf("witching-hour", reduced).durMs).toEqual(profileOf("dusk", reduced).durMs);
+      expect(viewOf("witching-hour", reduced).scenery).toBe("changing");
+      expect(viewOf("lights-on", reduced).scenery).toBe("none");
     }
     // Reduced motion pauses every Witching Hour movement through the ambient play state.
     expect(profileOf("witching-hour", true).ambientState).toBe("paused");
@@ -63,15 +65,45 @@ describe("Witching Hour against Dusk", () => {
   });
 });
 
+describe("a stored level from before the redesign", () => {
+  it("migrates a stored dusk to Witching Hour and leaves current levels and junk alone", () => {
+    expect(migrateStoredLevel("dusk")).toBe("witching-hour");
+    expect(migrateStoredLevel("witching-hour")).toBe("witching-hour");
+    expect(migrateStoredLevel("lights-on")).toBe("lights-on");
+    for (const junk of [null, "", "midnight", "Dusk", "__proto__", "constructor"]) {
+      expect(migrateStoredLevel(junk)).toBeNull();
+    }
+  });
+
+  it("starts a guest who had dusk stored at Witching Hour, even under reduced motion", () => {
+    const h = harness({ stored: "dusk" });
+    const store = createFrightStore(h.env);
+    expect(store.getLevel()).toBe("witching-hour");
+    expect(h.attrs.get("data-fright")).toBe("witching-hour");
+    expect(h.storage.writes).toEqual([]);
+
+    const reduced = harness({ stored: "dusk", reduced: true });
+    const reducedStore = createFrightStore(reduced.env);
+    expect(reducedStore.getLevel()).toBe("witching-hour");
+    expect(reducedStore.getView().motion).toBe("reduced");
+  });
+
+  it("treats a stored dusk as a choice, so a media query change does not move it", () => {
+    const h = harness({ stored: "dusk" });
+    const store = createFrightStore(h.env);
+    h.query.fire(true);
+    expect(store.getLevel()).toBe("witching-hour");
+  });
+});
 describe("motion fields against the steering table", () => {
   it("matches the literal values for every level and reduced motion", () => {
-    for (const level of ["dusk", "witching-hour"] as const) {
+    for (const level of ["witching-hour"] as const) {
       const p = profileOf(level, false);
       expect(p.durMs).toMatchObject({ dur1: 120, dur2: 240, dur3: 480, walk: 1000 });
       expect(p.ambientState).toBe("running");
       expect(p.travel).toBe(1);
     }
-    for (const [level, reduced] of [["lights-on", false], ["dusk", true], ["witching-hour", true], ["lights-on", true]] as const) {
+    for (const [level, reduced] of [["lights-on", false], ["witching-hour", true], ["lights-on", true]] as const) {
       const p = profileOf(level, reduced);
       expect(p.durMs).toMatchObject({ dur1: 120, dur2: 120, dur3: 120, walk: 0 });
       expect(p.ambientState).toBe("paused");
@@ -81,7 +113,6 @@ describe("motion fields against the steering table", () => {
 
   it("defines gains by level only", () => {
     expect(profileOf("lights-on", false)).toMatchObject({ cueGain: 0, bedGain: 0 });
-    expect(profileOf("dusk", true)).toMatchObject({ cueGain: 0.7, bedGain: 0.2 });
     expect(profileOf("witching-hour", true)).toMatchObject({ cueGain: 1, bedGain: 0.4 });
   });
 });
@@ -145,18 +176,18 @@ function harness(opts: { stored?: string | null; reduced?: boolean; throwing?: b
 }
 
 describe("fright store", () => {
-  it("starts at dusk with no attribute for motion", () => {
+  it("starts at Witching Hour with no attribute for motion", () => {
     const h = harness();
     const store = createFrightStore(h.env);
-    expect(store.getLevel()).toBe("dusk");
-    expect(h.attrs.get("data-fright")).toBe("dusk");
+    expect(store.getLevel()).toBe("witching-hour");
+    expect(h.attrs.get("data-fright")).toBe("witching-hour");
     expect(h.attrs.has("data-motion")).toBe(false);
     expect(h.attrs.get("data-doc")).toBe("visible");
   });
 
   it("ignores a stored invalid value", () => {
     const store = createFrightStore(harness({ stored: "midnight" }).env);
-    expect(store.getLevel()).toBe("dusk");
+    expect(store.getLevel()).toBe("witching-hour");
   });
 
   it("reads a stored level", () => {
@@ -196,10 +227,10 @@ describe("fright store", () => {
     free.query.fire(true);
     expect(freeStore.getLevel()).toBe("lights-on");
 
-    const chosen = harness({ stored: "dusk" });
+    const chosen = harness({ stored: "witching-hour" });
     const chosenStore = createFrightStore(chosen.env);
     chosen.query.fire(true);
-    expect(chosenStore.getLevel()).toBe("dusk");
+    expect(chosenStore.getLevel()).toBe("witching-hour");
     expect(chosenStore.getView().motion).toBe("reduced");
   });
 

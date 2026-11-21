@@ -17,7 +17,7 @@ import type { PaymentProvider } from "./payment-provider";
 const fright = vi.hoisted(() => ({ view: null as FrightView | null }));
 vi.mock("../../theme/fright", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../theme/fright")>();
-  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("dusk", false) };
+  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour", false) };
 });
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z");

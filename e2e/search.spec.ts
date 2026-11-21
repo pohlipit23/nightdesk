@@ -65,7 +65,7 @@ function typed(days: number): string {
 test.describe("from the search door", () => {
   test.use({ locale: "en-GB" });
 
-  for (const level of ["dusk", "lights-on"] as const) {
+  for (const level of ["witching-hour", "lights-on"] as const) {
     test(`${level}: / -> Knock -> /results -> open a hotel -> back -> in-place door`, async ({ page }) => {
       // The whole journey with four axe passes takes about 25 s alone, close to the default 30 s when the
       // suite runs in parallel.
@@ -122,8 +122,8 @@ test.describe("from the search door", () => {
 test.describe("stay dates", () => {
   test.use({ locale: "en-GB" });
 
-  test("dusk: focusing a date input opens the calendar, focus stays in it and typing works (R04.2.8)", async ({ page }) => {
-    await open(page, "dusk");
+  test("witching-hour: focusing a date input opens the calendar, focus stays in it and typing works (R04.2.8)", async ({ page }) => {
+    await open(page, "witching-hour");
     await page.goto("/");
     const checkIn = page.getByRole("textbox", { name: "Check-in" });
     const checkOut = page.getByRole("textbox", { name: "Check-out" });
@@ -149,9 +149,9 @@ test.describe("stay dates", () => {
     await expect(page.getByText("3 nights")).toBeVisible();
   });
 
-  test("dusk, narrow: the open calendar does not cover Check-out (R04.2.8)", async ({ page }) => {
+  test("witching-hour, narrow: the open calendar does not cover Check-out (R04.2.8)", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await page.goto("/");
     await page.getByRole("textbox", { name: "Check-in" }).click();
     const calendar = page.getByRole("dialog", { name: "Choose dates" });
@@ -222,7 +222,7 @@ for (const level of FRIGHT_LEVELS) {
 test.describe("back from the ledger", () => {
   test.use({ locale: "en-GB" });
 
-  for (const level of ["dusk", "lights-on"] as const) {
+  for (const level of ["witching-hour", "lights-on"] as const) {
     test(`${level}: Back from the ledger to /results shows the presentation of the level (R04.12.8)`, async ({ page }) => {
       test.setTimeout(90_000);
       await openForStay(page, level);
@@ -238,7 +238,7 @@ test.describe("back from the ledger", () => {
       await expect(page).toHaveURL(/\/results\?/);
       const list = page.locator('[data-slot="hotel-list"]');
       await expect(page.locator('[data-slot="brass-plate"]')).toContainText(/hotels? found/, { timeout: 20_000 });
-      if (level === "dusk") {
+      if (level === "witching-hour") {
         await expect(page.locator('[data-slot="hall"]')).toBeVisible();
         await expect(list).toHaveClass(/sr-only/);
       } else {
@@ -250,7 +250,7 @@ test.describe("back from the ledger", () => {
   }
 });
 
-for (const level of ["dusk", "lights-on"] as const) {
+for (const level of ["witching-hour", "lights-on"] as const) {
   test(`${level}: keyboard only from the page to an open hotel`, async ({ page }) => {
     await open(page, level);
     await page.goto(resultsUrl());
@@ -266,7 +266,7 @@ for (const level of ["dusk", "lights-on"] as const) {
   });
 }
 
-for (const level of ["dusk", "lights-on"] as const) {
+for (const level of ["witching-hour", "lights-on"] as const) {
   test(`${level}: every state of /results has no serious or critical axe violations`, async ({ page }) => {
     await open(page, level);
 
@@ -296,7 +296,7 @@ for (const level of ["dusk", "lights-on"] as const) {
 
 test("rate limited: the countdown retries once by itself, then offers Knock again", async ({ page }) => {
   test.setTimeout(60_000);
-  const { streams } = await open(page, "dusk");
+  const { streams } = await open(page, "witching-hour");
   await page.goto(resultsUrl("nd-fixture-429", "Nowhere"));
   await expect(page.locator('[data-part="countdown"]')).toHaveText(/try again in \d+ seconds?\./);
   const first = streams.length;

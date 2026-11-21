@@ -19,7 +19,7 @@ beforeEach(() => {
 });
 
 describe("SoundToggle", () => {
-  it("is not pressed and enabled when muted at Dusk", async () => {
+  it("is not pressed and enabled when muted at Witching Hour", async () => {
     state.api = { status: "ready", pressed: false, silentHere: false };
     render(<SoundToggle />);
     const control = screen.getByRole("button", { name: "Sound" });

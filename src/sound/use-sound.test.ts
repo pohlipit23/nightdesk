@@ -24,7 +24,7 @@ function setup(opts: { level?: FrightLevel; stored?: string | null; status?: "lo
       return () => void engineListeners.delete(l);
     },
   };
-  const state = { level: opts.level ?? "dusk", stored: opts.stored ?? null, levelListeners: new Set<() => void>() };
+  const state = { level: opts.level ?? "witching-hour", stored: opts.stored ?? null, levelListeners: new Set<() => void>() };
   const target = new EventTarget();
   const deps: SoundBridgeDeps = {
     engine,
@@ -71,36 +71,37 @@ describe("sound bridge", () => {
     target.dispatchEvent(new Event("touchend"));
     expect(engine.unlock).toHaveBeenCalledTimes(1);
   });
-  it("follows the level: muted at Dusk, audible at Witching Hour, silent at Lights On", () => {
+  it("follows the level: audible at Witching Hour, silent at Lights On", () => {
     const { bridge, setLevel, engine } = setup();
-    expect(bridge.getSnapshot()).toMatchObject({ pressed: false, silentHere: false });
-    setLevel("witching-hour");
     expect(bridge.getSnapshot()).toMatchObject({ pressed: true, silentHere: false });
     expect(engine.setMuted).toHaveBeenLastCalledWith(false);
     setLevel("lights-on");
     expect(bridge.getSnapshot()).toMatchObject({ pressed: false, silentHere: true });
     expect(engine.setMuted).toHaveBeenLastCalledWith(true);
+    setLevel("witching-hour");
+    expect(bridge.getSnapshot()).toMatchObject({ pressed: true, silentHere: false });
   });
 
   it("keeps a stored choice through a visit to Lights On", () => {
     for (const choice of ["on", "off"] as const) {
-      const { bridge, setLevel, state } = setup({ level: "dusk", stored: choice });
+      const { bridge, setLevel, state } = setup({ level: "witching-hour", stored: choice });
       setLevel("lights-on");
       bridge.toggle();
-      setLevel("dusk");
+      setLevel("witching-hour");
       expect(state.stored).toBe(choice);
       expect(bridge.getSnapshot().pressed).toBe(choice === "on");
     }
   });
 
   it("writes the choice when toggled outside Lights On", () => {
-    const { bridge, state } = setup({ level: "dusk" });
-    bridge.toggle();
-    expect(state.stored).toBe("on");
+    const { bridge, state } = setup();
     expect(bridge.getSnapshot().pressed).toBe(true);
     bridge.toggle();
     expect(state.stored).toBe("off");
     expect(bridge.getSnapshot().pressed).toBe(false);
+    bridge.toggle();
+    expect(state.stored).toBe("on");
+    expect(bridge.getSnapshot().pressed).toBe(true);
   });
 
   it("does nothing when sound is unavailable", () => {

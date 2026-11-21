@@ -216,9 +216,9 @@ test.describe("the whole journey", () => {
   /** "14/12/2026": the search door's date fields read day, month, year in en-GB. */
   const typed = (days: number) => iso(days).split("-").reverse().join("/");
 
-  test("dusk: / -> Knock -> /results -> /hotel/:id -> Back to the hall -> in again -> take a key -> /ledger/:stayId", async ({ page }) => {
+  test("witching-hour: / -> Knock -> /results -> /hotel/:id -> Back to the hall -> in again -> take a key -> /ledger/:stayId", async ({ page }) => {
     test.setTimeout(90_000);
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await page.goto("/");
     await page.getByRole("combobox", { name: /destination/i }).click();
     await page.keyboard.type("Bri");
@@ -277,7 +277,7 @@ test("reduced motion: no walk-in and nothing running on the room door", async ({
   expect(await axe(page)).toEqual([]);
 });
 
-for (const level of ["dusk", "lights-on"] as const) {
+for (const level of ["witching-hour", "lights-on"] as const) {
   test(`${level}: keyboard only from the h1 through a plate, a key, the closet and Take this key`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, level);
@@ -316,7 +316,7 @@ for (const level of ["dusk", "lights-on"] as const) {
 test("phone: the reserve bar stays at the foot of the viewport while the panel runs on below", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await open(page, "dusk");
+  await open(page, "witching-hour");
   await openDoor(page);
   await expect(keys(page).first()).toBeVisible();
   const panelBottom = await page.locator('[data-slot="door-panel"][data-kind="room"]').first().evaluate((el) => el.getBoundingClientRect().bottom);
@@ -340,7 +340,7 @@ test.describe("unhappy paths", () => {
   });
 
   test("mixed offers: every rate can be taken with its terms on the fob, two plates, a multi-room plate, Show more rates", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await page.route(/\/api\/search\/[^/]+\/rooms/, fulfillRooms(MIXED));
     await openDoor(page);
     const garden = page.getByRole("tab", { name: /^Garden Twin, sleeps 2, from/ });
@@ -362,7 +362,7 @@ test.describe("unhappy paths", () => {
   });
 
   test("empty offers: Nothing is raked on this door, and Change dates opens Check rates", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await page.route(/\/api\/search\/[^/]+\/rooms/, fulfillRooms({ offers: [], boardLabels: {} }));
     await openDoor(page);
     await expect(page.getByText("Nothing is raked on this door")).toBeVisible();
@@ -373,7 +373,7 @@ test.describe("unhappy paths", () => {
   });
 
   test("410 on rooms: The night has moved on, with Search again", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await page.route(/\/api\/search\/[^/]+\/rooms/, fulfillRooms(errorBody("search_expired"), 410));
     await openDoor(page);
     await expect(page.getByText("The night has moved on")).toBeVisible();
@@ -383,7 +383,7 @@ test.describe("unhappy paths", () => {
   });
 
   test("429 on rooms: the spirits are restless, with a live countdown", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await page.route(/\/api\/search\/[^/]+\/rooms/, fulfillRooms(errorBody("rate_limited", { retryAfter: 5 }), 429));
     await openDoor(page);
     await expect(page.getByText("The spirits are restless")).toBeVisible();
@@ -392,7 +392,7 @@ test.describe("unhappy paths", () => {
   });
 
   test("offer_unavailable on Take this key: the key is cleared, the offers reload once", async ({ page }) => {
-    const { rooms } = await open(page, "dusk");
+    const { rooms } = await open(page, "witching-hour");
     await page.route("**/api/stays", (route) =>
       route.request().method() === "POST"
         ? route.fulfill({ status: 409, contentType: "application/json", body: errorBody("offer_unavailable") })
@@ -408,7 +408,7 @@ test.describe("unhappy paths", () => {
   });
 
   test("410 search_expired on Take this key (criteria differ from the signed search): The night has moved on", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await page.route("**/api/stays", (route) =>
       route.request().method() === "POST"
         ? route.fulfill({ status: 410, contentType: "application/json", body: errorBody("search_expired") })
@@ -425,7 +425,7 @@ test.describe("unhappy paths", () => {
   });
 
   test("content 404: No such door on this floor", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await page.goto(`/hotel/nd-fixture-404?${QUERY}`);
     await expect(page.getByText("No such door on this floor")).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to results" })).toHaveAttribute("href", `/results?${QUERY}`);
@@ -434,7 +434,7 @@ test.describe("unhappy paths", () => {
 
   test("direct load without a navigation state: Check rates, then the property search finds the rooms", async ({ page }) => {
     test.setTimeout(90_000);
-    const { rooms } = await open(page, "dusk");
+    const { rooms } = await open(page, "witching-hour");
     await page.goto(`/hotel/nd-h-1001?${QUERY}`);
     await expect(page.getByRole("heading", { name: "Check rates" })).toBeVisible();
     await expect(page.getByRole("tablist")).toHaveCount(0);

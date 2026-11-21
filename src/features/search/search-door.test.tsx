@@ -7,7 +7,7 @@ import type { Place } from "../../../shared/schemas/place";
 import type { FrightView } from "../../theme/fright";
 
 const state = vi.hoisted(() => ({
-  view: { presentation: "full", scenery: "still", motion: "full" } as FrightView,
+  view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView,
   places: [] as Place[],
   fail: false,
   calls: [] as string[],
@@ -30,7 +30,7 @@ import { SearchDoor } from "./search-door";
 import { reportOutcome } from "./search-outcome";
 import type { SearchOutcome } from "./types";
 
-const DUSK: FrightView = { presentation: "full", scenery: "still", motion: "full" };
+const WITCHING: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
 const LIGHTS_ON: FrightView = { presentation: "plain", scenery: "none", motion: "reduced" };
 const BRINDLE: Place = { id: "nd-place-brindle", name: "Brindle Bay", locationType: "place_id" };
 const OAKHURST: Place = { id: "nd-place-oakhurst", name: "Oakhurst", locationType: "place_id" };
@@ -46,7 +46,7 @@ beforeEach(() => {
   // Only the date is fixed: the door's timers (places quiet period, filter quiet period) stay real.
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 21, 10, 0, 0));
-  state.view = DUSK;
+  state.view = WITCHING;
   state.places = [BRINDLE, OAKHURST];
   state.fail = false;
   state.calls = [];

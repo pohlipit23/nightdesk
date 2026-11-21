@@ -5,7 +5,7 @@ import { MAX_ADULTS, MAX_CHILDREN, MAX_ROOMS } from "../../../shared/search-requ
 import type { FrightView } from "../../theme/fright";
 
 const state = vi.hoisted(() => ({
-  view: { presentation: "full", scenery: "still", motion: "full" } as FrightView,
+  view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView,
 }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
 
@@ -19,7 +19,7 @@ import { SortAndFilters } from "./sort-and-filters";
 import { StayDatesField } from "./stay-dates-field";
 import type { PlacesDeps } from "./use-places";
 
-const DUSK: FrightView = { presentation: "full", scenery: "still", motion: "full" };
+const WITCHING: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
 const LIGHTS_ON: FrightView = { presentation: "plain", scenery: "none", motion: "reduced" };
 const TODAY = "2026-11-21";
 
@@ -31,7 +31,7 @@ const quietPlaces: PlacesDeps = {
 };
 
 afterEach(() => {
-  state.view = DUSK;
+  state.view = WITCHING;
 });
 
 const raked = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-slot="raked"]')];
@@ -50,7 +50,7 @@ describe("SearchEcho", () => {
       expect(container.innerHTML).toBe("");
       unmount();
     }
-    state.view = DUSK;
+    state.view = WITCHING;
     for (const text of ["", "   ", "-", "日本", "Villa Santa Maria"]) {
       const { container, unmount } = render(<SearchEcho kind="text" text={text} height={56} />);
       expect(container.innerHTML).toBe("");
@@ -91,7 +91,7 @@ describe("properties", () => {
         fc.uniqueArray(fc.constantFrom(3, 4, 5)),
         fc.boolean(),
         (text, offset, nights, rooms, stars, lightsOn) => {
-          state.view = lightsOn ? LIGHTS_ON : DUSK;
+          state.view = lightsOn ? LIGHTS_ON : WITCHING;
           const checkIn = addDays(TODAY, offset);
           const checkOut = addDays(checkIn, nights);
           const draft: FormDraft = {

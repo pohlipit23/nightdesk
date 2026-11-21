@@ -3,9 +3,9 @@ import { RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createTestRouter } from "./routes";
 
-vi.mock("../components/fright-dial", () => ({
+vi.mock("../components/brand-lamp", () => ({
   default: () => {
-    throw new Error("dial failed");
+    throw new Error("lamp failed");
   },
 }));
 

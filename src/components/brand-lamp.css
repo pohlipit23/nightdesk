@@ -1,0 +1,89 @@
+/* The brand lamp (components/brand-lamp.tsx): a button over the dot of the i in "Night Desk".
+   Unlayered, like the other header controls. Every value is a token.
+
+   Documented exception to the 44 px target rule (night-desk-design.md): this control is 24 px, the WCAG 2.2
+   minimum, because it is the letter's dot. It is hidden in plain sight on purpose; it is not the only way to a
+   plain page for a guest who needs one (reduced motion starts at Lights On), and for the keyboard and for a
+   screen reader it is a first-class, named, focusable button. It is the only control with this exception. */
+
+[data-part="brand-plain"] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[data-part="brand-i"] {
+  position: relative;
+  display: inline-block;
+}
+
+[data-slot="brand-lamp"] {
+  /* The dot sits 0.33em above the letter box. At a larger text size that would push the 24 px button (and its
+     focus ring) above the header, so the button stops short of the header edge by its focus ring and the dot keeps its place inside it. */
+  --lamp-top: max(-0.33em, calc(var(--nd-focus-offset) + var(--nd-focus-width) - var(--nd-space-2)));
+  position: absolute;
+  inset-block-start: var(--lamp-top);
+  inset-inline-start: 50%;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  inline-size: var(--nd-space-5);
+  block-size: var(--nd-space-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nd-radius-pill);
+  background: transparent;
+  color: inherit;
+  transform: translateX(-50%);
+  cursor: pointer;
+}
+
+/* The dot: the colour of the letters until the lights come on. */
+[data-slot="brand-lamp"]::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: calc(var(--nd-space-5) / 2 - 0.33em - 0.11em - var(--lamp-top));
+  translate: -50% 0;
+  inline-size: 0.22em;
+  block-size: 0.22em;
+  border-radius: var(--nd-radius-pill);
+  background: var(--nd-brass-bright);
+  transition-property: background-color, box-shadow;
+  transition-duration: var(--nd-dur-2);
+  transition-timing-function: var(--nd-ease-out);
+}
+
+[data-slot="brand-lamp"][aria-pressed="true"]::before {
+  background: var(--nd-lamp-core);
+  box-shadow:
+    0 0 0.25em 0.08em color-mix(in srgb, var(--nd-lamp) 80%, transparent),
+    0 0 0.8em 0.2em color-mix(in srgb, var(--nd-lamp) 35%, transparent);
+}
+
+[data-slot="brand-lamp"]:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
+}
+
+/* Forced colours drop backgrounds and shadows, so the state is carried by shape: a hollow ring while the hall
+   shows, a filled dot while the lights are on. */
+@media (forced-colors: active) {
+  [data-slot="brand-lamp"]::before {
+    box-sizing: border-box;
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  [data-slot="brand-lamp"][aria-pressed="true"]::before {
+    background: Highlight;
+    border-color: Highlight;
+  }
+}

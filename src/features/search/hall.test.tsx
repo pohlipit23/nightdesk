@@ -6,7 +6,7 @@ import type { FrightView } from "../../theme/fright";
 import { mark } from "../../theme/tokens";
 
 const state = vi.hoisted(() => ({
-  view: { presentation: "full", scenery: "still", motion: "full" } as FrightView,
+  view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView,
 }));
 
 vi.mock("../../theme/fright", async (importOriginal) => ({
@@ -22,6 +22,7 @@ import {
   DOORS_BEHIND,
   EYE_MAX,
   EYE_MIN,
+  CREEP_HEAD_START,
   CREEP_STEP,
   FIGURE_NEAREST,
   KNOB_SIZE,
@@ -35,16 +36,32 @@ import {
 } from "./hall-geometry";
 import type { Placement } from "./hall-geometry";
 import { statusLine } from "./hotel-text";
+import { figureDepth, hallLayout, sceneryFor, witchingHeadStart } from "./scenery-plan";
 import type { HallProps } from "./types";
 
-const DUSK: FrightView = { presentation: "full", scenery: "still", motion: "full" };
 const WITCHING: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
-const REDUCED: FrightView = { presentation: "full", scenery: "still", motion: "reduced" };
+// What the page shows at Lights On: the hall is not shown there, and if it were, it draws no scenery extras.
+const LIGHTS_ON: FrightView = { presentation: "plain", scenery: "none", motion: "reduced" };
+const REDUCED: FrightView = { presentation: "full", scenery: "changing", motion: "reduced" };
 
 afterEach(() => {
-  state.view = DUSK;
+  state.view = WITCHING;
   vi.useRealTimers();
 });
+
+// The doors the Witching Hour hall draws for a hall of `count` doors with the guest at `current`, from the
+// real layout rules (head start included), so a test of the plain geometry does not hard-code their numbers.
+function drawnWindow(count: number, current: number) {
+  const creep = witchingHeadStart({ doorCount: count, current });
+  const { ahead } = hallLayout({ doorCount: count, current, creep });
+  const first = Math.max(0, current - DOORS_BEHIND);
+  const last = Math.min(count - 1, current + ahead);
+  return { first, last, ahead, indices: Array.from({ length: last - first + 1 }, (_, k) => first + k) };
+}
+const drawnDoors = (root: HTMLElement) =>
+  [...root.querySelectorAll('[data-kind="door"]')].map((s) => Number((s as HTMLElement).style.getPropertyValue("--i")));
+const figureDepthOf = (root: HTMLElement) =>
+  Number((root.querySelector('[data-part="figure"]') as HTMLElement).style.getPropertyValue("--figure"));
 
 const hotel = (i: number, rated = true): HotelSummary => ({
   id: `nd-h-${1000 + i}`,
@@ -105,9 +122,11 @@ describe("Hall", () => {
   });
 
   it("lights exactly `lit` lamps, one per door, with the mouth sconce present and not a lamp", () => {
-    const { root } = renderHall({ hotels: hotels(5), lit: 3 });
-    expect(root.querySelectorAll('[data-part="lamp"]')).toHaveLength(5);
-    expect(root.querySelectorAll('[data-part="lamp"][data-lit]')).toHaveLength(3);
+    const { root } = renderHall({ hotels: hotels(12), lit: 3 });
+    const drawn = drawnWindow(12, 0).indices;
+    expect(root.querySelectorAll('[data-part="lamp"]')).toHaveLength(drawn.length);
+    expect(root.querySelectorAll('[data-part="lamp"][data-lit]')).toHaveLength(drawn.filter((i) => i < 3).length);
+    expect(drawn.filter((i) => i < 3)).toHaveLength(3);
     const sconce = root.querySelector('[data-part="sconce"]') as HTMLElement;
     expect(sconce).not.toBeNull();
     expect(sconce.closest('[data-part="lamp"]')).toBeNull();
@@ -196,11 +215,13 @@ describe("Hall", () => {
   });
 
   it("routes clicks: the current door opens, another door walks there, elsewhere walks on", () => {
-    const { props, root, view } = renderHall({ current: 1 });
+    const { props, root, view } = renderHall({ hotels: hotels(12), current: 1 });
+    const other = drawnWindow(12, 1).last;
+    expect(other).toBeGreaterThan(2);
     fireEvent.click(leaf(root, 1).querySelector('[data-part="knob"]') as HTMLElement);
     expect(props.onOpen).toHaveBeenCalledWith(1);
-    fireEvent.click(leaf(root, 4));
-    expect(props.onWalkTo).toHaveBeenLastCalledWith(4);
+    fireEvent.click(leaf(root, other));
+    expect(props.onWalkTo).toHaveBeenLastCalledWith(other);
     fireEvent.click(view.querySelector('[data-part="floor"]') as HTMLElement);
     expect(props.onWalkTo).toHaveBeenLastCalledWith(2);
   });
@@ -240,9 +261,13 @@ describe("Hall", () => {
 
   it("draws at most DOORS_BEHIND + 1 + DOORS_AHEAD door segments", () => {
     const { root } = renderHall({ hotels: hotels(30), current: 12 });
-    const drawn = [...root.querySelectorAll('[data-kind="door"]')].map((s) => Number((s as HTMLElement).style.getPropertyValue("--i")));
+    const drawn = drawnDoors(root);
     expect(drawn.length).toBeLessThanOrEqual(DOORS_BEHIND + 1 + DOORS_AHEAD);
-    expect(drawn).toEqual([11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+    // One door behind the current one, then as many ahead as the figure's head start leaves room for.
+    expect(drawn).toEqual(drawnWindow(30, 12).indices);
+    expect(drawn[0]).toBe(11);
+    expect(drawn).toContain(12);
+    expect(Math.max(...drawn)).toBeLessThanOrEqual(12 + DOORS_AHEAD);
   });
 
   it("marks the current door and the list focus ring, and cuts on restore", () => {
@@ -262,13 +287,21 @@ describe("Hall", () => {
   });
 
   it("puts claw marks only on the leaves of doors 1 and 6, apart from the plate, knob and sign", () => {
-    const { root } = renderHall({ hotels: hotels(8), current: 0 });
-    const claws = [...root.querySelectorAll('[data-slot="claw-marks"]')];
-    expect(claws.map((c) => Number((c.closest("[data-door-index]") as HTMLElement).dataset.doorIndex))).toEqual([0, 5]);
-    for (const claw of claws) {
-      expect(claw.getAttribute("aria-hidden")).toBe("true");
-      expect(claw.closest('[data-part="plate"], [data-part="knob"], [data-part="sign"]')).toBeNull();
+    // The head start keeps door 6 out of sight from the first door, so the guest sees it from door 5 on.
+    const clawed = new Set<number>();
+    for (const current of [0, 4]) {
+      const { root, unmount } = renderHall({ hotels: hotels(8), current });
+      const claws = [...root.querySelectorAll('[data-slot="claw-marks"]')];
+      const doors = claws.map((c) => Number((c.closest("[data-door-index]") as HTMLElement).dataset.doorIndex));
+      expect(doors).toEqual(drawnWindow(8, current).indices.filter((i) => i === 0 || i === 5));
+      for (const door of doors) clawed.add(door);
+      for (const claw of claws) {
+        expect(claw.getAttribute("aria-hidden")).toBe("true");
+        expect(claw.closest('[data-part="plate"], [data-part="knob"], [data-part="sign"]')).toBeNull();
+      }
+      unmount();
     }
+    expect([...clawed].sort((a, b) => a - b)).toEqual([0, 5]);
 
     // In leaf pixels, the claw's box (with its rotation's reach) clears the plate and the knob.
     const height = Number.parseFloat(mark["--nd-mark-4"]);
@@ -297,13 +330,22 @@ describe("Hall", () => {
   });
 
   it("tallies the nights of the stay on the walls, and none above MAX_TALLY_MARKS", () => {
+    // The tallies hang opposite doors 1 and 5; the head start shows door 5 from door 4 on, not from door 1.
+    const talliesAt = (current: number) => {
+      const { root, unmount } = renderHall({ hotels: hotels(7), current, nights: 3 });
+      const tallies = [...root.querySelectorAll('[data-part="tally"]')];
+      expect(tallies.map(segmentIndex)).toEqual(drawnWindow(7, current).indices.filter((i) => sceneryFor(i, 7, 3).wall === "tally"));
+      for (const tally of tallies) {
+        expect(tally.querySelector('[data-slot="raked-value"]')?.textContent).toBe("3");
+        expect(tally.closest('[data-part="wall"]')).not.toHaveAttribute("data-hole");
+      }
+      const at = tallies.map(segmentIndex);
+      unmount();
+      return at;
+    };
+    expect(talliesAt(0)).toEqual([0]);
+    expect(talliesAt(3)).toEqual([4]);
     const { root, rerender } = renderHall({ hotels: hotels(7), current: 0, nights: 3 });
-    const tallies = [...root.querySelectorAll('[data-part="tally"]')];
-    expect(tallies.map(segmentIndex)).toEqual([0, 4]);
-    for (const tally of tallies) {
-      expect(tally.querySelector('[data-slot="raked-value"]')?.textContent).toBe("3");
-      expect(tally.closest('[data-part="wall"]')).not.toHaveAttribute("data-hole");
-    }
     rerender({ nights: MAX_TALLY_MARKS + 1 });
     expect(root.querySelectorAll('[data-part="tally"]')).toHaveLength(0);
     expect(root.textContent).not.toContain(String(MAX_TALLY_MARKS + 1));
@@ -327,41 +369,46 @@ describe("Hall", () => {
     expect(segmentOf(slump).dataset.kind).toBe("tail");
   });
 
-  it("shows the figure's eyes only at Witching Hour", () => {
-    const dusk = renderHall();
-    expect(dusk.root.querySelector('[data-part="figure"]')).not.toBeNull();
-    expect(dusk.root.querySelector('[data-part="figure-eyes"] circle')).toBeNull();
-    expect(dusk.root.querySelector('[data-scenery="still"]')).not.toBeNull();
-    dusk.unmount();
-    state.view = WITCHING;
+  it("shows the figure with its two eyes, lit within the range, and the Lights On view draws no figure", () => {
     const witching = renderHall();
+    expect(witching.root.querySelector('[data-part="figure"]')).not.toBeNull();
+    expect(witching.root.querySelector('[data-scenery="changing"]')).not.toBeNull();
     expect(witching.root.querySelectorAll('[data-part="figure-eyes"] circle')).toHaveLength(2);
     const eyes = Number((witching.root.querySelector('[data-part="figure"]') as HTMLElement).style.getPropertyValue("--figure-eyes"));
     expect(eyes).toBeGreaterThanOrEqual(EYE_MIN);
     expect(eyes).toBeLessThanOrEqual(EYE_MAX);
     expect(witching.root.querySelectorAll('[data-part="figure-glint"] circle')).toHaveLength(2);
+    witching.unmount();
+
+    state.view = LIGHTS_ON;
+    const plain = renderHall();
+    expect(plain.root.querySelector('[data-part="figure"]')).toBeNull();
+    expect(plain.root.querySelector('[data-part="figure-eyes"]')).toBeNull();
   });
 
-  // Amended 2026-11-21 (owner UAT): Witching Hour is visibly different from Dusk from the first door.
-  it("brings the figure nearer at Witching Hour from the first door, with the fog and the drawn doors stopping short of it", () => {
+  // Amended 2026-11-21 (owner UAT): the figure stands nearer from the first door, as the hall always starts at Witching Hour.
+  it("brings the figure nearer from the first door, with the fog and the drawn doors stopping short of it", () => {
     const depth = (root: HTMLElement, part: string, prop: string) =>
       Number((root.querySelector(`[data-part="${part}"]`) as HTMLElement).style.getPropertyValue(prop));
-    const drawn = (root: HTMLElement) => [...root.querySelectorAll('[data-kind="door"]')].map((s) => Number((s as HTMLElement).style.getPropertyValue("--i")));
-    const dusk = renderHall({ hotels: hotels(12) });
-    const duskFigure = depth(dusk.root, "figure", "--figure");
-    const duskFog = depth(dusk.root, "fog", "--fog");
-    expect(drawn(dusk.root)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(dusk.root.querySelector('[data-part="dying-lamp"]')).toBeNull();
-    dusk.unmount();
+    const drawn = drawnDoors;
+    // The plain hall (no head start): nine doors, the figure and the fog at the far end.
+    const plainLayout = hallLayout({ doorCount: 12, current: 0, creep: 0 });
+    expect(plainLayout.ahead).toBe(DOORS_AHEAD);
+    const plainFigure = figureDepth({ doorCount: 12, current: 0, creep: 0 });
 
-    state.view = WITCHING;
     const witching = renderHall({ hotels: hotels(12) });
+    const headStart = witchingHeadStart({ doorCount: 12, current: 0 });
+    expect(headStart).toBeGreaterThan(0);
+    const layout = hallLayout({ doorCount: 12, current: 0, creep: headStart });
     const figure = depth(witching.root, "figure", "--figure");
-    expect(figure).toBeLessThan(duskFigure);
-    expect(depth(witching.root, "fog", "--fog")).toBeLessThan(duskFog);
+    expect(figure).toBeCloseTo(layout.figure, 9);
+    expect(figure).toBeLessThan(plainFigure);
+    expect(depth(witching.root, "fog", "--fog")).toBeCloseTo(layout.fog, 9);
+    expect(depth(witching.root, "fog", "--fog")).toBeLessThan(plainLayout.fog);
     expect(depth(witching.root, "fog", "--fog")).toBeGreaterThan(figure);
     const doors = drawn(witching.root);
-    expect(doors.length).toBeLessThan(9);
+    expect(doors).toEqual(drawnWindow(12, 0).indices);
+    expect(doors.length).toBeLessThan(DOORS_AHEAD + 1);
     expect(Math.max(...doors) + 1).toBeLessThan(figure);
     const lamp = witching.root.querySelector('[data-part="dying-lamp"]') as HTMLElement;
     expect(lamp).not.toBeNull();
@@ -378,7 +425,14 @@ describe("Hall", () => {
     for (const gap of witching.root.querySelectorAll('[data-kind="gap"]')) {
       expect(gap.querySelector('[data-part="lamp"], [data-door-index]')).toBeNull();
     }
-    expect(dusk.root.querySelector('[data-kind="gap"]')).toBeNull();
+    witching.unmount();
+
+    // The Lights On view draws the plain hall: all nine doors, no dying lamp, no doorless stretch.
+    state.view = LIGHTS_ON;
+    const plain = renderHall({ hotels: hotels(12) });
+    expect(drawn(plain.root)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(plain.root.querySelector('[data-part="dying-lamp"]')).toBeNull();
+    expect(plain.root.querySelector('[data-kind="gap"]')).toBeNull();
   });
 
   it("keeps the dying lamp lit and still under reduced motion", () => {
@@ -387,34 +441,48 @@ describe("Hall", () => {
     expect(root.querySelector('[data-part="dying-lamp"]')).toHaveAttribute("data-still");
   });
 
-  it("returns to the Dusk hall when the dial goes back to Dusk after a creep", () => {
+  it("draws the plain hall, with no head start and no figure, when the view goes to Lights On after a creep", () => {
     vi.useFakeTimers();
-    const dusk = renderHall({ hotels: hotels(12) });
-    const duskFigure = dusk.root.querySelector('[data-part="figure"]')?.getAttribute("style");
-    dusk.unmount();
-    state.view = WITCHING;
     const { root, rerender } = renderHall({ hotels: hotels(12) });
+    const start = figureDepthOf(root);
     act(() => vi.advanceTimersByTime(5500));
-    expect(root.querySelector('[data-part="figure"]')?.getAttribute("style")).not.toBe(duskFigure);
-    state.view = DUSK;
+    expect(figureDepthOf(root)).toBeLessThan(start);
+    state.view = LIGHTS_ON;
     rerender({});
-    expect(root.querySelector('[data-part="figure"]')?.getAttribute("style")).toBe(duskFigure);
-    expect([...root.querySelectorAll('[data-kind="door"]')]).toHaveLength(9);
+    expect(root.querySelector('[data-part="figure"]')).toBeNull();
+    expect(root.querySelector('[data-part="dying-lamp"]')).toBeNull();
+    expect(drawnDoors(root)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
     expect(root.querySelector('[data-kind="gap"]')).toBeNull();
   });
 
-  it("cuts when the dial moves between Dusk and Witching Hour, so the figure and the fog move together", () => {
+  it("cuts when the view moves between Lights On and Witching Hour, so the figure and the fog move together", () => {
     vi.useFakeTimers();
     const { root, rerender } = renderHall({ hotels: hotels(12) });
     expect(root).not.toHaveAttribute("data-cut");
-    state.view = WITCHING;
+    state.view = LIGHTS_ON;
     rerender({});
     expect(root).toHaveAttribute("data-cut");
     act(() => vi.advanceTimersByTime(1000));
     expect(root).not.toHaveAttribute("data-cut");
-    state.view = DUSK;
+    state.view = WITCHING;
     rerender({});
     expect(root).toHaveAttribute("data-cut");
+  });
+
+  it("starts the figure at the head start, never nearer than FIGURE_NEAREST, also in a short hall", () => {
+    for (const [count, current] of [[12, 0], [30, 12], [5, 0], [3, 2], [1, 0]] as const) {
+      const { root, unmount } = renderHall({ hotels: hotels(count), current });
+      const figure = figureDepthOf(root);
+      const headStart = witchingHeadStart({ doorCount: count, current });
+      expect(figure).toBeCloseTo(figureDepth({ doorCount: count, current, creep: headStart }), 9);
+      // The head start never carries it past FIGURE_NEAREST ahead of the guest; a hall too short for that keeps it where it stood.
+      const plain = figureDepth({ doorCount: count, current, creep: 0 });
+      expect(figure).toBeGreaterThanOrEqual(Math.min(plain, current + FIGURE_NEAREST) - 1e-9);
+      expect(headStart).toBeLessThanOrEqual(CREEP_HEAD_START);
+      // And there is still room for at least one creep step from where it starts, unless it cannot come nearer.
+      if (headStart > 0) expect(figure - CREEP_STEP).toBeGreaterThanOrEqual(current + FIGURE_NEAREST - 1e-9);
+      unmount();
+    }
   });
 
   it("lets the figure creep nearer at Witching Hour while the guest is idle, under a dip", () => {
@@ -438,10 +506,10 @@ describe("Hall", () => {
     expect(figure()).toBe(start);
   });
 
-  it("does not creep at Dusk, while searching or under reduced motion", () => {
+  it("does not creep at Lights On, while searching or under reduced motion", () => {
     vi.useFakeTimers();
     for (const [view, status] of [
-      [DUSK, "complete"],
+      [LIGHTS_ON, "complete"],
       [WITCHING, "searching"],
       [{ ...WITCHING, motion: "reduced" }, "complete"],
     ] as const) {

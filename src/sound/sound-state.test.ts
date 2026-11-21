@@ -53,9 +53,6 @@ describe("sound resolution table", () => {
     ["lights-on", null, false, false],
     ["lights-on", "on", true, false],
     ["lights-on", "off", false, false],
-    ["dusk", null, false, false],
-    ["dusk", "on", true, true],
-    ["dusk", "off", false, false],
     ["witching-hour", null, true, true],
     ["witching-hour", "on", true, true],
     ["witching-hour", "off", false, false],
@@ -64,9 +61,8 @@ describe("sound resolution table", () => {
     expect(soundStateOf(level, choice)).toMatchObject({ on, audible, silentHere: level === "lights-on" });
   });
 
-  it("gives the largest cue gain at Witching Hour", () => {
+  it("gives the full cue gain at Witching Hour", () => {
     expect(effectiveGains("witching-hour", true).cue).toBe(0.5);
-    expect(effectiveGains("dusk", true).cue).toBeCloseTo(0.35);
   });
 
   it("does not let one cue block another", () => {

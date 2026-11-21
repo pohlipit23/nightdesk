@@ -7,7 +7,7 @@
  * src/theme/tokens.ts mirrors every name and value here; keep the two in step.
  *
  * Per-level values: the fright level is data-fright on <html>
- * (lights-on | dusk | witching-hour; no attribute means dusk). Reduced motion is
+ * (lights-on | witching-hour; no attribute means witching-hour). Reduced motion is
  * data-motion="reduced" on <html> or prefers-reduced-motion: reduce. Components
  * never branch on the level for motion or photo grading: they use the tokens and
  * the blocks at the end of this file change the values.
@@ -169,7 +169,7 @@
   /* ---- Opacity ---- */
   --nd-opacity-struck: 0.55;   /* a raked mark that cannot be chosen (keeps 4:1 on wood) */
 
-  /* ---- Motion: Dusk values (the default level) ---- */
+  /* ---- Motion: Witching Hour values (the default level) ---- */
   --nd-dur-1: 120ms;
   --nd-dur-2: 240ms;
   --nd-dur-3: 480ms;
@@ -199,7 +199,7 @@
   --nd-photo-grade: none;
 }
 
-/* Witching Hour keeps the Dusk motion values; it differs in presentation only. */
+/* Witching Hour is the :root motion profile above; Lights On is the only override. */
 
 /*
  * Reduced motion forces the Lights On motion profile at every level.

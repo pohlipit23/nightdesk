@@ -8,7 +8,6 @@ import CostumeHeading from "../../components/costume-heading";
 import { DatePicker, DatePickerContent, DatePickerHint, DatePickerInput, DatePickerTrigger } from "../../components/date-picker";
 import { Dialog, DialogBackdrop, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../../components/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/field";
-import FrightDial from "../../components/fright-dial";
 import { Input } from "../../components/input";
 import { Listbox, ListboxItem } from "../../components/listbox";
 import { NumberInput, NumberInputControl, NumberInputDecrement, NumberInputGroup, NumberInputIncrement } from "../../components/number-input";
@@ -458,11 +457,8 @@ function PanelStates() {
 function HeaderControls() {
   const { play } = useSound();
   return (
-    <Section title="Fright dial, sound and cues">
+    <Section title="Sound and cues">
       <div data-slot="gallery-row">
-        <State caption="Fright dial">
-          <FrightDial />
-        </State>
         <State caption="Sound control">
           <SoundToggle />
         </State>

@@ -8,7 +8,7 @@ import { ApiClientError } from "../../lib/api/client";
 import { hotelUrl } from "../../lib/stay/hotel-url";
 import { Button } from "../button";
 import { StayGate, type StayGateDeps } from "./stay-gate";
-import { dialTo, FRIGHT, SAMPLE_NOW, seriousViolations } from "./stay-test-utils";
+import { lampTo, FRIGHT, SAMPLE_NOW, seriousViolations } from "./stay-test-utils";
 
 const USD = (amount: number) => ({ amount, currency: "USD" });
 
@@ -76,7 +76,7 @@ function setup(first: StayView | Error | Promise<StayView>, deps: Partial<StayGa
 }
 
 afterEach(async () => {
-  await dialTo("dusk");
+  await lampTo("witching-hour");
 });
 
 describe("StayGate branches", () => {
@@ -325,7 +325,7 @@ describe("review fixes", () => {
 
 describe("accessibility", () => {
   it.each(FRIGHT)("has no serious or critical axe violations at %s", async (level) => {
-    await dialTo(level);
+    await lampTo(level);
     setup(priceView());
     await screen.findByRole("alertdialog");
     expect(await seriousViolations()).toEqual([]);
@@ -335,14 +335,14 @@ describe("accessibility", () => {
   });
 
   it.each(FRIGHT)("the lapse and not-found pages pass axe at %s", async (level) => {
-    await dialTo(level);
+    await lampTo(level);
     setup(sampleStayView({ state: "expired" }));
     await screen.findByRole("heading", { name: /The hold has lapsed/ });
     expect(await seriousViolations()).toEqual([]);
   });
 
   it("marks the scene with the presentation so decoration follows the dial", async () => {
-    await dialTo("lights-on");
+    await lampTo("lights-on");
     setup(sampleStayView());
     await screen.findByRole("heading", { name: "Ledger body" });
     expect(document.querySelector('[data-slot="stay-scene"]')).toHaveAttribute("data-presentation", "plain");

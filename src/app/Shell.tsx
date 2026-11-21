@@ -1,6 +1,6 @@
 import { Suspense, useLayoutEffect, useRef } from "react";
 import { Outlet } from "react-router";
-import FrightDial from "../components/fright-dial";
+import BrandLamp from "../components/brand-lamp";
 import SoundToggle from "../components/sound-toggle";
 import { ToastOutlet } from "../components/toast";
 import { useFrightView } from "../theme/fright";
@@ -11,7 +11,7 @@ import "./witching-hour.css";
 
 /**
  * Keeps --shell-header equal to the header's rendered height, so every scene that fills the rest of the
- * viewport takes off exactly what the header uses (a third row for the Lights On note on a phone, a larger
+ * viewport takes off exactly what the header uses (a second row for the Lights On note on a phone, a larger
  * text size). shell.css gives the same value for the first paint.
  */
 function useHeaderHeight() {
@@ -44,12 +44,9 @@ export default function Shell() {
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <span data-part="brand">Night Desk</span>
+        <BrandLamp />
         <div data-slot="sound-control">
           <SoundToggle />
-        </div>
-        <div data-slot="fright-dial">
-          <FrightDial />
         </div>
       </header>
       <main data-shell="main" data-scenery={scenery} id="main" tabIndex={-1}>

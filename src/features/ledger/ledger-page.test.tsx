@@ -7,7 +7,7 @@ import type { StayView, Traveler } from "../../../shared/schemas/stay";
 import { expectedTravelers } from "../../../shared/stay-rules";
 import { SAMPLE_STAY_ID, sampleOffer, sampleStayView } from "../../../shared/testing/stay-view";
 import { createRunGuard, StayGate, type StayGateApi } from "../../components/stay/stay-gate";
-import { dialTo, FRIGHT, ledgerTestFields, SAMPLE_NOW, seriousViolations } from "../../components/stay/stay-test-utils";
+import { lampTo, FRIGHT, ledgerTestFields, SAMPLE_NOW, seriousViolations } from "../../components/stay/stay-test-utils";
 import { ApiClientError } from "../../lib/api/client";
 import { hotelUrl } from "../../lib/stay/hotel-url";
 import { LedgerPage, type LedgerApi } from "./ledger-page";
@@ -64,7 +64,7 @@ const savedView = () =>
   sampleStayView({ state: "contact_saved", travelers: SAVED, contact: { values: { first_name: "Ada", last_name: "Lovelace", email: "ada@example.test" } } });
 
 afterEach(async () => {
-  await dialTo("dusk");
+  await lampTo("witching-hour");
   vi.restoreAllMocks();
 });
 
@@ -406,7 +406,7 @@ describe("Continue to payment (R06.6.6)", () => {
 
 describe("accessibility", () => {
   it.each(FRIGHT)("has no serious or critical axe violations at %s, with errors showing", async (level) => {
-    await dialTo(level);
+    await lampTo(level);
     await renderLedger();
     expect(await seriousViolations()).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));

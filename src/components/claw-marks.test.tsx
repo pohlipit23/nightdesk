@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FrightView } from "../theme/fright";
 
 const state = vi.hoisted(() => ({
-  view: { presentation: "full", scenery: "still", motion: "full" } as FrightView,
+  view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView,
 }));
 
 vi.mock("../theme/fright", () => ({ useFrightView: () => state.view }));
@@ -11,12 +11,11 @@ vi.mock("../theme/fright", () => ({ useFrightView: () => state.view }));
 import ClawMarks from "./claw-marks";
 import { tallyStrokes } from "./raked-strokes";
 
-const DUSK: FrightView = { presentation: "full", scenery: "still", motion: "full" };
 const WITCHING: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
 const LIGHTS_ON: FrightView = { presentation: "plain", scenery: "none", motion: "reduced" };
 
 afterEach(() => {
-  state.view = DUSK;
+  state.view = WITCHING;
 });
 
 const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex], [contenteditable]";
@@ -29,7 +28,7 @@ describe("ClawMarks", () => {
   });
 
   it("draws four claw gouges through RakedDrawing inside an aria-hidden wrapper", () => {
-    for (const view of [DUSK, WITCHING]) {
+    for (const view of [WITCHING]) {
       state.view = view;
       const { container, unmount } = render(<ClawMarks height={56} />);
       const wrapper = container.firstElementChild as HTMLElement;

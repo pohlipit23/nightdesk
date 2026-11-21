@@ -11,12 +11,11 @@ import type { BlockedReason, OfferView } from "./types";
 import type { FrightView } from "../../theme/fright";
 import type { FrightLevel } from "../../theme/tokens";
 
-const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "still", motion: "full" } as FrightView }));
+const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => fright.view }));
 
 const VIEWS: Record<FrightLevel, FrightView> = {
   "lights-on": { presentation: "plain", scenery: "none", motion: "reduced" },
-  dusk: { presentation: "full", scenery: "still", motion: "full" },
   "witching-hour": { presentation: "full", scenery: "changing", motion: "full" },
 };
 // Views are built by hand from the lane 0 types (tasks.md: lane B never builds them with lane A code).
@@ -81,7 +80,7 @@ function at(level: FrightLevel) {
   fright.view = VIEWS[level];
 }
 
-afterEach(() => at("dusk"));
+afterEach(() => at("witching-hour"));
 
 describe("RateOption", () => {
   it("is one option named by the full label, with the formatted total as real text", () => {
@@ -202,7 +201,7 @@ describe("RateOption", () => {
     expect(container.querySelector('[data-slot="door-scenery"]')).toBeNull();
   });
 
-  it("leaves the handprint inside the selected key at Dusk, hidden from assistive technology", () => {
+  it("leaves the handprint inside the selected key at Witching Hour, hidden from assistive technology", () => {
     const { container, unmount } = renderKey(viewOf(usd(41237)), { selected: true });
     const print = container.querySelector('[data-slot="door-scenery"]');
     expect(print).not.toBeNull();
@@ -217,7 +216,7 @@ describe("RateOption", () => {
     const currency = fc.constantFrom(...SUPPORTED_CURRENCIES, "JPY", "KWD");
     const money = fc.record({ amount: fc.integer({ min: 0, max: 1_000_000_000 }), currency });
     const reason = fc.constantFrom<BlockedReason | null>(null, null, "expired", "no_terms", "non_refundable", "no_free_window", "deadline_passed");
-    const levels = fc.constantFrom<FrightLevel>("dusk", "witching-hour", "lights-on");
+    const levels = fc.constantFrom<FrightLevel>("witching-hour", "lights-on");
 
     // Feature: property-and-key-rack, Property 8: The real text total equals the formatted total, the drawn digits its whole units
     it("P05.8: the real text total equals the formatted total, the drawn digits its whole units", () => {

@@ -80,7 +80,7 @@ test.describe("Payment page", () => {
 
   test("reduced motion: nothing animates on the page", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     const view = await toPrebook(page, TRIALS.happy);
     await page.goto(`/payment/${view.stayId}`);
     await expect(payButton(page)).toBeVisible();
@@ -93,7 +93,7 @@ test.describe("Payment page", () => {
   });
 
   test("keyboard only: Pay is reachable and announced, and Change guest details starts again at this hotel", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     const view = await toPrebook(page, TRIALS.happy);
     await page.goto(`/payment/${view.stayId}`);
     await expect(payButton(page)).toBeVisible();
@@ -124,7 +124,7 @@ test.describe("Payment page", () => {
     ["nd-fixture-offer-prebook-down", "fall"],
   ] as const) {
     test(`a prebook price ${label}, once accepted, is the total on the payment page`, async ({ page }) => {
-      await open(page, "dusk");
+      await open(page, "witching-hour");
       const changed = await toPrebook(page, offer);
       expect(changed.state).toBe("price_changed");
       const ready = await call<View>(page.request, "POST", `/api/stays/${changed.stayId}/acknowledge-price`, { total: changed.total });
@@ -135,7 +135,7 @@ test.describe("Payment page", () => {
   }
 
   test("phone width: the hold, total and Pay stay pinned in view, and focus is not hidden behind them", async ({ page }) => {
-    await open(page, "dusk", "narrow");
+    await open(page, "witching-hour", "narrow");
     const view = await toPrebook(page, TRIALS.happy);
     await page.goto(`/payment/${view.stayId}`);
     const pay = payButton(page);
@@ -159,7 +159,7 @@ test.describe("Payment page", () => {
   });
 
   test("a stay still in the ledger is sent there", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     const created = await createStay(page, TRIALS.happy);
     const { stayId } = (created.body as { data: View }).data;
     await page.goto(`/payment/${stayId}`);
@@ -167,7 +167,7 @@ test.describe("Payment page", () => {
   });
 
   test("a price change waiting at the payment page: the dialog over the bill, Pay held until it is answered", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     const changed = await toPrebook(page, "nd-fixture-offer-prebook-up");
     await page.goto(`/payment/${changed.stayId}`);
     const dialog = page.getByRole("alertdialog", { name: "The price has shifted" });
@@ -184,7 +184,7 @@ test.describe("Payment page", () => {
   });
 
   test("prebook error items: this room slipped away, with no guest details", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     const view = await toPrebook(page, "nd-fixture-offer-slips");
     expect(view.state).toBe("failed");
     await page.goto(`/payment/${view.stayId}`);
@@ -195,7 +195,7 @@ test.describe("Payment page", () => {
   });
 
   test("lapse by clock: the page lapses at expiresAt on the guest's clock", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await page.clock.install();
     const view = await toPrebook(page, TRIALS.happy);
     await page.goto(`/payment/${view.stayId}`);
@@ -207,7 +207,7 @@ test.describe("Payment page", () => {
   });
 
   test("an unknown stay: no such door on this floor", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await page.goto("/payment/0b6f3c2e-7d41-4a8e-9c55-2f1e8d7a6b90");
     await expect(page.getByRole("heading", { level: 1, name: "No such door on this floor Not found" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to the front desk" })).toHaveAttribute("href", "/");
@@ -255,7 +255,7 @@ test.describe("Whole flow", () => {
   }
 
   test("cart price change accepted, back to the ledger, on to payment at the new price", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await knockForTrials(page);
     await openTrialsDoor(page);
     const stayId = await takeKey(page, "nd-fixture-offer-cart-price");
@@ -273,7 +273,7 @@ test.describe("Whole flow", () => {
   });
 
   test("prebook price rise accepted on the payment page", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await knockForTrials(page);
     await openTrialsDoor(page);
     const stayId = await takeKey(page, "nd-fixture-offer-prebook-up");
@@ -289,7 +289,7 @@ test.describe("Whole flow", () => {
   });
 
   test("prebook price fall shown as a saving, then accepted", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await knockForTrials(page);
     await openTrialsDoor(page);
     const stayId = await takeKey(page, "nd-fixture-offer-prebook-down");
@@ -301,7 +301,7 @@ test.describe("Whole flow", () => {
   });
 
   test("prebook error items: this room slipped away", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await knockForTrials(page);
     await openTrialsDoor(page);
     await takeKey(page, "nd-fixture-offer-slips");
@@ -312,7 +312,7 @@ test.describe("Whole flow", () => {
   });
 
   test("prebook 429: the spirits are restless, with a countdown", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await knockForTrials(page);
     await openTrialsDoor(page);
     await takeKey(page, "nd-fixture-offer-busy");
@@ -324,7 +324,7 @@ test.describe("Whole flow", () => {
   // The guest no longer writes a postcode, so a partner refusal naming one cannot be put right on the page: it is a
   // focused note on the lead block, the lines stay as typed and unmarked, and nothing moves on.
   test("contact refused on a detail the ledger does not ask for", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await knockForTrials(page);
     await openTrialsDoor(page);
     const stayId = await takeKey(page, "nd-fixture-offer-rejected");

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { FrightView } from "../../theme/fright";
 
 vi.mock("../../theme/fright", () => ({
-  useFrightView: (): FrightView => ({ presentation: "full", scenery: "still", motion: "full" }),
+  useFrightView: (): FrightView => ({ presentation: "full", scenery: "changing", motion: "full" }),
 }));
 
 import { doorCopy } from "./copy";

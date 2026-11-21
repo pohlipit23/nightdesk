@@ -58,7 +58,7 @@
   box-shadow: var(--nd-shadow-3);
 }
 
-/* A ledger's margin rule at Dusk and Witching Hour, as on the ledger sheet: decoration only, absent at Lights On. */
+/* A ledger's margin rule at Witching Hour, as on the ledger sheet: decoration only, absent at Lights On. */
 [data-slot="payment-page"][data-presentation="full"] [data-part="sheet"]::before {
   content: "";
   position: absolute;

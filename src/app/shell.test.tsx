@@ -49,14 +49,18 @@ describe("shell", () => {
     expect(link).toHaveAttribute("href", "/");
   });
 
-  it("renders the skip link first, then name and both slots", async () => {
+  it("renders the skip link first, then the name with its lamp, then the sound control", async () => {
     const { container } = (await open("/"), { container: document.body });
     await screen.findByRole("heading", { level: 1, name: "Night Desk, Search hotels" });
     const header = container.querySelector("header");
     expect(header?.firstElementChild).toHaveTextContent("Skip to content");
     expect(header?.firstElementChild).toHaveAttribute("href", "#main");
     expect(header).toHaveTextContent("Night Desk");
-    expect(header?.querySelector('[data-slot="fright-dial"]')).not.toBeNull();
+    expect(header?.querySelector('[data-slot="fright-dial"]')).toBeNull();
+    // The lamp is a real button on the dot of the i, inside the brand, and the only fright control.
+    const lamp = header?.querySelector('[data-part="brand"] button');
+    expect(lamp).toBe(screen.getByRole("button", { name: "Lights on, plain list" }));
+    expect(header?.querySelector('[role="radiogroup"]')).toBeNull();
     expect(header?.querySelector('[data-slot="sound-control"]')).not.toBeNull();
     (document.activeElement as HTMLElement).blur();
     await userEvent.tab();
@@ -64,18 +68,16 @@ describe("shell", () => {
   });
 
   // Amended 2026-11-21 (owner UAT, R02.3.11): the page stylesheets read the scenery flag from <main>.
-  it("mirrors the scenery flag on main as the dial moves, without a reload", async () => {
+  it("mirrors the scenery flag on main as the lamp moves, without a reload", async () => {
     await open("/nowhere");
     await screen.findByRole("link", { name: "Back to the front desk" });
     const main = document.querySelector('[data-shell="main"]') as HTMLElement;
-    await userEvent.click(screen.getByRole("radio", { name: "Witching Hour" }));
     expect(main).toHaveAttribute("data-scenery", "changing");
-    await userEvent.click(screen.getByRole("radio", { name: "Lights On" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lights on, plain list" }));
     expect(main).toHaveAttribute("data-scenery", "none");
-    await userEvent.click(screen.getByRole("radio", { name: "Dusk" }));
-    expect(main).toHaveAttribute("data-scenery", "still");
+    await userEvent.click(screen.getByRole("button", { name: "Lights off, the hall" }));
+    expect(main).toHaveAttribute("data-scenery", "changing");
   });
-
   it("shows the error boundary page instead of a blank screen", () => {
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const Boom = () => {
