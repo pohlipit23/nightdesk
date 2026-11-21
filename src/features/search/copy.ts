@@ -292,6 +292,16 @@ export const hallCopy = {
   searching: resultsCopy.searching,
 } as const;
 
+/**
+ * The status line while the search runs (R07.4.4): "Checking the rooms. N hotels have answered." with N the
+ * hotels received, singular for one and "No hotels" at zero.
+ */
+export function waitingStatus(answered: number): string {
+  const n = Number.isFinite(answered) ? Math.max(0, Math.floor(answered)) : 0;
+  if (n === 0) return "Checking the rooms. No hotels have answered.";
+  return `Checking the rooms. ${n} ${n === 1 ? "hotel has" : "hotels have"} answered.`;
+}
+
 /** The brass tag of the narrow tap target: "Open door 3" (1-based door number). */
 export const openDoorTag = (doorNumber: number): string => `Open door ${doorNumber}`;
 

@@ -14,6 +14,7 @@ import { SEARCH_LIFETIME_MS } from "../../../shared/search-lifetime";
 import { classifyApiError, normalizeRetryAfter } from "../../app/api-error-kind";
 import type { ApiErrorKind } from "../../app/api-error-kind";
 import { ApiErrorState } from "../../app/api-error-state";
+import { useHallStage } from "../../app/hall-stage-context";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
 import { usePageTurn } from "../../components/blood/page-turn";
 import { Button } from "../../components/button";
@@ -48,7 +49,7 @@ import { contextHref, nightsOf, prefillOf, readSearchContext } from "./search-co
 import type { CheckRatesValues, Clock, CreateStay, DeriveOffers, OfferView, Photo, PropertyApi, RoomGroup, RunPropertySearch, SearchContext, SearchPort } from "./types";
 import { defaultPropertyApi, usePropertyData } from "./use-property-data";
 import { useOffers } from "./use-offers";
-import WalkIn, { useWalkInGate, walkOut } from "./walk-in";
+import WalkIn, { CameraRise, useCameraGate, walkOut } from "./walk-in";
 import "./door.css";
 
 /** Everything the page talks to. The defaults are the real clients; tests pass stubs. */
@@ -278,7 +279,10 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
     document.title = `${name} - Night Desk`;
   }, [name]);
 
-  const walk = useWalkInGate(location.state);
+  // The camera walk-in: the hall stage above plays the move over this page when it holds the hall; this page
+  // renders from its first frame, inert until the move ends (R07.5.1). Otherwise the overlay is the fallback.
+  const stage = useHallStage();
+  const walk = useCameraGate(location.state, stage.moving);
 
   // The pinned reserve bar's real height, for the page's scroll padding (door.css): a key or a control
   // reached by Tab is scrolled clear of the bar however far its words wrap or the text is zoomed.
@@ -361,7 +365,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   const onBack = async (): Promise<void> => {
     leaving.current = true;
     try {
-      if (nav !== null) await walkOut(article.current, () => navigate(-1));
+      if (nav !== null) await walkOut(article.current, () => navigate(-1), stage);
       else await navigate(backHref);
     } finally {
       if (mounted.current) leaving.current = false;
@@ -813,7 +817,10 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
       </div>
       {body}
       <PhotoDialog photo={dialog.photo} opener={dialog.opener} onClose={() => setDialog((d) => ({ ...d, photo: null }))} />
-      {walk.walking && nav !== null && <WalkIn key={location.key} hotelName={nav.hotelName} doorIndex={nav.doorIndex} onDone={walk.finish} />}
+      {walk.walking && nav !== null && walk.byHall && <CameraRise key={location.key} moving={stage.moving} onDone={walk.finish} />}
+      {walk.walking && nav !== null && !walk.byHall && (
+        <WalkIn key={location.key} hotelName={nav.hotelName} doorIndex={nav.doorIndex} onDone={walk.finish} />
+      )}
     </article>
   );
 }

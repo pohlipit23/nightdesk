@@ -222,7 +222,7 @@ export async function openTrialsDoor(page: Page) {
   await hotelOption(page, 0).focus();
   await page.keyboard.press("Enter");
   await page.waitForURL(new RegExp(`/hotel/${TRIALS.hotel}\\?`));
-  await expect(page.locator('[data-slot="walk-in"]')).toHaveCount(0, { timeout: 5000 });
+  await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   // The offers load on their own: the room plates and a bookable key are on the page before anyone looks at it.
   await expect(page.getByRole("tab", { name: /^Trial Twin, sleeps / })).toBeVisible({ timeout: 20_000 });

@@ -6,7 +6,7 @@ import type { SoundChoice, SoundCue } from "./sound-state";
 
 const levelArb = fc.constantFrom(...FRIGHT_LEVELS);
 const choiceArb = fc.constantFrom<SoundChoice | null>("on", "off", null);
-const cueArb = fc.constantFrom<SoundCue>("door-knock", "key-jingle", "pen-scratch", "hand-slap", "thumb-press");
+const cueArb = fc.constantFrom<SoundCue>("door-knock", "key-jingle", "pen-scratch", "hand-slap", "thumb-press", "door-tap");
 
 describe("properties", () => {
   // Feature: design-system, Property 2: Effective gains stay in range and are zero when muted

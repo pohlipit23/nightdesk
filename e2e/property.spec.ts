@@ -127,8 +127,8 @@ for (const level of FRIGHT_LEVELS) {
     await openDoor(page);
 
     // The walk-in plays only above Lights On with full motion, ends within 1.6 s, and leaves focus on the h1.
-    if (level !== "lights-on") await expect(page.locator('[data-slot="walk-in"]')).toBeAttached();
-    await expect(page.locator('[data-slot="walk-in"]')).toHaveCount(0, { timeout: 3000 });
+    if (level !== "lights-on") await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toBeAttached();
+    await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 3000 });
     await expect(h1(page)).toBeFocused();
     await expect(h1(page)).toHaveText("Alder Quay Hotel");
     expect(new URL(page.url()).search).toBe(`?${QUERY}`);
@@ -197,7 +197,7 @@ for (const level of FRIGHT_LEVELS) {
     await hotelOption(page, 0).focus();
     await page.keyboard.press("Enter");
     await page.waitForURL(/\/hotel\//);
-    await expect(page.locator('[data-slot="walk-in"]')).toHaveCount(0, { timeout: 3000 });
+    await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 3000 });
     await bookable(page).first().click();
     const created = page.waitForResponse((r) => r.url().endsWith("/api/stays") && r.request().method() === "POST");
     await reserveButton(page).click();
@@ -240,7 +240,7 @@ test.describe("the whole journey", () => {
     await page.keyboard.press("Enter");
     await page.waitForURL(/\/hotel\//);
     expect(new URL(page.url()).search).toBe(query);
-    await expect(page.locator('[data-slot="walk-in"]')).toHaveCount(0, { timeout: 3000 });
+    await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 3000 });
     await expect(h1(page)).toBeFocused();
     await expect(bookable(page).first()).toBeVisible();
 
@@ -251,7 +251,7 @@ test.describe("the whole journey", () => {
 
     await page.keyboard.press("Enter");
     await page.waitForURL(/\/hotel\//);
-    await expect(page.locator('[data-slot="walk-in"]')).toHaveCount(0, { timeout: 3000 });
+    await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 3000 });
     await bookable(page).first().click();
     const created = page.waitForResponse((r) => r.url().endsWith("/api/stays") && r.request().method() === "POST");
     await reserveButton(page).click();
@@ -261,12 +261,76 @@ test.describe("the whole journey", () => {
   });
 });
 
+// The camera walk-in (spec ui-redesign, W3): the hall stays over the room, frozen, for the move; Back plays it in
+// reverse and the hall comes back at the door that was opened. A direct load plays no move at all.
+test("witching-hour: the hall's camera walks into the room and back out, over a room that is there from the first frame", async ({ page }) => {
+  test.setTimeout(60_000);
+  await open(page, "witching-hour");
+  await page.goto(`/results?${QUERY}`);
+  await expect(hotelOption(page, 0)).toBeAttached({ timeout: 20_000 });
+  await expect(page.locator('[data-slot="brass-plate"]')).toContainText("hotels found", { timeout: 20_000 });
+  // A recorder in the page takes each copy's state the moment it appears, so a slow machine cannot miss it.
+  await page.evaluate(() => {
+    const w = window as unknown as { __copies: { node: Element; state: Record<string, unknown> }[] };
+    w.__copies = [];
+    new MutationObserver(() => {
+      const copy = document.querySelector<HTMLElement>('[data-slot="held-hall"]');
+      if (!copy || w.__copies.some((c) => c.node === copy)) return;
+      const hall = copy.querySelector<HTMLElement>('[data-slot="hall"]');
+      const room = document.querySelector<HTMLElement>('[data-slot="room-door"]');
+      w.__copies.push({
+        node: copy,
+        state: {
+          ariaHidden: copy.getAttribute("aria-hidden"),
+          inert: copy.hasAttribute("inert"),
+          direction: copy.dataset.direction,
+          camera: hall?.dataset.camera,
+          opening: copy.querySelector<HTMLElement>("[data-opening]")?.dataset.doorIndex,
+          yaw: hall?.style.getPropertyValue("--hall-yaw"),
+          roomInert: room?.inert ?? null,
+        },
+      });
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await hotelOption(page, 1).focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/hotel\//);
+  await expect(h1(page)).toBeFocused({ timeout: 15_000 });
+  const copies = () => page.evaluate(() => (window as unknown as { __copies: { state: unknown }[] }).__copies.map((c) => c.state));
+
+  // The frozen hall was over the room, inert and aria-hidden, playing the move at the door that was opened (door 2,
+  // on the right, so the yaw is positive); the room was already in the page, inert until the move ended.
+  expect(await copies()).toEqual([
+    { ariaHidden: "true", inert: true, direction: "in", camera: "in", opening: "1", yaw: "90deg", roomInert: true },
+  ]);
+  // The move is over: the copy is gone, the room is the page again, and the focus is on its heading.
+  await expect(page.locator('[data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
+  expect(await page.locator('[data-slot="room-door"]').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+
+  // Back: the move plays in reverse over the room, then the held hall is back at door 2 with its option focused.
+  await page.getByRole("button", { name: "Back to the hall, back to results" }).click();
+  await page.waitForURL(/\/results\?/);
+  await expect(hotelOption(page, 1)).toBeFocused({ timeout: 15_000 });
+  expect(((await copies()) as { direction: string }[]).map((c) => c.direction)).toEqual(["in", "out"]);
+  await expect(page.locator('[data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
+  await expect(page.locator('[data-slot="hall"]')).toHaveCount(1);
+  expect(await axe(page)).toEqual([]);
+});
+
+test("a direct load of a room plays no camera move and no overlay", async ({ page }) => {
+  await open(page, "witching-hour");
+  await page.goto(`/hotel/nd-h-1001?${QUERY}`);
+  await expect(h1(page)).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0);
+  expect(await page.locator('[data-slot="room-door"]').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+});
+
 test("reduced motion: no walk-in and nothing running on the room door", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "witching-hour");
   await openDoor(page);
   await expect(h1(page)).toBeFocused();
-  await expect(page.locator('[data-slot="walk-in"]')).toHaveCount(0);
+  await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0);
   await expect(keys(page).first()).toBeVisible();
   await bookable(page).first().click();
   await page.waitForTimeout(400);

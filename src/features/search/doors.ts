@@ -2,7 +2,7 @@
 // how dark each segment is. The hall is a picture of the list, so a door is exactly a list hotel (P04.9).
 import type { HotelSummary } from "../../../shared/schemas/search";
 import { doorSideOf } from "../../lib/handoff/door-signal";
-import { DARK_LIT_MAX, DARK_NEAR, DARK_STEP, DARK_UNLIT, DOORS_AHEAD, DOORS_BEHIND } from "./hall-geometry";
+import { DARK_LIT_MAX, DARK_NEAR, DARK_STEP, DARK_UNLIT, DARK_WAITING_MAX, DOORS_AHEAD, DOORS_BEHIND } from "./hall-geometry";
 import type { Door } from "./types";
 
 /** One door per hotel, same ids and order; the first `lit` doors have their lamp on. */
@@ -10,7 +10,7 @@ export function toDoors(hotels: readonly HotelSummary[], lit: number): Door[] {
   return hotels.map((hotel, index) => ({ index, side: doorSideOf(index), hotel, lampLit: index < lit }));
 }
 
-const inHall = (doors: readonly Door[], index: number) => Number.isInteger(index) && index >= 0 && index < doors.length;
+const inHall = (doors: readonly unknown[], index: number) => Number.isInteger(index) && index >= 0 && index < doors.length;
 
 /** The door after `current`, or null at the far end (or when `current` is not a door). */
 export function nextDoor(doors: readonly Door[], current: number): number | null {
@@ -26,11 +26,23 @@ export function previousDoor(doors: readonly Door[], current: number): number | 
  * The doors drawn around `current`: from DOORS_BEHIND behind to `ahead` ahead, at most DOORS_AHEAD
  * (R04.11.16). At Witching Hour the hall passes fewer, so no door stands beyond the figure (P04.18).
  */
-export function visibleDoors(doors: readonly Door[], current: number, ahead: number = DOORS_AHEAD): Door[] {
+export function visibleDoors<T>(doors: readonly T[], current: number, ahead: number = DOORS_AHEAD): T[] {
   if (!inHall(doors, current)) return [];
   // A reach that is not a number draws no doors ahead, but keeps the current door and the one behind (P04.11).
   const reach = Number.isNaN(ahead) ? 0 : Math.max(0, Math.min(DOORS_AHEAD, Math.floor(ahead)));
   return doors.slice(Math.max(0, current - DOORS_BEHIND), Math.min(doors.length, current + reach + 1));
+}
+
+/**
+ * The slots drawn while the hall waits (R07.4.1): the same window as `visibleDoors`, but the eye may still
+ * stand in the mouth (`current` is -1 before the first hotel), where the slots ahead are drawn from the first.
+ */
+export function visibleSlots<T>(slots: readonly T[], current: number, ahead: number = DOORS_AHEAD): T[] {
+  if (current === -1) {
+    const reach = Number.isNaN(ahead) ? 0 : Math.max(0, Math.min(DOORS_AHEAD, Math.floor(ahead)));
+    return slots.slice(0, reach + 1);
+  }
+  return visibleDoors(slots, current, ahead);
 }
 
 /**
@@ -41,4 +53,12 @@ export function segmentDarkness(index: number, current: number, lit: boolean): n
   if (index < 0) return DARK_NEAR;
   if (!lit) return DARK_UNLIT;
   return Math.min(DARK_LIT_MAX, DARK_NEAR + Math.max(0, index - current) * DARK_STEP);
+}
+
+/**
+ * Darkness laid over a waiting door (R07.4.1): it darkens with its distance ahead of the eye as a lit door does,
+ * but to no more than DARK_WAITING_MAX, so all six doors can be seen while the strips under them are cold.
+ */
+export function waitingDarkness(index: number, current: number): number {
+  return Math.min(DARK_WAITING_MAX, DARK_NEAR + Math.max(0, index - current) * DARK_STEP);
 }

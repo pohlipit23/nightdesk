@@ -22,7 +22,8 @@ describe("walk timing", () => {
     expect(walkPhases(0)).toEqual({ turnMs: 0, pushMs: 0 });
   });
 
-  it("never lets the turn and the push pass the cap, and keeps the push at 0.6 of the turn", () => {
+  // Feature: ui-redesign, Property 6: The camera move never exceeds 1.6 s (P07.6)
+  it("P07.6 never lets the turn and the push pass the cap, and keeps the push at 0.6 of the turn", () => {
     fc.assert(
       fc.property(fc.oneof(fc.double({ min: -10_000, max: 100_000, noNaN: true }), fc.constantFrom(Number.NaN, Number.POSITIVE_INFINITY)), (ms) => {
         const { turnMs, pushMs } = walkPhases(ms);
@@ -30,8 +31,14 @@ describe("walk timing", () => {
         expect(turnMs).toBeGreaterThanOrEqual(0);
         expect(pushMs).toBeCloseTo(turnMs * PUSH_SHARE, 6);
       }),
-      { numRuns: 200 },
+      { numRuns: 200, examples: [[0], [1000], [1600], [1601], [100_000], [Number.NaN]] },
     );
+  });
+
+  it("splits the move where hall.css does: the turn ends at 1 / (1 + PUSH_SHARE) of it (62.5%)", () => {
+    const { turnMs, pushMs } = walkPhases(1000);
+    expect(turnMs / (turnMs + pushMs)).toBeCloseTo(0.625, 9);
+    expect(1 / (1 + PUSH_SHARE)).toBeCloseTo(0.625, 9);
   });
 });
 

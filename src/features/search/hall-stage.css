@@ -1,0 +1,49 @@
+/* The Hall_Stage's frozen hall (R07.5): a copy of the hall laid over the room page for the length of the camera
+   move. Scenery: aria-hidden, inert, never over a press. The hall inside plays the move (hall.css); this layer
+   holds it where the live hall stood and fades the whole copy out at the end, so the room rises out of the
+   lamplight. Only opacity animates here. The copy is mounted only with full motion, so there is no cut to style. */
+
+[data-slot="held-hall"] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--nd-z-scene);
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--nd-ground);
+  animation: held-hall-fade calc(var(--nd-dur-walk) * 1.6) linear both;
+}
+
+/* Back to the hall: the same fade backwards, so the lamplight comes over the room first. */
+[data-slot="held-hall"][data-direction="out"] {
+  animation-direction: reverse;
+}
+
+[data-slot="held-hall"] [data-part="frame"] {
+  position: absolute;
+  inset: 0;
+}
+
+/* Where the live hall stood, in the window's own coordinates; without a remembered place it fills the window. */
+[data-slot="held-hall"][data-boxed] [data-part="frame"] {
+  inset-block-start: var(--box-top);
+  inset-inline-start: var(--box-left);
+  inset-block-end: auto;
+  inset-inline-end: auto;
+  inline-size: var(--box-width);
+  block-size: var(--box-height);
+}
+
+[data-slot="held-hall"] [data-slot="hall"] {
+  block-size: 100%;
+}
+
+/* The fade begins as the lamplight fills the hall (at 80% of the move) and ends with the room in view. */
+@keyframes held-hall-fade {
+  0%,
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}

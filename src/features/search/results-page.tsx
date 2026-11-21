@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { parseIsoDate } from "../../../shared/search-request-rules";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
 import { createListboxController } from "../../components/listbox";
 import { resultsHref } from "../../lib/handoff/hotel-nav-state";
@@ -13,17 +12,20 @@ import type { SearchParam, SearchState } from "../../lib/handoff/search-url";
 import { useSound } from "../../sound/use-sound";
 import { useFrightView } from "../../theme/fright";
 import { BrassPlate } from "./brass-plate";
-import { countText, resultsCopy } from "./copy";
+import { countText, resultsCopy, waitingStatus } from "./copy";
 import { HotelList } from "./hotel-list";
 import { statusLine } from "./hotel-text";
 import "./results.css";
 import { Hall as HallView } from "./hall";
+import { rememberHallBox } from "./hall-box";
 import { SearchDoor } from "./search-door";
 import { expectOutcome } from "./search-outcome";
 import { SearchNotices } from "./search-notices";
 import { SearchProgress } from "./search-progress";
 import { completionEffects, initialRun } from "./search-run";
+import { stayNights } from "./stay-nights";
 import type { HallProps, SearchDoorProps, SearchOutcome } from "./types";
+import { WAITING_DOORS } from "./waiting-doors";
 import { useHotelSearch } from "./use-hotel-search";
 import type { HotelSearchDeps } from "./use-hotel-search";
 import { useLiveRegion } from "./use-live-region";
@@ -34,7 +36,6 @@ type InPlaceDoorProps = Extract<SearchDoorProps, { mode: "in-place" }>;
 const Hall: ComponentType<HallProps> = HallView;
 const InPlaceDoor: ComponentType<InPlaceDoorProps> = SearchDoor;
 
-const DAY_MS = 86_400_000;
 const IDLE_RUN = initialRun();
 
 /** The guest's local calendar date, as ISO. */
@@ -44,12 +45,7 @@ export function localTodayIso(now: number = Date.now()): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-/** Nights of the stay as calendar days (UTC dates), for the hall's wall tallies. */
-export function stayNights(state: Pick<SearchState, "checkIn" | "checkOut">): number {
-  const a = parseIsoDate(state.checkIn);
-  const b = parseIsoDate(state.checkOut);
-  return a === undefined || b === undefined ? 0 : Math.round((b - a) / DAY_MS);
-}
+export { stayNights };
 
 const FIELD_PARAMS: Readonly<Record<string, SearchParam[]>> = {
   location: ["loc"],
@@ -151,6 +147,17 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
   // Network paging waits until the search has finished well; revealing what already arrived does not.
   const canShowMore = shown < run.hotels.length || (run.hasMore && (run.status === "complete" || run.status === "empty"));
   const door = useOpenDoor({ state, search, hotels });
+  // Every way of opening a door (the list, the bar, a click on the hall) goes through here: the hall's place on
+  // screen is remembered first, because the route changes under the hall and the Hall_Stage's frozen copy
+  // plays the camera walk-in from that same place (R07.5.3). `useOpenDoor` itself is unchanged (R07.5.2).
+  const { open: openDoorNow } = door;
+  const openDoor = useCallback(
+    (index: number) => {
+      rememberHallBox(document.querySelector('[data-slot="hall"]'));
+      openDoorNow(index);
+    },
+    [openDoorNow],
+  );
 
   // The current door: none without doors, the first door on arrival (R04.11.3), unchanged when more
   // arrive, the held door on restore, and the guest's choice within this run of this activation.
@@ -179,6 +186,23 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
     if (fx.cue !== null) play(fx.cue);
     if (fx.announcement !== null) announce(fx.announcement);
   }, [run, announce, play]);
+
+  // The waiting hall (R07.4.4, R07.4.7): while the search runs and the hall is shown, the number of hotels that
+  // have answered is said when it changes, and each arrival up to the sixth taps its door once. The engine
+  // keeps the tap silent at Lights On, muted or hidden, and gives it its own 300 ms gap.
+  const answered = run.hotels.length;
+  const waited = useRef<{ token: string; answered: number }>({ token: "", answered: 0 });
+  useEffect(() => {
+    if (presentation !== "hall" || run.status !== "searching") return;
+    const token = `${search.activation}:${run.startedAt ?? ""}`;
+    if (waited.current.token !== token) waited.current = { token, answered: 0 };
+    if (answered === waited.current.answered) return;
+    const before = waited.current.answered;
+    waited.current.answered = answered;
+    if (answered <= before) return;
+    announce(waitingStatus(answered));
+    if (before < WAITING_DOORS) play("door-tap");
+  }, [presentation, run.status, run.startedAt, answered, search.activation, announce, play]);
 
   // Restore: the held door's option takes the highlight and focus, with no walk replayed (R04.12.4).
   const restoredFor = useRef<number | null>(null);
@@ -292,7 +316,9 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
   // Before the first door: searching while the search runs, else the count (an empty or failed search
   // has its notice; the bar does not go on saying it is searching).
   const idleStatus = run.status === "searching" || run.status === "idle" ? resultsCopy.searching : count;
-  const hallStatus = currentHotel !== undefined && current !== null ? statusLine(current, hotels.length, currentHotel) : idleStatus;
+  const doorStatus = currentHotel !== undefined && current !== null ? statusLine(current, hotels.length, currentHotel) : idleStatus;
+  // While the search runs the line says how many hotels have answered (R07.4.4); after it, the door's own line.
+  const hallStatus = run.status === "searching" ? waitingStatus(run.hotels.length) : doorStatus;
 
   return (
     <section data-slot="results" data-presentation={presentation} data-door-shown={doorShown === false ? undefined : ""}>
@@ -329,7 +355,7 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
             onShowMore={search.showMore}
             moreError={search.moreError}
             onHighlight={onHighlight}
-            onActivate={door.open}
+            onActivate={openDoor}
             at={run.startedAt}
           />
         </div>
@@ -343,12 +369,13 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
             listFocused={listFocused}
             opened={door.opened}
             cut={cut}
+            progress={run.progress}
             searchKey={search.key}
             nights={stayNights(state)}
             canShowMore={canShowMore}
             onShowMore={search.showMore}
             onWalkTo={walkTo}
-            onOpen={door.open}
+            onOpen={openDoor}
           />
         ) : null}
       </div>

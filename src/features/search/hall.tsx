@@ -2,19 +2,22 @@
 // of the same results as the list: the scene is aria-hidden with no focusable descendant (only itself at
 // tabIndex -1, so a click can give it focus for the arrow keys), and the bar of Buttons under it is the
 // operable path. Every way of opening a door calls `onOpen`; ResultsPage routes it to the one open function.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
+import { doorSideOf } from "../../lib/handoff/door-signal";
 import { profileOf, useFrightView } from "../../theme/fright";
-import { nextDoor, previousDoor, segmentDarkness, toDoors, visibleDoors } from "./doors";
+import { nextDoor, previousDoor, segmentDarkness, toDoors, visibleSlots, waitingDarkness } from "./doors";
 import HallControls from "./hall-controls";
 import HallDoor from "./hall-door";
-import { hallStyle } from "./hall-geometry";
+import { HallCameraContext } from "./hall-camera";
+import { cameraStyle, hallStyle } from "./hall-geometry";
+import WaitingDoors, { WAITING_DOORS, waitingSlots } from "./waiting-doors";
 
 /** The idle wait before each creep, as a share of the ambient cycle (4.5 s of the token's 6 s). */
 const CREEP_IDLE_SHARE = 0.75;
 import { HallScenery, useCreep } from "./hall-scenery";
 import { figureDepth, hallLayout, sceneryFor, witchingHeadStart } from "./scenery-plan";
-import type { HallProps } from "./types";
+import type { DoorSlot, HallProps } from "./types";
 import "./hall.css";
 
 interface Handlers {
@@ -34,6 +37,7 @@ export function Hall({
   listFocused,
   opened,
   cut,
+  progress,
   searchKey,
   nights,
   canShowMore,
@@ -44,11 +48,17 @@ export function Hall({
   const rootRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const view = useFrightView();
+  // Set only by the Hall_Stage's frozen copy: it is the camera move's direction while a door is open.
+  const camera = useContext(HallCameraContext);
   // The creep runs only where the scenery changes (Witching Hour) with full motion; that level's motion
   // profile gives its timing. Everywhere else it is off, so no other level's profile is needed.
   const profile = profileOf("witching-hour", view.motion === "reduced");
 
   const doors = toDoors(hotels, lit);
+  // The hall waits while the search runs with fewer than six hotels: the slots without a hotel are drawn as
+  // Waiting_Doors in the places their hotels will take (R07.4.1, R07.4.5). Only the real doors can be walked to.
+  const waiting = status === "searching" && doors.length < WAITING_DOORS;
+  const slots: readonly DoorSlot[] = waiting ? [...doors, ...waitingSlots(doors.length)] : doors;
   const hasCurrent = current !== null && current >= 0 && current < doors.length;
   // With no doors yet the eye stands in the mouth of the hall (R04.11.14).
   const at = hasCurrent ? current : -1;
@@ -188,8 +198,13 @@ export function Hall({
   // At Witching Hour the figure starts up to CREEP_HEAD_START steps nearer than with no creep, with the fog closed in
   // behind it, also under reduced motion (a placement, not a movement). Only the creep itself moves.
   // Capped per hall so a short one still leaves the figure room to creep (witchingHeadStart).
-  const headStart = view.scenery === "changing" ? witchingHeadStart({ doorCount: doors.length, current: at }) : 0;
-  const figureAt = (steps: number) => figureDepth({ doorCount: doors.length, current: at, creep: headStart + steps });
+  // While the search runs the figure stays at its far place, so the doors the hotels answer from are all drawn
+  // (the creep and its head start begin when the run is complete, R07.4.6).
+  // The hall's depth is its slots: the six doors of a waiting hall stand where the hotels' doors will.
+  const slotCount = slots.length;
+  const headStart =
+    view.scenery === "changing" && status !== "searching" ? witchingHeadStart({ doorCount: slotCount, current: at }) : 0;
+  const figureAt = (steps: number) => figureDepth({ doorCount: slotCount, current: at, creep: headStart + steps });
   const { creep, dip } = useCreep({
     enabled: view.scenery === "changing" && profile.travel > 0 && status === "complete" && !frozen && doors.length > 0,
     // Amended 2026-11-21 (owner UAT): 4.5 s of idleness at the token's 6 s, down from 9 s, so it is seen.
@@ -201,7 +216,7 @@ export function Hall({
     nearerFrom: (steps) => figureAt(steps + 1) < figureAt(steps),
   });
   // With no head start the hall is the no-creep hall, whatever this search crept.
-  const layout = hallLayout({ doorCount: doors.length, current: at, creep: headStart === 0 ? 0 : headStart + creep });
+  const layout = hallLayout({ doorCount: slotCount, current: at, creep: headStart === 0 ? 0 : headStart + creep });
 
   // A jump of more than one door is a cut: the drawn window moves at once, so a walk past doors that are
   // no longer drawn would show gaps in the corridor.
@@ -225,35 +240,39 @@ export function Hall({
     <div
       ref={rootRef}
       data-slot="hall"
-      style={hallStyle()}
+      style={frozen ? { ...hallStyle(), ...cameraStyle(doorSideOf(opened)) } : hallStyle()}
       data-list-focus={listFocused ? "" : undefined}
       data-cut={cut || walk.cut || doors.length === 0 ? "" : undefined}
       data-arriving={status === "searching" ? "" : undefined}
       data-creeping={dip ? "" : undefined}
-
+      data-waiting={waiting ? "" : undefined}
       data-opened={frozen ? "" : undefined}
+      data-camera={frozen && camera !== null ? camera : undefined}
     >
       <div ref={viewRef} data-part="view" aria-hidden="true" tabIndex={-1}>
         <div data-part="eye">
           <div data-part="track" style={{ "--current": at } as CSSProperties}>
-            <HallScenery doorCount={doors.length} at={at} nights={nights} searchKey={searchKey} layout={layout}>
-              {visibleDoors(doors, at, layout.ahead).map((door) => (
+            <HallScenery doorCount={slotCount} at={at} nights={nights} searchKey={searchKey} layout={layout}>
+              {visibleSlots(slots, at, layout.ahead).map((door) => (
                 <HallDoor
-                  key={door.hotel.id}
+                  // The slot's index, not its hotel: a hotel landing hands the waiting door over in place (R07.4.5).
+                  key={door.index}
                   door={door}
                   current={door.index === at}
-                  dark={segmentDarkness(door.index, at, door.lampLit)}
-                  scenery={sceneryFor(door.index, doors.length, nights)}
+                  dark={door.hotel === null ? waitingDarkness(door.index, at) : segmentDarkness(door.index, at, door.lampLit)}
+                  scenery={sceneryFor(door.index, slotCount, nights)}
                   nights={nights}
                   opening={opened === door.index}
                 />
               ))}
+              {waiting && <WaitingDoors answered={doors.length} progress={progress} motion={view.motion} />}
             </HallScenery>
           </div>
         </div>
       </div>
       <div data-part="vignette" aria-hidden="true" />
       <div data-part="dip" aria-hidden="true" data-dip={dip ? "" : undefined} />
+      {frozen && <div data-part="fill" aria-hidden="true" />}
       <HallControls
         // Remounted per search, so no Button stays pending on an earlier search's page request.
         key={searchKey}

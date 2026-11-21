@@ -8,7 +8,8 @@ import type { FrightView } from "../../theme/fright";
 const state = vi.hoisted(() => ({ view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
 
-import { useWalkInGate, WalkIn, walkOut } from "./walk-in";
+import type { HallReverse } from "../../app/hall-stage-context";
+import { CameraRise, useCameraGate, WalkIn, walkOut } from "./walk-in";
 import { WALK_IN_MAX_MS } from "./walk-timing";
 
 class FakeAnimation {
@@ -171,12 +172,87 @@ describe("WalkIn", () => {
   });
 });
 
+function Rising({ moving, onDone }: { moving: boolean; onDone: () => void }) {
+  return (
+    <article data-slot="room-door" data-walk="idle">
+      <h1 tabIndex={-1}>Alder Quay Hotel</h1>
+      <button type="button">Back to the hall</button>
+      <CameraRise moving={moving} onDone={onDone} />
+    </article>
+  );
+}
+
+describe("CameraRise (the room's side of the camera walk-in)", () => {
+  it("draws nothing of its own: the page is inert and rises out of the light while the stage's move plays", () => {
+    const onDone = vi.fn();
+    render(<Rising moving onDone={onDone} />);
+    const page = document.querySelector<HTMLElement>('[data-slot="room-door"]')!;
+    expect(document.querySelector('[data-slot="walk-in"]')).toBeNull();
+    expect(page.inert).toBe(true);
+    expect(page).toHaveAttribute("data-walk", "in");
+    // One animation, the page's: it waits clear for the turn, then rises over the push (R07.5.3).
+    expect(animations).toHaveLength(1);
+    const rise = animations[0]!;
+    expect(partOf(rise)).toBe("room-door");
+    expect(rise.options.delay).toBe(1000);
+    expect(rise.options.duration).toBe(600);
+    expect(rise.options.fill).toBe("backwards");
+    expect(Object.keys(rise.keyframes[0]!).sort()).toEqual(["opacity", "transform"]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it("gives the page back and the focus to the h1 when the stage's move ends", () => {
+    const onDone = vi.fn();
+    const { rerender } = render(<Rising moving onDone={onDone} />);
+    rerender(<Rising moving={false} onDone={onDone} />);
+    expect(onDone).toHaveBeenCalledTimes(1);
+    const page = document.querySelector<HTMLElement>('[data-slot="room-door"]')!;
+    expect(page.inert).toBe(false);
+    expect(page).toHaveAttribute("data-walk", "idle");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveFocus();
+    expect(animations.every((a) => a.cancelled)).toBe(true);
+  });
+
+  it("ends at the 1.6 s cap whatever the stage does, and only once", () => {
+    const onDone = vi.fn();
+    const { rerender } = render(<Rising moving onDone={onDone} />);
+    act(() => vi.advanceTimersByTime(WALK_IN_MAX_MS - 1));
+    expect(onDone).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(document.querySelector<HTMLElement>('[data-slot="room-door"]')!.inert).toBe(false);
+    rerender(<Rising moving={false} onDone={onDone} />);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("is a cut when the walk duration is zero, once, also under StrictMode", async () => {
+    document.documentElement.style.setProperty("--nd-dur-walk", "0s");
+    const onDone = vi.fn();
+    render(
+      <StrictMode>
+        <Rising moving onDone={onDone} />
+      </StrictMode>,
+    );
+    await flush();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(animations).toHaveLength(0);
+  });
+
+  it("stops without reporting done when the page leaves mid-move", () => {
+    const onDone = vi.fn();
+    const { unmount } = render(<Rising moving onDone={onDone} />);
+    unmount();
+    act(() => vi.advanceTimersByTime(WALK_IN_MAX_MS * 2));
+    expect(onDone).not.toHaveBeenCalled();
+  });
+});
+
 const nav = { v: 1, searchId: "s.1", searchStartedAt: 1, hotelName: "Alder Quay Hotel", doorIndex: 0 };
 
-function Gate() {
+function Gate({ hallPlays = false }: { hallPlays?: boolean }) {
   const location = useLocation();
-  const { walking } = useWalkInGate(location.state);
-  return <p>{walking ? "walking" : "cut"}</p>;
+  const { walking, byHall } = useCameraGate(location.state, hallPlays);
+  return <p>{walking ? (byHall ? "walking by the hall" : "walking") : "cut"}</p>;
 }
 
 function Hall() {
@@ -188,24 +264,35 @@ function Hall() {
   );
 }
 
-function app(initial: { pathname: string; state?: unknown }) {
+function app(initial: { pathname: string; state?: unknown }, hallPlays = false) {
   return (
     <MemoryRouter initialEntries={[initial]}>
       <Routes>
         <Route path="/results" element={<Hall />} />
-        <Route path="/hotel/:id" element={<Gate />} />
+        <Route path="/hotel/:id" element={<Gate hallPlays={hallPlays} />} />
       </Routes>
     </MemoryRouter>
   );
 }
 
-describe("useWalkInGate", () => {
+describe("useCameraGate", () => {
   beforeEach(() => vi.useRealTimers());
 
-  it("walks in after a PUSH from the hall with full motion", async () => {
+  it("walks in after a PUSH from the hall with full motion, by the overlay when no hall plays it", async () => {
     render(app({ pathname: "/results" }));
     await userEvent.click(screen.getByRole("button", { name: "Open the door" }));
     expect(screen.getByText("walking")).toBeInTheDocument();
+  });
+
+  it("hands the move to the hall when the stage holds one, by the same rule", async () => {
+    render(app({ pathname: "/results" }, true));
+    await userEvent.click(screen.getByRole("button", { name: "Open the door" }));
+    expect(screen.getByText("walking by the hall")).toBeInTheDocument();
+  });
+
+  it("never hands a cut to the hall: the same rule, so a POP or reduced motion still shows the room at once", async () => {
+    render(app({ pathname: "/hotel/1", state: nav }, true));
+    expect(screen.getByText("cut")).toBeInTheDocument();
   });
 
   it("cuts under reduced motion", async () => {
@@ -291,5 +378,80 @@ describe("walkOut", () => {
     expect(page.inert).toBe(false);
     expect(page).toHaveAttribute("data-walk", "idle");
     expect(animations[0]!.cancelled).toBe(true);
+  });
+
+  // The camera move in reverse (R07.5.5): the stage plays it over the page, and the step back waits for it.
+  describe("with a held hall to play the move backwards", () => {
+    function stageWith() {
+      let settle: () => void = () => undefined;
+      const cancel = vi.fn();
+      const reverse = vi.fn<() => HallReverse | null>(() => ({
+        done: new Promise<void>((resolve) => {
+          settle = resolve;
+        }),
+        cancel,
+      }));
+      return { stage: { reverse }, reverse, cancel, settle: () => settle() };
+    }
+
+    it("starts the reverse move at once and goes only when both the page and the camera have finished", async () => {
+      const page = attached();
+      const go = vi.fn();
+      const { stage, reverse, settle } = stageWith();
+      const done = walkOut(page, go, stage);
+      expect(reverse).toHaveBeenCalledTimes(1);
+      animations[0]!.resolve();
+      await flush();
+      // The page is out of the way, but the camera is still backing out.
+      expect(go).not.toHaveBeenCalled();
+      settle();
+      await done;
+      expect(go).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes at the cap even if the camera never reports, and removes the camera when the step back does not happen", async () => {
+      const page = attached();
+      const go = vi.fn();
+      const { stage, cancel } = stageWith();
+      const done = walkOut(page, go, stage);
+      vi.advanceTimersByTime(WALK_IN_MAX_MS);
+      await done;
+      expect(go).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(WALK_IN_MAX_MS);
+      expect(page.inert).toBe(false);
+      expect(cancel).toHaveBeenCalledTimes(1);
+    });
+
+    it("takes the step back with no reverse move when there is no held hall, as before", async () => {
+      const page = attached();
+      const go = vi.fn();
+      const done = walkOut(page, go, { reverse: () => null });
+      animations[0]!.resolve();
+      await done;
+      expect(go).toHaveBeenCalledTimes(1);
+    });
+
+    it("is a cut, with no reverse move, when motion is cut", async () => {
+      document.documentElement.style.setProperty("--nd-dur-walk", "0s");
+      const go = vi.fn();
+      const { stage, reverse } = stageWith();
+      await walkOut(document.createElement("article"), go, stage);
+      expect(go).toHaveBeenCalledTimes(1);
+      expect(reverse).not.toHaveBeenCalled();
+    });
+
+    it("removes the camera when the guest already left during the fade", async () => {
+      const page = attached();
+      const go = vi.fn();
+      const { stage, cancel } = stageWith();
+      const done = walkOut(page, go, stage);
+      page.remove();
+      animations[0]!.resolve();
+      await flush();
+      vi.advanceTimersByTime(WALK_IN_MAX_MS);
+      await done;
+      expect(go).not.toHaveBeenCalled();
+      expect(cancel).toHaveBeenCalled();
+    });
   });
 });

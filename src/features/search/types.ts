@@ -39,6 +39,21 @@ export interface Door {
   lampLit: boolean;
 }
 
+/**
+ * A door slot with no hotel yet: one of the six Waiting_Doors the hall shows while the search runs
+ * (R07.4.1). It takes the same place and key as the door its hotel will have, so a hotel landing hands
+ * the slot over without a cut (R07.4.5).
+ */
+export interface WaitingDoor {
+  index: number;
+  side: "left" | "right";
+  hotel: null;
+  lampLit: false;
+}
+
+/** What the hall draws in one slot: a real door, or a waiting one. */
+export type DoorSlot = Door | WaitingDoor;
+
 /** A run held in memory when a door is opened, restored on the way back (R04.12.4). */
 export interface HeldRun {
   /** `searchKey(state)` of the run's search. */
@@ -114,6 +129,8 @@ export interface HallProps {
   opened: number | null;
   /** True for the render that restores a held run: no walk is replayed (R04.12.7). */
   cut: boolean;
+  /** 0 to 1, from `run.progress`: paces the Walker of the waiting hall (R07.4.2). */
+  progress: number;
   /** Resets the scenery creep per search. */
   searchKey: string;
   /** Nights of the stay, for the wall tallies (Requirement 11.21). */

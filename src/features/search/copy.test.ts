@@ -17,6 +17,7 @@ import {
   sessionAnnouncement,
   sessionAnnouncements,
   stayDatesError,
+  waitingStatus,
 } from "./copy";
 
 // Every string the module can produce: constants, and each text function called with sample arguments.
@@ -153,6 +154,17 @@ describe("copy", () => {
     expect(ignoredFiltersText(["constructor", "toString"])).toBe(
       "The booking system ignored these filters: constructor, toString.",
     );
+  });
+
+  it("says how many hotels have answered while the hall waits (R07.4.4)", () => {
+    expect(waitingStatus(0)).toBe("Checking the rooms. No hotels have answered.");
+    expect(waitingStatus(1)).toBe("Checking the rooms. 1 hotel has answered.");
+    expect(waitingStatus(2)).toBe("Checking the rooms. 2 hotels have answered.");
+    expect(waitingStatus(14)).toBe("Checking the rooms. 14 hotels have answered.");
+    // Never a negative, a fraction or a non-number.
+    expect(waitingStatus(-3)).toBe("Checking the rooms. No hotels have answered.");
+    expect(waitingStatus(2.9)).toBe("Checking the rooms. 2 hotels have answered.");
+    expect(waitingStatus(Number.NaN)).toBe("Checking the rooms. No hotels have answered.");
   });
 
   it("lists the five sort options in order", () => {

@@ -122,6 +122,8 @@ export const DARK_NEAR = 0.14;
 export const DARK_STEP = 0.13;
 export const DARK_LIT_MAX = 0.76;
 export const DARK_UNLIT = 0.93;
+/** A waiting door (R07.4.1) is dimmer than a lit one at the same distance, but never so dark it cannot be seen. */
+export const DARK_WAITING_MAX = 0.7;
 
 /** Parallax tilt, in degrees, for a pointer at the edge of the hall (`pointermove`): rotateY, rotateX. */
 export const TILT_Y_DEG = 5;
@@ -222,6 +224,32 @@ export const DOORS_AHEAD = 8;
 export const DOORS_BEHIND = 1;
 export const TAIL_SEGMENTS = 3;
 
+/**
+ * The waiting hall (R07.4). A Threshold_Strip is the bar of light under a door's leaf, STRIP_H tall with a glow
+ * of STRIP_GLOW round it. The Walker is a pair of feet shadows on the carpet: each FOOT_W by FOOT_H, FOOT_GAP
+ * apart, taking a stride of STEP_Z either way of its place.
+ */
+export const STRIP_H = 7;
+export const STRIP_GLOW = 22;
+export const FOOT_W = 34;
+export const FOOT_H = 86;
+export const FOOT_GAP = 70;
+export const STEP_Z = 34;
+/** How far the floor spill of a warm door reaches across the carpet, as a share of its width. */
+export const SPILL_REACH = "62%";
+
+/**
+ * The camera walk-in (R07.5). The eye walks to the opened door (its middle is STAND_BACK plus half a segment
+ * from the eye minus the half leaf), yaws CAMERA_YAW_DEG towards the door's side, then pushes through: the
+ * wall's distance (`--hall-hw`) plus CAMERA_THROUGH into the room. The leaf swings CAMERA_SWING_DEG about its
+ * far hinge. The two phases split as `walkPhases` does (walk-timing.ts): the turn takes the walk duration,
+ * the push PUSH_SHARE of it, so the turn ends at 1 / (1 + PUSH_SHARE) of the move (62.5%, hall.css).
+ */
+export const CAMERA_WALK = STAND_BACK + (-LEAF_Z - DOOR_W / 2);
+export const CAMERA_YAW_DEG = 90;
+export const CAMERA_THROUGH = 140;
+export const CAMERA_SWING_DEG = 100;
+
 /** Width below which the narrow layout and the tap target apply (CSS media queries use `48rem`). */
 export const NARROW_BELOW = 768;
 
@@ -306,6 +334,27 @@ export function hallStyle(): CSSProperties {
     "--hall-pool-h": px(POOL_H),
     "--hall-sconce-x": px(SCONCE_X),
     "--hall-sconce-y": px(SCONCE_Y - WALL_TOP),
+    "--hall-strip-h": px(STRIP_H),
+    "--hall-strip-glow": px(STRIP_GLOW),
+    "--hall-spill-reach": SPILL_REACH,
+    "--hall-foot-w": px(FOOT_W),
+    "--hall-foot-h": px(FOOT_H),
+    "--hall-foot-gap": px(FOOT_GAP),
+    "--hall-step-z": px(STEP_Z),
+    "--hall-walk": px(CAMERA_WALK),
+    "--hall-through": px(CAMERA_THROUGH),
+    "--hall-swing": `${CAMERA_SWING_DEG}deg`,
+  } as CSSProperties;
+}
+
+/**
+ * The camera's own properties, set while a door is open (R07.5.3): the yaw turns towards the door's side
+ * (left negative, right positive, from `doorSideOf`) and the push runs from 0 to 1 over the move.
+ */
+export function cameraStyle(side: "left" | "right"): CSSProperties {
+  return {
+    "--hall-yaw": `${side === "left" ? -CAMERA_YAW_DEG : CAMERA_YAW_DEG}deg`,
+    "--hall-push": "1",
   } as CSSProperties;
 }
 

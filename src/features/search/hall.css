@@ -47,7 +47,7 @@
   cursor: default;
 }
 
-[data-slot="hall"] :is([data-part="eye"], [data-part="track"], [data-part="scenery"], [data-part="segment"]) {
+[data-slot="hall"] :is([data-part="eye"], [data-part="track"], [data-part="scenery"], [data-part="segment"], [data-part="walker"]) {
   position: absolute;
   inset-inline-start: 0;
   inset-block-start: 0;
@@ -760,6 +760,232 @@
 /* A restore, or a hall with no doors: no walk is replayed (R04.12.7, R04.11.14). */
 [data-slot="hall"][data-cut] :is([data-part="track"], [data-part="fog"], [data-part="figure"], [data-part="dying-lamp"]) {
   transition: none;
+}
+
+/* ---- The waiting hall: light under the doors (R07.4) ---- */
+
+/* The strip under a leaf: cold until its hotel has answered, then warm. Both layers are scenery; the warm one
+   fades in by opacity once and stays. Above the leaf's darkness, so it reads through a dark door. */
+[data-slot="hall"] [data-part="strip"] {
+  inset-inline: 0;
+  inset-block-end: 0;
+  z-index: var(--nd-z-scenery);
+  block-size: var(--hall-strip-h);
+  /* Cold: a dim bar, just enough to show that a door is there with nothing behind it yet. */
+  background: color-mix(in srgb, var(--nd-bone-dim) 30%, var(--nd-ground-sunken));
+}
+
+[data-slot="hall"] [data-part="strip"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--nd-lamp);
+  box-shadow: 0 0 var(--hall-strip-glow) color-mix(in srgb, var(--nd-lamp) 70%, transparent);
+  opacity: 0;
+  transition: opacity calc(var(--nd-dur-3) * var(--nd-motion-travel)) linear;
+}
+
+[data-slot="hall"] [data-part="strip"][data-warm]::before {
+  opacity: 1;
+}
+
+/* The light a warm strip lays on the carpet in front of its door, from the wall inwards. */
+[data-slot="hall"] [data-part="spill"] {
+  inset-block-start: var(--hall-door-x);
+  block-size: var(--hall-door-w);
+  inline-size: var(--hall-spill-reach);
+  opacity: 0;
+  transition: opacity calc(var(--nd-dur-3) * var(--nd-motion-travel)) linear;
+}
+
+/* A soft pool, brightest at the wall under the door and gone before its own edges. */
+[data-slot="hall"] [data-part="spill"][data-side="left"] {
+  inset-inline-start: 0;
+  background: radial-gradient(ellipse 100% 70% at 0% 50%, color-mix(in srgb, var(--nd-lamp) 42%, transparent), transparent 72%);
+}
+
+[data-slot="hall"] [data-part="spill"][data-side="right"] {
+  inset-inline-end: 0;
+  background: radial-gradient(ellipse 100% 70% at 100% 50%, color-mix(in srgb, var(--nd-lamp) 42%, transparent), transparent 72%);
+}
+
+[data-slot="hall"] [data-part="spill"][data-warm] {
+  opacity: 1;
+}
+
+/* The Walker: two feet shadows on the carpet. With progress it stands at a door and steps to the next in one
+   walk duration (the transition); with none it paces the hall at the ambient rate. Transform only. */
+[data-slot="hall"] [data-part="walker"] {
+  transform: translate3d(0, var(--hall-floor-y), calc((var(--walker-at) + 0.5) * var(--hall-seg) * -1));
+  transition: transform var(--nd-dur-walk) var(--nd-ease-walk);
+  pointer-events: none;
+}
+
+[data-slot="hall"] [data-part="walker"]:not([data-paced]) {
+  animation: hall-pace calc(var(--nd-dur-ambient) * 2) var(--nd-ease-in-out) infinite alternate;
+  animation-play-state: var(--nd-ambient-state);
+}
+
+[data-slot="hall"] [data-part="foot"] {
+  position: absolute;
+  inset-inline-start: calc(var(--hall-foot-w) / -2);
+  inset-block-start: calc(var(--hall-foot-h) / -2);
+  inline-size: var(--hall-foot-w);
+  block-size: var(--hall-foot-h);
+  border-radius: var(--nd-radius-pill);
+  background: color-mix(in srgb, var(--nd-shade) 82%, transparent);
+  box-shadow: 0 0 var(--nd-space-3) color-mix(in srgb, var(--nd-shade) 70%, transparent);
+  transform: translate3d(var(--foot-x), 0, 0) rotateX(90deg);
+  animation: hall-step var(--nd-dur-walk) var(--nd-ease-in-out) infinite alternate;
+  animation-play-state: var(--nd-ambient-state);
+}
+
+[data-slot="hall"] [data-part="foot"][data-foot="left"] {
+  --foot-x: calc(var(--hall-foot-gap) / -2);
+}
+
+[data-slot="hall"] [data-part="foot"][data-foot="right"] {
+  --foot-x: calc(var(--hall-foot-gap) / 2);
+  animation-direction: alternate-reverse;
+}
+
+[data-doc="hidden"] [data-slot="hall"] :is([data-part="walker"], [data-part="foot"]) {
+  animation-play-state: paused;
+}
+
+@keyframes hall-pace {
+  from {
+    transform: translate3d(0, var(--hall-floor-y), calc(var(--hall-seg) * -0.5 * var(--nd-motion-travel)));
+  }
+  to {
+    transform: translate3d(0, var(--hall-floor-y), calc(var(--hall-seg) * -5.5 * var(--nd-motion-travel)));
+  }
+}
+
+@keyframes hall-step {
+  from {
+    transform: translate3d(var(--foot-x), 0, calc(var(--hall-step-z) * var(--nd-motion-travel))) rotateX(90deg);
+  }
+  to {
+    transform: translate3d(var(--foot-x), 0, calc(var(--hall-step-z) * -1 * var(--nd-motion-travel))) rotateX(90deg);
+  }
+}
+
+/* ---- The camera walk-in (R07.5), on the Hall_Stage's frozen copy only ---- */
+
+/* One move over --hall-move (the walk duration and 0.6 of it again, the push). The turn, walk and yaw to the
+   door's side, ends at 62.5% (1 / (1 + PUSH_SHARE)); the push through, the leaf's swing and the lamplight
+   follow. `out` is the same keyframes reversed (Back to the hall). Every distance and angle is scaled by
+   --nd-motion-travel, so a cut stays a cut; the frozen copy is not mounted at all without full motion. */
+[data-slot="hall"][data-camera] {
+  --hall-move: calc(var(--nd-dur-walk) * 1.6);
+}
+
+[data-slot="hall"][data-camera] [data-part="eye"] {
+  transition: none;
+  animation: hall-camera var(--hall-move) var(--nd-ease-walk) both;
+}
+
+[data-slot="hall"][data-camera] [data-part="leaf"][data-opening][data-side="right"] {
+  animation: hall-swing-right var(--hall-move) var(--nd-ease-swing) both;
+}
+
+[data-slot="hall"][data-camera] [data-part="leaf"][data-opening][data-side="left"] {
+  animation: hall-swing-left var(--hall-move) var(--nd-ease-swing) both;
+}
+
+[data-slot="hall"][data-camera] [data-part="fill"] {
+  animation: hall-fill var(--hall-move) var(--nd-ease-in-out) both;
+}
+
+[data-slot="hall"][data-camera] [data-part="bar"] {
+  animation: hall-bar var(--hall-move) linear both;
+}
+
+[data-slot="hall"][data-camera="out"] :is([data-part="eye"], [data-part="leaf"], [data-part="fill"], [data-part="bar"]) {
+  animation-direction: reverse;
+}
+
+/* The lamplight the room's door opens onto: it fills the hall at the end of the push. */
+[data-slot="hall"] [data-part="fill"] {
+  position: absolute;
+  inset: 0;
+  z-index: var(--nd-z-content);
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 70% 62% at 50% 46%,
+    var(--nd-lamp-core),
+    color-mix(in srgb, var(--nd-lamp) 82%, transparent) 52%,
+    var(--nd-wood-deep)
+  );
+}
+
+/* The eye carries the whole scene, so each step is the scene's move, not the camera's: the camera walks along the
+   hall (the scene comes +Z), turns by --hall-yaw (a door on the left turns the view left: negative), then pushes on
+   in the way it now faces (the scene comes +Z again, after the turn). The list is read from the right, as the
+   scene's points meet it: walk, turn, push; the turn is about the camera, so it comes between the two. The pointer
+   tilt at the start is the live hall's, and turns down to none as the camera turns. */
+@keyframes hall-camera {
+  0% {
+    transform: translateZ(var(--hall-eye-z)) translateZ(0px)
+      rotateY(calc(var(--hall-tilt-x, 0) * var(--hall-tilt-y-deg) * var(--nd-motion-travel)))
+      rotateX(calc(var(--hall-tilt-y, 0) * var(--hall-tilt-x-deg) * -1 * var(--nd-motion-travel))) translateZ(0px);
+  }
+  62.5% {
+    transform: translateZ(var(--hall-eye-z)) translateZ(0px) rotateY(calc(var(--hall-yaw) * var(--nd-motion-travel)))
+      rotateX(0deg) translateZ(calc(var(--hall-walk) * var(--nd-motion-travel)));
+  }
+  100% {
+    transform: translateZ(var(--hall-eye-z))
+      translateZ(calc((var(--hall-hw) + var(--hall-through)) * var(--hall-push) * var(--nd-motion-travel)))
+      rotateY(calc(var(--hall-yaw) * var(--nd-motion-travel))) rotateX(0deg)
+      translateZ(calc(var(--hall-walk) * var(--nd-motion-travel)));
+  }
+}
+
+@keyframes hall-swing-right {
+  0%,
+  62.5% {
+    transform: translate3d(calc(var(--hall-hw) - var(--hall-leaf-inset)), var(--hall-leaf-y), var(--hall-leaf-z))
+      rotateY(calc(-90deg + 0deg * var(--nd-motion-travel)));
+  }
+  100% {
+    transform: translate3d(calc(var(--hall-hw) - var(--hall-leaf-inset)), var(--hall-leaf-y), var(--hall-leaf-z))
+      rotateY(calc(-90deg + var(--hall-swing) * var(--nd-motion-travel)));
+  }
+}
+
+@keyframes hall-swing-left {
+  0%,
+  62.5% {
+    transform: translate3d(calc(var(--hall-leaf-inset) - var(--hall-hw)), var(--hall-leaf-y), var(--hall-leaf-z))
+      rotateY(calc(90deg - 0deg * var(--nd-motion-travel)));
+  }
+  100% {
+    transform: translate3d(calc(var(--hall-leaf-inset) - var(--hall-hw)), var(--hall-leaf-y), var(--hall-leaf-z))
+      rotateY(calc(90deg - var(--hall-swing) * var(--nd-motion-travel)));
+  }
+}
+
+@keyframes hall-fill {
+  0%,
+  62.5% {
+    opacity: 0;
+  }
+  100% {
+    opacity: var(--nd-motion-travel);
+  }
+}
+
+@keyframes hall-bar {
+  0% {
+    opacity: 1;
+  }
+  22%,
+  100% {
+    opacity: calc(1 - var(--nd-motion-travel));
+  }
 }
 
 /* ---- Over the scene ---- */

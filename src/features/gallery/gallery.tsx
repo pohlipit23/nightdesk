@@ -33,6 +33,7 @@ const CUES: ReadonlyArray<{ cue: SoundCue; plain: string }> = [
   { cue: "pen-scratch", plain: "Ledger field valid" },
   { cue: "hand-slap", plain: "Page turn" },
   { cue: "thumb-press", plain: "Signed" },
+  { cue: "door-tap", plain: "A hotel answered" },
 ];
 
 const PLACES = ["Lisbon", "Lima", "Lyon"];

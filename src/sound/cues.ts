@@ -146,10 +146,23 @@ const thumbPress: CueDefinition = {
   },
 };
 
+// A hotel answered in the waiting hall (R07.4.7): one thud at a low level, far softer than a knock.
+const DOOR_TAP_LEVEL = 0.35;
+const doorTap: CueDefinition = {
+  durationSec: 0.3,
+  start(ctx, destination, when) {
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(DOOR_TAP_LEVEL, when);
+    gain.connect(destination);
+    thud(ctx, gain, when);
+  },
+};
+
 export const CUES: Readonly<Record<SoundCue, CueDefinition>> = {
   "door-knock": doorKnock,
   "key-jingle": keyJingle,
   "pen-scratch": penScratch,
   "hand-slap": handSlap,
   "thumb-press": thumbPress,
+  "door-tap": doorTap,
 };
