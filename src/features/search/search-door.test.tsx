@@ -434,3 +434,120 @@ describe("SearchDoor in place", () => {
     expect(screen.getByRole("combobox", { name: named(doorCopy.sort) })).toHaveFocus();
   });
 });
+
+describe("SearchDoor talking board costume (R07.3)", () => {
+  const COSTUME = '[data-slot="talking-board"], [data-slot="candelabra"], [data-slot="pricks"], [data-slot="corner-words"]';
+  const board = () => document.querySelector('[data-slot="talking-board"]') as HTMLElement | null;
+  const candelabra = (room: number) => document.querySelector(`[data-slot="candelabra"][data-room="${room}"]`) as SVGElement | null;
+  const lit = () => document.querySelector('[data-slot="talking-board"] [data-part="letter"][data-lit]')?.textContent ?? null;
+  const costumeArrived = () => waitFor(() => expect(board()).not.toBeNull(), { timeout: 5000 });
+
+  it("dresses the real controls once the costume has loaded, and every real control is still there", async () => {
+    openPage();
+    // The fields are there first; the costume joins them after first paint.
+    expect(destination()).toBeInTheDocument();
+    await costumeArrived();
+    expect(board()).toHaveAttribute("aria-hidden", "true");
+    expect(document.querySelector('[data-slot="search-door"]')).toHaveAttribute("data-board");
+    expect(destination()).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: doorCopy.stayDates.checkIn })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: doorCopy.stayDates.checkOut })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Increase adults in room 1" })).toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    expect(screen.getByRole("combobox", { name: named(doorCopy.sort) })).toBeInTheDocument();
+    expect(knock()).toBeInTheDocument();
+    // Every piece of the costume is hidden from assistive technology.
+    for (const piece of document.querySelectorAll(COSTUME)) expect(piece.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it("glides the planchette to each typed letter and lays the matches along the bottom edge", async () => {
+    const user = userEvent.setup();
+    openPage();
+    await costumeArrived();
+    await user.click(destination());
+    await user.keyboard("Bri");
+    await waitFor(() => expect(lit()).toBe("I"), { timeout: 3000 });
+    expect(destination()).toHaveValue("Bri");
+    await screen.findByRole("option", { name: BRINDLE.name }, { timeout: 5000 });
+    // The board's own copy of the match is decoration; the listbox holds the one real option.
+    await waitFor(() => expect(document.querySelector('[data-slot="talking-board"] [data-part="matches"]')).toHaveTextContent(BRINDLE.name));
+    expect(screen.getAllByRole("option", { name: BRINDLE.name })).toHaveLength(1);
+  });
+
+  it("jumps the planchette to the last letter with no glide at reduced motion (R07.3.9)", async () => {
+    const user = userEvent.setup();
+    state.view = { presentation: "full", scenery: "changing", motion: "reduced" };
+    openPage();
+    await costumeArrived();
+    expect(board()).toHaveAttribute("data-glide", "off");
+    await user.click(destination());
+    await user.keyboard("Bri");
+    expect(lit()).toBe("I");
+  });
+
+  it("lights one candelabra per room: a tall candle per adult, a taper per child", async () => {
+    const user = userEvent.setup();
+    openPage();
+    await costumeArrived();
+    await waitFor(() => expect(candelabra(1)).not.toBeNull());
+    const count = (room: number, kind: string) => candelabra(room)?.querySelectorAll(`[data-part="candle"][data-kind="${kind}"]`).length;
+    expect(count(1, "adult")).toBe(2);
+    expect(count(1, "child")).toBe(0);
+    await user.click(screen.getByRole("button", { name: "Increase adults in room 1" }));
+    expect(count(1, "adult")).toBe(3);
+    await user.click(screen.getByRole("button", { name: "Increase children in room 1" }));
+    expect(count(1, "child")).toBe(1);
+    await user.click(screen.getByRole("button", { name: "Decrease adults in room 1" }));
+    expect(count(1, "adult")).toBe(2);
+    expect(candelabra(2)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Increase rooms" }));
+    expect(candelabra(2)).not.toBeNull();
+    expect(count(2, "adult")).toBe(2);
+    expect(document.querySelectorAll('[data-slot="candelabra"]')).toHaveLength(2);
+  });
+
+  it("pricks the checked stars into a corner and sets the sort as corner words", async () => {
+    const user = userEvent.setup();
+    openPage();
+    await costumeArrived();
+    await waitFor(() => expect(document.querySelector('[data-slot="pricks"]')).not.toBeNull());
+    const pricks = () => document.querySelector('[data-slot="pricks"]') as SVGElement;
+    expect(pricks()).toHaveAttribute("data-lit", "0");
+    await user.click(screen.getByRole("checkbox", { name: "4 stars" }));
+    expect(pricks()).toHaveAttribute("data-lit", "1");
+    expect(screen.getByRole("checkbox", { name: "4 stars" })).toHaveAttribute("aria-checked", "true");
+    expect(document.querySelector('[data-slot="corner-words"]')).toHaveTextContent("recommended");
+    await user.click(screen.getByRole("combobox", { name: named(doorCopy.sort) }));
+    await user.click(await screen.findByRole("option", { name: "Price low to high" }));
+    expect(document.querySelector('[data-slot="corner-words"]')).toHaveTextContent("price low to high");
+  });
+
+  it("draws every day of the calendar as a moon once the costume has loaded, and the dates still type", async () => {
+    const user = userEvent.setup();
+    openPage();
+    await costumeArrived();
+    await typeDates(user);
+    await user.click(screen.getByRole("textbox", { name: doorCopy.stayDates.checkIn }));
+    const dialog = await screen.findByRole("dialog", { name: "Choose dates" });
+    await waitFor(() => expect(dialog.querySelectorAll('svg[data-part="moon"]').length).toBeGreaterThan(27));
+    expect(within(dialog).getByRole("gridcell", { name: "Monday, 14 December 2026" })).toBeInTheDocument();
+    expect(within(dialog).getByText("Stay: 2 nights")).toBeInTheDocument();
+  });
+
+  it("draws no board, no moons, no candles, no stars and no corner words at Lights On (R07.3.9)", async () => {
+    const user = userEvent.setup();
+    state.view = LIGHTS_ON;
+    openPage();
+    // Give an idle load every chance to start: nothing may arrive.
+    await new Promise((r) => setTimeout(r, 150));
+    expect(document.querySelector(COSTUME)).toBeNull();
+    expect(document.querySelector('[data-slot="search-door"]')).not.toHaveAttribute("data-board");
+    await user.click(screen.getByRole("textbox", { name: doorCopy.stayDates.checkIn }));
+    const dialog = await screen.findByRole("dialog", { name: "Choose dates" });
+    expect(dialog.querySelector('svg[data-part="moon"]')).toBeNull();
+    // The plain boxed form is whole: real controls, plain labels, Knock.
+    expect(destination()).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Increase adults in room 1" })).toBeInTheDocument();
+    expect(knock()).toBeInTheDocument();
+  });
+});

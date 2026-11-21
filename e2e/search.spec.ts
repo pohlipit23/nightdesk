@@ -165,6 +165,97 @@ test.describe("stay dates", () => {
   });
 });
 
+// The talking board costume over the door (R07.3): arrives after first paint at Witching Hour, never at Lights On.
+test.describe("talking board door", () => {
+  test.use({ locale: "en-GB" });
+  const COSTUME = '[data-slot="talking-board"], [data-slot="candelabra"], [data-slot="pricks"], [data-slot="corner-words"]';
+  const board = (page: Page) => page.locator('[data-slot="talking-board"]');
+  const lit = (page: Page) => page.locator('[data-slot="talking-board"] [data-part="letter"][data-lit]');
+
+  test("witching-hour: the board spells what is typed, the candles follow the party, the days are moons, and axe is clean", async ({ page }) => {
+    test.setTimeout(60_000);
+    await open(page, "witching-hour");
+    await page.goto("/");
+    // The fields are there at once; the costume joins them.
+    await expect(page.getByRole("combobox", { name: /destination/i })).toBeVisible();
+    await expect(board(page)).toBeVisible();
+    await expect(board(page)).toHaveAttribute("aria-hidden", "true");
+    await expect(page.locator('[data-slot="candelabra"]')).toHaveCount(1);
+    expect(await axe(page), "/ with the costume").toEqual([]);
+
+    await page.getByRole("combobox", { name: /destination/i }).click();
+    await page.keyboard.type("Bri");
+    // The planchette is on the last typed letter; the field shows exactly what was typed.
+    await expect(lit(page)).toHaveText("I");
+    await expect(page.getByRole("combobox", { name: /destination/i })).toHaveValue("Bri");
+    // The matches lie along the board's bottom edge as decoration; the one real list is the listbox.
+    await expect(page.locator('[data-slot="talking-board"] [data-part="matches"]')).toContainText("Brindle Bay");
+    await expect(page.getByRole("option", { name: "Brindle Bay" })).toHaveCount(1);
+    await page.getByRole("option", { name: "Brindle Bay" }).click();
+
+    // Candles: a tall one per adult, a taper per child, one candelabra per room.
+    const room1 = page.locator('[data-slot="candelabra"][data-room="1"]');
+    await expect(room1.locator('[data-kind="adult"]')).toHaveCount(2);
+    await page.getByRole("button", { name: "Increase children in room 1" }).click();
+    await expect(room1.locator('[data-kind="child"]')).toHaveCount(1);
+    await page.getByRole("button", { name: "Increase rooms" }).click();
+    await expect(page.locator('[data-slot="candelabra"]')).toHaveCount(2);
+    await page.getByRole("button", { name: "Decrease rooms" }).click();
+    await page.getByRole("button", { name: "Decrease children in room 1" }).click();
+
+    // Stars are pricked for the checked values; the checkbox keeps its own state.
+    await page.getByRole("checkbox", { name: "4 stars" }).click();
+    await expect(page.locator('[data-slot="pricks"]')).toHaveAttribute("data-lit", "1");
+    await expect(page.getByRole("checkbox", { name: "4 stars" })).toBeChecked();
+
+    // Moons: every day, darkened inside the stay, and the dates still type.
+    await page.getByRole("textbox", { name: "Check-in" }).click();
+    await page.keyboard.type(typed(20));
+    await page.keyboard.press("Tab");
+    await page.keyboard.type(typed(23));
+    await page.getByRole("textbox", { name: "Check-in" }).click();
+    const calendar = page.getByRole("dialog", { name: "Choose dates" });
+    await expect(calendar).toBeVisible();
+    await expect(calendar.locator('svg[data-part="moon"]').first()).toBeVisible();
+    await expect(calendar.locator('[data-part="moon"][data-phase="dark"]').first()).toBeAttached();
+    await expect(calendar.locator('[data-part="moon"][data-phase="waxing"]')).toHaveCount(1);
+    await expect(calendar.locator('[data-part="moon"][data-phase="waning"]')).toHaveCount(1);
+    await expect(calendar.getByText("Stay: 3 nights")).toBeVisible();
+    expect(await axe(page), "/ with the moon calendar open").toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(calendar).toBeHidden();
+    await expect(page.getByText("3 nights", { exact: true })).toBeVisible();
+    const knock = page.getByRole("button", { name: /search hotels/i });
+    await expect(knock).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  test("lights-on: the plain boxed form, with no board, moons, candles, stars or corner words", async ({ page }) => {
+    await open(page, "lights-on");
+    await page.goto("/");
+    await expect(page.getByRole("combobox", { name: /destination/i })).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page.locator(COSTUME)).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Check-in" }).click();
+    await expect(page.getByRole("dialog", { name: "Choose dates" })).toBeVisible();
+    await expect(page.locator('svg[data-part="moon"]')).toHaveCount(0);
+    expect(await axe(page), "/ plain, calendar open").toEqual([]);
+  });
+
+  test("reduced motion at witching-hour: the planchette jumps with no glide, and the candle flames are paused", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "witching-hour");
+    await page.goto("/");
+    await expect(board(page)).toHaveAttribute("data-glide", "off");
+    await page.getByRole("combobox", { name: /destination/i }).click();
+    await page.keyboard.type("Bri");
+    await expect(lit(page)).toHaveText("I");
+    const planchette = page.locator('[data-slot="talking-board"] [data-part="planchette"]');
+    expect(await planchette.evaluate((el) => getComputedStyle(el).transitionProperty)).toBe("none");
+    const flame = page.locator('[data-slot="candelabra"] [data-part="flame"]').first();
+    expect(await flame.evaluate((el) => getComputedStyle(el).animationPlayState)).toBe("paused");
+  });
+});
+
 for (const level of FRIGHT_LEVELS) {
   test(`${level}: results, open door 3 from the list, hand off to /hotel/:id and come back`, async ({ page }) => {
     const { streams } = await open(page, level);

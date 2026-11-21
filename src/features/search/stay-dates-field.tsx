@@ -18,6 +18,7 @@ import { CostumeLabel } from "./costume-label";
 import { addDays, BOOKING_HORIZON_DAYS, lastCheckInText, nightsBetween } from "./form-draft";
 import { echoDate } from "./hotel-text";
 import { SearchEcho } from "./search-echo";
+import { useBoard } from "./use-board";
 import { useWide } from "./use-wide";
 
 const copy = doorCopy.stayDates;
@@ -111,6 +112,7 @@ function useOpenOnFocus(field: RefObject<HTMLElement | null>) {
 
 export function StayDatesField({ range, showError, today, onRangeChange, onInvalidChange, checkInRef }: StayDatesFieldProps) {
   const wide = useWide();
+  const board = useBoard();
   const nights = range ? nightsBetween(range[0], range[1]) : Number.NaN;
   const describedBy = showError ? "stay-error" : undefined;
   const fieldRef = useRef<HTMLDivElement>(null);
@@ -163,7 +165,8 @@ export function StayDatesField({ range, showError, today, onRangeChange, onInval
             </div>
             {/* Below the whole field, not the Check-in input: on a narrow screen Check-out sits under Check-in,
                 and a calendar opened on focus must not cover the input the guest goes to next. */}
-            <DatePickerContent anchor={PICKER_ANCHOR} />
+            {/* Empty content is the SDK's plain calendar; once the costume has loaded each day is a moon. */}
+            <DatePickerContent anchor={PICKER_ANCHOR}>{board ? <board.MoonCalendar months={wide ? 2 : 1} range={range} /> : undefined}</DatePickerContent>
           </>
         )}
       </DatePicker>

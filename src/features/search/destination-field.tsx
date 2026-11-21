@@ -22,6 +22,7 @@ import { doorCopy } from "./copy";
 import { CostumeLabel } from "./costume-label";
 import type { FormDraft } from "./form-draft";
 import { SearchEcho } from "./search-echo";
+import { useBoard } from "./use-board";
 import { canLookUp, usePlaces } from "./use-places";
 import type { PlacesDeps, PlacesStatus } from "./use-places";
 import { useWide } from "./use-wide";
@@ -46,7 +47,8 @@ type PlaceItem = { value: string; label: string };
 const STATUS_TEXT: Readonly<Record<PlacesStatus, string>> = { idle: "", loading: copy.loading, error: copy.error };
 
 export function DestinationField({ text, location, onChange, placesDeps }: DestinationFieldProps) {
-  const { presentation } = useFrightView();
+  const { presentation, motion } = useFrightView();
+  const board = useBoard();
   const wide = useWide();
   // The text the lookup runs on: only what the guest typed, never the label written in by a selection.
   const [lookup, setLookup] = useState(location ? "" : text);
@@ -63,6 +65,8 @@ export function DestinationField({ text, location, onChange, placesDeps }: Desti
 
   return (
     <div data-part="where">
+      {/* The talking board (decoration): it spells what is typed and lays the matches along its bottom edge. */}
+      {board && <board.TalkingBoard text={text} matches={rows.map((row) => row.label)} motion={motion} />}
       <div data-part="word">
         <SearchEcho kind="text" text={text} height={wide ? WORD_WIDE : WORD_NARROW} />
       </div>
