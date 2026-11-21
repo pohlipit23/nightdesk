@@ -142,8 +142,8 @@ export interface HallLayout {
 }
 
 /**
- * Where the figure, the last drawn door and the fog stand for a creep count. With no creep this is the no-creep
- * hall unchanged; once the figure has come nearer the fog closes in just behind it.
+ * Where the figure, the last drawn door and the fog stand for a creep count. Without creep the fog stays at its
+ * default depth; with a positive creep count it stands just behind the figure, or at its default depth if that is nearer.
  */
 export function hallLayout({ doorCount, current, creep }: { doorCount: number; current: number; creep: number }): HallLayout {
   const figure = figureDepth({ doorCount, current, creep });

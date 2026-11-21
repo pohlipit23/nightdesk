@@ -1,5 +1,5 @@
 // Test helpers for the stay pages (imported by tests only): axe in jsdom and a fixed clock.
-import { render, screen } from "@testing-library/react";
+import { render, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import axe from "axe-core";
 import { expect } from "vitest";
@@ -13,13 +13,16 @@ export const FRIGHT: readonly FrightLevel[] = FRIGHT_LEVELS;
 
 /** Moves the fright level the way a guest does, with the brand lamp (the level API itself stays with the lamp and the sound bridge). */
 export async function lampTo(level: FrightLevel): Promise<void> {
-  const { unmount } = render(<BrandLamp />);
-  const lamp = screen.getByRole("button", { name: /^Lights o/ });
-  const lightsOn = lamp.getAttribute("aria-pressed") === "true";
-  if (lightsOn !== (level === "lights-on")) await userEvent.click(lamp);
-  // The lamp says what the level is: stop here if the click did not land the guest where the test claims.
-  expect(screen.getByRole("button", { name: /^Lights o/ }).getAttribute("aria-pressed")).toBe(String(level === "lights-on"));
-  unmount();
+  const { container, unmount } = render(<BrandLamp />);
+  try {
+    const lamp = () => within(container).getByRole("button", { name: /^Lights o/ });
+    const lightsOn = lamp().getAttribute("aria-pressed") === "true";
+    if (lightsOn !== (level === "lights-on")) await userEvent.click(lamp());
+    // The lamp says what the level is: stop here if the click did not land the guest where the test claims.
+    expect(lamp().getAttribute("aria-pressed")).toBe(String(level === "lights-on"));
+  } finally {
+    unmount();
+  }
 }
 /** A clock fixed half an hour before the sample stay's hold lapses (shared/testing/stay-view.ts). */
 export const SAMPLE_NOW = Date.parse("2026-11-20T12:00:00.000Z");

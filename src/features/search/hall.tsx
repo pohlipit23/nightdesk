@@ -185,7 +185,7 @@ export function Hall({
     };
   }, []);
 
-  // At Witching Hour the figure starts CREEP_HEAD_START steps nearer than with no creep, with the fog closed in
+  // At Witching Hour the figure starts up to CREEP_HEAD_START steps nearer than with no creep, with the fog closed in
   // behind it, also under reduced motion (a placement, not a movement). Only the creep itself moves.
   // Capped per hall so a short one still leaves the figure room to creep (witchingHeadStart).
   const headStart = view.scenery === "changing" ? witchingHeadStart({ doorCount: doors.length, current: at }) : 0;
@@ -207,8 +207,8 @@ export function Hall({
   // no longer drawn would show gaps in the corridor.
   // A step taken while the last one is still under way is a cut too: the segment the eye is still in may
   // already be gone. The cut lasts until the walk would have ended, then later changes animate again.
-  // A change of scenery (the view going between none and changing while the hall stays mounted) is a cut too: the figure and the fog take
-  // their new places together, so the fog never stands in front of the figure on the way.
+  // A change of scenery (between the door-only view and the view with scenery, while the hall stays mounted) is a cut too: the swap is immediate,
+  // so the figure and the fog never move through a half-dressed hall.
   const [walk, setWalk] = useState({ at, scenery: view.scenery, cut: false, moving: false });
   if (walk.at !== at || walk.scenery !== view.scenery) {
     const jump = walk.at >= 0 && at >= 0 && Math.abs(at - walk.at) > 1;

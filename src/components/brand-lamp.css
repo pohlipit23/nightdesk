@@ -24,8 +24,8 @@
 
 [data-slot="brand-lamp"] {
   /* The dot sits 0.33em above the letter box. At a larger text size that would push the 24 px button (and its
-     focus ring) above the header, so the button stops 8 px above the box and the dot keeps its place inside it. */
-  --lamp-top: max(-0.33em, calc(var(--nd-space-2) * -1));
+     focus ring) above the header, so the button stops short of the header edge by its focus ring and the dot keeps its place inside it. */
+  --lamp-top: max(-0.33em, calc(var(--nd-focus-offset) + var(--nd-focus-width) - var(--nd-space-2)));
   position: absolute;
   inset-block-start: var(--lamp-top);
   inset-inline-start: 50%;
@@ -78,7 +78,7 @@
 @media (forced-colors: active) {
   [data-slot="brand-lamp"]::before {
     box-sizing: border-box;
-    border: 2px solid CanvasText;
+    border: 1px solid CanvasText;
     background: Canvas;
   }
 
