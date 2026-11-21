@@ -279,6 +279,16 @@ Conventions that apply to every task:
   - Ensure all tests pass, `npm run typecheck` and the token lint are clean, and no diff contains guest-shaped data, keys or private hostnames. Ask the user if questions arise.
   - Re-checked on main at `ad35880` on 2026-11-21: `npm run typecheck` clean, `vitest run` 148 files and 1818 tests passing, `npm run lint:tokens` clean. The guest-data and secret scan was part of each lane's review rounds.
 
+- [x] 11. Owner UAT: the minimal hotel checkout (amended 2026-11-21, owner UAT)
+  - [x] 11.1 Amend the spec first: the owner quote, the partner evidence and the supplier risk of nameless guests in requirements (Introduction, R06.3.3, R06.4.1, R06.4.6, the R06.4 and R06.5 reconciliations, Open questions) and design (The ledger, Form state, Save flow, Copy, Open for owner).
+    - _Requirements: R06.3.3, R06.4.1, R06.4.6, R06.5.1, R06.5.3, R06.5.6_
+  - [x] 11.2 Shared rules: `leadLines`, `leadFields`, `leadIndex`, `partyErrors` in `shared/stay-rules.ts`; `validateTravelers` and `validateContact` accept and require only the lead lines' keys; the partner's `importance` decides nothing. Keep P06.9 and P06.13 as properties over the new paths.
+    - _Requirements: R06.4.3, R06.5.1, R06.5.4, R06.5.6_
+  - [x] 11.3 Ledger: `LeadBlock` (four boxed lines) and `PartyList` (read-only party) replace `TravelerBlock` and `ContactBlock`; one "Continue to payment" action saves travelers then contact when changed, then prebooks; a refusal of an unasked detail is a focused note on the block. Boxed field look in `ledger.css` only.
+    - _Requirements: R06.4.1, R06.4.2, R06.4.5, R06.4.6, R06.4.7, R06.6.6_
+  - [x] 11.4 Tests: unit (ledger form and page, stay rules, Worker stay service and session) and `e2e/stay-flow.spec.ts`, `e2e/ledger-scenarios.spec.ts` and `e2e/stay-support.ts` fill four lines; the postcode refusal scenario now checks the block's note.
+    - _Requirements: R06.10.9, R06.11.4_
+
 ## Status (2026-11-21)
 
 Every task above is implemented and merged on main (lane 0 `412bdfb`, lane A `6b0850c`, lane B `c1adcda`, lane C `0c1f8b5`, hardening `9c4de2d`, closing `ad35880`), verified against the code and tests. Notes:
