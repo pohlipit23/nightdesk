@@ -122,7 +122,7 @@
 }
 /* ---- The ledger and the payment page: typeset as ever, the paper aged ---- */
 
-/* The plate has slipped on its one nail (Lights On hangs it at -2.4deg; its far end still clears the scene's top
+/* The plate has slipped on its one nail (the stay page hangs it at -2.4deg; its far end still clears the scene's top
    padding at a phone's width). */
 [data-shell="main"][data-scenery="changing"] [data-slot="stay-scene"][data-presentation="full"] [data-part="plate"] {
   rotate: -4deg;

@@ -127,7 +127,7 @@ export function witchingHeadStart({ doorCount, current }: { doorCount: number; c
  * within FIGURE_CLEAR of the figure, so the figure is always beyond the last drawn door (P04.18).
  */
 export function doorsAheadOf({ current, figure }: { current: number; figure: number }): number {
-  // The small epsilon keeps an exact fit (the plain figure behind door current + 8) from flooring one short.
+  // The small epsilon keeps an exact fit (the no-creep figure behind door current + 8) from flooring one short.
   const room = Math.floor(figure - current - 1 - FIGURE_CLEAR + 1e-9);
   return Math.max(0, Math.min(DOORS_AHEAD, Number.isFinite(room) ? room : 0));
 }
@@ -142,7 +142,7 @@ export interface HallLayout {
 }
 
 /**
- * Where the figure, the last drawn door and the fog stand for a creep count. With no creep this is the plain
+ * Where the figure, the last drawn door and the fog stand for a creep count. With no creep this is the no-creep
  * hall unchanged; once the figure has come nearer the fog closes in just behind it.
  */
 export function hallLayout({ doorCount, current, creep }: { doorCount: number; current: number; creep: number }): HallLayout {

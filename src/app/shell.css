@@ -26,6 +26,11 @@
   box-shadow: var(--nd-shadow-keyline);
 }
 
+/* The skip link must paint over the brand and its lamp when it takes focus. */
+[data-shell="header"] > .skip-link:focus {
+  z-index: 1;
+}
+
 /* Mixed case, not capitals: the i is a dotless i with the lamp over its dot. */
 [data-shell="header"] > [data-part="brand"] {
   position: relative;

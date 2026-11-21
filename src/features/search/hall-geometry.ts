@@ -108,7 +108,7 @@ export const FIGURE_NEAR = 1.6;
 export const FIGURE_CLEAR = 0.5;
 export const CREEP_STEP = 0.55;
 /**
- * Witching Hour (amended 2026-11-21, owner UAT): the figure starts this many creep steps nearer than the plain hall,
+ * Witching Hour (amended 2026-11-21, owner UAT): the figure starts this many creep steps nearer than with no creep,
  * and creeping never brings it nearer than FIGURE_NEAREST segments ahead of the current door. The doors beyond
  * it are not drawn, so it never stands in front of a drawn door (P04.18).
  */

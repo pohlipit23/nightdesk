@@ -30,7 +30,6 @@ const RETIRED_LEVELS: Readonly<Record<string, FrightLevel>> = { dusk: "witching-
 /** The stored value as a current level, or null when it is not one. A retired `dusk` becomes Witching Hour. */
 export function migrateStoredLevel(stored: string | null): FrightLevel | null {
   if (isFrightLevel(stored)) return stored;
-  if (isFrightLevel(stored)) return stored;
   if (stored !== null && Object.hasOwn(RETIRED_LEVELS, stored)) return RETIRED_LEVELS[stored] ?? null;
   return null;
 }
@@ -89,9 +88,10 @@ export function createFrightStore(env: FrightEnv): FrightStore {
     }
   }
 
-  let hasStored = migrateStoredLevel(env.readStored()) !== null;
+  const stored = env.readStored();
+  let hasStored = migrateStoredLevel(stored) !== null;
   let reduced = env.reducedQuery?.matches ?? false;
-  let level = resolveLevel(env.readStored(), reduced);
+  let level = resolveLevel(stored, reduced);
   const listeners = new Set<() => void>();
 
   const writeAttributes = () => {

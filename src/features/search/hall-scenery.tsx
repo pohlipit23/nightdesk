@@ -229,9 +229,9 @@ export function HallScenery({ doorCount, at, nights, searchKey, layout, children
   const showTail = !hasDoors || doorCount - 1 <= at + DOORS_AHEAD;
   const { figure } = layout;
   // At Witching Hour the doors beyond a nearer figure are not drawn; the corridor runs on through their
-  // segments, dark and doorless, as far as the plain hall would draw doors, behind the fog.
+  // segments, dark and doorless, to the end of the no-creep door window, behind the fog.
   const firstGap = at + layout.ahead + 1;
-  // Drawn as far as the plain window: the fog hides what lies beyond it, also while it moves in under a creep.
+  // Drawn to the end of the no-creep window: the fog hides what lies beyond it, also while it moves in under a creep.
   const lastGap = hasDoors ? Math.min(doorCount - 1, at + DOORS_AHEAD) : -1;
   const gaps = Array.from({ length: Math.max(0, lastGap - firstGap + 1) }, (_, k) => firstGap + k);
   const figureStyle = {

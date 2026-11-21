@@ -123,7 +123,7 @@ describe("figureDepth", () => {
     expect(witchingHeadStart({ doorCount: 3, current: 2 })).toBe(0);
   });
 
-  it("keeps the plain hall as it was when nothing has crept", () => {
+  it("keeps the no-creep hall as it was when nothing has crept", () => {
     for (let doors = 0; doors <= 30; doors++) {
       for (let current = doors === 0 ? -1 : 0; current < Math.max(doors, 0); current++) {
         const lastDrawnDoor = Math.min(doors - 1, current + DOORS_AHEAD);

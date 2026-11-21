@@ -3,7 +3,7 @@ import { useId } from "react";
 import { useSound } from "../sound/use-sound";
 import "./header-controls.css";
 
-export const SILENT_AT_LIGHTS_ON = "Silent at Lights On. Turn the lights off for sound.";
+export const SILENT_AT_LIGHTS_ON = "Silent at Lights On. The dot on the i in Night Desk turns the lights off.";
 export const SOUND_UNAVAILABLE = "Sound unavailable";
 
 export default function SoundToggle() {

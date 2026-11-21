@@ -1,3 +1,4 @@
+import { DEFAULT_FRIGHT_LEVEL } from "../theme/tokens";
 import type { FrightLevel } from "../theme/tokens";
 import { profileOf } from "../theme/fright";
 import type { AudioContextLike, GainNodeLike, SourceNodeLike } from "./audio-types";
@@ -38,7 +39,7 @@ export function createSoundEngine(deps: EngineDeps): SoundEngine {
   let status: EngineStatus = deps.isSupported && !deps.isSupported() ? "unavailable" : "locked";
   let graph: Graph | null = null;
   let muted = true;
-  let level: FrightLevel = "witching-hour";
+  let level: FrightLevel = DEFAULT_FRIGHT_LEVEL;
   let ambient = false;
   let hidden = false;
 
