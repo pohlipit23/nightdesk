@@ -30,12 +30,20 @@ describe("shiftFixtureDates", () => {
     expect(shiftFixtureDates("2026-11-21T04:39:32.123000+00:00", 100)).toBe("2027-03-01T04:39:32.123000+00:00");
     expect(shiftFixtureDates("2028-02-28T23:30-05:00", 1)).toBe("2028-02-29T23:30-05:00");
     expect(shiftFixtureDates("2026-12-08T18:00:00Z", -3)).toBe("2026-12-05T18:00:00Z");
+    // Every form the partner-time reader accepts: a space, an hour-only offset, a long fraction.
+    expect(shiftFixtureDates("2026-12-08 18:00+09", 2)).toBe("2026-12-10 18:00+09");
+    expect(shiftFixtureDates("2026-12-08T18:00:00.1234567890Z", 1)).toBe("2026-12-09T18:00:00.1234567890Z");
+    expect(shiftFixtureDates("0099-12-31", 1)).toBe("0100-01-01");
   });
 
   it("leaves everything that is not a whole real calendar date alone", () => {
-    for (const s of ["nd-offer-1", "+PT20M", "2026-02-30T12:00Z", "2026-13-01", "on 2026-12-08", "2026-12-08 18:00", ""]) {
+    for (const s of ["nd-offer-1", "+PT20M", "2026-02-30T12:00Z", "2026-13-01", "on 2026-12-08", "2026-12-08T99:00:00Z", "2026-12-08T18:00+25:00", ""]) {
       expect(shiftFixtureDates(s, 30)).toBe(s);
     }
+    // Past the calendar, or an unreadable clock: left alone rather than thrown on.
+    expect(shiftFixtureDates("9999-12-31", 1)).toBe("9999-12-31");
+    expect(shiftFixtureDates("2026-12-08", Number.NaN)).toBe("2026-12-08");
+    expect(shiftFixtureDates("2026-12-08", 1e12)).toBe("2026-12-08");
     expect(shiftFixtureDates({ a: [1, null, true, "2026-12-08"] }, 2)).toEqual({ a: [1, null, true, "2026-12-10"] });
   });
 

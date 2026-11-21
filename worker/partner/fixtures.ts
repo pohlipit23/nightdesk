@@ -121,8 +121,9 @@ export function resolveExpireMarker(value: unknown, now: number): unknown {
 export const FIXTURE_ANCHOR_MS = Date.UTC(2026, 10, 20);
 const DAY_MS = 86_400_000;
 
-// A whole ISO 8601 calendar date or date-time ("2026-12-08", "2026-12-08T18:00:00Z", "...T18:00:00.000000+01:00").
-const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+// A whole calendar date, or a date-time in every form `shared/partner-time.ts` reads ("2026-12-08",
+// "2026-12-08T18:00:00Z", "2026-12-08 18:00+09", "...T18:00:00.000000+01:00").
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})([T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-](\d{2})(?::?(\d{2}))?)?)?$/;
 
 /** Whole UTC days from the fixtures' anchor day to the day `now` falls on (negative before it). */
 export function fixtureDayShift(now: number): number {
@@ -134,17 +135,21 @@ export function fixtureDayShift(now: number): number {
  * kept as written. Strings that are not a whole real calendar date are returned as they are.
  */
 export function shiftFixtureDates(value: unknown, days: number): unknown {
-  if (days === 0) return value;
+  if (days === 0 || !Number.isSafeInteger(days)) return value;
   if (typeof value === "string") {
     const m = ISO_DATE.exec(value);
     if (!m) return value;
-    const [, y, mo, d, rest = ""] = m;
-    const base = Date.UTC(Number(y), Number(mo) - 1, Number(d));
-    const date = new Date(base);
+    const [, y, mo, d, rest = "", hh = "0", mi = "0", ss = "0", oh = "0", om = "0"] = m;
+    // A time or offset out of range ("T99:00") is not a date-time: left alone.
+    if (Number(hh) > 23 || Number(mi) > 59 || Number(ss) > 59 || Number(oh) > 23 || Number(om) > 59) return value;
+    // setUTCFullYear keeps years 0000-0099 as written (Date.UTC would read them as 1900-1999).
+    const date = new Date(0);
+    const base = date.setUTCFullYear(Number(y), Number(mo) - 1, Number(d));
     // Not a real calendar day ("2026-02-30"): left alone rather than rolled over.
     if (date.getUTCDate() !== Number(d) || date.getUTCMonth() !== Number(mo) - 1) return value;
     const moved = new Date(base + days * DAY_MS);
-    if (moved.getUTCFullYear() < 0 || moved.getUTCFullYear() > 9999) return value;
+    const year = moved.getUTCFullYear();
+    if (!Number.isFinite(year) || year < 0 || year > 9999) return value;
     return `${moved.toISOString().slice(0, 10)}${rest}`;
   }
   if (Array.isArray(value)) return value.map((v) => shiftFixtureDates(v, days));
