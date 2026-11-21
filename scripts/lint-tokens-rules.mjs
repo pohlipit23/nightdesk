@@ -11,9 +11,19 @@ const BLOOD_WET_EXEMPT = new Set([
   "src/components/tally.tsx",
   "src/components/raked-text.css",
 ]);
-// UI redesign (amended 2026-11-21): blood drawn as a mark (a running line, a print, a drip) may also use it, but only
-// in the blood engine's folder and the ledger, payment and confirmation features. Never body text, money or terms.
-const BLOOD_WET_EXEMPT_DIRS = ["src/components/blood/", "src/features/ledger/", "src/features/payment/", "src/features/confirmation/"];
+// UI redesign (amended 2026-11-21): blood drawn as a mark (a running line, a print, a drip) may also use it. The blood
+// engine's folder draws marks and nothing else, so it is exempt. The ledger, payment and confirmation features also
+// carry money, dates and terms (R07.8.10), so there the token is allowed for decorative marks only: a fill, stroke or
+// background-like declaration, or a line that says `nd-blood-mark` in a comment. Text colour (`color:`, `text-blood-wet`),
+// a custom property or any other use is reported, so `.price { color: var(--nd-blood-wet) }` fails.
+const BLOOD_WET_EXEMPT_DIRS = ["src/components/blood/"];
+const BLOOD_WET_MARK_DIRS = ["src/features/ledger/", "src/features/payment/", "src/features/confirmation/"];
+const BLOOD_MARK_NOTE = /nd-blood-mark/;
+const BLOOD_MARK_PROPERTIES =
+  "fill|stroke|stop-color|flood-color|background|background-color|background-image|border|border-color|border-top-color|" +
+  "border-right-color|border-bottom-color|border-left-color|outline|outline-color|box-shadow|text-decoration-color";
+const BLOOD_MARK_DECLARATION = new RegExp(`(?:^|[\\s;{])(?:${BLOOD_MARK_PROPERTIES})\\s*:\\s*[^;}]*`, "gi");
+const BLOOD_MARK_UTILITY = /(?<![\w-])(?:[\w-]+:)*(?:bg|border|fill|stroke|ring|outline|shadow|from|via|to|decoration)-blood-wet(?![\w-])/g;
 
 const NAMED_COLOURS = [
   "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black", "blanchedalmond", "blue",
@@ -64,7 +74,13 @@ export function scopeOf(path) {
     colours: inSrc && !p.startsWith("src/theme/"),
     sdkImport: inSrc && named && !p.startsWith("src/components/"),
     retired: inSrc && named && !RETIRED_EXEMPT.has(p),
-    bloodWet: inSrc && named && !BLOOD_WET_EXEMPT.has(p) && !BLOOD_WET_EXEMPT_DIRS.some((dir) => p.startsWith(dir)),
+    bloodWet:
+      inSrc &&
+      named &&
+      !BLOOD_WET_EXEMPT.has(p) &&
+      !BLOOD_WET_EXEMPT_DIRS.some((dir) => p.startsWith(dir)) &&
+      !BLOOD_WET_MARK_DIRS.some((dir) => p.startsWith(dir)),
+    bloodWetMarksOnly: inSrc && named && BLOOD_WET_MARK_DIRS.some((dir) => p.startsWith(dir)),
   };
 }
 
@@ -108,6 +124,13 @@ function colourViolations(line) {
   return found.map((what) => `${what}. Use a token: var(--nd-...) or a themed utility.`);
 }
 
+// In the marks-only features: what is left of the line once the decorative uses are taken out.
+function isBloodWetMarkOnly(line) {
+  if (BLOOD_MARK_NOTE.test(line)) return true;
+  const rest = line.replace(BLOOD_MARK_DECLARATION, " ").replace(BLOOD_MARK_UTILITY, " ");
+  return !BLOOD_WET.test(rest);
+}
+
 export function checkLine(line, ctx) {
   const scope = scopeOf(ctx.path);
   const messages = [];
@@ -116,6 +139,11 @@ export function checkLine(line, ctx) {
   if (scope.retired && RETIRED.test(line)) messages.push("--nd-neon is retired and not defined. Do not use it.");
   if (scope.bloodWet && BLOOD_WET.test(line)) {
     messages.push("--nd-blood-wet is for raked marks and blood marks only (RakedText, Tally, src/components/blood/, the ledger, payment and confirmation features).");
+  }
+  if (scope.bloodWetMarksOnly && BLOOD_WET.test(line) && !isBloodWetMarkOnly(line)) {
+    messages.push(
+      "--nd-blood-wet is for decorative marks only here (fill, stroke, background, border, shadow); money, dates, terms and body text stay in ink. Mark a deliberate decorative use with `nd-blood-mark` in a comment on the line.",
+    );
   }
   return messages.map((message) => ({ line: ctx.lineNo, message }));
 }

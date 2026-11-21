@@ -33,7 +33,15 @@ export interface PaymentPageProps {
   judgeNotice?: string;
   /** Hands the guest to the provider's checkout; a test seam over followPaymentStart. */
   handoff?: (start: PaymentStart) => boolean;
+  /**
+   * True when following `start` changes the route inside the app, so the page and its cover survive the move. A
+   * hosted checkout leaves by `window.location.assign` (a full page load), which ends the page and any in-memory turn
+   * with it, so the default is false and then no cover plays (R07.9.6).
+   */
+  staysInApp?: (start: PaymentStart) => boolean;
 }
+
+const leavesTheApp = () => false;
 
 const MINUTE_MS = 60_000;
 
@@ -72,10 +80,16 @@ const systemNow = () => Date.now();
  * notice and the inactive Pay control. Takes the StayView as a prop, so the stay gate (or a test) decides when it
  * shows: only a stay in `ready_for_payment` reaches it.
  */
-export default function PaymentPage({ view, blocked = false, lockNoteId, provider: given, now = systemNow, judgeNotice = JUDGE_NOTICE, handoff = followPaymentStart }: PaymentPageProps) {
+export default function PaymentPage({ view, blocked = false, lockNoteId, provider: given, now = systemNow, judgeNotice = JUDGE_NOTICE, handoff = followPaymentStart, staysInApp = leavesTheApp }: PaymentPageProps) {
   useRouteAnnouncer(copy.pageName);
   const { presentation } = useFrightView();
   const { turn } = usePageTurn();
+  // `pay` awaits the provider, so the `turn` it closed over can be stale by then: the guest may have chosen reduced
+  // motion or Lights On while the start was on its way. The turn is read again when it begins.
+  const latestTurn = useRef(turn);
+  useEffect(() => {
+    latestTurn.current = turn;
+  }, [turn]);
   // Read once: phase 2 swaps the provider in the factory, never here.
   const [provider] = useState(() => given ?? getPaymentProvider());
   // Owner decision (over design.md's "closed by default"): the page is the last look before paying, so the full
@@ -112,8 +126,13 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
     try {
       const start = await provider.begin(pressed);
       if (!mayPay(pressed)) return;
-      // Hands on the glass cover the step to the provider and back to the confirmation (R07.9.6); no cover if nothing was followed.
-      if (!turn(() => handoff(start), (followed) => followed)) setPayFailed(true);
+      // Hands on the glass are wired where the provider moves the guest on to the confirmation (R07.9.6): a hand-off that
+      // stays in the app (a client-side route change) plays them, under the motion preference as it is now. A hosted
+      // checkout leaves by a full page load, which no in-memory turn survives, so that hand-off is only followed (and
+      // the confirmation, on the guest's return, is a page of its own). Nothing followed shows the note.
+      const covered = staysInApp(start);
+      const followed = covered ? latestTurn.current(() => handoff(start), (done) => done) : handoff(start);
+      if (!followed) setPayFailed(true);
     } catch {
       if (shown.current !== null) setPayFailed(true);
     }

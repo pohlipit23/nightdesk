@@ -271,9 +271,14 @@ describe("PaymentPage", () => {
 
 describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () => {
   const start = { kind: "redirect" as const, url: "https://pay.example.test/checkout" };
-  const available = (handoff: () => boolean) => ({ provider: { id: "t", isAvailable: () => true, begin: async () => start }, handoff });
+  // The cover belongs to a hand-off that stays in the app; a hosted checkout is a full page load (see staysInApp).
+  const available = (handoff: () => boolean, staysInApp = () => true) => ({
+    provider: { id: "t", isAvailable: () => true, begin: async () => start },
+    handoff,
+    staysInApp,
+  });
 
-  it("covers the step when the provider's start is followed", async () => {
+  it("covers the step when the provider's start is followed in the app", async () => {
     fright.view = viewOf("witching-hour", false);
     const off = pageTurns.mount();
     show(available(() => true));
@@ -281,6 +286,47 @@ describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () 
     await vi.waitFor(() => expect(pageTurns.getSnapshot()).not.toBeNull());
     off();
     expect(pageTurns.getSnapshot()).toBeNull();
+  });
+
+  it("follows a hosted checkout by a full page load with no cover, because no in-memory turn survives it", async () => {
+    fright.view = viewOf("witching-hour", false);
+    const off = pageTurns.mount();
+    const handoff = vi.fn(() => true);
+    // The default: a redirect or form hand-off leaves the app.
+    show({ provider: { id: "t", isAvailable: () => true, begin: async () => start }, handoff });
+    await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+    await vi.waitFor(() => expect(handoff).toHaveBeenCalledWith(start));
+    expect(pageTurns.getSnapshot()).toBeNull();
+    off();
+  });
+
+  it("reads the motion preference again when the start arrives: reduced motion chosen while it was pending means no cover", async () => {
+    fright.view = viewOf("witching-hour", false);
+    const off = pageTurns.mount();
+    let resolve: (s: typeof start) => void = () => undefined;
+    const begin = () => new Promise<typeof start>((r) => (resolve = r));
+    const handoff = vi.fn(() => true);
+    function Harness() {
+      const [, setTick] = useState(0);
+      return (
+        <>
+          <button type="button" onClick={() => setTick((n) => n + 1)}>
+            Refresh
+          </button>
+          <PaymentPage now={() => NOW} view={readyView()} provider={{ id: "t", isAvailable: () => true, begin }} handoff={handoff} staysInApp={() => true} />
+        </>
+      );
+    }
+    render(
+      <RouterProvider router={createMemoryRouter([{ path: "*", element: <Harness /> }], { initialEntries: [`/payment/${SAMPLE_STAY_ID}`] })} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+    fright.view = viewOf("witching-hour", true);
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await act(async () => resolve(start));
+    expect(handoff).toHaveBeenCalledTimes(1);
+    expect(pageTurns.getSnapshot()).toBeNull();
+    off();
   });
 
   it("does not cover a start that was not followed", async () => {

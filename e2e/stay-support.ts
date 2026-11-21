@@ -154,11 +154,18 @@ export async function axe(page: Page): Promise<string[]> {
 /** The step from the ledger to payment: "Sign, continue to payment" (a thumb held to sign) at Witching Hour, "Continue to payment" at Lights On. */
 export const continueButton = (page: Page) => page.getByRole("button", { name: /^(Sign, continue to payment|Continue to payment)$/ });
 
-/** Presses it as a keyboard guest does: Enter on the sign button signs at once; at Lights On it is a plain click. */
+/**
+ * Presses it as a keyboard guest does: Enter on the sign button signs at once; at Lights On it is a plain click.
+ * `force` applies to that plain click only. The sign button is always pressed with Enter, which is its own keyboard
+ * retry: a pending or held control ignores it, so a caller that presses again while the first press is in flight
+ * (the duplicate-save case) gets the same protection without a forced pointer click.
+ */
 export async function pressContinue(page: Page, options: { force?: boolean } = {}) {
   const target = continueButton(page);
   if ((await target.getAttribute("data-sign")) !== null) {
     await target.focus();
+    // The key goes to whatever has focus: say so if it is not the sign button (an inert ledger, say), rather than reporting a press that never happened.
+    await expect(target).toBeFocused();
     await page.keyboard.press("Enter");
   } else await target.click(options);
 }
@@ -222,8 +229,10 @@ export async function openTrialsDoor(page: Page) {
   await hotelOption(page, 0).focus();
   await page.keyboard.press("Enter");
   await page.waitForURL(new RegExp(`/hotel/${TRIALS.hotel}\\?`));
-  await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
+  // The heading first: the walk-in and the held-hall preview load lazily behind an empty fallback, so "no overlay" can be
+  // true before one mounts. Once the room has taken focus the overlays are done, and their absence is a real check.
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
   // The offers load on their own: the room plates and a bookable key are on the page before anyone looks at it.
   await expect(page.getByRole("tab", { name: /^Trial Twin, sleeps / })).toBeVisible({ timeout: 20_000 });
   await expect(page.getByRole("tabpanel").locator('[data-slot="listbox-item"][data-part="key"]:not([aria-disabled="true"])').first()).toBeVisible();

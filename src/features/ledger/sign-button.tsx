@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState } from "react";
-import type { PointerEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties, PointerEvent } from "react";
 import { Button } from "../../components/button";
 import { useSound } from "../../sound/use-sound";
 import { ledgerCopy } from "./ledger-copy";
@@ -28,13 +28,20 @@ const clock = () => (typeof performance === "undefined" ? Date.now() : performan
 /** A timer can fire a hair before the clock says the hold is over; this much is forgiven at the end of the fill. */
 const TIMER_SLACK_MS = 16;
 
-function Thumbprint() {
+const THUMB_PATHS = [
+  "M12 3.5c-3.6 0-6.5 2.9-6.5 6.5v3.2",
+  "M12 3.5c3.6 0 6.5 2.9 6.5 6.5v1.4c0 3.2-.6 5.6-1.6 7.6",
+  "M8.2 20.5c.9-1.6 1.3-3.3 1.3-5.5V10a2.5 2.5 0 0 1 5 0v4c0 2.3-.4 4-1.1 5.6",
+  "M12 10v5.2c0 1.7-.2 3-.7 4.2",
+];
+
+/** The thumbprint's strokes. The `sign-fill` copy is the same drawing in blood, clipped to the hold's progress. */
+function Thumbprint({ part, style }: { part: "sign-thumb" | "sign-fill"; style?: CSSProperties | undefined }) {
   return (
-    <svg data-part="sign-thumb" aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      <path d="M12 3.5c-3.6 0-6.5 2.9-6.5 6.5v3.2" />
-      <path d="M12 3.5c3.6 0 6.5 2.9 6.5 6.5v1.4c0 3.2-.6 5.6-1.6 7.6" />
-      <path d="M8.2 20.5c.9-1.6 1.3-3.3 1.3-5.5V10a2.5 2.5 0 0 1 5 0v4c0 2.3-.4 4-1.1 5.6" />
-      <path d="M12 10v5.2c0 1.7-.2 3-.7 4.2" />
+    <svg data-part={part} style={style} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+      {THUMB_PATHS.map((d) => (
+        <path key={d} d={d} />
+      ))}
     </svg>
   );
 }
@@ -43,6 +50,11 @@ function Thumbprint() {
  * Continue to payment, as a thumbprint held to sign (R07.8.4 to R07.8.6). The visible word is "Sign"; the accessible
  * name starts with it and then says what it does. A pointer or touch hold of SIGN_HOLD_MS fills the thumb and signs,
  * an early release signs nothing; Enter, Space and a click with no pointer behind it sign at once.
+ *
+ * Every signature goes through the Button's own press: a hold that completes (at the end of its timer, or on a release
+ * that comes at or after SIGN_HOLD_MS) clicks the button, so the Promise reaches the Button (its pending state and
+ * announcement) and a key, a click and a hold are one path. That path consumes the hold, so the timer can never sign
+ * a second time.
  */
 export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb, now = clock }: SignButtonProps) {
   const sound = useSound();
@@ -50,41 +62,74 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
   const [gate] = useState(() => createSignGate());
   const [holding, setHolding] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The pointer that began the hold: every other contact is ignored. */
+  const contact = useRef<number | null>(null);
+  /** The button the hold began on, clicked when the hold completes. */
+  const target = useRef<HTMLElement | null>(null);
   const play = playThumb ?? (() => sound.play("thumb-press"));
-
-  const sign = (): Promise<unknown> => {
-    play();
-    return onSign();
-  };
-
-  // Read by the timer at the end of the fill: a hold that was blocked meanwhile signs nothing.
-  const blocked = useRef(false);
-  useEffect(() => {
-    blocked.current = held || pending;
-  }, [held, pending]);
 
   const stop = () => {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
   };
-  const release = () => {
+  /** Gives the hold up (or finishes it): the timer, the gate, the pointer and the fill. */
+  const end = () => {
     stop();
     gate.cancel();
+    contact.current = null;
     setHolding(false);
   };
+  /** The one way to sign: it consumes any hold first, then plays the cue and returns the Promise to the Button. */
+  const sign = (): Promise<unknown> => {
+    end();
+    play();
+    return onSign();
+  };
+
+  // A control that cannot sign now (reduced motion, held, pending) has no hold running and no fill showing.
+  const idle = !hold || held || pending;
+  const live = useRef(false);
+  useLayoutEffect(() => {
+    live.current = !idle;
+    if (!idle) return;
+    stop();
+    gate.cancel();
+    contact.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- stop and gate are stable for the control's life
+  }, [idle]);
+  if (holding && idle) setHolding(false);
   useEffect(() => stop, []);
+
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>) => {
-    if (!hold || held || pending) return;
+    if (idle || contact.current !== null) return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    contact.current = event.pointerId;
+    target.current = event.currentTarget;
     gate.down(now());
     setHolding(true);
     stop();
     timer.current = setTimeout(() => {
       timer.current = null;
-      if (blocked.current || !gate.held(now() + TIMER_SLACK_MS)) return;
-      setHolding(false);
-      void sign();
+      if (!live.current || !gate.held(now() + TIMER_SLACK_MS)) return;
+      target.current?.click();
     }, SIGN_HOLD_MS);
+  };
+  const onPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
+    if (contact.current !== event.pointerId) return;
+    // A release at or after SIGN_HOLD_MS completes the hold even if its timer has not run yet.
+    const completed = gate.up(now());
+    end();
+    if (completed && live.current) event.currentTarget.click();
+  };
+  const onPointerAbort = (event: PointerEvent<HTMLButtonElement>) => {
+    if (contact.current === event.pointerId) end();
+  };
+  // A finger on a touch screen is captured by the button, so sliding off it fires no pointerleave: check the bounds.
+  const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+    if (contact.current !== event.pointerId) return;
+    const box = event.currentTarget.getBoundingClientRect();
+    const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    if (!inside) end();
   };
 
   const describedBy = [hintId, heldNoteId].filter(Boolean).join(" ");
@@ -95,7 +140,7 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
         data-part="continue"
         data-sign=""
         data-hold={hold ? "" : undefined}
-        data-holding={holding ? "" : undefined}
+        data-holding={holding && !idle ? "" : undefined}
         data-signing={pending ? "" : undefined}
         disabled={held || pending}
         focusableWhenDisabled
@@ -105,9 +150,10 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
         aria-describedby={describedBy}
         pendingAnnouncement={ledgerCopy.pending}
         onPointerDown={onPointerDown}
-        onPointerUp={release}
-        onPointerCancel={release}
-        onPointerLeave={release}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerAbort}
+        onPointerLeave={onPointerAbort}
         onContextMenu={(event) => {
           // A long press on a touch screen would open the menu in the middle of the hold.
           if (hold) event.preventDefault();
@@ -117,8 +163,10 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
           return sign();
         }}
       >
-        <span data-part="sign-fill" aria-hidden="true" style={holding ? { transitionDuration: `${SIGN_HOLD_MS}ms` } : undefined} />
-        <Thumbprint />
+        <span data-part="sign-mark" aria-hidden="true">
+          <Thumbprint part="sign-thumb" />
+          <Thumbprint part="sign-fill" style={holding && !idle ? { transitionDuration: `${SIGN_HOLD_MS}ms` } : undefined} />
+        </span>
         <span data-part="sign-label">
           {ledgerCopy.sign}
         </span>
@@ -129,5 +177,4 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
     </>
   );
 }
-
 export default SignButton;

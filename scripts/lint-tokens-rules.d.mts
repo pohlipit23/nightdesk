@@ -8,6 +8,7 @@ export interface Scope {
   sdkImport: boolean;
   retired: boolean;
   bloodWet: boolean;
+  bloodWetMarksOnly: boolean;
 }
 
 export function scopeOf(path: string): Scope;

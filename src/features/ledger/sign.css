@@ -1,6 +1,7 @@
-/* The hold-to-sign control (R07.8.4): Continue to payment as a thumbprint held until the fill reaches the end.
-   The fill is a transform (scaleX), never a width; the hold's length is set in script from SIGN_HOLD_MS. Wet blood
-   is allowed here (--nd-blood-wet, ledger feature). Typeset at every level. */
+/* The hold-to-sign control (R07.8.4): Continue to payment as a thumbprint held until the print has filled with blood.
+   The progress is on the thumbprint itself: the print is drawn twice, the second copy in blood and clipped from the
+   bottom up by clip-path (inset), so the strokes of the mark fill and the button behind them does not. The hold's
+   length is set in script from SIGN_HOLD_MS. Wet blood is a mark colour here, used for the strokes only. Typeset at every level. */
 
 [data-slot="ledger"] [data-slot="button"][data-sign] {
   position: relative;
@@ -19,33 +20,43 @@
   -webkit-touch-callout: none;
 }
 
-[data-slot="ledger"] [data-part="sign-fill"] {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  /* Wet blood darkened toward the ground so the bone label keeps 4.5:1 over the fill. */
-  background: color-mix(in srgb, var(--nd-blood-wet) 70%, var(--nd-ground));
-  transform: scaleX(0);
-  transform-origin: 0 50%;
-  transition: transform var(--nd-dur-2) var(--nd-ease-out);
-}
-
-/* While held it fills evenly over SIGN_HOLD_MS (the duration is set inline); released early it drains back. */
-[data-slot="ledger"] [data-slot="button"][data-holding] [data-part="sign-fill"] {
-  transform: scaleX(1);
-  transition-timing-function: linear;
-}
-
-[data-slot="ledger"] [data-part="sign-thumb"] {
+[data-slot="ledger"] [data-part="sign-mark"] {
+  position: relative;
   flex: none;
   inline-size: 1.4em;
   block-size: 1.4em;
+}
+
+[data-slot="ledger"] [data-part="sign-mark"] > svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
   fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
   stroke-linecap: round;
 }
 
+/* The bare print: bone strokes, quieter until the blood is on them. */
+[data-slot="ledger"] [data-part="sign-thumb"] {
+  stroke: var(--nd-bone);
+  stroke-width: 1.6;
+  opacity: 0.55;
+}
+
+/* The same print in wet blood, thicker so it reads on the button's own blood colour, clipped to nothing and opened
+   from the bottom up. Released early it drains back down. */
+[data-slot="ledger"] [data-part="sign-fill"] {
+  stroke: var(--nd-blood-wet);
+  stroke-width: 2.8;
+  clip-path: inset(100% 0 0 0);
+  transition: clip-path var(--nd-dur-2) var(--nd-ease-out);
+}
+
+/* While held it fills evenly over SIGN_HOLD_MS (the duration is set inline). */
+[data-slot="ledger"] [data-slot="button"][data-holding] [data-part="sign-fill"] {
+  clip-path: inset(0);
+  transition-timing-function: linear;
+}
 [data-slot="ledger"] [data-part="sign-label"] {
   position: relative;
 }

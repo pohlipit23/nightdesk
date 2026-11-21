@@ -370,8 +370,10 @@ function LedgerSheet({ view, gate, api, fields, playPen, playThumb }: SheetProps
         if (!alive.current) return;
         try {
           const next = await api.prebook(view.stayId);
-          // On to payment under hands on the glass (R07.7.1); a stay that stays here (a changed price) has no cover.
-          if (routeForState(next.state) === "payment") turn(() => gate.apply(next));
+          // On to payment under hands on the glass (R07.7.1); a stay that stays here (a changed price) has no cover, and
+          // neither has an answer that arrives after the guest left the ledger: nothing was handed on, so no hands appear
+          // on an unrelated page (the gate still reconciles the stay if it is mounted).
+          if (routeForState(next.state) === "payment" && alive.current) turn(() => gate.apply(next));
           else gate.apply(next);
         } catch (err) {
           setSaid("");

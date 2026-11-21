@@ -150,12 +150,9 @@ describe("properties", () => {
       "src/components/raked-text.tsx",
       "src/components/tally.tsx",
       "src/components/raked-text.css",
-      // UI redesign: blood drawn as a mark.
+      // UI redesign: the blood engine's folder draws marks and nothing else.
       "src/components/blood/blood-draw.ts",
       "src/components/blood/page-turn.css",
-      "src/features/ledger/ledger.css",
-      "src/features/payment/countersign.tsx",
-      "src/features/confirmation/index.tsx",
     ];
     fc.assert(
       fc.property(tokenContexts("--nd-blood-wet", "text-blood-wet"), fc.constantFrom(...allowed), (line, path) => {
@@ -166,11 +163,58 @@ describe("properties", () => {
   });
 });
 
+describe("--nd-blood-wet in the ledger, payment and confirmation features (R07.8.10, R07.9.3)", () => {
+  const marksDirs = ["src/features/ledger/sign.css", "src/features/payment/payment.css", "src/features/confirmation/confirmation.css", "src/features/payment/countersign.tsx"];
+  const at = (path: string, line: string) => checkLine(line, { path, lineNo: 1 }).filter((v) => /blood-wet/.test(v.message));
+
+  it("rejects price, money and body text in an allowed directory", () => {
+    for (const path of marksDirs) {
+      expect(at(path, ".price { color: var(--nd-blood-wet); }").length).toBe(1);
+      expect(at(path, "  color: var(--nd-blood-wet);").length).toBe(1);
+      expect(at(path, '<span className="text-blood-wet">Total</span>').length).toBe(1);
+      expect(at(path, "  --price-colour: var(--nd-blood-wet);").length).toBe(1);
+      expect(at(path, '<p style={{ color: "var(--nd-blood-wet)" }}>Total</p>').length).toBe(1);
+    }
+  });
+
+  it("rejects price text on the real payment stylesheet path, multi-line text colour included", () => {
+    const css = ".price {\n  font-weight: bold;\n  color: var(--nd-blood-wet);\n}\n";
+    const found = checkText(css, "src/features/payment/payment.css");
+    expect(found).toHaveLength(1);
+    expect(found[0]?.line).toBe(3);
+  });
+
+  it("allows a decorative mark: fill, stroke, background, border, shadow", () => {
+    for (const path of marksDirs) {
+      for (const line of [
+        "  fill: var(--nd-blood-wet);",
+        "  stroke: var(--nd-blood-wet);",
+        "  background: color-mix(in srgb, var(--nd-blood-wet) 70%, var(--nd-ground));",
+        "  border-bottom-color: var(--nd-blood-wet);",
+        "  box-shadow: 0 0 0 1px var(--nd-blood-wet);",
+        '<path className="stroke-blood-wet" />',
+        '<i className="hover:bg-blood-wet" />',
+      ]) {
+        expect(at(path, line)).toEqual([]);
+      }
+    }
+  });
+
+  it("allows a deliberate decorative text mark with a nd-blood-mark note on the line", () => {
+    expect(at("src/features/ledger/ledger.css", "  color: var(--nd-blood-wet); /* nd-blood-mark: the aria-hidden echo */")).toEqual([]);
+  });
+
+  it("still allows every use in the blood engine's folder and rejects every use elsewhere", () => {
+    expect(at("src/components/blood/blood.css", "  color: var(--nd-blood-wet);")).toEqual([]);
+    expect(at("src/features/search/hall.css", "  fill: var(--nd-blood-wet);").length).toBe(1);
+  });
+});
+
 describe("scopeOf", () => {
   it("scopes each rule by path", () => {
-    expect(scopeOf("src/components/button.css")).toEqual({ colours: true, sdkImport: false, retired: true, bloodWet: true });
-    expect(scopeOf("src/theme/global.css")).toEqual({ colours: false, sdkImport: true, retired: true, bloodWet: true });
-    expect(scopeOf("src/theme/tokens.ts")).toEqual({ colours: false, sdkImport: true, retired: false, bloodWet: false });
+    expect(scopeOf("src/components/button.css")).toEqual({ colours: true, sdkImport: false, retired: true, bloodWet: true, bloodWetMarksOnly: false });
+    expect(scopeOf("src/theme/global.css")).toEqual({ colours: false, sdkImport: true, retired: true, bloodWet: true, bloodWetMarksOnly: false });
+    expect(scopeOf("src/theme/tokens.ts")).toEqual({ colours: false, sdkImport: true, retired: false, bloodWet: false, bloodWetMarksOnly: false });
     expect(scopeOf("src/components/tally.tsx").bloodWet).toBe(false);
     expect(scopeOf("src/components/blood/blood-canvas.tsx").bloodWet).toBe(false);
     expect(scopeOf("src/features/ledger/ledger.css").bloodWet).toBe(false);
@@ -181,8 +225,8 @@ describe("scopeOf", () => {
     expect(scopeOf("src/features/gallery/gallery.css").bloodWet).toBe(true);
     expect(scopeOf("src/features/search/hall.css").bloodWet).toBe(true);
     expect(scopeOf("src\\components\\raked-text.css").bloodWet).toBe(false);
-    expect(scopeOf("worker/index.ts")).toEqual({ colours: false, sdkImport: false, retired: false, bloodWet: false });
-    expect(scopeOf("src/logo.png")).toEqual({ colours: false, sdkImport: false, retired: false, bloodWet: false });
+    expect(scopeOf("worker/index.ts")).toEqual({ colours: false, sdkImport: false, retired: false, bloodWet: false, bloodWetMarksOnly: false });
+    expect(scopeOf("src/logo.png")).toEqual({ colours: false, sdkImport: false, retired: false, bloodWet: false, bloodWetMarksOnly: false });
   });
 });
 

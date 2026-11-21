@@ -69,7 +69,7 @@ describe("SignButton, held with a pointer (R07.8.4)", () => {
     expect(onSign).not.toHaveBeenCalled();
   });
 
-  it("fills with a transform for the length of the hold, never a width", () => {
+  it("fills the thumbprint itself for the length of the hold, with a clip and never a width", () => {
     const { button } = setup();
     const fill = button.querySelector('[data-part="sign-fill"]') as HTMLElement;
     expect(fill.style.transitionDuration).toBe("");
@@ -110,6 +110,104 @@ describe("SignButton, held with a pointer (R07.8.4)", () => {
   });
 });
 
+describe("SignButton, one path for every signature (R07.8.4, R07.8.5)", () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] }));
+  afterEach(() => vi.useRealTimers());
+
+  it("shows the Button's pending state when a hold completes, as a key does", () => {
+    const { button, wait } = setup({ onSign: vi.fn(() => new Promise<unknown>(() => undefined)) });
+    down(button);
+    wait(SIGN_HOLD_MS);
+    expect(button).toHaveAttribute("data-pending");
+    expect(button).toHaveAttribute("aria-busy", "true");
+  });
+
+  it("does not sign a second time when an activation with no pointer comes during a hold and the timer fires later", () => {
+    const { button, onSign, playThumb, wait } = setup();
+    down(button);
+    wait(300);
+    fireEvent.click(button, { detail: 0 });
+    expect(onSign).toHaveBeenCalledTimes(1);
+    expect(button).not.toHaveAttribute("data-holding");
+    wait(SIGN_HOLD_MS * 2);
+    expect(onSign).toHaveBeenCalledTimes(1);
+    expect(playThumb).toHaveBeenCalledTimes(1);
+  });
+
+  it("signs on the release that comes after the threshold, before its timeout runs, and only once", () => {
+    const clock = { t: 0 };
+    const onSign = vi.fn(async () => true);
+    render(<SignButton onSign={onSign} pending={false} held={false} hold playThumb={vi.fn()} now={() => clock.t} />);
+    const button = screen.getByRole("button", { name: /^Sign/ });
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 1 });
+    clock.t = SIGN_HOLD_MS + 5; // the clock is past the threshold; no timer has run
+    fireEvent.pointerUp(button, { pointerId: 1 });
+    expect(onSign).toHaveBeenCalledTimes(1);
+    act(() => void vi.advanceTimersByTime(SIGN_HOLD_MS * 2));
+    expect(onSign).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows only the pointer that began the hold", () => {
+    const { button, onSign, wait } = setup();
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 1 });
+    wait(200);
+    // A second finger neither starts a second hold nor ends the first.
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 2 });
+    fireEvent.pointerUp(button, { pointerId: 2 });
+    fireEvent.pointerCancel(button, { pointerId: 2 });
+    fireEvent.pointerLeave(button, { pointerId: 2 });
+    expect(button).toHaveAttribute("data-holding");
+    wait(SIGN_HOLD_MS);
+    expect(onSign).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives the hold up when the initiating pointer is cancelled or leaves", () => {
+    const { button, onSign, wait } = setup();
+    fireEvent.pointerDown(button, { pointerType: "mouse", button: 0, pointerId: 1 });
+    wait(300);
+    fireEvent.pointerLeave(button, { pointerId: 1 });
+    expect(button).not.toHaveAttribute("data-holding");
+    wait(SIGN_HOLD_MS * 2);
+    expect(onSign).not.toHaveBeenCalled();
+  });
+
+  it("cancels the hold when a captured touch slides off the button", () => {
+    const { button, onSign, wait } = setup();
+    button.getBoundingClientRect = () => ({ left: 10, right: 110, top: 10, bottom: 50, width: 100, height: 40, x: 10, y: 10, toJSON: () => ({}) });
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 1, clientX: 50, clientY: 30 });
+    fireEvent.pointerMove(button, { pointerId: 1, clientX: 60, clientY: 35 });
+    expect(button).toHaveAttribute("data-holding");
+    fireEvent.pointerMove(button, { pointerId: 1, clientX: 300, clientY: 35 });
+    expect(button).not.toHaveAttribute("data-holding");
+    wait(SIGN_HOLD_MS * 2);
+    expect(onSign).not.toHaveBeenCalled();
+  });
+
+  it("cancels the hold and resets the fill when motion becomes reduced mid-hold", () => {
+    const { button, onSign, wait, rerender, playThumb } = setup();
+    const fill = () => button.querySelector('[data-part="sign-fill"]') as SVGElement;
+    down(button);
+    wait(300);
+    expect(fill().style.transitionDuration).toBe(`${SIGN_HOLD_MS}ms`);
+    rerender(<SignButton onSign={onSign} pending={false} held={false} hold={false} playThumb={playThumb} now={() => 300} />);
+    expect(button).not.toHaveAttribute("data-holding");
+    expect(fill().style.transitionDuration).toBe("");
+    wait(SIGN_HOLD_MS * 2);
+    expect(onSign).not.toHaveBeenCalled();
+  });
+
+  it("resets the fill when the control becomes held or pending mid-hold, and does not resume when it frees", () => {
+    const { button, onSign, wait, rerender, playThumb } = setup();
+    down(button);
+    wait(300);
+    rerender(<SignButton onSign={onSign} pending={false} held hold playThumb={playThumb} now={() => 300} />);
+    expect(button).not.toHaveAttribute("data-holding");
+    rerender(<SignButton onSign={onSign} pending={false} held={false} hold playThumb={playThumb} now={() => 300} />);
+    expect(button).not.toHaveAttribute("data-holding");
+    wait(SIGN_HOLD_MS * 2);
+    expect(onSign).not.toHaveBeenCalled();
+  });
+});
 describe("SignButton, by key and by assistive technology (R07.8.5)", () => {
   it("signs at once on Enter and on Space, with no hold", async () => {
     const { button, onSign, playThumb } = setup();

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StayView, Traveler } from "../../../shared/schemas/stay";
 import { expectedTravelers } from "../../../shared/stay-rules";
 import { SAMPLE_STAY_ID, sampleOffer, sampleStayView } from "../../../shared/testing/stay-view";
+import { pageTurns } from "../../components/blood/page-turn";
 import { createRunGuard, StayGate, type StayGateApi } from "../../components/stay/stay-gate";
 import { lampTo, FRIGHT, ledgerTestFields, SAMPLE_NOW, seriousViolations } from "../../components/stay/stay-test-utils";
 import { ApiClientError } from "../../lib/api/client";
@@ -525,5 +526,66 @@ describe("signed in blood (R07.8, R07.9)", () => {
     await renderLedger(savedView(), fakeApi(), fakeGate(savedView(), { apply }));
     await pressContinue();
     await waitFor(() => expect(apply).toHaveBeenCalledTimes(1));
+  });
+  describe("hands on the glass for the handoff to payment (R07.7.1, R07.7.7)", () => {
+    afterEach(() => {
+      const turn = pageTurns.getSnapshot();
+      if (turn !== null) pageTurns.end(turn.id);
+    });
+
+    function deferredPrebook() {
+      let release: (v: StayView) => void = () => undefined;
+      const prebook = vi.fn(() => new Promise<StayView>((resolve) => (release = resolve)));
+      return { prebook, release: (v: StayView) => release(v) };
+    }
+
+    function mountLedger(api: LedgerApi, gate: StayGateApi) {
+      const view = savedView();
+      return render(
+        <RouterProvider
+          router={createMemoryRouter([
+            {
+              path: "*",
+              element: (
+                <div data-slot="stay-scene">
+                  <LedgerPage view={view} gate={gate} api={api} playPen={vi.fn()} />
+                </div>
+              ),
+            },
+          ])}
+        />,
+      );
+    }
+
+    it("covers the handoff while the ledger is still there", async () => {
+      const off = pageTurns.mount();
+      const apply = vi.fn();
+      const view = savedView();
+      const late = deferredPrebook();
+      mountLedger(fakeApi({ prebook: late.prebook as never }), fakeGate(view, { apply }));
+      await screen.findByRole("group", { name: /^Lead guest/ });
+      await pressContinue();
+      await waitFor(() => expect(late.prebook).toHaveBeenCalled());
+      await act(async () => late.release(sampleStayView({ state: "ready_for_payment" })));
+      expect(apply).toHaveBeenCalledTimes(1);
+      expect(pageTurns.getSnapshot()).not.toBeNull();
+      off();
+    });
+
+    it("starts no cover for a prebook answer that arrives after the guest left, and still hands the stay to the gate", async () => {
+      const off = pageTurns.mount();
+      const apply = vi.fn();
+      const view = savedView();
+      const late = deferredPrebook();
+      const { unmount } = mountLedger(fakeApi({ prebook: late.prebook as never }), fakeGate(view, { apply }));
+      await screen.findByRole("group", { name: /^Lead guest/ });
+      await pressContinue();
+      await waitFor(() => expect(late.prebook).toHaveBeenCalled());
+      unmount();
+      await act(async () => late.release(sampleStayView({ state: "ready_for_payment" })));
+      expect(pageTurns.getSnapshot()).toBeNull();
+      expect(apply).toHaveBeenCalledTimes(1);
+      off();
+    });
   });
 });
