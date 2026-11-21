@@ -21,6 +21,8 @@ function cssFiles(): string[] {
 }
 
 const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, "");
+/** The page touches of Witching Hour (D11): held to the same motion and token rules as component CSS. */
+const WITCHING_HOUR_CSS = "src/app/witching-hour.css";
 const globalCss = read("src/theme/global.css");
 
 const MAPPED_GROUPS = {
@@ -77,7 +79,7 @@ describe("global.css mapping", () => {
 
   it("references only names that exist in tokens.ts", () => {
     const known = new Set(Object.keys(tk.tokens));
-    for (const path of ["src/theme/global.css", "src/theme/motion.css", ...cssFiles().filter((p) => p.startsWith("src/components/"))]) {
+    for (const path of ["src/theme/global.css", "src/theme/motion.css", WITCHING_HOUR_CSS, ...cssFiles().filter((p) => p.startsWith("src/components/"))]) {
       const names = stripComments(read(path)).match(/--nd-[a-z0-9-]+/g) ?? [];
       for (const name of names) expect(known.has(name), `${path}: ${name}`).toBe(true);
     }
@@ -109,7 +111,7 @@ describe("tokens.css and tokens.ts agree", () => {
 });
 
 describe("motion audit", () => {
-  const files = ["src/theme/motion.css", ...cssFiles().filter((p) => p.startsWith("src/components/") || p.startsWith("src/features/"))];
+  const files = ["src/theme/motion.css", WITCHING_HOUR_CSS, ...cssFiles().filter((p) => p.startsWith("src/components/") || p.startsWith("src/features/"))];
   const FORBIDDEN_ASSIGN = /--nd-(?:dur-[0-9a-z]+|ambient-state|motion-travel|photo-grade)\s*:/;
   const FORBIDDEN_WORDS = ["data-fright", "data-motion", "prefers-reduced-motion"];
 

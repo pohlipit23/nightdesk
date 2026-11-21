@@ -1,0 +1,140 @@
+/*
+ * Witching Hour on the pages (amended 2026-11-21, owner UAT: D11, R02.3.11, R02.3.12).
+ *
+ * The Shell's <main> carries the scenery flag of useFrightView as data-scenery: "changing" at Witching Hour,
+ * "still" at Dusk, "none" at Lights On. This file is the one place the pages branch on it; the hall's own
+ * Witching Hour changes (the figure, its eyes, the lamp that dies) live in the hall. Everything here is
+ * scenery: behind the content or in a margin, never over text or a control, nothing on a hotel's photograph
+ * but its grade, and none of it at Dusk or at Lights On.
+ *
+ * R02.3.6: every change of light here is regional and slow. The darker edges fade in and out over a quarter
+ * of --nd-dur-ambient (1.5 s at the token's 6 s); the guttering glow takes a whole --nd-dur-ambient to rise
+ * or fall; nothing flashes. Movement takes its play state from --nd-ambient-state, which pauses it under
+ * reduced motion, so only the still parts remain there. Every value is a token.
+ */
+
+/* ---- The scenes: a darker edge on the room door, the ledger and the payment page ---- */
+
+/* Present at every level at no opacity, so it fades both ways when the dial moves. Under the content: both
+   scenes are their own stacking context (isolation), so this sits on their wood and below everything else. */
+:is([data-slot="room-door"], [data-slot="stay-scene"])::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--nd-z-below);
+  background: radial-gradient(ellipse 80% 70% at 50% 35%, transparent 45%, color-mix(in srgb, var(--nd-shade) 62%, transparent));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity calc(var(--nd-dur-ambient) / 4) var(--nd-ease-in-out);
+}
+
+[data-shell="main"][data-scenery="changing"] :is([data-slot="room-door"], [data-slot="stay-scene"])::before {
+  opacity: 1;
+}
+
+/* ---- The lamp over each scene gutters: a failing glow over the lamplight, rising and falling slowly ---- */
+
+[data-shell="main"][data-scenery="changing"] :is([data-slot="room-door"], [data-slot="stay-scene"])::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--nd-z-below);
+  pointer-events: none;
+  animation-name: nd-witching-gutter;
+  animation-duration: var(--nd-dur-ambient);
+  animation-timing-function: var(--nd-ease-in-out);
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+  animation-play-state: var(--nd-ambient-state);
+}
+
+/* Over the room door's own lamp (door.css) and the stay scene's (components/stay/stay.css). */
+[data-shell="main"][data-scenery="changing"] [data-slot="room-door"]::after {
+  background: radial-gradient(ellipse 55% 45% at 28% 46%, color-mix(in srgb, var(--nd-lamp-dying) 26%, transparent), transparent 70%);
+}
+
+[data-shell="main"][data-scenery="changing"] [data-slot="stay-scene"]::after {
+  background: radial-gradient(ellipse 55% 38% at 30% 12%, color-mix(in srgb, var(--nd-lamp-dying) 26%, transparent), transparent 70%);
+}
+
+[data-doc="hidden"] [data-shell="main"] :is([data-slot="room-door"], [data-slot="stay-scene"])::after {
+  animation-play-state: paused;
+}
+
+@keyframes nd-witching-gutter {
+  from {
+    opacity: 0.3;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- The room door's photographs: a deeper grade. The full-size dialog stays whole and ungraded. ---- */
+
+/* The fade both ways is in photos.css, beside the Dusk grade. */
+[data-shell="main"][data-scenery="changing"] [data-slot="photo-viewer"] :is([data-part="photo"], [data-part="thumb"]) img {
+  filter: var(--nd-photo-grade) saturate(0.7) brightness(0.82);
+}
+
+/* ---- The ledger and the payment page: typeset as ever, the paper aged ---- */
+
+/* The plate has slipped on its one nail. */
+[data-shell="main"][data-scenery="changing"] [data-slot="stay-scene"][data-presentation="full"] [data-part="plate"] {
+  rotate: -5deg;
+}
+
+/* The sheet darkens towards its edge, under the text (an inset shade paints below the content). */
+[data-shell="main"][data-scenery="changing"] :is([data-slot="ledger"], [data-slot="payment-page"]) [data-part="sheet"] {
+  box-shadow:
+    inset 0 0 var(--nd-space-5) color-mix(in srgb, var(--nd-wood-deep) 30%, transparent),
+    var(--nd-shadow-3);
+}
+
+/* Three scratches through the paper to the wood, inside the right margin of the sheet (its padding is at least
+   --nd-space-4 at every width), clear of every line of text. */
+[data-shell="main"][data-scenery="changing"] :is([data-slot="ledger"], [data-slot="payment-page"]) [data-part="sheet"]::after {
+  --witching-scratch: color-mix(in srgb, var(--nd-wood) 75%, transparent);
+  content: "";
+  position: absolute;
+  inset-block-start: var(--nd-space-6);
+  inset-inline-end: var(--nd-space-1);
+  inline-size: var(--nd-space-2);
+  block-size: var(--nd-space-8);
+  background:
+    linear-gradient(transparent, var(--witching-scratch) 25% 75%, transparent) 0 0 / 1px 100% no-repeat,
+    linear-gradient(transparent, var(--witching-scratch) 25% 75%, transparent) 50% var(--nd-space-1) / 1px 90% no-repeat,
+    linear-gradient(transparent, var(--witching-scratch) 25% 75%, transparent) 100% var(--nd-space-2) / 1px 80% no-repeat;
+  rotate: 6deg;
+  pointer-events: none;
+}
+
+/* ---- Parchment notices: scorched at the edge, under the text ---- */
+
+[data-shell="main"][data-scenery="changing"] :is([data-slot="search-notice"]:not([data-kind="session"]), [data-slot="stay-notice"], [data-slot="shell-notice"]) {
+  box-shadow:
+    inset 0 0 var(--nd-space-3) color-mix(in srgb, var(--nd-wood-deep) 35%, transparent),
+    var(--nd-shadow-3);
+}
+
+/* ---- The hall: a deeper dark round the edge of the view ---- */
+
+/* Laid over the hall's own vignette, and present at every level at no opacity so it fades both ways. It is
+   inside the hall's aria-hidden picture layer and lets every pointer through, as the vignette does. */
+[data-slot="hall"] > [data-part="vignette"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    ellipse 62% 56% at 50% var(--hall-horizon),
+    transparent 30%,
+    color-mix(in srgb, var(--nd-shade) 70%, transparent)
+  );
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity calc(var(--nd-dur-ambient) / 4) var(--nd-ease-in-out);
+}
+
+[data-shell="main"][data-scenery="changing"] [data-slot="hall"] > [data-part="vignette"]::after {
+  opacity: 1;
+}

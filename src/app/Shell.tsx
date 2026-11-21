@@ -3,9 +3,11 @@ import { Outlet } from "react-router";
 import FrightDial from "../components/fright-dial";
 import SoundToggle from "../components/sound-toggle";
 import { ToastOutlet } from "../components/toast";
+import { useFrightView } from "../theme/fright";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { RouteLoading } from "./route-loading";
 import "./shell.css";
+import "./witching-hour.css";
 
 /**
  * Keeps --shell-header equal to the header's rendered height, so every scene that fills the rest of the
@@ -32,6 +34,9 @@ function useHeaderHeight() {
 
 export default function Shell() {
   const header = useHeaderHeight();
+  // The scenery flag, mirrored for the page stylesheets (witching-hour.css): they branch on it, never on the
+  // level itself (R02.3.8, R02.3.11).
+  const { scenery } = useFrightView();
   return (
     <>
       {/* DOM order is the visual order at every width: the name, Sound, then the dial. */}
@@ -47,7 +52,7 @@ export default function Shell() {
           <FrightDial />
         </div>
       </header>
-      <main data-shell="main" id="main" tabIndex={-1}>
+      <main data-shell="main" data-scenery={scenery} id="main" tabIndex={-1}>
         <ErrorBoundary>
           <Suspense fallback={<RouteLoading />}>
             <Outlet />

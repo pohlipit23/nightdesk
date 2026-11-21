@@ -44,6 +44,25 @@ describe("properties", () => {
   });
 });
 
+// Amended 2026-11-21 (owner UAT, D11): the tokens give Witching Hour the Dusk motion values, so the scenery
+// flag is the one thing that sets the two apart; every Witching Hour difference hangs on it (R02.3.11).
+describe("Witching Hour against Dusk", () => {
+  it("differs from Dusk in the scenery flag, at either motion setting, and in nothing the tokens set", () => {
+    for (const reduced of [false, true]) {
+      const dusk = viewOf("dusk", reduced);
+      const witching = viewOf("witching-hour", reduced);
+      expect(dusk.scenery).toBe("still");
+      expect(witching.scenery).toBe("changing");
+      expect(witching.presentation).toBe(dusk.presentation);
+      expect(witching.motion).toBe(dusk.motion);
+      expect(profileOf("witching-hour", reduced).durMs).toEqual(profileOf("dusk", reduced).durMs);
+    }
+    // Reduced motion pauses every Witching Hour movement through the ambient play state.
+    expect(profileOf("witching-hour", true).ambientState).toBe("paused");
+    expect(profileOf("witching-hour", true).travel).toBe(0);
+  });
+});
+
 describe("motion fields against the steering table", () => {
   it("matches the literal values for every level and reduced motion", () => {
     for (const level of ["dusk", "witching-hour"] as const) {
