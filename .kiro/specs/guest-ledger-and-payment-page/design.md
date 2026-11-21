@@ -133,14 +133,15 @@ export interface StayView {
   offer: Offer; total: Money; acknowledgedTotal: Money;
   dueAtHotel: string[] | null;                             // added: property fees and on-site payments as lines; null = unavailable
   travelers: Traveler[] | null; contact: Contact | null; priceChange: PriceChange | null;
+  contactEmail: string | null;                             // added 2026-11-21: resolved on the Worker, one of the saved contact values
   failure: "room_unavailable" | "hold_failed" | null;
 }
 
 // Requests (z.strictObject, unknown keys rejected)
-CreateStayRequest      = { propertyId: string(1..128), searchId: string(1..512), offerId: string(1..256), search: CreateStaySearch }
+CreateStayRequest      = { propertyId: string(1..128), searchId: string(1..512), offerId: string(1..4096), search: CreateStaySearch }   // offerId: opaque partner id (amended 2026-11-21)
 CreateStaySearch       = { checkIn: isoDate, checkOut: isoDate, rooms: RoomOccupancy[] (1..8), currency: SupportedCurrency }   // currency required: 05 always sends it
 StayIdParam            = { id: uuid }
-SaveTravelersRequest   = { travelers: { room: int>=0, type: "adult"|"child", age?: int 0..17, values: Record<key, string(0..254)> }[] (1..36) }
+SaveTravelersRequest   = { travelers: { room: int>=0, type: "adult"|"child", age?: int 0..17, values: Record<key, string(0..254)> }[] (1..40, the search limits' rooms x (adults + children); amended 2026-11-21) }
 SaveContactRequest     = { values: Record<key, string(0..254)> }
 AcknowledgePriceRequest= { total: Money }
 FieldsResponse         = { fields: FieldDef[] }
@@ -210,7 +211,7 @@ interface StayRecord {
 
 Storage is the Durable Object SQLite backend through the synchronous KV API (`ctx.storage.kv`) or `ctx.storage.put/get`, under one key `stay`. One record per object keeps every write atomic. `store.ts` exports a `StayStore` interface (`load(): StayRecord | null`, `save(r)`, `purge()`) with an in-memory implementation for Node tests and a Durable Object implementation. Check the Cloudflare docs MCP for the current SQLite-backed storage API before writing the adapter.
 
-`toView(record): StayView` is a pure function in `store.ts`. It omits `shoppingId`, `ownerDigest`, `partnerSearchId`, `fields` and the digests.
+`toView(record): StayView` is a pure function in `store.ts`. It omits `shoppingId`, `ownerDigest`, `partnerSearchId`, `fields` and the digests. It sets `contactEmail` (2026-11-21) from the stored fields and contact: the contact field typed `email` first, else a contact field keyed as email whose value reads as an address; `null` when there is none.
 
 ### State machine (`worker/stay/machine.ts`)
 
@@ -322,19 +323,19 @@ Every operation except `create` starts the same way: load the record; if none, o
 
 Create, step by step (R06.2.x):
 
-1. The route has already validated the body, unbound `searchId` (410 `search_expired` if it does not unbind), and reserved a slot in the session's `StayRegistry` (429 `too_many_stays` if full, R06.2.6). It calls `STAY_SESSION.get(idFromName(stayId)).create(command)` with a fresh `crypto.randomUUID()` stay id.
+1. The route has already validated the body, unbound `searchId` (410 `search_expired` if it does not unbind; since 2026-11-21 the bound id carries a MAC over the search's dates, party and currency, and a create whose `search` does not repeat them also answers 410), and reserved a slot in the session's `StayRegistry` (429 `too_many_stays` if full, R06.2.6). It calls `STAY_SESSION.get(idFromName(stayId)).create(command)` with a fresh `crypto.randomUUID()` stay id.
 2. The service refuses if a record already exists (defensive; UUID collision).
-3. Re-fetch offers: `partner.rooms(partnerSearchId, propertyId, ctx)` and `normalizeRooms`. A `search_expired` mapping answers 410. The offer with `id == offerId` absent answers 409 `offer_unavailable`; present but `refundable == false` answers 400 `invalid_request` "Only free-cancellation rates can be booked." (R06.2.1, R06.2.2). No record is written for these, and the registry slot is released by the route.
+3. Re-fetch offers: `partner.rooms(partnerSearchId, propertyId, ctx)` and `normalizeRooms`. A `search_expired` mapping answers 410. The offer with `id == offerId` absent answers 409 `offer_unavailable`; present but `refundable == false` answers 400 `invalid_request` "Only free-cancellation rates can be booked." (R06.2.1, R06.2.2). Since 2026-11-21 an offer whose free-cancellation window has closed answers the same 400, and an offer whose rooms cannot seat the searched party answers 409 `offer_unavailable`, both before any hold. No record is written for these, and the registry slot is released by the route.
 4. Read property content through the existing cache helpers (`worker/lib/cache.ts`, same key as `GET /api/properties/:id`) for `hotelName`, and compute `dueAtHotel` with `dueAtHotelLines(property)` from brief 05's `shared/price-breakdown.ts`, so the payment page lists exactly what the room door listed. A failure sets both to `null` and does not stop creation (R06.10.6).
 5. Persist the record in `created` with `acknowledgedTotal = total = offer.total`, `expiresAt = now + 30 min` (provisional), `purgeAt = createdAt + 24 h`, then call `partner.openCart(propertyId, {searchId: partnerSearchId, offerId}, {vertical: "hotel", timeout 20 s})`.
-6. Cart failure or timeout: apply `HOLD_FAILED` (state `failed`, reason `hold_failed`), persist, tell the route to release the registry slot, and answer with the mapped error (R06.2.7). No retry: `shouldRetry` already never retries a POST.
+6. Cart failure or timeout: apply `HOLD_FAILED` (state `failed`, reason `hold_failed`), persist, and answer with the mapped error (R06.2.7). The registry slot is released only on a definite refusal; when the outcome is unknown (timeout, network, 5xx) a hold may exist at the partner, so the slot stays counted for up to 24 hours (amended 2026-11-21). No retry: `shouldRetry` already never retries a POST.
 7. Cart success: store `shoppingId`; compute `expiresAt` from `shopping.expire_at` (R06.10.2); apply `HOLD_PLACED` with `priceChanged = cart.priceChanged || !moneyEquals(cart.total, offer.total)` (R06.2.5); persist; schedule the alarm; answer 201 with the view.
 
 Save travelers (R06.5.1, R06.5.2, R06.5.6): require `fields` stored (else 409 `invalid_state` "Load the guest fields first."); run `validateTravelers` with the stored fields, the stored search and the offer rooms; on any message answer 400 `invalid_request` with `fields` and make no call (R06.5.4); filter each `values` map to the traveler field keys (`fields.ts`, defensive after validation); call `setTravelers`; on success apply `TRAVELERS_ACCEPTED`, store travelers and digest. On a partner 400 or 422 the service maps the rejection (below) and keeps the state (R06.5.5).
 
 Save contact (R06.5.3): same pattern with `validateContact` and `setContact`, event `CONTACT_ACCEPTED`.
 
-Prebook (R06.6.x): call `partner.prebook(ctx)` with 30 s timeout and `X-Vertical: hotel`. Non-empty `errorItems` -> `PREBOOK_ERROR_ITEMS` (`failed`, `room_unavailable`), persist, answer 200 with the view (the state carries the outcome; the SPA shows the lapse page). Otherwise `PREBOOK_CONFIRMED` with `total = prebook.total ?? record.total` (R06.10.10). Timeout or 5xx: no event, answer the mapped error (504 `partner_timeout` or 502 `partner_unavailable`), state stays `contact_saved` (R06.6.5).
+Prebook (R06.6.x): call `partner.prebook(ctx)` with 30 s timeout and `X-Vertical: hotel`. Non-empty `errorItems` -> `PREBOOK_ERROR_ITEMS` (`failed`, `room_unavailable`), persist, answer 200 with the view (the state carries the outcome; the SPA shows the lapse page). Otherwise `PREBOOK_CONFIRMED` with `total = prebook.total ?? record.total` (R06.10.10). The prebook total is read only when there are no error items, and a total in another currency is refused as a contract failure (2026-11-21). Timeout or 5xx: no event, answer the mapped error (504 `partner_timeout` or 502 `partner_unavailable`), state stays `contact_saved` (R06.6.5).
 
 Acknowledge (R06.7.3, R06.7.4): `ACKNOWLEDGE` with the posted total; a mismatch answers 409 `invalid_state` "The price has changed again. Reload to see it." and keeps `price_changed`.
 
@@ -361,7 +362,7 @@ A Durable Object has one alarm. The service keeps it at `min(expiresAt if the st
 
 ### The registry (`worker/stay/StayRegistry.ts`, `registry-core.ts`)
 
-One `StayRegistry` per session, addressed by `idFromName("session:" + sid)`. It stores `{stayId, expiresAt, closed}` entries.
+One `StayRegistry` per session, addressed by a name built from the session digest, never the raw sid (amended 2026-11-21). It stores `{stayId, expiresAt, closed}` entries.
 
 ```ts
 export interface StayRegistryApi {
@@ -371,7 +372,7 @@ export interface StayRegistryApi {
 }
 ```
 
-`reserve` counts entries with `!closed && expiresAt > now`; a fresh reservation gets a provisional `expiresAt = now + 60 s` so a create that never finishes cannot block the session for long. When 3 are open it answers `retryAfter = clamp(ceil((min expiresAt - now) / 1000), 1, 3600)`. Calls are serialized by the object. Entries older than 24 h are pruned on each call. The registry holds no guest data.
+`reserve` counts entries with `!closed && expiresAt > now`; a fresh reservation gets a provisional `expiresAt = now + 10 min` (amended 2026-11-21 from 60 s: far longer than the slowest create, so a hold is never placed after its slot lapsed) so a create that never finishes cannot block the session for long; `setExpiry` then sets the real hold expiry. A failed create with an unknown outcome keeps its slot up to 24 hours (create step 6). When 3 are open it answers `retryAfter = clamp(ceil((min expiresAt - now) / 1000), 1, 3600)`. Calls are serialized by the object. Entries older than 24 h are pruned on each call. The registry holds no guest data.
 
 The route calls `setExpiry` after a 201, `close` after a failed create, and the `StaySession` calls `close` on its registry entry when it enters `expired` or `failed` (it stores the registry name, which is the session digest, not the raw sid).
 
@@ -442,7 +443,7 @@ Field normalization (`normalizeOptions(result, scope)`, R06.3.2 to R06.3.4, R06.
 
 | Key | Label | Type | Extras | Autocomplete |
 |---|---|---|---|---|
-| `title` | Title | select | options Mr, Ms, Mrs, Mx, Dr | `honorific-prefix` |
+| `title` | Title | select | only the values the partner lists (read from the first of `options`, `values`, `allowed_values`, `choices`, `enum`); fallback Mr, Ms, Mrs, Dr (Mx removed, amended 2026-11-21) | `honorific-prefix` |
 | `first_name`, `given_name` | Given name | text | maxLength 60 | `given-name` |
 | `last_name`, `family_name` | Family name | text | maxLength 60 | `family-name` |
 | `email` | Email address | email | maxLength 254 | `email` |
@@ -455,6 +456,7 @@ Field normalization (`normalizeOptions(result, scope)`, R06.3.2 to R06.3.4, R06.
 
 4. Unknown keys: label from `translation_label` passed through `toPlainText(_, 60)`, else the key with underscores as spaces and the first letter capitalised; type from `data_type` (`string` -> text, `number`/`integer` -> number, `date` -> date, `email` -> email), anything else text (R06.3.4). The key is kept unchanged.
 5. Keys `type`, `room`, `age` and `shopping_item_id` are reserved for the traveler envelope and never rendered.
+6. (2026-11-21, from the staging check) Keys are matched case-insensitively (staging sends `Nationality`), `data_type: "str"` reads as text, and boolean or empty `importance` values are tolerated. A list with more than 40 fields in a scope, or with a mandatory field that cannot be read, is refused as a contract failure rather than shown incomplete.
 
 ### Error mapping
 
@@ -489,7 +491,7 @@ New files (invented data, `<endpoint>.<case>.json`):
 
 | File | Serves |
 |---|---|
-| `shopping-cart.held.json` | cart, price unchanged, `expire_at` relative marker resolved by the fixture client to `now + 30 min` |
+| `shopping-cart.held.json` | cart, price unchanged, `expire_at` relative marker resolved by the fixture client to `now + 20 min`, written with microseconds and a numeric offset as staging sends it (amended 2026-11-21 from 30 min) |
 | `shopping-cart.price-changed.json` | cart with `price_changed: true`, `old_amount` and a higher `total_amount` |
 | `options.travelers.json` | `title`, `first_name`, `last_name` mandatory for hotels; `nationality` optional; one unknown key `loyalty_ref` with `data_type: "riddle"` (exercises R06.3.4) |
 | `options.booking-contacts.json` | `title`, `first_name`, `last_name`, `email`, `phone`, `country_code`, `address`, `city`, `postcode` (the staging mandatory set) |
@@ -514,6 +516,8 @@ Scenario selection is stateless and deterministic. `rooms.trials.json` holds one
 | `nd-fixture-offer-rejected` | contact 422 on `postcode` |
 | `nd-fixture-offer-cart-fails` | cart 502 |
 | `nd-fixture-offer-gone` | cart 404 on the first later call (cart gone) |
+
+Fixture offer rooms number their `idx` from 1, as staging does (2026-11-21). The trials place is named "The Trial Rooms", so typing "trials" at the search door finds it.
 
 Existing fixture searches and hotels are unchanged, so brief 04 and 05 fixtures and snapshots keep their content; only the new destination returns the trials hotel. Each new fixture passes the same schema as live data (`api-contract.md`).
 
@@ -546,7 +550,7 @@ export function heldUntil(expiresAt: string, locale?: string): string;   // "Hel
 export function msUntil(expiresAt: string, now: number): number;
 ```
 
-`routeForState`: `held`, `travelers_saved`, `contact_saved` -> `ledger`; `ready_for_payment` -> `payment`; `price_changed` -> `price`; `expired`, `failed` -> `lapse`; `created` and `prebooked` (never resting) -> `ledger`; phase 2 states -> `payment` (phase 2 replaces this). The hook keeps the view in React state only (R06.4.8), sets a timer to `expiresAt` that flips `status` to `lapse` and calls `refresh`, and treats a 404 as `not_found`.
+`routeForState`: `held`, `travelers_saved`, `contact_saved` -> `ledger`; `ready_for_payment` -> `payment`; `price_changed` -> `price`; `expired`, `failed` -> `lapse`; `created` and `prebooked` (never resting) -> `ledger`; phase 2 states -> `payment` (phase 2 replaces this; until then the payment route shows such a stay the plain failure page with a fresh read, never a Pay control, 2026-11-21). The hook keeps the view in React state only (R06.4.8), sets a timer to `expiresAt` that flips `status` to `lapse` and calls `refresh`, and treats a 404 as `not_found`.
 
 ### StayGate (`src/components/stay/stay-gate.tsx`)
 
@@ -574,6 +578,7 @@ The sheet: `background: var(--nd-parchment)`, `color: var(--nd-ink)`, `box-shado
 Sections, each a `FieldSet` with a `FieldLegend`:
 
 - Travelers: one `FieldSet` per room, legend "Room N - <room name>" (R06.4.1) in the mock's `.d-k` style: `var(--nd-weight-bold) var(--nd-text-1)/var(--nd-leading-snug) var(--nd-font-display)`, `--nd-tracking-caps`, uppercase, `--nd-ink`, with `border-bottom: 1px solid var(--nd-brass-dim)` and `padding-bottom: var(--nd-space-2)`. Inside, one `TravelerBlock` per adult and child, in search order: subheading "Lead guest" (first adult of room 1), "Adult 2", "Child 1, age 7" in `--nd-font-display` `--nd-weight-semibold` `--nd-text-2`. Child age is a read-only line ("Age 7, as searched"), not an input.
+- Fields inside a block are laid in writing order (title, names, birth date, country, contact, address) whatever order the partner sends (2026-11-21).
 - Fields inside a block: a grid of `repeat(auto-fit, minmax(14rem, 1fr))`, gap `var(--nd-space-4) var(--nd-space-5)`. Given and family name sit side by side when there is room.
 - Contact: `FieldSet` legend "Booking contact" with the plain line "Where the booking provider writes to you". The email field has the R06.4.7 notice as its `FieldDescription`: "Your booking confirmation will be sent to this address by the booking provider". The section is disabled (each control `disabled`, legend note "Save the guests first") until the travelers section is saved.
 - Actions, at the foot of the sheet, in the mock's `.s-go` row (`display: flex; flex-wrap: wrap; gap: var(--nd-space-2)`, each Button `flex: 1 1 9rem; min-height: var(--nd-target-min)`): "Save guests" (plain), "Save contact" (plain), and "Continue to payment" (primary, R06.6.6). Each async Button returns its Promise from `onClick` (agent-legible rule).
@@ -620,7 +625,9 @@ Choose another room (R06.7.5): navigate to the hotel page built by `hotelUrl(vie
 
 ### Payment page (not in the mock; designed in its language)
 
-The page is the bill of passage: the same dark ground and two-column grid as the ledger (left the summary sheet, right the pay column), one column on narrow screens with the pay column last and its Button in a sticky `.d-foot` bar.
+The page is the bill of passage: the same dark ground and two-column grid as the ledger (left the summary sheet, right the pay column), one column on narrow screens with the pay column last and its Button in a sticky `.d-foot` bar (the page keeps a fixed 256 px scroll clearance for that bar, 2026-11-21). The lamp glow behind the page and the thin red margin line on the sheet (as on the ledger, Dusk and Witching Hour only) are kept; they were briefly cut for a mis-applied CSS budget and restored in the closing merge.
+
+The route renders the page inside `StayGate` with `expect="payment"` (the interim gate is gone). Only `ready_for_payment`, or a `price_changed` that resumes to it, gets the page; any other state the gate sends here (the phase 2 states) gets the plain failure page with "Try again", never a Pay control.
 
 Heading plate: `CostumeHeading` "Pay the ferryman" with plain "Payment".
 
@@ -628,16 +635,16 @@ Left, the parchment summary sheet (R06.8.1), sections separated by `border-top: 
 
 1. "Your stay": hotel name (`--nd-font-display` `--nd-text-5`), dates and night count ("12 Dec 2026 to 14 Dec 2026, 2 nights"), rooms and guests ("1 room, 2 adults"), and per room "Room 1: <room name>, <board>".
 2. "Total": the `.d-tot` row, label "Total charged now" and the total in `--nd-font-display` `--nd-weight-bold` `--nd-text-7`, tabular, `--nd-ink` (the mock's `#ff6a58` on wood has no token and fails on parchment). Under it the average per night as a secondary line.
-3. `ClosetBreakdown` from `src/components/closet-breakdown.tsx` (brief 05) with `breakdown = {...breakDown(view.offer, null, view.search.nights), dueAtHotel: view.dueAtHotel ?? [], dueAtHotelEmpty: view.dueAtHotel !== null && view.dueAtHotel.length === 0, dueAtHotelUnavailable: view.dueAtHotel === null}` and its own `open` state, closed by default; "Skeletons in the closet" with "Taxes and fees". When `dueAtHotel` is `null` the closet reads "Hotel fees could not be loaded. Ask the hotel before you travel." and not "None reported", which would claim data we do not have; `PriceBreakdown.dueAtHotelUnavailable` and that line are owned by the 05 spec (05 Requirement 4.12).
+3. `ClosetBreakdown` from `src/components/closet-breakdown.tsx` (brief 05) with `breakdown = {...breakDown(view.offer, null, view.search.nights), dueAtHotel: view.dueAtHotel ?? [], dueAtHotelEmpty: view.dueAtHotel !== null && view.dueAtHotel.length === 0, dueAtHotelUnavailable: view.dueAtHotel === null}` and its own `open` state, open on arrival and closable by the guest (amended 2026-11-21, owner decision: the full breakdown is on the page); "Skeletons in the closet" with "Taxes and fees". When `dueAtHotel` is `null` the closet reads "Hotel fees could not be loaded. Ask the hotel before you travel." and not "None reported", which would claim data we do not have; `PriceBreakdown.dueAtHotelUnavailable` and that line are owned by the 05 spec (05 Requirement 4.12).
 4. `CurseClause` from `src/components/curse-clause.tsx` (brief 05) with `steps = toTimeline(view.offer)` and `headingLevel={2}`.
-5. "Guests": "Lead guest: <given name> <family name>" and "Contact email: <email>" (R06.8.1), typeset in `--nd-font-mono` as ledger entries.
+5. "Guests": "Lead guest: <given name> <family name>" and "Contact email: <email>" (R06.8.1), typeset in `--nd-font-mono` as ledger entries. The email is `view.contactEmail`, resolved on the Worker; the page never guesses which contact value is the address (2026-11-21).
 6. "Change guest details" (`change-details.tsx`, R06.8.7): a disclosure styled as the mock's `.d-clo` underlined text button, which opens the line "Guest details are locked once the price has been checked. To change them, start again with this hotel; this hold will lapse on its own." and a plain Button "Start again with this hotel" that navigates to `hotelUrl(view)`.
 
 Right, the pay column, in the `.d-sel` panel style on the dark ground:
 
 - The hold badge (R06.8.2), the same fob as the summary.
 - The judge notice area (R06.8.6): `judge-notice.ts` exports `JUDGE_NOTICE: string` (empty in phase 1). When non-empty it renders as a `.d-notice` parchment slip (`--nd-parchment`, `--nd-ink`, `--nd-shadow-3`, padding `var(--nd-space-3)`) above the Button; when empty, nothing is rendered and no space is reserved.
-- `PayButton` (R06.8.3, R06.8.4): the `Button` wrapper, `variant="primary"` (the mock's `.d-book`: `--nd-blood` ground, light text, `--nd-radius-1`, `var(--nd-weight-semibold) 1.0625rem/1 var(--nd-font-ui)`; 17px has no token, so `--nd-text-3` is used), full width of the column, `min-height: 48px` via `calc(var(--nd-target-min) + var(--nd-space-1))`. Visible text "Pay the ferryman". `aria-label="Pay <formatMoney(total)> and book"`. `data-agent-confirm="Charges the card and books the room"`. While the provider is unavailable: `aria-disabled="true"` (not `disabled`, so it stays focusable and announced), `opacity: var(--nd-opacity-struck)`, `cursor: default`, `onClick` does nothing, and the note "Card payment opens in the next release" sits under it in `--nd-font-ui` `--nd-text-2` `--nd-bone-dim`, linked with `aria-describedby`.
+- `PayButton` (R06.8.3, R06.8.4): the `Button` wrapper, `variant="primary"` (the mock's `.d-book`: `--nd-blood` ground, light text, `--nd-radius-1`, `var(--nd-weight-semibold) 1.0625rem/1 var(--nd-font-ui)`; 17px has no token, so `--nd-text-3` is used), full width of the column, `min-height: 48px` via `calc(var(--nd-target-min) + var(--nd-space-1))`. Visible text "Pay the ferryman". `aria-label="Pay the ferryman, pay <formatMoney(total)> and book"` (amended 2026-11-21: WCAG 2.5.3, the accessible name starts with the visible words). `data-agent-confirm="Charges the card and books the room"`. While the provider is unavailable: `aria-disabled="true"` (not `disabled`, so it stays focusable and announced), `opacity: var(--nd-opacity-struck)`, `cursor: default`, `onClick` does nothing, and the note "Card payment opens in the next release" sits under it in `--nd-font-ui` `--nd-text-2` `--nd-bone-dim`, linked with `aria-describedby`.
 
 Payment provider (`payment-provider.ts`, `noop-payment-provider.ts`, R06.8.5):
 
@@ -794,3 +801,41 @@ Every value above is a token from `src/theme/tokens.css`, or a `calc()` of token
 - The hold lifetime, the hotel prebook total and prebook repeat safety (requirements, Open questions). Child field rules, accepted `title` values, 24 hour guest detail retention and the 3 open stays limit without an hourly cap: decided by coordinator 2026-11-20, owner may revise.
 - Whether the payment page should show a Lights On variant of the plate and margin rule beyond what is listed here: decided as above unless the owner says otherwise.
 - `scripts/contract-live.mjs` is not extended to shopping calls, because a cart call places a real supplier hold. A manual staging check of one cart, options and prebook is a task instead.
+
+## Implementation notes (2026-11-21)
+
+Spec 06 is built and merged on main (lane 0 `412bdfb`, lane A `6b0850c`, lane B `c1adcda`, lane C `0c1f8b5`, hardening `9c4de2d`, closing `ad35880`). What the build changed against the text above, each also edited in place where it applies:
+
+Contracts and backend:
+
+- Stay ids are lowercase UUID v4 only (`STAY_ID_PATTERN`); anything else is 404 with no Durable Object touched.
+- The RPC command carries the request's `correlationId`, so transition logs join the call log.
+- `SaveTravelersRequest` allows up to 40 travelers (the search limits' rooms x (adults + children)), not 36. `CreateStayRequest.offerId` allows up to 4096 characters (partner offer ids are opaque).
+- The registry is named from the session digest. The provisional slot lasts 10 minutes, not 60 seconds, then `setExpiry` sets the real hold expiry. A slot is freed only on a definite refusal; a failed hold whose outcome is unknown keeps its slot for up to 24 hours, because a supplier hold may exist.
+- No separate per-hour cap on stays created: `RL_GENERAL` and the 3 open stays limit only.
+- The session-bound `searchId` now carries a MAC over the search's dates, party and currency (`worker/lib/search-binding.ts`, new property P06.20). `POST /api/stays` with a `search` that does not repeat them answers 410 `search_expired`. The rooms route accepts a bound search id up to 512 characters (was 128), in the schema and the OpenAPI document.
+- Create refuses, before any hold, an offer whose rooms cannot seat the party (409 `offer_unavailable`) or whose free-cancellation window has closed (400 `invalid_request`, as a non-refundable offer).
+- The prebook total is read only when there are no error items; a total in another currency is refused. A save whose outcome is unknown (timeout or 5xx) disables replay for that section and blocks prebook until the section is saved again, because the partner gives no ordering guarantee.
+- Field lists with more than 40 fields in a scope, or a mandatory field that cannot be read, are refused. Title options are only the values the partner lists, read from the first of `options`, `values`, `allowed_values`, `choices`, `enum` (the portal documents none); the fallback is Mr, Ms, Mrs, Dr (Mx removed).
+- `StayView.contactEmail` is resolved on the Worker: the contact field typed `email` first, else a field keyed as email; the schema checks it is one of the saved contact values.
+- Property tests: P06.7 generates at most 4 rooms; P06.19 runs on fast-check's scheduler with a 60 s timeout.
+
+Staging check (task 5.12, run once by hand on the hardening branch, 2026-11-21): `expire_at` is present with microseconds and is about 20 minutes after the cart; option entries carry `type`, `data_type: "str"`, boolean or empty `importance` and a capitalised `Nationality`; the contact phone is optional; offer room `idx` starts at 1; the hotel prebook response has no total (R06.10.10 applies); the title list has 5 values. The normalizers handle each of these and the fixtures now mirror them (20 minute expiry, rooms from 1).
+
+Frontend:
+
+- The ledger lays fields in writing order (title, names, birth date, country, contact, address) whatever the partner's order.
+- The payment route is the page inside `StayGate` with `expect="payment"`; the interim gate is removed. Phase 2 states show the plain failure page, never a Pay control.
+- The payment breakdown (`ClosetBreakdown`) starts open, by owner decision ("full breakdown on the page"), and can be closed.
+- The Pay control's accessible name is "Pay the ferryman, pay <total> and book" (coordinator decision on WCAG 2.5.3: costume controls are named by their visible words first, then the plain meaning, which axe's label-content-name-mismatch rule requires). Its note reads "The ferryman takes no fares yet. Card payment opens in the next release. Nothing is charged and nothing is booked."
+- The lamp glow behind the payment page and the thin red margin line on its sheet are restored. They had been cut only because the CSS budget was applied to all CSS; `scripts/check-bundle-size.mjs` now holds the 20 KB budget to the initial CSS and guards each lazy CSS chunk separately at the same size.
+- The phone bar on the payment page uses a fixed 256 px scroll clearance.
+- End-to-end: `e2e/stay-flow.spec.ts` (payment page and the whole flow), `e2e/ledger-scenarios.spec.ts` (every trials scenario on the ledger, axe at each level and size) and the shared helpers in `e2e/stay-support.ts`.
+- Token gaps recorded in `docs/handoff/token-requests.md`: 15px row text, 17px button text, `--hot`, fob colours, warning surface, the 3px rule width and the nail size.
+
+## Open for owner
+
+- The partner's real key for the title option list, and the 5 title values staging lists (confirm before go-live).
+- 24 hour guest detail retention, 3 open stays per session, and child travelers getting the adult field list: coordinator defaults, owner may revise.
+- A failed hold with an unknown outcome keeps its registry slot for up to 24 hours, so a guest can be held at fewer than 3 new stays after partner timeouts.
+- Pay stays inactive until the WowPay or Stripe decision (phase 2).

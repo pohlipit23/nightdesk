@@ -79,14 +79,14 @@ Reconciliation: the hold lifetime for R06.1.6 is read from the cart response (R0
 #### Acceptance Criteria
 
 1. WHEN `POST /api/stays` receives `{propertyId, searchId, offerId, search}` THE SYSTEM SHALL re-fetch the offers for that search and property on the server and take price, refundability and cancellation terms from that response, not from the browser. [R06.2.1]
-2. IF the offer is absent THEN THE SYSTEM SHALL respond 409 `offer_unavailable`; IF the search has expired THEN 410 `search_expired`; IF the offer is not refundable THEN 400 `invalid_request`. [R06.2.2]
+2. IF the offer is absent THEN THE SYSTEM SHALL respond 409 `offer_unavailable`; IF the search has expired THEN 410 `search_expired`; IF the offer is not refundable THEN 400 `invalid_request`. [R06.2.2] (amended 2026-11-21: an offer whose rooms cannot seat the searched party also answers 409 `offer_unavailable`, an offer whose free-cancellation window has closed also answers 400 `invalid_request`, and a `search` that does not repeat the dates, party and currency bound into the `searchId` answers 410 `search_expired`, all before any hold)
 3. WHEN the offer is valid THE SYSTEM SHALL call `POST /shopping/{property_id}` with `{vertical: "hotel", searchId, meta: {offer_id}}`, store the returned `shoppingId` in the stay, move to `held` and respond 201 with the `StayView`. [R06.2.3]
 4. THE SYSTEM SHALL send the stored `shoppingId` as `X-Shopping-Id` on every later partner call for that stay and SHALL NOT send it to the browser. [R06.2.4]
 5. IF the cart response reports a changed price (`price_changed` flag, or a total different from the offer total) THEN THE SYSTEM SHALL record the old and new totals and enter `price_changed`. [R06.2.5]
 6. IF a session already has 3 stays that are not `expired` or `failed` THEN THE SYSTEM SHALL respond 429 with code `too_many_stays` and create no hold. [R06.2.6]
 7. IF the cart call fails or times out (20 seconds) THEN THE SYSTEM SHALL mark the stay `failed` and respond with the mapped error; it SHALL NOT retry the call. [R06.2.7]
 
-Reconciliation: `searchId` arrives in the session-bound form issued by partner-proxy and is unbound with the Session_Id before any partner call; a value that does not unbind answers 410 `search_expired`. A stay counts as open for R06.2.6 until its hold expiry time passes or it enters `expired` or `failed`. A stay created and then failed under R06.2.7 is not open.
+Reconciliation: `searchId` arrives in the session-bound form issued by partner-proxy and is unbound with the Session_Id before any partner call; a value that does not unbind answers 410 `search_expired`. A stay counts as open for R06.2.6 until its hold expiry time passes or it enters `expired` or `failed`. A stay created and then failed under R06.2.7 is not open when the partner definitely refused the hold; when the outcome is unknown (timeout, network, 5xx) a supplier hold may exist, so its slot stays counted for up to 24 hours (amended 2026-11-21). A reservation whose create has not reported back counts for 10 minutes.
 
 ### Requirement 3: Read the stay and its fields
 
@@ -100,7 +100,7 @@ Reconciliation: `searchId` arrives in the session-bound form issued by partner-p
 4. THE SYSTEM SHALL map unknown partner field types to a text field and keep the partner key unchanged. [R06.3.4]
 5. WHEN the SPA opens `/ledger/:stayId` or `/payment/:stayId` THE SYSTEM SHALL route by state: ledger for `held`, `travelers_saved`, `contact_saved`; payment page for `ready_for_payment`; the price dialog for `price_changed`; a lapse page for `expired` and `failed`. [R06.3.5]
 
-Reconciliation: the portal rule for R06.3.3 is that a field is required when it is enabled and its hotel condition (`product_condition.products.hotel`) is enabled with `importance: "mandatory"`, falling back to the field's own `importance` when no hotel condition is given. Fields that are not enabled are dropped. Because the partner sends no label text, the label comes from a fixed table of known keys, then `translation_label`, then the key in words (R06.10.5). `GET /api/stays/:id/fields` is allowed in `held`, `travelers_saved`, `contact_saved` and `price_changed`.
+Reconciliation: the portal rule for R06.3.3 is that a field is required when it is enabled and its hotel condition (`product_condition.products.hotel`) is enabled with `importance: "mandatory"`, falling back to the field's own `importance` when no hotel condition is given. Fields that are not enabled are dropped. Because the partner sends no label text, the label comes from a fixed table of known keys, then `translation_label`, then the key in words (R06.10.5). `GET /api/stays/:id/fields` is allowed in `held`, `travelers_saved`, `contact_saved` and `price_changed`. For R06.3.5 (2026-11-21), the payment route shows a stay in a phase 2 state the plain failure page with "Try again", never a Pay control, until phase 2 gives those states their own pages. Title options are only the values the partner lists; with none listed the fallback is Mr, Ms, Mrs, Dr.
 
 ### Requirement 4: The guest ledger
 
@@ -171,15 +171,15 @@ Reconciliation: `POST /api/stays/:id/acknowledge-price` is in the master plan's 
 
 #### Acceptance Criteria
 
-1. WHEN `/payment/:stayId` opens for a stay in `ready_for_payment` THE SYSTEM SHALL show: hotel name, dates and night count, rooms and guests, room name and board per room, the total, the `ClosetBreakdown`, the `CurseClause`, the lead guest name and the contact email. [R06.8.1]
+1. WHEN `/payment/:stayId` opens for a stay in `ready_for_payment` THE SYSTEM SHALL show: hotel name, dates and night count, rooms and guests, room name and board per room, the total, the `ClosetBreakdown`, the `CurseClause`, the lead guest name and the contact email. [R06.8.1] (amended 2026-11-21: the `ClosetBreakdown` starts open and can be closed, owner decision "full breakdown on the page"; the contact email is `StayView.contactEmail`, resolved by the Worker from the contact field typed email, else keyed as email, and always one of the saved contact values)
 2. THE SYSTEM SHALL show the hold expiry as a clock time ("Held until 21:40") and switch to the lapse page when it passes. [R06.8.2]
-3. THE SYSTEM SHALL render a Button with the visible text "Pay the ferryman", the accessible name "Pay <total> and book", and the attribute `data-agent-confirm="Charges the card and books the room"`. [R06.8.3]
+3. THE SYSTEM SHALL render a Button with the visible text "Pay the ferryman", the accessible name "Pay the ferryman, pay <total> and book", and the attribute `data-agent-confirm="Charges the card and books the room"`. [R06.8.3] (amended 2026-11-21: coordinator decision on WCAG 2.5.3, a costume control's accessible name starts with its visible words, then the plain meaning; the brief's name was "Pay <total> and book")
 4. WHILE the active `PaymentProvider` reports `isAvailable() = false` THE SYSTEM SHALL render that Button with `aria-disabled="true"` and the visible note "Card payment opens in the next release", and pressing it SHALL do nothing else. [R06.8.4]
 5. THE SYSTEM SHALL ship a `NoopPaymentProvider` whose `isAvailable()` returns false, selected through one factory function, so phase 2 can add a provider without touching the page. [R06.8.5]
 6. THE SYSTEM SHALL show a notice area above the Button for the phase 2 judge text (test card, staging notice), rendered from a single constant. [R06.8.6]
 7. THE SYSTEM SHALL provide "Change guest details" as a link that explains details are locked after the price check and offers "Start again with this hotel". [R06.8.7]
 
-Reconciliation: in phase 1 the judge-notice constant is an empty string and the notice area renders nothing visible when it is empty. "Start again with this hotel" navigates to the hotel page with the stay's search parameters, as in R06.7.5; the current stay is left to expire. The total in the accessible name is formatted with `Intl.NumberFormat` in the stay currency, for example "Pay EUR 188 and book" (the exact output of the shared `formatMoney`).
+Reconciliation: in phase 1 the judge-notice constant is an empty string and the notice area renders nothing visible when it is empty. "Start again with this hotel" navigates to the hotel page with the stay's search parameters, as in R06.7.5; the current stay is left to expire. The total in the accessible name is formatted with `Intl.NumberFormat` in the stay currency, for example "Pay the ferryman, pay EUR 188 and book" (the exact output of the shared `formatMoney`). The R06.8.4 note is the sentence "Card payment opens in the next release" inside the fuller line "The ferryman takes no fares yet. Card payment opens in the next release. Nothing is charged and nothing is booked." The page is rendered inside the stay gate with `expect="payment"` (the interim gate was removed, 2026-11-21).
 
 ### Requirement 9: Lapse and privacy
 
@@ -239,11 +239,12 @@ Kept verbatim from the brief:
 
 ## Open questions
 
-- Hold lifetime: the portal gives `shopping.expire_at` but no number. R06.10.2 uses it with a 30 minute fallback. Confirm against staging.
-- Hotel prebook total: not documented for hotels (R06.10.10). Confirm against staging; if staging returns `total_amount`, P06.5 is exercised by real price changes at prebook.
+- Hold lifetime: the portal gives `shopping.expire_at` but no number. R06.10.2 uses it with a 30 minute fallback. Staging check 2026-11-21: `expire_at` is present, written with microseconds, about 20 minutes after the cart. Closed.
+- Hotel prebook total: not documented for hotels (R06.10.10). Staging check 2026-11-21: staging returns no total, so R06.10.10 applies and prebook raises no price change on staging. Closed.
 - Whether prebook is safe to repeat: not documented for hotels. The design never repeats it automatically; the guest's "Try again" after a timeout is the only repeat.
 - Child traveler fields (`product_condition.travelers`): child travelers get the same fields as adults; the design applies the travelers list to every traveler, with no child-only exemptions. Decided by coordinator 2026-11-20, owner may revise.
-- `title` values (no option list on the portal): the fixed list Mr, Ms, Mrs, Mx, Dr, and the partner may reject; the staging check of task 5 records what it accepts. Decided by coordinator 2026-11-20, owner may revise.
+- `title` values (no option list on the portal): the fixed list Mr, Ms, Mrs, Mx, Dr, and the partner may reject; the staging check of task 5 records what it accepts. Decided by coordinator 2026-11-20, owner may revise. Updated 2026-11-21: staging lists 5 values, so the ledger offers only the partner-listed values (fallback Mr, Ms, Mrs, Dr; Mx removed). Open for owner: the partner's real key for the list and the 5 staging values.
+- Failed hold with unknown outcome (added 2026-11-21): its registry slot stays counted for up to 24 hours. Coordinator default, owner may revise.
 - Guest detail retention: traveler and contact data are kept in the stay's Durable Object for at most 24 hours from creation, then the record is deleted (R06.1.7, R06.11.3). Decided by coordinator 2026-11-20, owner may revise.
 - Open stays and creation cap: at most 3 open stays per session (R06.2.6); no separate per-hour cap on stays created per session beyond `RL_GENERAL`, although security steering asks for one. Decided by coordinator 2026-11-20, owner may revise.
 - WowPay design document, webhook ownership and sandbox test card (plan section 9), needed before a real `PaymentProvider`.
