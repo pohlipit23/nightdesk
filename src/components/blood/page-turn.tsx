@@ -95,17 +95,20 @@ export function createPageTurnStore(clock: PageTurnClock = browserClock): PageTu
 export const pageTurns = createPageTurnStore();
 
 export interface PageTurn {
-  /** Runs `go` now and plays the cover where it applies. Returns what `go` returns. */
-  turn<T>(go: () => T): T;
+  /**
+   * Runs `go` now and plays the cover where it applies. Returns what `go` returns. `worthIt` may say, from the
+   * result, that nothing happened (a hand-off that was not followed), and then there is no cover.
+   */
+  turn<T>(go: () => T, worthIt?: (result: T) => boolean): T;
 }
 
 export function usePageTurn(store: PageTurnStore = pageTurns): PageTurn {
   const { presentation, motion } = useFrightView();
   const covers = presentation === "full" && motion === "full";
   const turn = useCallback(
-    <T,>(go: () => T): T => {
+    <T,>(go: () => T, worthIt?: (result: T) => boolean): T => {
       const result = go();
-      if (covers) store.start();
+      if (covers && (worthIt === undefined || worthIt(result))) store.start();
       return result;
     },
     [covers, store],

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { usePageTurn } from "../../components/blood/page-turn";
 import ClosetBreakdown from "../../components/closet-breakdown";
 import CurseClause from "../../components/curse-clause";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
@@ -73,6 +74,7 @@ const systemNow = () => Date.now();
 export default function PaymentPage({ view, blocked = false, lockNoteId, provider: given, now = systemNow, judgeNotice = JUDGE_NOTICE, handoff = followPaymentStart }: PaymentPageProps) {
   useRouteAnnouncer(copy.pageName);
   const { presentation } = useFrightView();
+  const { turn } = usePageTurn();
   // Read once: phase 2 swaps the provider in the factory, never here.
   const [provider] = useState(() => given ?? getPaymentProvider());
   // Owner decision (over design.md's "closed by default"): the page is the last look before paying, so the full
@@ -109,7 +111,8 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
     try {
       const start = await provider.begin(pressed);
       if (!mayPay(pressed)) return;
-      if (!handoff(start)) setPayFailed(true);
+      // Hands on the glass cover the step to the provider and back to the confirmation (R07.9.6); no cover if nothing was followed.
+      if (!turn(() => handoff(start), (followed) => followed)) setPayFailed(true);
     } catch {
       if (shown.current !== null) setPayFailed(true);
     }
