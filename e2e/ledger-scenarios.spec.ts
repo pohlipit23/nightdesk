@@ -203,6 +203,8 @@ test.describe("Ledger scenarios", () => {
     await fillLead(page);
     const sign = continueButton(page);
     await expect(sign).toHaveAccessibleDescription("Hold to sign, or press Enter or Space");
+    // The real pointer needs the button on screen.
+    await sign.scrollIntoViewIfNeeded();
     const box = await sign.boundingBox();
     if (box === null) throw new Error("the sign button has no box");
     const x = box.x + box.width / 2;
