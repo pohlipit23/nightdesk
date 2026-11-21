@@ -22,6 +22,7 @@ import {
   DOORS_BEHIND,
   EYE_MAX,
   EYE_MIN,
+  CREEP_STEP,
   FIGURE_NEAREST,
   KNOB_SIZE,
   KNOB_X_LEFT,
@@ -568,8 +569,11 @@ describe("Hall", () => {
     const { root } = renderHall({ hotels: hotels(12) });
     const dip = () => root.querySelector('[data-part="dip"]') as HTMLElement;
     const figure = () => Number((root.querySelector('[data-part="figure"]') as HTMLElement).style.getPropertyValue("--figure"));
-    // From the Witching Hour start, five steps bring the figure to FIGURE_NEAREST ahead of the first door.
-    for (let step = 0; step < 5; step++) {
+    // From the Witching Hour start, as many steps as it takes bring the figure to FIGURE_NEAREST ahead of the
+    // first door (at least one, so the creep shows at the first door).
+    const steps = Math.ceil((figure() - FIGURE_NEAREST) / CREEP_STEP - 1e-9);
+    expect(steps).toBeGreaterThanOrEqual(1);
+    for (let step = 0; step < steps; step++) {
       // The interval keeps its beat: a dip every 4.5 s, lasting two walk durations.
       act(() => vi.advanceTimersByTime(step === 0 ? 4500 : 2500));
       expect(dip()).toHaveAttribute("data-dip");

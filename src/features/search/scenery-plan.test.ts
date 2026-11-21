@@ -103,7 +103,7 @@ describe("figureDepth", () => {
       const witching = at(CREEP_HEAD_START);
       expect(witching).toBeLessThan(at(0));
       expect(at(CREEP_HEAD_START + 1)).toBeLessThan(witching);
-      expect(at(CREEP_HEAD_START + 1)).toBeCloseTo(witching - CREEP_STEP, 9);
+      expect(at(CREEP_HEAD_START + 1)).toBeCloseTo(Math.max(witching - CREEP_STEP, FIGURE_NEAREST), 9);
       expect(at(1000)).toBe(FIGURE_NEAREST);
     }
   });

@@ -630,12 +630,25 @@
 [data-slot="hall"] [data-part="figure-eyes"] {
   fill: var(--nd-bone);
   opacity: var(--figure-eyes);
+  filter: drop-shadow(0 0 var(--nd-space-3) var(--nd-bone));
+}
+
+/* At Witching Hour the fog behind the figure is lit from beyond, a cold pale haze, so its dark shape stands
+   out at the end of the hall instead of melting into it (second owner UAT pass, 2026-11-21). Static: it
+   changes only with the dial, which is the guest's own action, and covers only the end of the hall. */
+[data-slot="hall"] [data-scenery="changing"] [data-part="fog"] {
+  background: radial-gradient(
+    ellipse 34% 52% at 50% 58%,
+    color-mix(in srgb, var(--nd-bone) 34%, var(--nd-ground-raised)) 0,
+    color-mix(in srgb, var(--nd-bone) 14%, var(--nd-ground-raised)) 45%,
+    var(--nd-ground) 100%
+  );
 }
 
 /* A soft glint round each eye, so two points of light read down the hall (amended 2026-11-21, owner UAT). */
 [data-slot="hall"] [data-part="figure-glint"] {
   fill: var(--nd-bone);
-  opacity: calc(var(--figure-eyes) * 0.3);
+  opacity: calc(var(--figure-eyes) * 0.5);
 }
 
 /* ---- Witching Hour: the lamp that dies (amended 2026-11-21, owner UAT) ---- */
@@ -650,7 +663,8 @@
   inset-block-start: var(--hall-lamp-y);
   inline-size: var(--hall-lamp-w);
   block-size: calc(var(--hall-lamp-cord) * 2 + var(--nd-space-5));
-  transform: translateZ(calc(var(--lamp-at) * var(--hall-seg) * -1));
+  /* Hung off to one side, so its glow never sits over the figure's face. */
+  transform: translate3d(calc(var(--hall-hw) * -0.45), 0, calc(var(--lamp-at) * var(--hall-seg) * -1));
   pointer-events: none;
   background: linear-gradient(var(--nd-ground), var(--nd-ground)) 50% 0 / var(--nd-focus-width) calc(var(--hall-lamp-cord) * 2) no-repeat;
 }

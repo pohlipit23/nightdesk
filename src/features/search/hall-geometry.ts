@@ -112,7 +112,7 @@ export const CREEP_STEP = 0.55;
  * and creeping never brings it nearer than FIGURE_NEAREST segments ahead of the current door. The doors beyond
  * it are not drawn, so it never stands in front of a drawn door (P04.18).
  */
-export const CREEP_HEAD_START = 6;
+export const CREEP_HEAD_START = 8;
 export const FIGURE_NEAREST = 3.6;
 /** The bare lamp that dies at Witching Hour hangs this many segments in front of the figure. */
 export const DYING_LAMP_BEFORE = 0.4;
@@ -203,11 +203,17 @@ export const SCONCE_Y = -150;
 /**
  * The figure's eyes (`.h-thing` circles and `--ey`). Amended 2026-11-21 (owner UAT): at 1.5 and 0.15 to 0.4
  * they could not be seen, so they are larger and lit from the first door, with a soft glint round each.
+ * Second UAT pass the same day: at 2.4 they still drew under a pixel at the figure's depth, so they are wider
+ * apart and larger again, and hall.css gives them a glow.
  */
-export const EYE_R = 2.4;
-export const EYE_GLINT_R = 6;
-export const EYE_MIN = 0.55;
-export const EYE_MAX = 0.9;
+export const EYE_R = 4.5;
+export const EYE_GLINT_R = 13;
+/** Eye centres in the figure's 80 by 515 viewBox: left and right x, and y. */
+export const EYE_LEFT_X = 33;
+export const EYE_RIGHT_X = 49;
+export const EYE_Y = 24;
+export const EYE_MIN = 0.8;
+export const EYE_MAX = 1;
 export const EYE_FADE = 6;
 
 /** Doors drawn ahead of and behind the current door (R04.11.16), and empty segments after the last door. */

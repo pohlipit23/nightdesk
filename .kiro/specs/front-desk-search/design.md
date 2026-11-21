@@ -636,14 +636,14 @@ All values are the mock's, in CSS pixels unless stated. `hallStyle()` returns th
 | `FOG_Z` | -6000 | `.h-fog` |
 | `FIGURE_W`, `FIGURE_H`, `FIGURE_TOP` | 80, 515, -215 | `.h-thing` |
 | `FIGURE_FAR`, `FIGURE_NEAR`, `FIGURE_CLEAR`, `CREEP_STEP` | 8.4, 1.6, 0.5, 0.55 (segments) | `FAR`, `NEAR`, `creep()` |
-| `CREEP_HEAD_START`, `FIGURE_NEAREST`, `DYING_LAMP_BEFORE` (amended 2026-11-21, owner UAT) | 6 (steps), 3.6, 0.4 (segments) | Witching Hour start, the creep's nearest point ahead of the current door, the dying lamp's place before the figure |
+| `CREEP_HEAD_START`, `FIGURE_NEAREST`, `DYING_LAMP_BEFORE` (amended 2026-11-21, owner UAT) | 8 (steps; was 6 before the second UAT pass), 3.6, 0.4 (segments) | Witching Hour start, the creep's nearest point ahead of the current door, the dying lamp's place before the figure |
 | `DARK_NEAR`, `DARK_STEP`, `DARK_LIT_MAX`, `DARK_UNLIT` | 0.14, 0.13, 0.76, 0.93 | `light()` `--dk` |
 | `TILT_Y_DEG`, `TILT_X_DEG` | 5, 3 | `pointermove` |
 | `CLAW_DOOR_1`, `CLAW_DOOR_6` | `{150, 270, 12}`, `{60, 250, -9}` (x, y, degrees on the leaf) | `.ha-claw` on doors 1 and 6 |
 | `SLUMP_W`, `SLUMP_H`, `SLUMP_X`, `SLUMP_Y`, `SLUMP_Z` | 170, 150, `6 - hw`, 152, -330 | `.ha-slump` in segment 5 |
 | `TALLY_WALL` | `{190, 150, -2}`, `{240, 120, 3}` | `.ha-tally` slots of `WALL` |
 | `SCONCE_X`, `SCONCE_Y` | 300, -150 (left wall of the mouth) | mouth lamp of segment -1, moved to the wall |
-| `EYE_R`, `EYE_GLINT_R`, `EYE_MIN`, `EYE_MAX`, `EYE_FADE` | 2.4, 6, 0.55, 0.9, 6 (amended 2026-11-21, owner UAT); were 1.5, none, 0.15, 0.4 | `.h-thing` eye circles and `--ey`; at the old values they could not be seen at UAT |
+| `EYE_R`, `EYE_GLINT_R`, `EYE_MIN`, `EYE_MAX`, `EYE_FADE` | 4.5, 13, 0.8, 1, 6 (second owner UAT pass, 2026-11-21; first pass 2.4, 6, 0.55, 0.9); were 1.5, none, 0.15, 0.4 | `.h-thing` eye circles (centres `EYE_LEFT_X` 33, `EYE_RIGHT_X` 49, `EYE_Y` 24) and `--ey`, with a bone glow; at the earlier values they could not be seen at UAT. At Witching Hour the fog behind the figure is a lit pale haze so its silhouette reads, and the dying lamp hangs off to one side so its glow never covers the face |
 | `DOORS_AHEAD`, `DOORS_BEHIND`, `TAIL_SEGMENTS` | 8, 1, 3 | R04.11.16; mock draws N + 3 segments |
 | `NARROW_BELOW` | 768 | R04.11.6 (CSS media queries use `48rem`) |
 

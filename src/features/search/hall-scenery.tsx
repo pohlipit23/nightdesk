@@ -9,7 +9,7 @@ import { useFrightView } from "../../theme/fright";
 import { mark } from "../../theme/tokens";
 import { CELL_H, tallyBox } from "../../components/raked-strokes";
 import { segmentDarkness } from "./doors";
-import { DOORS_AHEAD, DOORS_BEHIND, DYING_LAMP_BEFORE, EYE_GLINT_R, EYE_R, FEET_TILE_H, SEGMENT_DEPTH, TAIL_SEGMENTS, WALL_SLOTS } from "./hall-geometry";
+import { DOORS_AHEAD, DOORS_BEHIND, DYING_LAMP_BEFORE, EYE_GLINT_R, EYE_LEFT_X, EYE_R, EYE_RIGHT_X, EYE_Y, FEET_TILE_H, SEGMENT_DEPTH, TAIL_SEGMENTS, WALL_SLOTS } from "./hall-geometry";
 import type { WallItem } from "./hall-geometry";
 import { MOUTH, SLUMP_SEGMENT, eyeOpacity, sceneryFor } from "./scenery-plan";
 import type { HallLayout, SegmentScenery } from "./scenery-plan";
@@ -262,12 +262,12 @@ export function HallScenery({ doorCount, at, nights, searchKey, layout, children
           {scenery === "changing" && (
             <>
               <g data-part="figure-glint">
-                <circle cx="37" cy="23" r={EYE_GLINT_R} />
-                <circle cx="46" cy="24" r={EYE_GLINT_R} />
+                <circle cx={EYE_LEFT_X} cy={EYE_Y} r={EYE_GLINT_R} />
+                <circle cx={EYE_RIGHT_X} cy={EYE_Y} r={EYE_GLINT_R} />
               </g>
               <g data-part="figure-eyes">
-                <circle cx="37" cy="23" r={EYE_R} />
-                <circle cx="46" cy="24" r={EYE_R} />
+                <circle cx={EYE_LEFT_X} cy={EYE_Y} r={EYE_R} />
+                <circle cx={EYE_RIGHT_X} cy={EYE_Y} r={EYE_R} />
               </g>
             </>
           )}
