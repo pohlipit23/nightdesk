@@ -17,11 +17,18 @@ interface Props {
   headingLevel?: 1 | 2;
 }
 
-/** Each state's heading, also the page title when the state is the whole page. */
+/** Each state's heading. */
 export const API_ERROR_HEADINGS: Readonly<Record<Kind["kind"], string>> = {
   turnstile: "The night clerk needs to see your face",
   cold_key: "Your room key has gone cold",
   rate_limited: "The spirits are restless",
+};
+
+/** Each state's plain meaning: the page title when the state is the whole page (copy-voice.md, rule 1). */
+export const API_ERROR_TITLES: Readonly<Record<Kind["kind"], string>> = {
+  turnstile: "Verification failed",
+  cold_key: "Session expired",
+  rate_limited: "Too many requests",
 };
 
 function Heading({ level, id, kind }: { level: 1 | 2; id: string; kind: Kind["kind"] }) {

@@ -73,6 +73,11 @@
     padding-inline: var(--nd-space-3);
   }
 
+  /* At a larger text size the name wraps rather than running under Sound. */
+  [data-shell="header"] > [data-part="brand"] {
+    white-space: normal;
+  }
+
   /* Only at Lights On, or without sound: a third row, under the dial. */
   [data-shell="header"] [data-slot="sound-note"] {
     grid-area: auto;
@@ -178,7 +183,7 @@
 
 [data-slot="shell-notice"] [data-slot="costume-name"] {
   font: var(--nd-weight-bold) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-display);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 [data-slot="shell-notice"] [data-slot="costume-plain"],
@@ -208,7 +213,7 @@
 
 [data-slot="shell-notice"] [data-slot="api-error"] > :is(h1, h2) {
   font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* The h1 takes focus from script only (the page changed); it is not operable, so it shows no ring. */

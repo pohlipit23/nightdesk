@@ -1,7 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { classifyApiError } from "./api-error-kind";
 import type { ApiErrorKind } from "./api-error-kind";
-import { API_ERROR_HEADINGS, ApiErrorState } from "./api-error-state";
+import { API_ERROR_TITLES, ApiErrorState } from "./api-error-state";
 import { shellCopy } from "./shell-copy";
 import { useRouteAnnouncer } from "./use-route-announcer";
 import "./shell.css";
@@ -39,7 +39,7 @@ export function ErrorPage({ standalone = false }: { standalone?: boolean }) {
 
 /** An API error that took the whole page: a scene change, so its heading is the h1, takes focus and the title. */
 function BoundaryApiError({ kind, onRetry, standalone }: { kind: ApiErrorStateKind; onRetry: () => void; standalone: boolean }) {
-  useRouteAnnouncer(API_ERROR_HEADINGS[kind.kind]);
+  useRouteAnnouncer(API_ERROR_TITLES[kind.kind]);
   const Wrapper = standalone ? "main" : "div";
   return (
     <Wrapper data-slot="shell-scene" data-standalone={standalone ? "" : undefined}>
