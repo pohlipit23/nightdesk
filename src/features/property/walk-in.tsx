@@ -385,6 +385,15 @@ export function walkOut(
         () => undefined,
       );
       void Promise.all([pageDone, camera?.done]).then(leave, leave);
+      // Motion cut to nothing during the move (the dial to Lights On, or reduced motion): the stage's copy ends
+      // its move and settles `done`, but this animation would run on to its full length, the page inert and
+      // shrinking. It is cancelled and the step back taken at once.
+      void camera?.done.then(() => {
+        if (t > 0 && travel() === 0) {
+          out?.cancel();
+          leave();
+        }
+      });
     } catch {
       leave();
     }

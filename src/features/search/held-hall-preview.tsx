@@ -9,15 +9,17 @@ import { createPortal } from "react-dom";
 import { useFrightView } from "../../theme/fright";
 import { WALK_IN_MAX_MS } from "../property/walk-timing";
 import { Hall } from "./hall";
-import { HallCameraContext } from "./hall-camera";
-import type { CameraDirection } from "./hall-camera";
-import { peekHallBox } from "./hall-box";
+import { HallCameraContext, HallFrozenLayoutContext } from "./hall-camera";
+import type { CameraDirection, FrozenLayout } from "./hall-camera";
+import { hallBoxFits, peekHallBox } from "./hall-box";
 import { statusLine } from "./hotel-text";
 import type { HeldRun } from "./types";
 import "./hall-stage.css";
 
 export interface HeldHallPreviewProps {
   held: HeldRun;
+  /** The room's hotel: with the held run's key it names the entry whose remembered place the copy takes. */
+  propertyId: string;
   /** Nights of the stay, for the wall tallies (the hall draws them). */
   nights: number;
   direction: CameraDirection;
@@ -28,10 +30,14 @@ export interface HeldHallPreviewProps {
 const noop = () => undefined;
 const noopAsync = () => Promise.resolve();
 
-export default function HeldHallPreview({ held, nights, direction, onDone }: HeldHallPreviewProps) {
+export default function HeldHallPreview({ held, propertyId, nights, direction, onDone }: HeldHallPreviewProps) {
   const { motion } = useFrightView();
-  // Where the live hall stood when the door was opened; read once, as the copy mounts.
-  const box = useMemo(() => peekHallBox(), []);
+  // Where the live hall stood when this entry's door was opened; read once, as the copy mounts. A place measured in
+  // another window size is not where the hall is now: the copy then fills the window, as with no place at all.
+  const box = useMemo(() => {
+    const remembered = peekHallBox({ key: held.key, propertyId });
+    return remembered !== null && hallBoxFits(remembered) ? remembered : null;
+  }, [held.key, propertyId]);
   const ended = useRef(false);
   const done = useRef(onDone);
   useEffect(() => {
@@ -67,6 +73,8 @@ export default function HeldHallPreview({ held, nights, direction, onDone }: Hel
   const hotels = useMemo(() => held.run.hotels.slice(0, held.shown), [held]);
   const current = held.currentDoor;
   const hotel = hotels[current];
+  // The tilt and the track's lag are the live hall's at the start of the move in. On the way back the move ends
+  // where the restored hall begins (no tilt, a settled track), so the copy carries neither.
   const frame =
     box === null
       ? undefined
@@ -75,32 +83,41 @@ export default function HeldHallPreview({ held, nights, direction, onDone }: Hel
           "--box-left": `${box.left}px`,
           "--box-width": `${box.width}px`,
           "--box-height": `${box.height}px`,
-          "--hall-tilt-x": box.tiltX,
-          "--hall-tilt-y": box.tiltY,
+          ...(direction === "in"
+            ? { "--hall-tilt-x": box.tiltX, "--hall-tilt-y": box.tiltY, "--hall-track-lag": `${box.trackLag}px` }
+            : {}),
         } as CSSProperties);
+  // The way in lays the hall out as the live one stood (its waiting slots, its creep); the way back is drawn as
+  // the restored hall will be, from the held run.
+  const layout = useMemo<FrozenLayout | null>(
+    () => (box === null || direction !== "in" ? null : { waiting: box.waiting, creep: box.creep }),
+    [box, direction],
+  );
 
   if (typeof document === "undefined" || hotel === undefined) return null;
   return createPortal(
     <div ref={copy} data-slot="held-hall" data-direction={direction} data-boxed={box === null ? undefined : ""} aria-hidden="true" inert>
       <div data-part="frame" style={frame}>
         <HallCameraContext.Provider value={direction}>
-          <Hall
-            hotels={hotels}
-            lit={Math.min(held.run.lit, hotels.length)}
-            current={current}
-            status="stopped"
-            statusLine={statusLine(current, hotels.length, hotel)}
-            listFocused={false}
-            opened={current}
-            cut
-            progress={held.run.progress}
-            searchKey={held.key}
-            nights={nights}
-            canShowMore={false}
-            onShowMore={noopAsync}
-            onWalkTo={noop}
-            onOpen={noop}
-          />
+          <HallFrozenLayoutContext.Provider value={layout}>
+            <Hall
+              hotels={hotels}
+              lit={Math.min(held.run.lit, hotels.length)}
+              current={current}
+              status="stopped"
+              statusLine={statusLine(current, hotels.length, hotel)}
+              listFocused={false}
+              opened={current}
+              cut
+              progress={held.run.progress}
+              searchKey={held.key}
+              nights={nights}
+              canShowMore={false}
+              onShowMore={noopAsync}
+              onWalkTo={noop}
+              onOpen={noop}
+            />
+          </HallFrozenLayoutContext.Provider>
         </HallCameraContext.Provider>
       </div>
     </div>,

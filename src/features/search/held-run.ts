@@ -52,28 +52,64 @@ export function holdRun(store: HeldStore, held: HeldRun, extra: HeldExtra = NO_E
   }
 }
 
+/** Whether a held run is still within its lifetime at `now` (a run with no start time never is). */
+function isFresh(held: HeldRun, now: number): boolean {
+  const startedAt = held.run.startedAt;
+  return startedAt !== null && Number.isFinite(now) && now - startedAt <= SEARCH_LIFETIME_MS;
+}
+
 /**
  * The run held under `key`: `fresh` while its age (`now - run.startedAt`) is within SEARCH_LIFETIME_MS,
  * `expired` past it (and the entry is removed), `none` when nothing is held. A fresh entry stays, so the
- * hall can be left and found again.
+ * hall can be left and found again. This is the one call that removes an expired entry: the results page's
+ * activation makes it, so the expiry notice is shown once.
  */
 export function takeHeldRun(store: HeldStore, key: string, now: number): TakeResult {
   const entry = store.entries.get(key);
   if (!entry) return { kind: "none" };
   const { held, extra } = entry;
-  const startedAt = held.run.startedAt;
-  if (startedAt === null || !Number.isFinite(now) || now - startedAt > SEARCH_LIFETIME_MS) {
+  if (!isFresh(held, now)) {
     store.entries.delete(key);
     return { kind: "expired" };
   }
   return { kind: "fresh", held: copy(held), extra: copyExtra(extra) };
 }
 
+/** The hotel a room belongs to: what the room's URL and its navigation state say. */
+export interface HeldMatch {
+  propertyId: string;
+  hotelName: string;
+  doorIndex: number;
+  /** The id of the search (or page) the hotel came from, as the navigation state carries it. */
+  searchId: string;
+  /** When that search (or page request) began. */
+  startedAt: number;
+}
+
 /**
- * The newest run held, as `takeHeldRun` would give it: the run the guest has just opened a door of (insertion
- * order is age order, and `hold` replaces its own key, so the last entry is the latest). `none` when nothing is
- * held, `expired` (and the entry removed) when it is past its lifetime. The Hall_Stage reads it to draw the hall
- * for the camera move without keeping a live results scene (R07.5.9).
+ * The held run a room was opened from, or null: the newest fresh entry whose opened door is this hotel (same
+ * property id and name at the door's index) and whose search for that hotel is the one the navigation state names
+ * (its search id and start time, which `extra` carries for hotels from Show more). Two held searches can put the
+ * same hotel at the same index; only the one the room came from matches. It never changes the store, so a
+ * render that asks (the Hall_Stage's) cannot consume an expiry that the results page has to report.
+ */
+export function findHeldRun(store: HeldStore, now: number, match: HeldMatch): HeldRun | null {
+  for (const { held, extra } of [...store.entries.values()].reverse()) {
+    if (!isFresh(held, now) || held.currentDoor !== match.doorIndex) continue;
+    const hotel = held.run.hotels[match.doorIndex];
+    if (hotel === undefined || hotel.id !== match.propertyId || hotel.name !== match.hotelName) continue;
+    const searchId = extra.searchIds.get(hotel.id) ?? held.run.searchId;
+    const startedAt = extra.pageStartedAt?.get(hotel.id) ?? held.run.startedAt;
+    if (searchId === match.searchId && startedAt === match.startedAt) return copy(held);
+  }
+  return null;
+}
+
+/**
+ * The newest run held, as `takeHeldRun` would give it (insertion order is age order, and `hold` replaces its own
+ * key, so the last entry is the latest). `none` when nothing is held, `expired` (and the entry removed) when it
+ * is past its lifetime. The Hall_Stage no longer reads it (it uses `findHeldRun`, which names the room's own
+ * search and changes nothing).
  */
 export function latestHeldRun(store: HeldStore, now: number): TakeResult {
   let key: string | null = null;

@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { HotelSummary } from "../../../shared/schemas/search";
-import { nextDoor, previousDoor, segmentDarkness, toDoors, visibleDoors } from "./doors";
+import { nextDoor, previousDoor, reachOf, segmentDarkness, toDoors, visibleDoors, visibleSlots } from "./doors";
 import { DARK_LIT_MAX, DARK_NEAR, DARK_STEP, DARK_UNLIT, DOORS_AHEAD, DOORS_BEHIND } from "./hall-geometry";
 
 const hotel = (i: number): HotelSummary => ({
@@ -150,6 +150,35 @@ describe("properties", () => {
         });
       }),
       { numRuns: 300, examples: [[{ n: 200, current: 199, lit: 200 }], [{ n: 1, current: 0, lit: 0 }]] },
+    );
+  });
+});
+
+describe("reachOf and the two windows that share it", () => {
+  it("rounds down, clamps to 0 and DOORS_AHEAD, and reads a reach that is not a number as none", () => {
+    expect(reachOf(Number.NaN)).toBe(0);
+    expect(reachOf(-3)).toBe(0);
+    expect(reachOf(2.9)).toBe(2);
+    expect(reachOf(DOORS_AHEAD + 5)).toBe(DOORS_AHEAD);
+    expect(reachOf(Number.POSITIVE_INFINITY)).toBe(DOORS_AHEAD);
+    expect(reachOf(Number.NEGATIVE_INFINITY)).toBe(0);
+  });
+
+  it("draws the same doors ahead in the normal window and the waiting window, for any reach", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 1, max: 14 }),
+        fc.integer({ min: 0, max: 13 }),
+        fc.oneof(fc.double({ min: -20, max: 40 }), fc.constant(Number.NaN), fc.constant(Number.POSITIVE_INFINITY)),
+        (count, at, ahead) => {
+          const current = Math.min(at, count - 1);
+          const slots = hotels(count);
+          // Both windows run from DOORS_BEHIND behind to the same reach ahead.
+          expect(visibleSlots(slots, current, ahead)).toEqual(visibleDoors(slots, current, ahead));
+          // In the mouth, the waiting window draws from the first slot to the same reach.
+          expect(visibleSlots(slots, -1, ahead)).toHaveLength(Math.min(count, reachOf(ahead) + 1));
+        },
+      ),
     );
   });
 });

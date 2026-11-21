@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import fc from "fast-check";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { doorSideOf } from "../../lib/handoff/door-signal";
 import { PUSH_SHARE } from "../property/walk-timing";
 import {
@@ -13,7 +14,7 @@ import {
   cameraStyle,
   hallStyle,
 } from "./hall-geometry";
-import { forgetHallBox, peekHallBox, rememberHallBox } from "./hall-box";
+import { forgetHallBox, hallBoxFits, peekHallBox, rememberHallBox, translateZOf } from "./hall-box";
 
 const css = (name: string) => readFileSync(new URL(name, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const keyframes = (source: string, name: string) => new RegExp(`@keyframes\\s+${name}\\s*\\{([\\s\\S]*?)\\n\\}`).exec(source)?.[1] ?? "";
@@ -69,6 +70,29 @@ describe("the camera's stylesheets", () => {
     expect(stage).toMatch(/\[data-direction="out"\][^}]*animation-direction: reverse/);
   });
 
+  it("reverses the opening leaf on Back too: its own rules set the animation shorthand, so the reverse rule matches them", () => {
+    // The side rules are [data-slot][data-camera] [data-part=leaf][data-opening][data-side=...]: five attributes.
+    // A rule that names fewer loses to them for `animation-direction`, whatever its order.
+    const sideRule = /\[data-slot="hall"\]\[data-camera\] \[data-part="leaf"\]\[data-opening\]\[data-side="(left|right)"\] \{/g;
+    expect([...hall.matchAll(sideRule)]).toHaveLength(2);
+    const reverse = /(\[data-slot="hall"\]\[data-camera="out"\] \[data-part="leaf"\]\[data-opening\]\[data-side\]) \{([^}]*)\}/.exec(hall);
+    expect(reverse?.[2]).toContain("animation-direction: reverse");
+    const attributes = (selector: string) => (selector.match(/\[/g) ?? []).length;
+    expect(attributes(reverse?.[1] ?? "")).toBeGreaterThanOrEqual(attributes('[data-slot="hall"][data-camera] [data-part="leaf"][data-opening][data-side="left"]'));
+    // And it comes after them.
+    expect(hall.indexOf(reverse?.[1] ?? "?")).toBeGreaterThan(hall.lastIndexOf('[data-opening][data-side="left"] {'));
+  });
+
+  it("starts the camera as far back as the track still had to travel, and not at all on Back (the copy sets no lag)", () => {
+    expect(keyframes(hall, "hall-camera")).toMatch(/0% \{[^}]*translateZ\(var\(--hall-track-lag, 0px\)\);/);
+  });
+
+  it("scopes the stage's wrapper rules to its own frame, not the door frames inside the hall", () => {
+    expect(stage).toContain('[data-slot="held-hall"] > [data-part="frame"] {');
+    expect(stage).toContain('[data-slot="held-hall"][data-boxed] > [data-part="frame"] {');
+    expect(stage).not.toMatch(/\[data-slot="held-hall"\](\[data-boxed\])? \[data-part="frame"\]/);
+  });
+
   it("cuts: every distance and angle of the move is scaled by --nd-motion-travel, and the lamplight by it as well", () => {
     for (const name of ["hall-camera", "hall-swing-right", "hall-swing-left"]) {
       expect(keyframes(hall, name), name).toContain("var(--nd-motion-travel)");
@@ -99,7 +123,19 @@ describe("the hall's remembered place", () => {
     forgetHallBox();
     expect(peekHallBox()).toBeNull();
     rememberHallBox(fakeHall({ top: 60, left: 4, width: 1200, height: 740 }, ["-0.100", "0.250"]));
-    expect(peekHallBox()).toEqual({ top: 60, left: 4, width: 1200, height: 740, tiltX: "-0.100", tiltY: "0.250" });
+    expect(peekHallBox()).toEqual({
+      top: 60,
+      left: 4,
+      width: 1200,
+      height: 740,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      tiltX: "-0.100",
+      tiltY: "0.250",
+      trackLag: 0,
+      waiting: false,
+      creep: 0,
+    });
   });
 
   it("starts the tilt at none, and forgets when there is no hall or it has no size", () => {
@@ -110,5 +146,122 @@ describe("the hall's remembered place", () => {
     rememberHallBox(fakeHall({ width: 800, height: 600 }));
     rememberHallBox(fakeHall({ width: 0, height: 0 }));
     expect(peekHallBox()).toBeNull();
+  });
+});
+
+describe("the hall's remembered place, per entry", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    forgetHallBox();
+  });
+
+  const sized = (extra: (el: HTMLElement) => void = () => undefined) => {
+    const el = document.createElement("div");
+    el.getBoundingClientRect = () => ({ top: 1, left: 2, width: 800, height: 600, right: 802, bottom: 601, x: 2, y: 1, toJSON: () => ({}) });
+    extra(el);
+    return el;
+  };
+
+  it("keeps a box for each entry, so a room reached from an older search gets that search's place", () => {
+    const old = { key: "k-old", propertyId: "h1" };
+    const next = { key: "k-new", propertyId: "h1" };
+    rememberHallBox(sized((el) => el.style.setProperty("--hall-tilt-x", "0.1")), old);
+    rememberHallBox(sized((el) => el.style.setProperty("--hall-tilt-x", "0.4")), next);
+    expect(peekHallBox(old)?.tiltX).toBe("0.1");
+    expect(peekHallBox(next)?.tiltX).toBe("0.4");
+    // Without an entry, the last open's; an entry nothing was remembered for has none.
+    expect(peekHallBox()?.tiltX).toBe("0.4");
+    expect(peekHallBox({ key: "k-new", propertyId: "other" })).toBeNull();
+    rememberHallBox(null, old);
+    expect(peekHallBox(old)).toBeNull();
+    expect(peekHallBox(next)?.tiltX).toBe("0.4");
+  });
+
+  it("keeps the newest few, as the held runs do", () => {
+    for (let i = 0; i < 5; i++) rememberHallBox(sized(), { key: `k${i}`, propertyId: "h" });
+    expect(peekHallBox({ key: "k0", propertyId: "h" })).toBeNull();
+    expect(peekHallBox({ key: "k1", propertyId: "h" })).toBeNull();
+    expect(peekHallBox({ key: "k2", propertyId: "h" })).not.toBeNull();
+    expect(peekHallBox({ key: "k4", propertyId: "h" })).not.toBeNull();
+  });
+
+  it("remembers the layout the hall was drawn with: the waiting slots and the creep", () => {
+    rememberHallBox(
+      sized((el) => {
+        el.setAttribute("data-waiting", "");
+        el.setAttribute("data-layout-creep", "4");
+      }),
+    );
+    expect(peekHallBox()).toMatchObject({ waiting: true, creep: 4 });
+    rememberHallBox(sized((el) => el.setAttribute("data-layout-creep", "not a number")));
+    expect(peekHallBox()).toMatchObject({ waiting: false, creep: 0 });
+  });
+
+  it("fits only the window it was measured in", () => {
+    rememberHallBox(sized());
+    const box = peekHallBox();
+    expect(box).not.toBeNull();
+    expect(hallBoxFits(box as NonNullable<typeof box>)).toBe(true);
+    fc.assert(
+      fc.property(fc.integer({ min: -400, max: 400 }), fc.integer({ min: -400, max: 400 }), (dw, dh) => {
+        const original = { w: window.innerWidth, h: window.innerHeight };
+        Object.defineProperty(window, "innerWidth", { configurable: true, value: original.w + dw });
+        Object.defineProperty(window, "innerHeight", { configurable: true, value: original.h + dh });
+        try {
+          return hallBoxFits(box as NonNullable<typeof box>) === (dw === 0 && dh === 0);
+        } finally {
+          Object.defineProperty(window, "innerWidth", { configurable: true, value: original.w });
+          Object.defineProperty(window, "innerHeight", { configurable: true, value: original.h });
+        }
+      }),
+    );
+  });
+});
+
+describe("the track's lag at the moment a door opens", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    forgetHallBox();
+  });
+
+  const matrix = (z: number) => `matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, ${z}, 1)`;
+
+  it("reads the z translation of a computed matrix, and 0 of anything else", () => {
+    expect(translateZOf(matrix(-340))).toBe(-340);
+    expect(translateZOf(matrix(12.5))).toBe(12.5);
+    for (const other of ["none", "", "matrix(1, 0, 0, 1, 0, 0)", "translateZ(4px)", "matrix3d(1, 2)", null, undefined, 7]) {
+      expect(translateZOf(other)).toBe(0);
+    }
+    fc.assert(fc.property(fc.double({ min: -5000, max: 5000, noNaN: true }), (z) => translateZOf(matrix(z)) === z));
+  });
+
+  const hallWithTrack = (animations: unknown[] | null) => {
+    const root = document.createElement("div");
+    root.getBoundingClientRect = () => ({ top: 0, left: 0, width: 800, height: 600, right: 800, bottom: 600, x: 0, y: 0, toJSON: () => ({}) });
+    const track = document.createElement("div");
+    track.setAttribute("data-part", "track");
+    if (animations !== null) track.getAnimations = () => animations as Animation[];
+    root.append(track);
+    return root;
+  };
+  const step = (to: number, over: Record<string, unknown> = {}) => ({
+    transitionProperty: "transform",
+    playState: "running",
+    effect: { getKeyframes: () => [{ transform: matrix(0) }, { transform: matrix(to) }] },
+    ...over,
+  });
+
+  it("is how far the interpolated offset still is from the one the step ends on", () => {
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({ transform: matrix(700) } as unknown as CSSStyleDeclaration);
+    rememberHallBox(hallWithTrack([step(1000)]));
+    expect(peekHallBox()?.trackLag).toBe(-300);
+  });
+
+  it("is nothing when the track has settled, runs no transform step, or the browser cannot say", () => {
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({ transform: matrix(700) } as unknown as CSSStyleDeclaration);
+    for (const animations of [[], [step(1000, { playState: "finished" })], [step(1000, { transitionProperty: "opacity" })], null]) {
+      rememberHallBox(hallWithTrack(animations));
+      expect(peekHallBox()?.trackLag).toBe(0);
+    }
   });
 });

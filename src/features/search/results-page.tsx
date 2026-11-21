@@ -17,6 +17,7 @@ import { HotelList } from "./hotel-list";
 import { statusLine } from "./hotel-text";
 import "./results.css";
 import { Hall as HallView } from "./hall";
+import { createTapPacer } from "./arrival-taps";
 import { rememberHallBox } from "./hall-box";
 import { SearchDoor } from "./search-door";
 import { expectOutcome } from "./search-outcome";
@@ -25,7 +26,6 @@ import { SearchProgress } from "./search-progress";
 import { completionEffects, initialRun } from "./search-run";
 import { stayNights } from "./stay-nights";
 import type { HallProps, SearchDoorProps, SearchOutcome } from "./types";
-import { WAITING_DOORS } from "./waiting-doors";
 import { useHotelSearch } from "./use-hotel-search";
 import type { HotelSearchDeps } from "./use-hotel-search";
 import { useLiveRegion } from "./use-live-region";
@@ -37,6 +37,13 @@ const Hall: ComponentType<HallProps> = HallView;
 const InPlaceDoor: ComponentType<InPlaceDoorProps> = SearchDoor;
 
 const IDLE_RUN = initialRun();
+
+/**
+ * How long after a search starts with no hotel yet the count of zero is said. The start of the search is said
+ * first ("Searching for hotels"); the polite region holds one message, so the count follows once that has been
+ * heard, and not at all if a hotel answers before then (its own count is said instead).
+ */
+export const WAITING_ZERO_MS = 1500;
 
 /** The guest's local calendar date, as ISO. */
 export function localTodayIso(now: number = Date.now()): string {
@@ -151,12 +158,15 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
   // screen is remembered first, because the route changes under the hall and the Hall_Stage's frozen copy
   // plays the camera walk-in from that same place (R07.5.3). `useOpenDoor` itself is unchanged (R07.5.2).
   const { open: openDoorNow } = door;
+  const heldKey = search.key;
   const openDoor = useCallback(
     (index: number) => {
-      rememberHallBox(document.querySelector('[data-slot="hall"]'));
+      // Remembered for the room this door leads to: the stage plays the move for that search and hotel only.
+      const hotel = hotels[index];
+      rememberHallBox(document.querySelector('[data-slot="hall"]'), hotel === undefined ? undefined : { key: heldKey, propertyId: hotel.id });
       openDoorNow(index);
     },
-    [openDoorNow],
+    [openDoorNow, hotels, heldKey],
   );
 
   // The current door: none without doors, the first door on arrival (R04.11.3), unchanged when more
@@ -188,21 +198,40 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
   }, [run, announce, play]);
 
   // The waiting hall (R07.4.4, R07.4.7): while the search runs and the hall is shown, the number of hotels that
-  // have answered is said when it changes, and each arrival up to the sixth taps its door once. The engine
-  // keeps the tap silent at Lights On, muted or hidden, and gives it its own 300 ms gap.
+  // have answered is said when it changes (and the zero at the start, once, after the start of the search has
+  // been heard), and each hotel that answers taps its door once, paced at the engine's 300 ms gap. The taps
+  // belong to the arrivals of the search that is running, through the update that ends it (polling can bring the
+  // last hotels and the end in one update); a restored run, and the hotels Show more brings after the end, are
+  // not arrivals. The completion knock is separate (completionEffects). The engine keeps the tap silent at
+  // Lights On, muted or hidden. The six doors of the hall are scenery: any arrival taps, not the first six only.
   const answered = run.hotels.length;
-  const waited = useRef<{ token: string; answered: number }>({ token: "", answered: 0 });
+  const waitToken = `${search.activation}:${run.startedAt ?? ""}`;
+  const waited = useRef<{ token: string; answered: number; live: boolean }>({ token: "", answered: 0, live: false });
+  const pacer = useMemo(() => createTapPacer({ tap: () => play("door-tap") }), [play]);
+  useEffect(() => () => pacer.reset(), [pacer]);
   useEffect(() => {
-    if (presentation !== "hall" || run.status !== "searching") return;
-    const token = `${search.activation}:${run.startedAt ?? ""}`;
-    if (waited.current.token !== token) waited.current = { token, answered: 0 };
-    if (answered === waited.current.answered) return;
-    const before = waited.current.answered;
-    waited.current.answered = answered;
-    if (answered <= before) return;
-    announce(waitingStatus(answered));
-    if (before < WAITING_DOORS) play("door-tap");
-  }, [presentation, run.status, run.startedAt, answered, search.activation, announce, play]);
+    let w = waited.current;
+    if (w.token !== waitToken) {
+      pacer.reset();
+      // Only a search seen running has arrivals; a restored or finished run is just what it is.
+      w = { token: waitToken, answered: 0, live: run.status === "searching" };
+      waited.current = w;
+    }
+    if (!w.live) return;
+    const arrived = answered - w.answered;
+    w.answered = answered;
+    const searching = run.status === "searching";
+    if (!searching) w.live = false;
+    if (presentation !== "hall" || arrived <= 0) return;
+    pacer.add(arrived);
+    if (searching) announce(waitingStatus(answered));
+  }, [presentation, run.status, waitToken, answered, announce, pacer]);
+  const zeroPending = presentation === "hall" && run.status === "searching" && answered === 0;
+  useEffect(() => {
+    if (!zeroPending) return;
+    const id = window.setTimeout(() => announce(waitingStatus(0)), WAITING_ZERO_MS);
+    return () => window.clearTimeout(id);
+  }, [zeroPending, waitToken, announce]);
 
   // Restore: the held door's option takes the highlight and focus, with no walk replayed (R04.12.4).
   const restoredFor = useRef<number | null>(null);

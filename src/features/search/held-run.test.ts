@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { HotelSummary } from "../../../shared/schemas/search";
 import { SEARCH_LIFETIME_MS } from "../../../shared/search-lifetime";
-import { createHeldStore, holdRun, latestHeldRun, takeHeldRun } from "./held-run";
+import { createHeldStore, findHeldRun, holdRun, latestHeldRun, takeHeldRun } from "./held-run";
 import { initialRun } from "./search-run";
 import type { HeldRun, SearchRun } from "./types";
 
@@ -131,5 +131,65 @@ describe("the latest held run (the Hall_Stage's copy of the hall)", () => {
     if (taken.kind !== "fresh") throw new Error("expected a fresh run");
     taken.held.run.hotels.push(hotel("y"));
     expect(takeHeldRun(store, "a", T0)).toMatchObject({ held: { run: { hotels: [{ id: "x" }] } } });
+  });
+});
+
+describe("the held run a room came from (findHeldRun, the Hall_Stage's lookup)", () => {
+  const withHotels = (key: string, over: Partial<SearchRun> = {}, door = 1) =>
+    held(key, { hotels: [hotel("h0"), hotel("h1"), hotel("h2")], ...over }, door);
+  const match = { propertyId: "h1", hotelName: "h1", doorIndex: 1, searchId: "s", startedAt: T0 };
+
+  it("finds the run of that hotel's own search, and none for another hotel, door, search id or start", () => {
+    const store = createHeldStore();
+    holdRun(store, withHotels("a"));
+    expect(findHeldRun(store, T0, match)?.key).toBe("a");
+    expect(findHeldRun(store, T0, { ...match, propertyId: "h2" })).toBeNull();
+    expect(findHeldRun(store, T0, { ...match, hotelName: "x" })).toBeNull();
+    expect(findHeldRun(store, T0, { ...match, doorIndex: 2 })).toBeNull();
+    expect(findHeldRun(store, T0, { ...match, searchId: "other" })).toBeNull();
+    expect(findHeldRun(store, T0, { ...match, startedAt: T0 + 1 })).toBeNull();
+  });
+
+  it("prefers the newest search that matches, and falls back to an older one the room came from", () => {
+    const store = createHeldStore(3);
+    holdRun(store, withHotels("old", { searchId: "s-old", startedAt: T0 - 1000 }));
+    holdRun(store, withHotels("new", { searchId: "s-new", startedAt: T0 }));
+    expect(findHeldRun(store, T0, { ...match, searchId: "s-old", startedAt: T0 - 1000 })?.key).toBe("old");
+    expect(findHeldRun(store, T0, { ...match, searchId: "s-new", startedAt: T0 })?.key).toBe("new");
+    // The same hotel at the same index in both: only the search the room names is the one.
+    expect(findHeldRun(store, T0, { ...match, searchId: "s-gone", startedAt: T0 })).toBeNull();
+  });
+
+  it("uses the search id and start of the page a hotel came from (Show more), from the engine's extra", () => {
+    const store = createHeldStore();
+    holdRun(store, withHotels("a"), {
+      searchIds: new Map([["h1", "s-page"]]),
+      pageStartedAt: new Map([["h1", T0 + 500]]),
+      lastPage: 2,
+    });
+    expect(findHeldRun(store, T0 + 500, match)).toBeNull();
+    expect(findHeldRun(store, T0 + 500, { ...match, searchId: "s-page", startedAt: T0 + 500 })?.key).toBe("a");
+  });
+
+  it("never removes an entry, expired or not: only the results page's take reports an expiry", () => {
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: 2 * SEARCH_LIFETIME_MS }), (age) => {
+        const store = createHeldStore();
+        holdRun(store, withHotels("a"));
+        const found = findHeldRun(store, T0 + age, match);
+        expect(store.entries.size).toBe(1);
+        expect(found !== null).toBe(age <= SEARCH_LIFETIME_MS);
+        // Whatever the stage asked, the activation of the results page still finds what it found before.
+        expect(takeHeldRun(store, "a", T0 + age).kind).toBe(age <= SEARCH_LIFETIME_MS ? "fresh" : "expired");
+      }),
+      { numRuns: 100 },
+    );
+  });
+
+  it("gives a copy, so drawing the frozen hall never changes the held run", () => {
+    const store = createHeldStore();
+    holdRun(store, withHotels("a"));
+    findHeldRun(store, T0, match)?.run.hotels.push(hotel("y"));
+    expect(takeHeldRun(store, "a", T0)).toMatchObject({ held: { run: { hotels: [{ id: "h0" }, { id: "h1" }, { id: "h2" }] } } });
   });
 });

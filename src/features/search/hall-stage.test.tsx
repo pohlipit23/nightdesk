@@ -19,7 +19,8 @@ vi.mock("../../theme/fright", async (importOriginal) => ({
 
 import HallStage from "./hall-stage";
 import { forgetHallBox, rememberHallBox } from "./hall-box";
-import { createHeldStore, heldRuns, holdRun } from "./held-run";
+import type { HallEntry } from "./hall-box";
+import { createHeldStore, heldRuns, holdRun, takeHeldRun } from "./held-run";
 import { initialRun } from "./search-run";
 import type { HeldRun } from "./types";
 
@@ -40,17 +41,28 @@ const hotel = (i: number): HotelSummary => ({
   freeCancellationDeadline: null,
 });
 
-function heldRun(door: number, over: Partial<HeldRun["run"]> = {}): HeldRun {
+// One start time for the held run and the navigation state: the room names the search it came from by its start.
+const START = Date.now();
+let navStart = START;
+
+function heldRun(door: number, over: Partial<HeldRun["run"]> = {}, key = "k-held"): HeldRun {
   const hotels = Array.from({ length: 6 }, (_, i) => hotel(i));
   return {
-    key: "k-held",
+    key,
     currentDoor: door,
     shown: 20,
-    run: { ...initialRun(), status: "stopped", searchId: "s1", startedAt: Date.now(), progress: 0.5, hotels, lit: hotels.length, ...over },
+    run: { ...initialRun(), status: "stopped", searchId: "s1", startedAt: START, progress: 0.5, hotels, lit: hotels.length, ...over },
   };
 }
 
-const navFor = (door: number) => ({ v: 1, searchId: "s1", searchStartedAt: Date.now(), hotelName: `Hollow Pines ${door + 1}`, doorIndex: door });
+const navFor = (door: number, over: { searchId?: string; searchStartedAt?: number } = {}) => ({
+  v: 1,
+  searchId: "s1",
+  searchStartedAt: navStart,
+  hotelName: `Hollow Pines ${door + 1}`,
+  doorIndex: door,
+  ...over,
+});
 const ROOM = "/hotel/nd-h-1001?loc=nd-place-brindle&lt=place_id&ln=Brindle+Bay&in=2026-12-11&out=2026-12-14&rooms=2";
 
 const seen: { stage: ReturnType<typeof useHallStage> | null } = { stage: null };
@@ -66,6 +78,9 @@ function Results() {
       </button>
       <button type="button" onClick={() => navigate(ROOM, { state: navFor(4) })}>
         Open a door that was not held
+      </button>
+      <button type="button" onClick={() => navigate(ROOM.replace("/hotel/", "/HOTEL/"), { state: navFor(1) })}>
+        Open door 2 by an upper case address
       </button>
     </div>
   );
@@ -92,13 +107,16 @@ function Room() {
       >
         Back to the hall
       </button>
+      <button type="button" onClick={() => navigate(-1)}>
+        Browser back
+      </button>
     </div>
   );
 }
 
-function app(initial: { pathname: string; state?: unknown } = { pathname: "/results" }) {
+function app(initial: { pathname: string; state?: unknown } = { pathname: "/results" }, history?: { pathname: string; state?: unknown }[]) {
   return (
-    <MemoryRouter initialEntries={[initial]}>
+    <MemoryRouter initialEntries={history ? [...history, initial] : [initial]} initialIndex={history ? history.length : 0}>
       <Routes>
         <Route element={<HallStage />}>
           <Route path="/results" element={<Results />} />
@@ -125,6 +143,7 @@ beforeEach(() => {
   forgetHallBox();
   seen.stage = null;
   reversed = null;
+  navStart = START;
 });
 
 afterEach(() => {
@@ -161,7 +180,7 @@ describe("HallStage: the move into a room", () => {
     const box = document.createElement("div");
     box.style.setProperty("--hall-tilt-x", "0.25");
     box.getBoundingClientRect = () => ({ top: 60, left: 8, width: 900, height: 700, right: 908, bottom: 760, x: 8, y: 60, toJSON: () => ({}) });
-    rememberHallBox(box);
+    rememberHallBox(box, { key: "k-held", propertyId: "nd-h-1001" });
     holdRun(heldRuns, heldRun(1));
     render(app());
     await open();
@@ -245,7 +264,9 @@ describe("HallStage: the move into a room", () => {
   });
 
   it("falls back when the held run has expired", async () => {
-    holdRun(heldRuns, heldRun(1, { startedAt: Date.now() - 24 * 60 * 60 * 1000 }));
+    const long = Date.now() - 24 * 60 * 60 * 1000;
+    holdRun(heldRuns, heldRun(1, { startedAt: long }));
+    navStart = long;
     render(app());
     await open();
     expect(overlay()).toBeNull();
@@ -356,5 +377,205 @@ describe("HallStage: no side effects of its own (R07.5.9)", () => {
     await open();
     await appears();
     expect(heldRuns.entries.size).toBe(1);
+  });
+});
+
+// The hall as it stood: a sized element with the attributes the live hall carries, as the results page hands it over.
+function fakeHall(rect: { top?: number; left?: number; width?: number; height?: number }, attrs: Record<string, string> = {}, lag?: number) {
+  const el = document.createElement("div");
+  const { top = 0, left = 0, width = 900, height = 700 } = rect;
+  el.getBoundingClientRect = () => ({ top, left, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) });
+  for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, value);
+  if (lag !== undefined) {
+    const track = document.createElement("div");
+    track.setAttribute("data-part", "track");
+    const matrix = (z: number) => `matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, ${z}, 1)`;
+    track.getAnimations = () =>
+      [{ transitionProperty: "transform", playState: "running", effect: { getKeyframes: () => [{ transform: matrix(0) }, { transform: matrix(1000) }] } }] as unknown as Animation[];
+    el.append(track);
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({ transform: matrix(1000 + lag) } as unknown as CSSStyleDeclaration);
+  }
+  return el;
+}
+
+const ENTRY: HallEntry = { key: "k-held", propertyId: "nd-h-1001" };
+const frameOf = () => overlay()?.querySelector<HTMLElement>('[data-part="frame"]') as HTMLElement;
+const goBack = () => act(async () => fireEvent.click(screen.getByRole("button", { name: "Back to the hall" })));
+
+async function withViewport(width: number, run: () => void | Promise<void>) {
+  const original = window.innerWidth;
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
+  try {
+    await run();
+  } finally {
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: original });
+  }
+}
+
+describe("HallStage: the room's own search (R07.5.5, R07.5.6)", () => {
+  const hotels6 = Array.from({ length: 6 }, (_, i) => hotel(i));
+  const older = hotels6.map((h, i) => (i === 2 ? { ...h, name: "Old Door Three" } : h));
+  const roomFor = (state: unknown) => app({ pathname: "/hotel/nd-h-1001", state });
+
+  it("plays Back for the search the room came from, with that search's hall and place, not the newest held", async () => {
+    holdRun(heldRuns, heldRun(1, { searchId: "s-old", startedAt: START - 5000, hotels: older }, "k-old"));
+    holdRun(heldRuns, heldRun(1, {}, "k-new"));
+    rememberHallBox(fakeHall({ top: 11 }), { key: "k-old", propertyId: "nd-h-1001" });
+    rememberHallBox(fakeHall({ top: 99 }), { key: "k-new", propertyId: "nd-h-1001" });
+    render(roomFor(navFor(1, { searchId: "s-old", searchStartedAt: START - 5000 })));
+    await goBack();
+    await appears();
+    expect(overlay()?.textContent).toContain("Old Door Three");
+    expect(frameOf().style.getPropertyValue("--box-top")).toBe("11px");
+  });
+
+  it("plays nothing when the search the room came from is no longer held, though a newer one has the same hotel at the same index", async () => {
+    holdRun(heldRuns, heldRun(1, {}, "k-new"));
+    render(roomFor(navFor(1, { searchId: "s-old", searchStartedAt: START - 5000 })));
+    expect(seen.stage?.reverse()).toBeNull();
+    // The same search id with another start is another search too.
+    expect(seen.stage?.reverse()).toBeNull();
+  });
+
+  it("matches a hotel that came from Show more by its own page's search id and start", async () => {
+    holdRun(
+      heldRuns,
+      heldRun(1),
+      { searchIds: new Map([["nd-h-1001", "s-page"]]), pageStartedAt: new Map([["nd-h-1001", START + 7]]), lastPage: 2 },
+    );
+    const first = render(roomFor(navFor(1)));
+    expect(seen.stage?.reverse()).toBeNull();
+    first.unmount();
+    render(roomFor(navFor(1, { searchId: "s-page", searchStartedAt: START + 7 })));
+    expect(seen.stage?.reverse()).not.toBeNull();
+  });
+
+  it("never consumes the expiry of a held run: the results page still finds it expired and says so", async () => {
+    const long = Date.now() - 24 * 60 * 60 * 1000;
+    holdRun(heldRuns, heldRun(1, { startedAt: long }));
+    navStart = long;
+    render(roomFor(navFor(1)));
+    expect(seen.stage?.reverse()).toBeNull();
+    expect(heldRuns.entries.size).toBe(1);
+    expect(takeHeldRun(heldRuns, "k-held", Date.now()).kind).toBe("expired");
+  });
+
+  it("matches the room's route as the router does, whatever the case of its address", async () => {
+    holdRun(heldRuns, heldRun(1));
+    render(app());
+    await open("Open door 2 by an upper case address");
+    await appears();
+    expect(overlay()).toHaveAttribute("data-direction", "in");
+    expect(screen.getByTestId("moving")).toHaveTextContent("moving");
+  });
+
+  it("takes no move back when the window is not the size the hall was measured in (a cut), and fills the window on the way in", async () => {
+    holdRun(heldRuns, heldRun(1));
+    rememberHallBox(fakeHall({ top: 60 }), ENTRY);
+    render(app());
+    await withViewport(window.innerWidth + 120, async () => {
+      await open();
+      await appears();
+      expect(overlay()).not.toHaveAttribute("data-boxed");
+      expect(seen.stage?.reverse()).toBeNull();
+    });
+  });
+
+  it("takes the place and the tilt the hall had on the way in, and starts the camera as far back as the track still had to go", async () => {
+    holdRun(heldRuns, heldRun(1));
+    const hall = fakeHall({ top: 60 }, {}, -150);
+    hall.style.setProperty("--hall-tilt-x", "0.25");
+    rememberHallBox(hall, ENTRY);
+    vi.restoreAllMocks();
+    render(app());
+    await open();
+    await appears();
+    expect(frameOf().style.getPropertyValue("--hall-tilt-x")).toBe("0.25");
+    expect(frameOf().style.getPropertyValue("--hall-track-lag")).toBe("-150px");
+  });
+
+  it("ends the move back at neutral: no tilt and no lag on the copy, so it ends where the restored hall begins", async () => {
+    holdRun(heldRuns, heldRun(1));
+    const hall = fakeHall({ top: 60 }, {}, -150);
+    hall.style.setProperty("--hall-tilt-x", "0.25");
+    rememberHallBox(hall, ENTRY);
+    vi.restoreAllMocks();
+    render(roomFor(navFor(1)));
+    await goBack();
+    await appears();
+    expect(overlay()).toHaveAttribute("data-boxed");
+    expect(frameOf().style.getPropertyValue("--box-top")).toBe("60px");
+    expect(frameOf().style.getPropertyValue("--hall-tilt-x")).toBe("");
+    expect(frameOf().style.getPropertyValue("--hall-tilt-y")).toBe("");
+    expect(frameOf().style.getPropertyValue("--hall-track-lag")).toBe("");
+  });
+
+  it("keeps the waiting slots and the creep the live hall had, on the way in, and no Walker", async () => {
+    holdRun(heldRuns, heldRun(1, { hotels: hotels6.slice(0, 2), lit: 2 }));
+    rememberHallBox(fakeHall({}, { "data-waiting": "", "data-layout-creep": "5" }), ENTRY);
+    render(app());
+    await open();
+    await appears();
+    const hall = overlay()?.querySelector('[data-slot="hall"]') as HTMLElement;
+    expect(hall).toHaveAttribute("data-waiting");
+    expect(hall.querySelectorAll('[data-part="segment"][data-waiting]').length).toBeGreaterThan(0);
+    expect(hall.querySelector('[data-part="walker"]')).toBeNull();
+    expect(hall).toHaveAttribute("data-layout-creep", "5");
+  });
+
+  it("lays the hall out afresh without a remembered place, and on the way back, where the restored hall will be", async () => {
+    holdRun(heldRuns, heldRun(1, { hotels: hotels6.slice(0, 2), lit: 2 }));
+    render(app());
+    await open();
+    await appears();
+    expect(overlay()?.querySelector('[data-slot="hall"]')).not.toHaveAttribute("data-waiting");
+    fireEvent.animationEnd(overlay() as HTMLElement);
+    await waitFor(() => expect(overlay()).toBeNull());
+    rememberHallBox(fakeHall({}, { "data-waiting": "", "data-layout-creep": "5" }), ENTRY);
+    await goBack();
+    await appears();
+    expect(overlay()?.querySelector('[data-slot="hall"]')).not.toHaveAttribute("data-waiting");
+  });
+});
+
+describe("HallStage: one lifecycle for a move back", () => {
+  const history = [{ pathname: "/results" }];
+
+  it("cuts the copy at once when browser history leaves the room partway, and settles its done", async () => {
+    holdRun(heldRuns, heldRun(1));
+    render(app({ pathname: "/hotel/nd-h-1001", state: navFor(1) }, history));
+    await goBack();
+    await appears();
+    const settled = vi.fn();
+    void reversed?.done.then(settled);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Browser back" })));
+    await waitFor(() => expect(screen.getByText("The hall page")).toBeInTheDocument());
+    // Well inside the beat a finished move's copy stays: this one is gone.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(overlay()).toBeNull();
+    expect(settled).toHaveBeenCalled();
+  });
+
+  it("keeps the copy its beat over the restored hall when the move ended and the room took the step back", async () => {
+    holdRun(heldRuns, heldRun(1));
+    render(app({ pathname: "/hotel/nd-h-1001", state: navFor(1) }, history));
+    await goBack();
+    await appears();
+    fireEvent.animationEnd(overlay() as HTMLElement);
+    await waitFor(() => expect(screen.getByText("The hall page")).toBeInTheDocument());
+    expect(overlay()).toHaveAttribute("data-direction", "out");
+    await waitFor(() => expect(overlay()).toBeNull());
+  });
+
+  it("settles a move back that is discarded because the stage unmounts", async () => {
+    holdRun(heldRuns, heldRun(1));
+    const view = render(app({ pathname: "/hotel/nd-h-1001", state: navFor(1) }));
+    await goBack();
+    await appears();
+    const settled = vi.fn();
+    void reversed?.done.then(settled);
+    view.unmount();
+    await act(async () => undefined);
+    expect(settled).toHaveBeenCalled();
   });
 });

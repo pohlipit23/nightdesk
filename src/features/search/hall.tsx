@@ -9,7 +9,7 @@ import { profileOf, useFrightView } from "../../theme/fright";
 import { nextDoor, previousDoor, segmentDarkness, toDoors, visibleSlots, waitingDarkness } from "./doors";
 import HallControls from "./hall-controls";
 import HallDoor from "./hall-door";
-import { HallCameraContext } from "./hall-camera";
+import { HallCameraContext, HallFrozenLayoutContext } from "./hall-camera";
 import { cameraStyle, hallStyle } from "./hall-geometry";
 import WaitingDoors, { WAITING_DOORS, waitingSlots } from "./waiting-doors";
 
@@ -50,6 +50,8 @@ export function Hall({
   const view = useFrightView();
   // Set only by the Hall_Stage's frozen copy: it is the camera move's direction while a door is open.
   const camera = useContext(HallCameraContext);
+  // Also only the copy's, and only on the way in: the corridor the live hall had when the door was opened.
+  const frozenLayout = useContext(HallFrozenLayoutContext);
   // The creep runs only where the scenery changes (Witching Hour) with full motion; that level's motion
   // profile gives its timing. Everywhere else it is off, so no other level's profile is needed.
   const profile = profileOf("witching-hour", view.motion === "reduced");
@@ -57,7 +59,7 @@ export function Hall({
   const doors = toDoors(hotels, lit);
   // The hall waits while the search runs with fewer than six hotels: the slots without a hotel are drawn as
   // Waiting_Doors in the places their hotels will take (R07.4.1, R07.4.5). Only the real doors can be walked to.
-  const waiting = status === "searching" && doors.length < WAITING_DOORS;
+  const waiting = (frozenLayout === null ? status === "searching" : frozenLayout.waiting) && doors.length < WAITING_DOORS;
   const slots: readonly DoorSlot[] = waiting ? [...doors, ...waitingSlots(doors.length)] : doors;
   const hasCurrent = current !== null && current >= 0 && current < doors.length;
   // With no doors yet the eye stands in the mouth of the hall (R04.11.14).
@@ -135,7 +137,10 @@ export function Hall({
       if (handlers.current?.arrow(event.key === "ArrowUp" ? 1 : -1)) event.preventDefault();
     };
     const onClick = (event: MouseEvent) => {
-      const leaf = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-door-index]") : null;
+      const target = event.target instanceof Element ? event.target : null;
+      // A waiting door has no hotel to walk to or open: a press on it is no press on the hall behind it either.
+      if (target?.closest('[data-part="segment"][data-waiting]')) return;
+      const leaf = target ? target.closest<HTMLElement>("[data-door-index]") : null;
       const index = leaf ? Number(leaf.dataset.doorIndex) : null;
       handlers.current?.clickAt(index !== null && Number.isInteger(index) ? index : null);
     };
@@ -215,8 +220,10 @@ export function Hall({
     rootRef,
     nearerFrom: (steps) => figureAt(steps + 1) < figureAt(steps),
   });
-  // With no head start the hall is the no-creep hall, whatever this search crept.
-  const layout = hallLayout({ doorCount: slotCount, current: at, creep: headStart === 0 ? 0 : headStart + creep });
+  // With no head start the hall is the no-creep hall, whatever this search crept. The frozen copy lays out what
+  // the live hall had when its door was opened, not what a stopped search with a fresh creep would give.
+  const layoutCreep = frozenLayout === null ? (headStart === 0 ? 0 : headStart + creep) : frozenLayout.creep;
+  const layout = hallLayout({ doorCount: slotCount, current: at, creep: layoutCreep });
 
   // A jump of more than one door is a cut: the drawn window moves at once, so a walk past doors that are
   // no longer drawn would show gaps in the corridor.
@@ -246,6 +253,7 @@ export function Hall({
       data-arriving={status === "searching" ? "" : undefined}
       data-creeping={dip ? "" : undefined}
       data-waiting={waiting ? "" : undefined}
+      data-layout-creep={layoutCreep}
       data-opened={frozen ? "" : undefined}
       data-camera={frozen && camera !== null ? camera : undefined}
     >
@@ -265,7 +273,7 @@ export function Hall({
                   opening={opened === door.index}
                 />
               ))}
-              {waiting && <WaitingDoors answered={doors.length} progress={progress} motion={view.motion} />}
+              {waiting && camera === null && <WaitingDoors answered={doors.length} progress={progress} motion={view.motion} />}
             </HallScenery>
           </div>
         </div>

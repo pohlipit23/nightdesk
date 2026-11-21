@@ -122,7 +122,11 @@ export const DARK_NEAR = 0.14;
 export const DARK_STEP = 0.13;
 export const DARK_LIT_MAX = 0.76;
 export const DARK_UNLIT = 0.93;
-/** A waiting door (R07.4.1) is dimmer than a lit one at the same distance, but never so dark it cannot be seen. */
+/**
+ * A waiting door (R07.4.1) darkens with its distance exactly as a lit door does (the two formulas are the same) until
+ * the waiting cap applies. That cap is lower than DARK_LIT_MAX, so a far waiting door is LESS dark than a far lit one,
+ * never so dark it cannot be seen. Tuning the two caps must keep that order.
+ */
 export const DARK_WAITING_MAX = 0.7;
 
 /** Parallax tilt, in degrees, for a pointer at the edge of the hall (`pointermove`): rotateY, rotateX. */

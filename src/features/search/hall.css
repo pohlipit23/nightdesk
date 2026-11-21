@@ -906,6 +906,12 @@
   animation-direction: reverse;
 }
 
+/* The opening leaf's own rules above set the `animation` shorthand at a higher specificity than the rule before,
+   so they would win and the leaf would still swing open on Back. This one matches them, and comes after. */
+[data-slot="hall"][data-camera="out"] [data-part="leaf"][data-opening][data-side] {
+  animation-direction: reverse;
+}
+
 /* The lamplight the room's door opens onto: it fills the hall at the end of the push. */
 [data-slot="hall"] [data-part="fill"] {
   position: absolute;
@@ -925,12 +931,16 @@
    hall (the scene comes +Z), turns by --hall-yaw (a door on the left turns the view left: negative), then pushes on
    in the way it now faces (the scene comes +Z again, after the turn). The list is read from the right, as the
    scene's points meet it: walk, turn, push; the turn is about the camera, so it comes between the two. The pointer
-   tilt at the start is the live hall's, and turns down to none as the camera turns. */
+   tilt at the start is the live hall's, and turns down to none as the camera turns. So does the track's lag: a
+   door opened while the track was still sliding to it starts the camera that far back (--hall-track-lag, set by
+   the copy on the way in only). On Back the same first frame is the last, and the copy sets neither the tilt nor
+   the lag, so the move ends where the restored hall (no tilt, settled) begins. */
 @keyframes hall-camera {
   0% {
     transform: translateZ(var(--hall-eye-z)) translateZ(0px)
       rotateY(calc(var(--hall-tilt-x, 0) * var(--hall-tilt-y-deg) * var(--nd-motion-travel)))
-      rotateX(calc(var(--hall-tilt-y, 0) * var(--hall-tilt-x-deg) * -1 * var(--nd-motion-travel))) translateZ(0px);
+      rotateX(calc(var(--hall-tilt-y, 0) * var(--hall-tilt-x-deg) * -1 * var(--nd-motion-travel)))
+      translateZ(var(--hall-track-lag, 0px));
   }
   62.5% {
     transform: translateZ(var(--hall-eye-z)) translateZ(0px) rotateY(calc(var(--hall-yaw) * var(--nd-motion-travel)))

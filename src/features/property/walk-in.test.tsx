@@ -440,6 +440,37 @@ describe("walkOut", () => {
       expect(reverse).not.toHaveBeenCalled();
     });
 
+    it("cancels the page's shrink and takes the step back at once when motion is cut during the reverse move", async () => {
+      const page = attached();
+      const go = vi.fn();
+      const { stage, settle } = stageWith();
+      const done = walkOut(page, go, stage);
+      const shrink = animations[0]!;
+      // Reduced motion comes on: the travel goes to nothing, and the stage's copy ends its move.
+      document.documentElement.style.setProperty("--nd-motion-travel", "0");
+      settle();
+      await done;
+      // The page's own animation is cancelled, not left to run out its length with the page inert.
+      expect(shrink.cancelled).toBe(true);
+      expect(go).toHaveBeenCalledTimes(1);
+    });
+
+    it("lets the page's shrink run out when the camera ends its move in the ordinary way", async () => {
+      const page = attached();
+      const go = vi.fn();
+      const { stage, settle } = stageWith();
+      const done = walkOut(page, go, stage);
+      const shrink = animations[0]!;
+      settle();
+      await flush();
+      expect(shrink.cancelled).toBe(false);
+      expect(go).not.toHaveBeenCalled();
+      shrink.resolve();
+      await done;
+      expect(go).toHaveBeenCalledTimes(1);
+      expect(shrink.cancelled).toBe(false);
+    });
+
     it("removes the camera when the guest already left during the fade", async () => {
       const page = attached();
       const go = vi.fn();

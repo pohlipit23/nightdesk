@@ -8,3 +8,16 @@ import { createContext } from "react";
 export type CameraDirection = "in" | "out";
 
 export const HallCameraContext = createContext<CameraDirection | null>(null);
+
+/**
+ * The corridor the live hall had when the door was opened, for the Hall_Stage's copy on the way in. Without it
+ * the copy would lay the hall out again with a stopped search and a fresh creep: the waiting slots would go and
+ * the figure and fog would move before the first camera frame. `waiting` is whether the live hall showed the
+ * waiting slots; `creep` is the count its layout used.
+ */
+export interface FrozenLayout {
+  waiting: boolean;
+  creep: number;
+}
+
+export const HallFrozenLayoutContext = createContext<FrozenLayout | null>(null);

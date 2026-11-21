@@ -18,13 +18,13 @@
   animation-direction: reverse;
 }
 
-[data-slot="held-hall"] [data-part="frame"] {
+[data-slot="held-hall"] > [data-part="frame"] {
   position: absolute;
   inset: 0;
 }
 
 /* Where the live hall stood, in the window's own coordinates; without a remembered place it fills the window. */
-[data-slot="held-hall"][data-boxed] [data-part="frame"] {
+[data-slot="held-hall"][data-boxed] > [data-part="frame"] {
   inset-block-start: var(--box-top);
   inset-inline-start: var(--box-left);
   inset-block-end: auto;

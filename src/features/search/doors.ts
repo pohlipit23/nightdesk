@@ -23,13 +23,22 @@ export function previousDoor(doors: readonly Door[], current: number): number | 
 }
 
 /**
+ * How many doors ahead of the current door are drawn for a reach `ahead`: at most DOORS_AHEAD, never below none,
+ * rounded down. A reach that is not a number draws no doors ahead (P04.11). The window of the real doors and the
+ * window of the waiting slots share it, so their boundaries cannot drift apart.
+ */
+export function reachOf(ahead: number): number {
+  return Number.isNaN(ahead) ? 0 : Math.max(0, Math.min(DOORS_AHEAD, Math.floor(ahead)));
+}
+
+/**
  * The doors drawn around `current`: from DOORS_BEHIND behind to `ahead` ahead, at most DOORS_AHEAD
  * (R04.11.16). At Witching Hour the hall passes fewer, so no door stands beyond the figure (P04.18).
  */
 export function visibleDoors<T>(doors: readonly T[], current: number, ahead: number = DOORS_AHEAD): T[] {
   if (!inHall(doors, current)) return [];
   // A reach that is not a number draws no doors ahead, but keeps the current door and the one behind (P04.11).
-  const reach = Number.isNaN(ahead) ? 0 : Math.max(0, Math.min(DOORS_AHEAD, Math.floor(ahead)));
+  const reach = reachOf(ahead);
   return doors.slice(Math.max(0, current - DOORS_BEHIND), Math.min(doors.length, current + reach + 1));
 }
 
@@ -39,8 +48,7 @@ export function visibleDoors<T>(doors: readonly T[], current: number, ahead: num
  */
 export function visibleSlots<T>(slots: readonly T[], current: number, ahead: number = DOORS_AHEAD): T[] {
   if (current === -1) {
-    const reach = Number.isNaN(ahead) ? 0 : Math.max(0, Math.min(DOORS_AHEAD, Math.floor(ahead)));
-    return slots.slice(0, reach + 1);
+    return slots.slice(0, reachOf(ahead) + 1);
   }
   return visibleDoors(slots, current, ahead);
 }

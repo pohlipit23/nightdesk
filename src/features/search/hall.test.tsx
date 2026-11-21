@@ -17,7 +17,8 @@ vi.mock("../../theme/fright", async (importOriginal) => ({
 import { doorSideOf } from "../../lib/handoff/door-signal";
 import { waitingStatus } from "./copy";
 import Hall from "./hall";
-import { HallCameraContext } from "./hall-camera";
+import { HallCameraContext, HallFrozenLayoutContext } from "./hall-camera";
+import type { FrozenLayout } from "./hall-camera";
 import { walkerStop, WAITING_DOORS } from "./waiting-doors";
 import {
   CAMERA_YAW_DEG,
@@ -841,6 +842,24 @@ describe("Hall, waiting for the first hotels", () => {
     expect(props.onWalkTo).not.toHaveBeenCalled();
     expect(props.onOpen).not.toHaveBeenCalled();
   });
+
+  it("answers a press on a waiting door with nothing even when real doors stand beside it, but still steps on the hall behind", () => {
+    // Two real hotels, the first selected: a waiting leaf must not look like a press on the background (step on).
+    const { root, view, props } = renderHall(searching(2));
+    const waitingSegment = root.querySelector('[data-part="segment"][data-waiting]') as HTMLElement;
+    expect(waitingSegment.querySelector('[data-part="leaf"]')).not.toHaveAttribute("data-door-index");
+    fireEvent.click(waitingSegment.querySelector('[data-part="leaf"]') as HTMLElement);
+    fireEvent.click(waitingSegment.querySelector('[data-part="wall"]') as HTMLElement);
+    fireEvent.click(waitingSegment.querySelector('[data-part="floor"]') as HTMLElement);
+    expect(props.onWalkTo).not.toHaveBeenCalled();
+    expect(props.onOpen).not.toHaveBeenCalled();
+    // A press on the hall itself still walks on, and a real door's leaf still walks to or opens it.
+    fireEvent.click(view);
+    expect(props.onWalkTo).toHaveBeenCalledTimes(1);
+    expect(props.onWalkTo).toHaveBeenCalledWith(1);
+    fireEvent.click(leaf(root, 0));
+    expect(props.onOpen).toHaveBeenCalledWith(0);
+  });
 });
 
 // The camera walk-in (R07.5): the frozen copy of the hall plays the move, the live hall only freezes.
@@ -898,6 +917,71 @@ describe("Hall, the camera move", () => {
     const live = withCamera(null);
     expect(live.root).toHaveAttribute("data-opened");
     expect(live.root).not.toHaveAttribute("data-camera");
+  });
+
+  describe("the corridor the live hall had (FrozenLayout), on the way in", () => {
+    const frozen = (layout: FrozenLayout | null, extra: Partial<HallProps> = {}) => {
+      const props: HallProps = {
+        hotels: hotels(2),
+        lit: 2,
+        current: 1,
+        status: "stopped",
+        statusLine: "Door 2 of 2",
+        listFocused: false,
+        opened: 1,
+        cut: true,
+        progress: 0.5,
+        searchKey: "k1",
+        nights: 3,
+        canShowMore: false,
+        onShowMore: vi.fn(() => Promise.resolve()),
+        onWalkTo: vi.fn(),
+        onOpen: vi.fn(),
+        ...extra,
+      };
+      const utils = render(
+        <HallCameraContext.Provider value="in">
+          <HallFrozenLayoutContext.Provider value={layout}>
+            <Hall {...props} />
+          </HallFrozenLayoutContext.Provider>
+        </HallCameraContext.Provider>,
+      );
+      return { ...utils, root: utils.container.querySelector('[data-slot="hall"]') as HTMLElement };
+    };
+
+    it("keeps every waiting slot of a hall that was still searching, though the copy's search is stopped, and plays no Walker", () => {
+      const { root } = frozen({ waiting: true, creep: 0 });
+      expect(root).toHaveAttribute("data-waiting");
+      expect(root.querySelectorAll('[data-part="segment"][data-waiting]').length).toBeGreaterThan(0);
+      expect(root.querySelector('[data-part="walker"]')).toBeNull();
+      // Without the captured layout the stopped search has no waiting slots.
+      const fresh = frozen(null);
+      expect(fresh.root).not.toHaveAttribute("data-waiting");
+      expect(fresh.root.querySelectorAll('[data-part="segment"][data-waiting]')).toHaveLength(0);
+    });
+
+    it("lays the figure and the fog out with the creep the live hall had, not a fresh head start", () => {
+      const doorCount = 7;
+      const live = hallLayout({ doorCount, current: 1, creep: 2 });
+      const fresh = hallLayout({ doorCount, current: 1, creep: witchingHeadStart({ doorCount, current: 1 }) });
+      expect(live.figure).not.toBe(fresh.figure);
+      const { root } = frozen({ waiting: false, creep: 2 }, { hotels: hotels(doorCount), lit: doorCount, status: "complete" });
+      expect(figureDepthOf(root)).toBe(live.figure);
+      expect(root).toHaveAttribute("data-layout-creep", "2");
+      const first = Math.max(0, 1 - DOORS_BEHIND);
+      const last = Math.min(doorCount - 1, 1 + live.ahead);
+      expect(drawnDoors(root)).toEqual(Array.from({ length: last - first + 1 }, (_, k) => first + k));
+    });
+  });
+
+  it("tells the layout it used: the waiting slots and the creep count, for the box the open remembers", () => {
+    const waiting = renderHall({ hotels: hotels(2), lit: 2, current: 0, status: "searching", statusLine: waitingStatus(2) });
+    expect(waiting.root).toHaveAttribute("data-waiting");
+    expect(waiting.root).toHaveAttribute("data-layout-creep", "0");
+    waiting.unmount();
+    const done = renderHall({ hotels: hotels(7), status: "complete", current: 1 });
+    const head = witchingHeadStart({ doorCount: 7, current: 1 });
+    expect(done.root).toHaveAttribute("data-layout-creep", String(head));
   });
 
   it("sets no camera property while no door is open", () => {

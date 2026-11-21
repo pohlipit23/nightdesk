@@ -14,7 +14,8 @@ import type { FrightView } from "../../theme/fright";
 import { sessionAnnouncements } from "./copy";
 import { rememberHallBox } from "./hall-box";
 import { createHeldStore, holdRun } from "./held-run";
-import ResultsPage, { invalidParamsOf } from "./results-page";
+import { TAP_GAP_MS, TAP_QUEUE_MAX } from "./arrival-taps";
+import ResultsPage, { invalidParamsOf, WAITING_ZERO_MS } from "./results-page";
 import { initialRun } from "./search-run";
 import type { HallProps } from "./types";
 import type { HotelSearchDeps } from "./use-hotel-search";
@@ -122,7 +123,10 @@ beforeEach(() => {
   play.mockClear();
   setView(WITCHING);
 });
-afterEach(() => setView(WITCHING));
+afterEach(() => {
+  vi.useRealTimers();
+  return setView(WITCHING);
+});
 
 describe("ResultsPage", () => {
   it("has exactly one progressbar named Search progress, with round(progress * 100)", () => {
@@ -133,6 +137,7 @@ describe("ResultsPage", () => {
   });
 
   it("announces the start, how many hotels have answered, a door change and the completion; knocks once", async () => {
+    vi.useFakeTimers();
     const { emit, region } = setup();
     expect(region()).toHaveTextContent("Searching for hotels");
     expect(hallProps.current?.statusLine).toBe("Checking the rooms. No hotels have answered.");
@@ -147,24 +152,173 @@ describe("ResultsPage", () => {
     emit({ type: "results", hotels: ids(3) });
     expect(region()).toHaveTextContent("Checking the rooms. 3 hotels have answered.");
     expect(hallProps.current?.current).toBe(1);
+    // One soft tap for each arriving hotel, paced at the cue's 300 ms gap (R07.4.7): three hotels, three taps.
+    act(() => vi.advanceTimersByTime(TAP_GAP_MS * 3));
     emit({ type: "done", totalCount: 3 });
     expect(region()).toHaveTextContent("3 hotels found");
     expect(hallProps.current?.statusLine.replace(/\s/g, " ")).toBe("Door 2 of 3. Hotel h2, from USD 300");
-    // One soft tap for each arrival, then the knock of the complete search, once.
-    expect(play.mock.calls.map(([cue]) => cue)).toEqual(["door-tap", "door-tap", "door-knock"]);
+    // Then the knock of the complete search, once, separate from the taps.
+    expect(play.mock.calls.map(([cue]) => cue)).toEqual(["door-tap", "door-tap", "door-tap", "door-knock"]);
   });
 
-  it("taps a door only for the first six hotels, and not while the plain list is shown", async () => {
-    const { emit } = setup();
-    emit({ type: "meta", searchId: "s-1" });
-    emit({ type: "results", hotels: ids(5) });
-    emit({ type: "results", hotels: ids(8) });
-    emit({ type: "results", hotels: ids(9) });
-    expect(play.mock.calls.map(([cue]) => cue)).toEqual(["door-tap", "door-tap"]);
-    play.mockClear();
-    await setView(LIGHTS_ON);
-    emit({ type: "results", hotels: ids(10) });
-    expect(play).not.toHaveBeenCalled();
+  describe("the waiting hall's zero count (R07.4.4)", () => {
+    it("says that no hotel has answered once, after the start of the search has been heard", () => {
+      vi.useFakeTimers();
+      const { region } = setup();
+      expect(region()).toHaveTextContent("Searching for hotels");
+      act(() => vi.advanceTimersByTime(WAITING_ZERO_MS - 1));
+      expect(region()).toHaveTextContent("Searching for hotels");
+      act(() => vi.advanceTimersByTime(1));
+      expect(region()).toHaveTextContent("Checking the rooms. No hotels have answered.");
+      // Said once: nothing more is said while the count stays at zero.
+      act(() => vi.advanceTimersByTime(WAITING_ZERO_MS * 4));
+      expect(region()).toHaveTextContent("Checking the rooms. No hotels have answered.");
+    });
+
+    it("does not say it when a hotel answers first: that count is said instead", () => {
+      vi.useFakeTimers();
+      const { emit, region } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      emit({ type: "results", hotels: ids(1) });
+      expect(region()).toHaveTextContent("Checking the rooms. 1 hotel has answered.");
+      act(() => vi.advanceTimersByTime(WAITING_ZERO_MS * 2));
+      expect(region()).toHaveTextContent("Checking the rooms. 1 hotel has answered.");
+    });
+
+    it("is not said at Lights On, where there is no hall", async () => {
+      vi.useFakeTimers();
+      await setView(LIGHTS_ON);
+      const { region } = setup();
+      act(() => vi.advanceTimersByTime(WAITING_ZERO_MS * 2));
+      expect(region()).not.toHaveTextContent("No hotels have answered");
+    });
+  });
+
+  describe("the tap of each arriving hotel (R07.4.7)", () => {
+    it("taps every arrival, not the first six only, when they come one at a time with the gap between them", () => {
+      vi.useFakeTimers();
+      const { emit } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      for (let n = 1; n <= 9; n++) {
+        emit({ type: "results", hotels: ids(n) });
+        act(() => vi.advanceTimersByTime(TAP_GAP_MS));
+      }
+      expect(play.mock.calls.map(([cue]) => cue)).toEqual(Array(9).fill("door-tap"));
+    });
+
+    it("paces a frame that brings several hotels: one tap each, 300 ms apart, and not one for the frame", () => {
+      vi.useFakeTimers();
+      const { emit } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      emit({ type: "results", hotels: ids(3) });
+      expect(play).toHaveBeenCalledTimes(1);
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS - 1));
+      expect(play).toHaveBeenCalledTimes(1);
+      act(() => vi.advanceTimersByTime(1));
+      expect(play).toHaveBeenCalledTimes(2);
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS));
+      expect(play).toHaveBeenCalledTimes(3);
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 5));
+      expect(play).toHaveBeenCalledTimes(3);
+    });
+
+    it("never queues more than the cap for a burst, so forty hotels are not twelve seconds of knocking", () => {
+      vi.useFakeTimers();
+      const { emit } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      emit({ type: "results", hotels: ids(40) });
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 60));
+      expect(play).toHaveBeenCalledTimes(TAP_QUEUE_MAX);
+    });
+
+    it("taps the hotels that arrive with the end of the search, and still knocks once", () => {
+      vi.useFakeTimers();
+      const { calls } = setup();
+      // The last hotels and the end in one update (polling can give both at once).
+      act(() => {
+        const { cb } = calls.at(-1) as (typeof calls)[number];
+        cb.onFrame({ type: "meta", searchId: "s-1" });
+        cb.onFrame({ type: "results", hotels: ids(3) });
+        cb.onFrame({ type: "done", totalCount: 3 });
+      });
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 4));
+      const cues = play.mock.calls.map(([cue]) => cue);
+      expect(cues.filter((cue) => cue === "door-tap")).toHaveLength(3);
+      expect(cues.filter((cue) => cue === "door-knock")).toHaveLength(1);
+    });
+
+    it("does not tap a restored run, or the hotels that Show more brings after the end", async () => {
+      vi.useFakeTimers();
+      const held = createHeldStore();
+      holdRun(held, {
+        key: searchKey(STATE),
+        run: { ...initialRun(), status: "complete", startedAt: Date.now(), searchId: "s", hotels: ids(5), lit: 5, progress: 1, hasMore: true, totalCount: 40 },
+        currentDoor: 0,
+        shown: 20,
+      });
+      const { fetchSearchPage } = setup(resultsHref(STATE), held);
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 6));
+      expect(play).not.toHaveBeenCalled();
+      // Show more on the restored run: new hotels, no taps.
+      fetchSearchPage.mockImplementationOnce(
+        () =>
+          Promise.resolve({
+            searchId: "s-page",
+            progress: 1,
+            results: [hotel("p1"), hotel("p2")],
+            totalCount: 40,
+            page: 2,
+            perPage: 20,
+            hasMore: false,
+            ignoredFilters: [],
+          }) as Promise<never>,
+      );
+      await act(async () => {
+        await hallProps.current?.onShowMore();
+      });
+      expect(hallProps.current?.hotels.map((h) => h.id)).toContain("p2");
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 6));
+      expect(play).not.toHaveBeenCalled();
+    });
+
+    it("does not tap the hotels that Show more brings after a search that ran, either", async () => {
+      vi.useFakeTimers();
+      const { emit, fetchSearchPage } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      emit({ type: "results", hotels: ids(2) });
+      emit({ type: "done", totalCount: 40 });
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 4));
+      play.mockClear();
+      fetchSearchPage.mockImplementationOnce(
+        () =>
+          Promise.resolve({
+            searchId: "s-page",
+            progress: 1,
+            results: [hotel("p1"), hotel("p2")],
+            totalCount: 40,
+            page: 2,
+            perPage: 20,
+            hasMore: false,
+            ignoredFilters: [],
+          }) as Promise<never>,
+      );
+      await act(async () => {
+        await hallProps.current?.onShowMore();
+      });
+      expect(hallProps.current?.hotels.map((h) => h.id)).toContain("p2");
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 6));
+      expect(play).not.toHaveBeenCalled();
+    });
+
+    it("is silent while the plain list is shown", async () => {
+      vi.useFakeTimers();
+      const { emit } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      await setView(LIGHTS_ON);
+      emit({ type: "results", hotels: ids(4) });
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 6));
+      expect(play).not.toHaveBeenCalled();
+    });
   });
 
   it("passes the run's progress to the hall, which paces the Walker with it", () => {
@@ -222,6 +376,8 @@ describe("ResultsPage", () => {
     // The hall's own Button and click, and the list, go through the one open function.
     act(() => hallProps.current?.onOpen(1));
     expect(rememberHallBox).toHaveBeenCalledTimes(1);
+    // For the room it leads to: the held run's key and the opened hotel, so the stage plays that search's move only.
+    expect(rememberHallBox).toHaveBeenCalledWith(null, { key: searchKey(STATE), propertyId: "h2" });
     expect(router.state.location.pathname).toBe("/hotel/h2");
   });
 
@@ -233,6 +389,7 @@ describe("ResultsPage", () => {
     emit({ type: "results", hotels: ids(3) });
     await user.click(screen.getAllByRole("option")[2] as HTMLElement);
     expect(rememberHallBox).toHaveBeenCalledTimes(1);
+    expect(rememberHallBox).toHaveBeenCalledWith(null, { key: searchKey(STATE), propertyId: "h3" });
     expect(router.state.location.pathname).toBe("/hotel/h3");
   });
 

@@ -71,6 +71,8 @@ export function HallDoor({ door, current, dark, scenery, nights, opening }: Hall
       <div
         data-part="leaf"
         data-side={side}
+        // No index on a waiting leaf (it has no hotel to walk to); the hall ignores presses inside a waiting
+        // segment, so the leaf is not mistaken for the hall's background (hall.tsx).
         data-door-index={hotel === null ? undefined : index}
         data-opening={opening ? "" : undefined}
       >
