@@ -5,7 +5,7 @@ inclusion: always
 # Night Desk - current status
 
 This is the single place for current project status. Keep it accurate after every spec task. Plain hyphens only.
-Last updated: 2026-11-21 (specs 04 to 06 built outside Kiro). Hooks 1 to 5 plus a status-update hook exist in `.kiro/hooks/`; steering reconciled with the code.
+Last updated: 2026-11-21 (UI redesign spec written; specs 04 to 06 built outside Kiro). Hooks 1 to 5 plus a status-update hook exist in `.kiro/hooks/`; steering reconciled with the code.
 
 ## Phase 1
 
@@ -28,6 +28,13 @@ Last updated: 2026-11-21 (specs 04 to 06 built outside Kiro). Hooks 1 to 5 plus 
 - Any rate can be booked: only an expired offer is blocked; non-refundable and closed-window rates show their terms on the fob. The Worker no longer refuses them. Specs 05 and 06 requirements still say refundable only and need amending.
 - Session hint cookie `nd_session_hint=1` (readable, no id) is set with the session; the SPA makes the session first when it is absent.
 - The hall now turns on the ambient bed; it was never started before.
+
+## UI redesign (2026-11-21)
+
+- Spec written: `.kiro/specs/ui-redesign/` (`requirements.md`, `design.md`, `tasks.md`, spec 07), from `docs/plans/2026-11-21-ui-redesign-plan.md`. Steering amended the same day (marked "(amended 2026-11-21, UI redesign)"): `night-desk-design.md`, `copy-voice.md`, `product.md`, `testing.md`, `structure.md` and the property-and-key-rack spec.
+- W1 to W5 are in progress (built outside Kiro in worktrees by Claude Code, `external` rows in `docs/kiro-log.md`): W1 two fright levels and the hidden brand lamp; W2 talking board search door; W3 light under the doors and the camera walk-in; W4 blood engine, hands on the glass, signed ledger, countersigned payment, Deed of stay page and email; W5 integration. Until W1 merges the code still has Dusk and the fright dial.
+- Rules changed: Dusk removed (two levels); `--nd-blood-wet` allowed in `src/components/blood/` and the ledger, payment and confirmation features; the gore ban narrowed to "no wounds on people, no faces, no threats to the guest"; a documented 44 px exception for the hidden lamp; canvas animation allowed in `src/components/blood/` only.
+- Owner decisions: the Deed of stay page and the confirmation email are designed now and wired in phase 2 (shown in `/gallery` and a fixture-only booked demo); initial JS may rise from 200 KB to 215 KB gzip only if the board still overshoots after its costume loads as its own chunk.
 
 ## Changed outside Kiro on 2026-11-20
 

@@ -18,7 +18,10 @@ src/                     The SPA.
     ledger/              Guest ledger: travelers and contact forms.
     payment/             Payment page and price summary. The seam for the phase 2 provider is `payment-provider.ts`.
     gallery/             Photo viewport for the room door (the gashes).
+    confirmation/        The Deed of stay page, `/confirmation/:stayId`, wired in phase 2 (amended 2026-11-21, UI redesign).
   components/            Themed wrappers over UI SDK parts, plus RakedText and Tally, shared by features.
+    blood/               Blood engine, canvas, page turn and handprint. The only place canvas animation is allowed (amended 2026-11-21, UI redesign).
+    deed/                The presentational Deed of stay, shared by its page, the gallery and the email's words (amended 2026-11-21, UI redesign).
   theme/
     tokens.css           Design tokens as CSS variables. The only place raw values live. Supplied externally, read-only.
     tokens.ts            The same token names for use in TypeScript. Supplied externally, read-only.
@@ -33,7 +36,7 @@ worker/                  The Cloudflare Worker.
   partner/               PartnerClient and schemas for partner API responses.
   stay/                  StaySession and StayRegistry Durable Objects, and the pure state machine.
   lib/                   Session cookie, rate limit, cache, error mapping.
-shared/                  Schemas and types used by both src/ and worker/.
+shared/                  Schemas and types used by both src/ and worker/. `shared/email/` holds the pure confirmation email template (literal colours, outside `lint:tokens`) (amended 2026-11-21, UI redesign).
 fixtures/partner/        Synthetic partner API responses. Invented data only.
 e2e/                     Playwright tests.
 scripts/                 Node scripts (*.mjs) used by npm scripts and hooks.

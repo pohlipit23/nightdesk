@@ -70,11 +70,12 @@ Raked marks:
 
 One Playwright suite walks the main flow in fixture mode: session, destination, dates, guests, search, results, property, pick a room, ledger, prebook, payment page.
 
-- Run it at each fright dial level: `lights-on`, `dusk`, `witching-hour`.
+- Run it at each fright level: `lights-on`, `witching-hour` (amended 2026-11-21, UI redesign): Dusk is removed).
 - Run axe on every page of the flow at every level. Zero serious or critical violations.
 - Run it once with `prefers-reduced-motion: reduce` and assert no ambient animation is running.
+- (amended 2026-11-21, UI redesign) At reduced motion and at Lights On also assert no canvas loop runs and every page turn and the hall camera move are cuts. A guard test fails if `getContext(` or `requestAnimationFrame` appears under `src/` outside `src/components/blood/` and its short list of existing allowances.
 - Complete the whole flow by keyboard only in one test.
-- The axe run and the keyboard-only run must both pass with the hall at Dusk and with the flat list at Lights On.
+- The axe run and the keyboard-only run must both pass with the hall at Witching Hour and with the flat list at Lights On (amended 2026-11-21, UI redesign)).
 - Assert that every raked value on the page has an equal text twin.
 - Cover the unhappy paths: empty results, rate limited with countdown, offer expired, price changed and acknowledged, prebook with error items.
 

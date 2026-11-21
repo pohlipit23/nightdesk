@@ -11,7 +11,7 @@ Direction: "The Residential Floor, raked". Decided by the owner over design roun
 
 ## Rules to apply first
 
-1. Never edit `src/theme/tokens.css`, `tokens.ts`, `fonts.css` or `fonts/`. Use tokens only; no raw colour, spacing, radius, font or duration values.
+1. Never edit `src/theme/tokens.css`, `tokens.ts`, `fonts.css` or `fonts/`. Use tokens only; no raw colour, spacing, radius, font or duration values. (amended 2026-11-21, UI redesign): the UI redesign workstream W1 edits `tokens.css`, `tokens.ts` and `fright.ts` once, to remove Dusk, under `THEME_CHANGE_APPROVED=true` (the owner's approval for the items in `docs/plans/2026-11-21-ui-redesign-plan.md`, "Rules changed"). After that the rule stands as written.
 2. Every raked value is drawn by `RakedText` or `Tally` and has an equal plain-text twin in the DOM. The drawing is `aria-hidden`.
 3. Never raked: labels, errors, counts, cancellation terms, tax lines, the reserve bar total, the ledger and payment pages. Those are typeset.
 4. Anything that carries no data is scenery: `aria-hidden`, non-interactive, never over content, absent at Lights On.
@@ -37,7 +37,7 @@ One floor of a grand old hotel, long after something went wrong on it. A single 
 
 The night staff still do the talking (see `copy-voice.md`): dry, exact, unbothered. What they are describing is no longer calm. The pictures carry the horror; the words stay deadpan.
 
-Blood, damage and a presence in the house are part of this direction. They are set dressing for the house only. See "What the house may touch".
+Blood, damage and a presence in the house are part of this direction. They are set dressing for the house only. See "What the house may touch". (amended 2026-11-21, UI redesign): blood is also an interface material on the pages after the hall (entries written in running blood, prints on the glass, a signed deed). See "Blood as a material".
 
 ## The three scenes
 
@@ -47,8 +47,35 @@ Blood, damage and a presence in the house are part of this direction. They are s
 | The hall | `/results` | A first-person corridor. One door per property, alternating left and right, each under a brass blade sign. Walking is browsing. |
 | The room door | `/hotel/:id` | The inside of that property's door, close up. Photographs show through four gashes. Offers are keys beside raked totals. |
 
-Moving from the hall to a room is one continuous move: the view turns to the door, the door swings in, the view pushes through. The ledger and payment pages (brief 06) are not redesigned yet. Until a brief says otherwise they use parchment and ink surfaces from the tokens below, with no hall imagery.
+Moving from the hall to a room is one continuous move: the view turns to the door, the door swings in, the view pushes through. (amended 2026-11-21, UI redesign): that move is the hall's own camera, not a copy of the door drawn over the room page (see "The redesigned scenes"). The ledger and payment pages keep the parchment and ink surfaces from the tokens below, with no hall imagery, and now carry the signed-in-blood motif.
 
+## The redesigned scenes (amended 2026-11-21, UI redesign)
+
+Owner UAT 2026-11-21 picked these. The spec is `.kiro/specs/ui-redesign/`; the plan is `docs/plans/2026-11-21-ui-redesign-plan.md`. At Lights On none of them is drawn: the same controls appear plain.
+
+| Scene or motif | What the guest sees | Data it carries |
+|---|---|---|
+| The talking board (search door) | An arc of letters over the real destination field; a planchette glides to each typed letter, and the matches lie along the bottom edge. Nights are moons, darker inside the stay. Guests are candles (tall per adult, tapered per child, one candelabra per room). Stars are pricked into a corner; sort is set as corner words. | The typed destination, the stay dates, the guest counts, the checked stars. The real Combobox, date inputs, number inputs, checkboxes and select stay and keep their keyboard behaviour. |
+| Light under the doors (hall, while it searches) | Six shut doors with a strip of light under each; a pair of feet shadows crosses the strips; a strip stays warm once its hotel has answered. The waiting doors become the real doors without a cut. | Hotels received so far, and search progress. The creep stays off until the search is complete. |
+| The camera walk-in (hall to room) | One move in the hall: walk to the opened door, turn to its side, the leaf swings, push through into lamplight, and the room rises out of the light. Back plays it in reverse. | The opened door and its side. At most 1.6 s; a cut under reduced motion, on a reload or a shared link. |
+| Hands on the glass (between later pages) | Up to four bloody prints on a glass layer, then a smear wipe to the next page. | None. It covers the screen while the route changes and never blocks a press. About 1.4 s; a cut under reduced motion. |
+| Signed in blood (ledger, payment, deed) | The ledger is the "Terms of residence": what the guest types is also written in running blood above the field; the other guests are "With" lines; Continue is a thumbprint held to sign (Enter or Space signs at once). Payment is the same contract, countersigned. The confirmation is the "Deed of stay", with the same words in the confirmation email. | The typed lead guest values; the deed's facts (hotel, dates, total, code, terms) stay typeset. |
+
+- Money, dates, deadlines, policy terms and anything else the guest must read exactly stay typeset in ink, never in blood.
+- The page turn covers the screen, which the Accessibility rule "nothing appears unprompted over the content" would otherwise forbid. It is allowed because the guest's own step prompts it, it ends on a timer cap, it never swallows a press, it never flashes more than once per second or to white, and it is a cut under reduced motion and at Lights On.
+- A typed field always shows exactly what the guest typed in plain type. The blood is an `aria-hidden` echo above it, as a raked word is.
+- The Deed and its email are designed now and wired in phase 2 (owner decision 1, 2026-11-21); they are viewable in `/gallery` and through a fixture-only booked demo.
+
+## Blood as a material (amended 2026-11-21, UI redesign)
+
+Blood used to be scenery marks only. It is now also a material for the interface, under these rules.
+
+- Shapes are beads, runs, sheets, prints and smears. Never a face, a wound, a body or a person.
+- It is drawn in `src/components/blood/` only, by one engine (a pure seeded drip simulation), one canvas and one SVG filter. No feature draws its own blood.
+- Colours come from `--nd-blood`, `--nd-blood-wet` and `--nd-blood-dry`, read through computed style and CSS `var()`. No colour literal in a component.
+- It is `aria-hidden`, non-interactive, below content and never over a control. It is never drawn on or over a hotel's photograph or text, and never placed so that it reads as part of a named hotel.
+- It runs only at full motion with a visible document. Under reduced motion it is still (a dried state) or absent; at Lights On it is absent.
+- Raked marks (`RakedText`, `Tally`) still never use a canvas, a typeface or an image file.
 ## Colour tokens
 
 | Token | Value | Use |
@@ -69,8 +96,8 @@ Moving from the hall to a room is one continuous move: the view turns to the doo
 | `--nd-raw` | `#e6c98f` | Raw wood under the varnish. The colour of every raked mark at rest. |
 | `--nd-damask` | `#4b4a22` | Wallpaper ground |
 | `--nd-damask-figure` | `#58572c` | Wallpaper figure |
-| `--nd-blood` | `#7d0b10` | The primary action button. Old stains. |
-| `--nd-blood-wet` | `#d91822` | A raked mark the guest has chosen, or a filter that is on. Marks only, never running text. (Was `#cf1420`, which gave 2.97:1 on `--nd-wood`; now 3.23:1.) |
+| `--nd-blood` | `#7d0b10` | The primary action button. Old stains. A signed name or print drawn dry on a page (amended 2026-11-21, UI redesign). |
+| `--nd-blood-wet` | `#d91822` | A raked mark the guest has chosen, or a filter that is on. Marks only, never running text. (amended 2026-11-21, UI redesign): also allowed in `src/components/blood/` and in the ledger, payment and confirmation features, for blood drawn as a mark (a running line, a print, a drip). Never body text, never money or terms. (Was `#cf1420`, which gave 2.97:1 on `--nd-wood`; now 3.23:1.) |
 | `--nd-blood-dry` | `#4a0508` | Trails, handprints, pooled blood in the scenery |
 | `--nd-ecto` | `#9df2c4` | Focus rings. Nothing else. |
 | `--nd-ember` | `#e8834f` | Errors and warnings |
@@ -151,7 +178,7 @@ All fonts are open-licensed and self-hosted (no third-party font requests).
 
 `tokens.css` changes these values by `data-fright` and by reduced motion. Components use the tokens and never check the level.
 
-| Token | Dusk and Witching Hour | Lights On, and reduced motion at any level |
+| Token | Witching Hour (amended 2026-11-21, UI redesign) | Lights On, and reduced motion at any level |
 |---|---|---|
 | `--nd-dur-1` | 120ms | 120ms |
 | `--nd-dur-2` | 240ms | 120ms |
@@ -161,6 +188,8 @@ All fonts are open-licensed and self-hosted (no third-party font requests).
 | `--nd-motion-travel` | 1 | 0. Multiply every movement distance by it, so Lights On is opacity only. |
 
 `tokens.ts` exports the same values as numbers for timers in `motionByLevel` and `reducedMotion`.
+
+(amended 2026-11-21, UI redesign) Motion audit: movement is still `transform` and `opacity` only, with one exception. Canvas animation is allowed in `src/components/blood/` only, and only while the motion flag is `full` and the document is visible; it is still and absent under reduced motion and at Lights On. A guard test keeps `getContext(` and `requestAnimationFrame` out of the rest of `src/`.
 
 Corners in this house are square or nearly so: `--nd-radius-1` for buttons and plates, `--nd-radius-pill` only for studs and key fobs.
 
@@ -217,20 +246,19 @@ Scenery is everything in the house that carries no data: the figure at the far e
 - No faces, no wounds, no bodies in detail. Silhouettes, hands, marks and stains only.
 - It is never aimed at the guest in words. `copy-voice.md` still bans threats, gore in copy and anything about not leaving.
 
-## The fright dial
+## The fright levels (amended 2026-11-21, UI redesign)
 
-Set as `data-fright` on `<html>`. The token values for motion change per level; components never branch on the level for motion. Presentation differences listed here are the only branches allowed, and each lives in one place.
+Set as `data-fright` on `<html>`. There are two levels, Lights On and Witching Hour; Dusk is removed, and a stored `dusk` reads as Witching Hour. The token values for motion change per level; components never branch on the level for motion. Presentation differences listed here are the only branches allowed, and each lives in one place.
 
 | Level | Value | Presentation | Motion | Sound default |
 |---|---|---|---|---|
 | Lights On | `lights-on` | Results are a flat list, not a hall. Prices and search values are typeset, not raked. Photographs are whole and ungraded. No scenery, no blood. | No ambient motion. Opacity transitions only, at most `--nd-dur-1`. | Off |
-| Dusk (default) | `dusk` | The hall, the raked marks, the gashes. Scenery is still. | Slow ambient light, cycle of 4s or longer. Control transitions up to `--nd-dur-2`. Scene moves use `--nd-dur-walk`. | Off until enabled |
-| Witching Hour | `witching-hour` | As Dusk, and the scenery changes, on every page (amended 2026-11-21, owner UAT). The hall: the figure stands nearer from the first door with its eyes clearly lit, steps nearer while the guest is idle and the fog closes in behind it (doors beyond it are not drawn); one bare lamp near the figure, not a door's Lamp, dies once. The room door, the ledger and the payment page: a guttering lamp glow and a darker edge on the scene; the room door's photographs take a deeper grade; the ledger and payment paper is aged at the edge and scratched in its margin; parchment notices are scorched at the edge. The chosen mark runs. | As Dusk, plus the changes above. Every glow cycle and fade takes at least a second; all of it is still under reduced motion. | On after first gesture |
+| Witching Hour (default) | `witching-hour` | The hall, the raked marks, the gashes, and the scenery changes, on every page (amended 2026-11-21, owner UAT). The hall: the figure stands nearer from the first door with its eyes clearly lit, steps nearer while the guest is idle and the fog closes in behind it (doors beyond it are not drawn); one bare lamp near the figure, not a door's Lamp, dies once. The room door, the ledger and the payment page: a guttering lamp glow and a darker edge on the scene; the room door's photographs take a deeper grade; the ledger and payment paper is aged at the edge and scratched in its margin; parchment notices are scorched at the edge. The chosen mark runs. | Slow ambient light, cycle of 4s or longer. Control transitions up to `--nd-dur-2`. Scene moves use `--nd-dur-walk`. Plus the changes above. Every glow cycle and fade takes at least a second; all of it is still under reduced motion. | On after first gesture |
 
-- (amended 2026-11-21, owner UAT) The Witching Hour page touches are scenery: decoration only, never over content or a control, absent at Lights On and at Dusk. They branch on the scenery flag, which the Shell mirrors as `data-scenery` on `<main>`, in one stylesheet (`src/app/witching-hour.css`); the hall's own changes live in the hall. The ledger and payment pages stay typeset: nothing on them is raked.
+- (amended 2026-11-21, owner UAT) The Witching Hour page touches are scenery: decoration only, never over content or a control, absent at Lights On. They branch on the scenery flag, which the Shell mirrors as `data-scenery` on `<main>`, in one stylesheet (`src/app/witching-hour.css`); the hall's own changes live in the hall. The ledger and payment pages stay typeset: nothing on them is raked.
 - `prefers-reduced-motion: reduce` forces the Lights On motion profile at every level. Walking and walking in become cuts.
 - At every level: nothing flashes more than once per second, no full-screen brightness change faster than half a second, no sudden loud sound, nothing appears unprompted over the content.
-- The dial and a mute control are always visible in the header.
+- The brand lamp and a mute control are always in the header. (amended 2026-11-21, UI redesign): the lamp is a real `<button>` over the dot of the i in "Night Desk", named "Lights on, plain list" at Witching Hour and "Lights off, the hall" at Lights On, with `aria-pressed`. It is hidden in plain sight (a drawn dot) but always in the tab order, always focusable, and never removed. There is no segmented dial.
 - The hall is one view of the results list. The flat list is the same data and the same controls, and is what keyboard and screen reader users operate at every level.
 
 ## Styling UI SDK parts
@@ -247,7 +275,7 @@ Set as `data-fright` on `<html>`. The token values for motion change per level; 
 - Text contrast meets WCAG AA at every fright level. `--nd-blood-wet` is approved for marks only. `--nd-brass-bright` is approved for text on `--nd-ground`, `--nd-ground-raised` and wood. Text on brass or parchment is `--nd-ink`.
 - Every themed label has a plain accessible name. See `copy-voice.md`.
 - State is never shown by colour alone. A chosen mark also says so in type; a mark that cannot be chosen also says why.
-- Touch targets are at least 44 by 44 px. In the hall on a narrow screen, the whole side of the view that the current door is on opens that door.
+- Touch targets are at least 44 by 44 px. (amended 2026-11-21, UI redesign): the one exception is the brand lamp, whose hit area is 24 by 24 px (it sits on a dot); its keyboard path is first-class, and it must pass axe at both levels. In the hall on a narrow screen, the whole side of the view that the current door is on opens that door.
 - Everything the hall can do is available without it: walk on, step back and open the door are buttons, and the results list exists in the DOM.
 - A scene change moves focus to that scene's heading. Leaving a room returns focus to the door the guest came through.
 
@@ -268,6 +296,11 @@ Set as `data-fright` on `<html>`. The token values for motion change per level; 
 | Price shift | Changed price needing acknowledgement | `price_changed`, prebook re-check |
 | Guest ledger | Required guest fields | Dynamic fields from the API |
 | Restless spirits | Wait with countdown | 429 `Retry-After`, timeouts |
+| Threshold strips (hall, waiting) (amended 2026-11-21, UI redesign) | Hotels that have answered so far | Hotels received, `min(count, 6)` |
+| Planchette letters (amended 2026-11-21, UI redesign) | The typed destination | The destination field |
+| Moons (amended 2026-11-21, UI redesign) | The nights of the stay | The stay dates |
+| Candles (amended 2026-11-21, UI redesign) | Adults and children per room | The guests fields |
+| Signed entries (amended 2026-11-21, UI redesign) | The lead guest's typed values | The ledger's own fields |
 
 Anything not in this table is scenery and follows the scenery rules.
 
@@ -280,6 +313,7 @@ Good:
 - The closet button reads "Skeletons in the closet", with the plain subtitle "Taxes and fees", and the total is visible before it is opened.
 - A non-refundable offer is visible and priced, raked through, not selectable, and says why in type.
 - At Lights On the same page is a plain list with typeset prices and whole photographs.
+- The guest types "Anna" in the ledger. The field shows Anna in plain mono type and ANNA runs in blood above it, hidden from screen readers. The total beside it is typeset ink. (amended 2026-11-21, UI redesign)
 
 Bad:
 - A raked label, a raked error message, or a raked total in the reserve bar.
@@ -289,4 +323,5 @@ Bad:
 - A dripping or scribbled display font.
 - `color: #cf1420` in a component instead of `var(--nd-blood-wet)`.
 - A door that says "2 left" when the search returned no such number.
+- A total, a date or a cancellation term written in blood. A face, a wound or a body in the blood. Blood across a hotel's photograph. Canvas animation outside `src/components/blood/`. (amended 2026-11-21, UI redesign)
 - A modal that resists closing, or copy that pretends the booking failed.

@@ -6,7 +6,7 @@ description: Voice and wording rules for all user-facing text in Night Desk - la
 
 # Night Desk - copy voice
 
-Imagery is governed by `night-desk-design.md` and words by this file. The house may now show blood and damage, but the words do not change register, and the bans here apply to words at every fright level.
+Imagery is governed by `night-desk-design.md` and words by this file. The house may now show blood and damage, but the words do not change register, and the bans here apply to words at every fright level. (amended 2026-11-21, UI redesign): words may now name blood and make the morgue-adjacent dry joke about the house or the paperwork. The register is unchanged: dry, exact, unbothered, never shouted. The gore ban is narrowed to "no wounds on people, no faces, no threats to the guest" (see "Banned").
 
 ## Who is speaking
 
@@ -16,6 +16,7 @@ The night staff of a grand old hotel. They have worked this desk for a very long
 - Understatement over drama. "The lift is a little slow tonight." not "THE SPIRITS ARE ANGRY!!!"
 - No exclamation marks. No capitals for emphasis. No emoji.
 - British hotel register is fine ("lift", "enquiry"), but amounts, dates and policies are stated plainly.
+- (amended 2026-11-21, UI redesign) Blood and the morgue-adjacent dry joke are allowed, as an observation about the house, the glass or the paperwork, in the staff's own deadpan. Good: "Please sign in the usual way. It will dry." "Mind the glass. It was cleaned this evening." "The ledger is kept in a deep red. The desk finds it practical." The joke is never at the guest's expense, never about a person's body, wound or fate, and never carries money, dates or terms.
 
 ## Rule 1: plain meaning is always present
 
@@ -32,6 +33,9 @@ Every themed label keeps its plain meaning right beside it or in its accessible 
 | "Step back" | Accessible name: "Previous hotel" |
 | "Open the door" | Accessible name: "View this hotel" |
 | "Nobody answers" | Text below: "No hotels found for these dates." |
+| "Sign" (the ledger's Continue) (amended 2026-11-21, UI redesign) | Accessible name: "Sign, continue to payment" |
+| "Terms of residence" (amended 2026-11-21, UI redesign) | Subheading: "Guest details" |
+| "Lights on" and "Lights off" (the brand lamp) (amended 2026-11-21, UI redesign) | Accessible names: "Lights on, plain list" and "Lights off, the hall" |
 
 Money, dates, deadlines and policy terms are never themed. "Free cancellation until 28 Nov, 6:00 pm" stays exactly that.
 
@@ -66,10 +70,10 @@ Validation messages name the field and the fix: "Email address - enter an addres
 | Curse clause | Cancellation policy | "Lifting the curse" means cancelling for free |
 | Ledger | Guest details form | "Sign the ledger" |
 | Ferryman | Payment and the wait for confirmation | Phase 2 |
-| Deed of stay | Booking confirmation | Phase 2 |
+| Deed of stay | Booking confirmation | Designed in the UI redesign (page and email, shown in `/gallery`); wired in phase 2 (amended 2026-11-21, UI redesign) |
 | Night audit | Automatic clean-up job | Phase 2; a real hotel term |
 | Night porter | The AI helper | Phase 2 |
-| Fright dial | Motion, sound and presentation setting | Lights On, Dusk, Witching Hour |
+| Brand lamp (amended 2026-11-21, UI redesign) | The Lights On or Witching Hour setting, a button on the dot of the i in "Night Desk" | Replaces the fright dial. Two levels: Lights On, Witching Hour. Dusk is removed. |
 | Lights On | The plain presentation | A flat results list instead of the hall, typeset prices instead of raked marks, whole ungraded photographs, no scenery, no blood. The words are the same at every level. |
 
 In code, use plain names (`RoomOfferList`, `PriceBreakdown`). Themed terms are for copy only.
@@ -80,7 +84,7 @@ In code, use plain names (`RoomOfferList`, `PriceBreakdown`). Themed terms are f
 - Guests called "souls". Prices shown as "your soul" or similar.
 - BnB-style parody names.
 - "RUN", "HELP US", "DON'T LOOK" and other shouted horror text.
-- Gore, death threats, or anything aimed at the guest.
+- Wounds on people, faces described, threats of any kind to the guest, and anything aimed at the guest. (amended 2026-11-21, UI redesign): replaces "Gore, death threats, or anything aimed at the guest". Blood as a thing in the house, and a dry joke about it, are allowed.
 - Any claim that a real named hotel is haunted. Invented text about a place is labelled "A tale from the night staff - fiction".
 - References to existing films, books, games or characters.
 
@@ -94,5 +98,8 @@ Cues are named for their function. Each cue id stands for one function, and the 
 | `key-jingle` | Room selected |
 | `pen-scratch` | Ledger field valid |
 | `ambient-hall` | The ambient bed for the hall |
+| `hand-slap` (amended 2026-11-21, UI redesign) | A print on the glass: a page turn |
+| `thumb-press` (amended 2026-11-21, UI redesign) | The ledger is signed |
+| `door-tap` (amended 2026-11-21, UI redesign) | A hotel has answered (one soft knock) |
 
 The coin cue for an accepted payment arrives in phase 2. Captions for cues use the plain meaning.

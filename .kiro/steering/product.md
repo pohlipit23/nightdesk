@@ -31,9 +31,9 @@ Every costume mechanic is driven by a real field from the booking flow. If remov
 - The skeletons in the closet are the taxes and on-site fees.
 - The curse clause is the cancellation timeline.
 - The guest ledger is the guest details form, with columns required by the API.
-- The fright dial is the motion, sound and presentation preference. Lights On is a plain presentation: a flat results list, typeset prices, whole ungraded photographs, no scenery, no blood.
+- The brand lamp (a button on the dot of the i in "Night Desk") is the motion, sound and presentation preference (amended 2026-11-21, UI redesign): there are two levels, Lights On and Witching Hour, which is the default. Lights On is a plain presentation: a flat results list, typeset prices, whole ungraded photographs, no scenery, no blood. The control is hidden in plain sight and always reachable.
 
-Every raked value also exists as plain text. The hall is one view of the results list; the flat list is the same data and is what keyboard and screen reader users operate.
+Every raked value also exists as plain text. (amended 2026-11-21, UI redesign) The costume of the redesigned scenes is data too: the light under the doors while the hall searches is the number of hotels that have answered, the planchette, moons and candles on the search door are the typed destination, the stay dates and the guests, and the blood in the ledger is what the guest typed. Money, dates and terms are never blood. The hall is one view of the results list; the flat list is the same data and is what keyboard and screen reader users operate.
 
 Anything that carries no data is scenery (the figure at the end of the hall, stains, handprints, torn wallpaper). Scenery is set dressing for the house only. It is never interactive, never covers content, and is absent at Lights On. See `night-desk-design.md`.
 
@@ -48,6 +48,7 @@ These would read as a copy of a prior winning entry, or break the tone:
 - A flashlight cursor.
 - Escape-room puzzles or any mini-game beside the booking.
 - Jump scares, strobes, a red "RUN" flash, a skull favicon swap.
+- (amended 2026-11-21, UI redesign) A signature, print or page-turn flourish that blocks, delays or fakes a step. The hold-to-sign thumb must sign at once from the keyboard, and every page turn is a cut under reduced motion.
 - Any gag where the UI blocks, traps or fakes the booking.
 - "You can never check out" jokes, guests called "souls", prices shown as "your soul".
 - Claiming a real named hotel is haunted. Any invented text about a place is labelled as fiction.
@@ -56,8 +57,8 @@ These would read as a copy of a prior winning entry, or break the tone:
 
 Imagery and words follow different rules:
 
-- Imagery may show blood, damage and a presence in the house: silhouettes, hands, marks and stains. It must avoid faces, wounds and detailed bodies.
-- Words do not change register. The night staff voice stays dry and deadpan. Copy must avoid gore, threats, shouted horror text and anything about guests not leaving. See `copy-voice.md`.
+- Imagery may show blood, damage and a presence in the house: silhouettes, hands, marks and stains. It must avoid faces, wounds and detailed bodies. (amended 2026-11-21, UI redesign): blood may also be written, run and smeared as an interface material (the ledger entries, prints on the glass, a signed deed). It is never on a person, never a face, never over a hotel's photograph or text, and never the money, dates or terms.
+- Words do not change register. The night staff voice stays dry and deadpan. Copy must avoid wounds on people, faces, threats to the guest, shouted horror text and anything about guests not leaving. See `copy-voice.md`. (amended 2026-11-21, UI redesign): copy may now name blood and make morgue-adjacent dry jokes about the house or the paperwork; "gore" is no longer a blanket ban.
 
 ## Scope
 
@@ -70,7 +71,7 @@ Imagery and words follow different rules:
 | Phase | Dates | Contents |
 |---|---|---|
 | 1 | Nov 19 to Nov 26 | Everything up to and including the payment page. The Pay control is present but inactive. |
-| 2 | Nov 27 to Dec 1 | Card payment, booking saga, confirmation, Night Audit job, cancel, partner API MCP server, night porter if time allows. |
+| 2 | Nov 27 to Dec 1 | Card payment, booking saga, confirmation, Night Audit job, cancel, partner API MCP server, night porter if time allows. The Deed of stay page and the confirmation email are designed and built beforehand (UI redesign, `.kiro/specs/ui-redesign/`) and only connected here (amended 2026-11-21, UI redesign). |
 | Freeze | Dec 2 | No dependency upgrades. Record the demo video. |
 
 Do not build phase 2 features during phase 1, but do not design phase 1 in a way that blocks them. The stay state machine must leave room for payment and booking states.
