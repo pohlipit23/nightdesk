@@ -51,7 +51,6 @@ export function stayNights(state: Pick<SearchState, "checkIn" | "checkOut">): nu
   return a === undefined || b === undefined ? 0 : Math.round((b - a) / DAY_MS);
 }
 
-const FILTER_PARAMS: Readonly<Record<string, SearchParam>> = { priceMax: "pmax", stars: "stars", name: "name" };
 const FIELD_PARAMS: Readonly<Record<string, SearchParam[]>> = {
   location: ["loc"],
   checkIn: ["in"],
@@ -63,14 +62,11 @@ const FIELD_PARAMS: Readonly<Record<string, SearchParam[]>> = {
 
 /** The search parameters an `invalid_request` message names ("Invalid field: rooms.0.adults"); [] if none. */
 export function invalidParamsOf(message: string): SearchParam[] {
-  const m = /^(?:Invalid|Unknown) field: ([A-Za-z]+)(?:\.([A-Za-z]+))?/.exec(message);
+  const m = /^(?:Invalid|Unknown) field: ([A-Za-z]+)/.exec(message);
   const field = m?.[1];
   if (field === undefined) return [];
-  if (field === "filter") {
-    const sub = m?.[2];
-    const one = sub !== undefined && Object.hasOwn(FILTER_PARAMS, sub) ? FILTER_PARAMS[sub] : undefined;
-    return one !== undefined ? [one] : ["pmax", "stars", "name"];
-  }
+  // Stars is the only filter a search carries (R04.8.2), so any filter field names it.
+  if (field === "filter") return ["stars"];
   return Object.hasOwn(FIELD_PARAMS, field) ? [...(FIELD_PARAMS[field] as SearchParam[])] : [];
 }
 
@@ -84,14 +80,7 @@ function withoutParams(state: SearchState, invalid: readonly SearchParam[]): Par
   if (has("rooms")) delete out.rooms;
   if (has("sort")) delete out.sort;
   if (has("cur")) delete out.currency;
-  if (state.filter) {
-    const filter = { ...state.filter };
-    if (has("pmax")) delete filter.priceMax;
-    if (has("stars")) delete filter.stars;
-    if (has("name")) delete filter.name;
-    if (Object.keys(filter).length > 0) out.filter = filter;
-    else delete out.filter;
-  }
+  if (has("stars")) delete out.filter;
   return out;
 }
 

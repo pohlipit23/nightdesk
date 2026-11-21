@@ -51,8 +51,8 @@ export function SearchForm(props: SearchFormProps) {
   const datesBroken = !result.ok && result.datesInvalid;
 
   const inPlace = props.mode === "in-place";
-  // The search shown in the hall, as of the latest render: a filter edit that applies after its quiet
-  // period merges into this, never into the search that was running when the edit was typed.
+  // The search shown in the hall, as of the latest render: a sort or filter change merges into this, never
+  // into a search that has since been replaced.
   const current = useRef(props.mode === "in-place" ? props.current : null);
   useEffect(() => {
     if (props.mode === "in-place") current.current = props.current;
@@ -63,8 +63,8 @@ export function SearchForm(props: SearchFormProps) {
         const base = current.current;
         if (!base) return;
         const next = withSortAndFilters(base, { ...filterFieldsOf(base), ...patch });
-        if (!next || searchKey(next) === searchKey(base)) return;
-        // Two quiet periods can end before the hall renders again: the second merges into the first.
+        if (searchKey(next) === searchKey(base)) return;
+        // Two changes can land before the hall renders again: the second merges into the first.
         current.current = next;
         onSortOrFilterChange(next);
       }

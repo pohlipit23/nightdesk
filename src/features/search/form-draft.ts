@@ -9,19 +9,9 @@ import {
   parseIsoDate,
   validateSearchRequest,
 } from "../../../shared/search-request-rules";
-import { MAX_HOTEL_NAME_FILTER, MAX_PRICE_FILTER, normalizeSearchState } from "../../lib/handoff/search-url";
+import { normalizeSearchState } from "../../lib/handoff/search-url";
 import type { SearchState, SortValue } from "../../lib/handoff/search-url";
-import {
-  adultsLabel,
-  childrenLabel,
-  doorCopy,
-  enterAgeReason,
-  nameFilterError,
-  partySummaryText,
-  priceMaxError,
-  rangeError,
-  stayDatesError,
-} from "./copy";
+import { adultsLabel, childrenLabel, doorCopy, enterAgeReason, partySummaryText, rangeError, stayDatesError } from "./copy";
 import { shortDate } from "./hotel-text";
 
 export interface RoomDraft {
@@ -43,15 +33,11 @@ export interface FormDraft {
   rooms: RoomDraft[];
   sort: SortValue;
   stars: number[];
-  priceMax: number | null;
-  /** The price field holds text it refuses: Knock is blocked and `priceMax` keeps the last valid value. */
-  priceInvalid: boolean;
-  name: string;
   currency?: SupportedCurrency;
 }
 
-/** The sort and filter fields of the draft. */
-export type FilterFields = Pick<FormDraft, "sort" | "stars" | "priceMax" | "name">;
+/** The sort and filter fields of the draft. Stars is the only filter (R04.8.2). */
+export type FilterFields = Pick<FormDraft, "sort" | "stars">;
 
 export const DEFAULT_ADULTS = 2;
 const DAY_MS = 86_400_000;
@@ -77,9 +63,6 @@ export function draftFrom(partial: Partial<SearchState>): FormDraft {
     rooms,
     sort: partial.sort ?? "recommended",
     stars: [...(partial.filter?.stars ?? [])],
-    priceMax: partial.filter?.priceMax ?? null,
-    priceInvalid: false,
-    name: partial.filter?.name ?? "",
   };
   if (partial.currency !== undefined) draft.currency = partial.currency;
   return draft;
@@ -165,19 +148,12 @@ export function lastCheckInText(todayIso: string): string {
   return short === "" ? last : `${short} ${last.slice(0, 4)}`;
 }
 
-/** A price ceiling the filter accepts: empty (no filter) or a whole number from 1 to 999,999 (R04.8.2). */
-export const priceValid = (n: number | null): boolean => n === null || isWhole(n, 1, MAX_PRICE_FILTER);
-/** A name filter the filter accepts: at most 60 characters once trimmed (R04.8.2). */
-export const nameValid = (name: string): boolean => Array.from(name.trim()).length <= MAX_HOTEL_NAME_FILTER;
-
-/** The sort and filter part of a search, from the draft; null while a filter value is not valid. */
-function sortAndFilter(d: FilterFields & { priceInvalid?: boolean }): Pick<SearchState, "sort" | "filter"> | null {
-  if (d.priceInvalid === true || !priceValid(d.priceMax) || !nameValid(d.name)) return null;
+/** The sort and filter part of a search, from the draft. */
+function sortAndFilter(d: FilterFields): Pick<SearchState, "sort" | "filter"> {
   const out: Pick<SearchState, "sort" | "filter"> = {};
   if (d.sort !== "recommended") out.sort = d.sort;
-  // Empty parts are dropped by normalizeSearchState.
-  out.filter = { stars: [...d.stars], name: d.name };
-  if (d.priceMax !== null) out.filter.priceMax = d.priceMax;
+  // An empty Stars filter is dropped by normalizeSearchState.
+  out.filter = { stars: [...d.stars] };
   return out;
 }
 
@@ -227,11 +203,7 @@ export function toState(d: FormDraft, todayIso: string): DraftResult {
     });
   });
 
-  if (d.priceInvalid || !priceValid(d.priceMax)) reasons.push(priceMaxError);
-  if (!nameValid(d.name)) reasons.push(nameFilterError);
-
-  const filters = sortAndFilter(d);
-  if (reasons.length > 0 || d.location === null || d.range === null || filters === null) {
+  if (reasons.length > 0 || d.location === null || d.range === null) {
     return { ok: false, reasons, datesInvalid: dates !== null && dates !== doorCopy.reasons.chooseDates };
   }
 
@@ -240,40 +212,34 @@ export function toState(d: FormDraft, todayIso: string): DraftResult {
     checkIn: d.range[0],
     checkOut: d.range[1],
     rooms: d.rooms.map((room) => ({ adults: room.adults as number, children: room.ages as number[] })),
-    ...filters,
+    ...sortAndFilter(d),
   };
   if (d.currency !== undefined) state.currency = d.currency;
   return { ok: true, state: normalizeSearchState(state) };
 }
 
-/**
- * The search `base` with the draft's sort and filters (the in-place door applies these at once, R04.8.3),
- * or null while a filter value is not valid (R04.8.12: the last valid filter stays in force).
- */
-export function withSortAndFilters(base: SearchState, d: FilterFields & { priceInvalid?: boolean }): SearchState | null {
-  const filters = sortAndFilter(d);
-  if (filters === null) return null;
+/** The search `base` with the draft's sort and filters (the in-place door applies these at once, R04.8.3). */
+export function withSortAndFilters(base: SearchState, d: FilterFields): SearchState {
   const next: SearchState = { ...base };
   delete next.sort;
   delete next.filter;
-  return normalizeSearchState({ ...next, ...filters });
+  return normalizeSearchState({ ...next, ...sortAndFilter(d) });
 }
+
 /** The sort and filter fields of a search, as the door shows them. */
 export function filterFieldsOf(state: SearchState): FilterFields {
   return {
     sort: state.sort ?? "recommended",
     stars: [...(state.filter?.stars ?? [])],
-    priceMax: state.filter?.priceMax ?? null,
-    name: state.filter?.name ?? "",
   };
 }
 
 /** True while any filter is set (Clear filters shows, R04.8.6). */
-export function hasFilters(d: Pick<FormDraft, "stars" | "priceMax" | "name">): boolean {
-  return d.stars.length > 0 || d.priceMax !== null || d.name.trim() !== "";
+export function hasFilters(d: Pick<FormDraft, "stars">): boolean {
+  return d.stars.length > 0;
 }
 
 /** The draft with every filter removed and the sort kept. */
 export function clearFilters(d: FormDraft): FormDraft {
-  return { ...d, stars: [], priceMax: null, priceInvalid: false, name: "" };
+  return { ...d, stars: [] };
 }

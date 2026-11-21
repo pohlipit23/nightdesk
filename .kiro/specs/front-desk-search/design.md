@@ -208,10 +208,10 @@ export interface SearchState {
   checkIn: string; checkOut: string;                                    // ISO dates, local calendar dates
   rooms: { adults: number; children: number[] }[];
   sort?: Exclude<SortValue, "recommended">;                             // absent means Recommended
-  filter?: { stars?: number[]; priceMax?: number; name?: string };      // absent when no filter is set
+  filter?: { stars?: number[] };                                        // absent when no filter is set; priceMax and name dropped (amended 2026-11-21, owner UAT)
   currency?: SupportedCurrency;                                         // amended 2026-11-21 (was string)
 }
-export const SEARCH_PARAMS = ["loc", "lt", "ln", "in", "out", "rooms", "sort", "stars", "pmax", "name", "cur"] as const;
+export const SEARCH_PARAMS = ["loc", "lt", "ln", "in", "out", "rooms", "sort", "stars", "cur"] as const;  // pmax, name dropped (amended 2026-11-21, owner UAT)
 export type SearchParam = (typeof SEARCH_PARAMS)[number];
 export function normalizeSearchState(state: SearchState): SearchState;
 export function encodeSearch(state: SearchState): URLSearchParams;      // canonical order, optional params only when set
@@ -227,8 +227,9 @@ Encoding rules:
 - `loc` = location id, `lt` = location type, `ln` = display name (1 to 200 code points, `MAX_LOCATION_NAME`; amended 2026-11-21 from 120 because place names run up to 200).
 - `in` and `out` = ISO dates. Validated with `validateSearchRequest` from `shared/search-request-rules.ts` against the guest's local today.
 - `rooms` = per room the adult count, then `:` and the child ages joined by `,` when the room has children; rooms joined by `_` (`2_2:5,9`). Limits from `MAX_ROOMS`, `MAX_ADULTS`, `MAX_CHILDREN`, `MAX_CHILD_AGE`.
-- `sort` only when not `recommended`. `stars` = sorted unique values from 3, 4, 5 joined by `,`. `pmax` = whole number 1 to 999999 (whole stay, all rooms, major units). `name` = trimmed, 1 to 60 characters. `cur` = a value of `SUPPORTED_CURRENCIES`.
-- Canonical order is `SEARCH_PARAMS`. `normalizeSearchState` drops empty filters, sorts stars, trims the name and drops `sort: "recommended"`, so `searchKey` is stable and a filter change is a new key.
+- `sort` only when not `recommended`. `stars` = sorted unique values from 3, 4, 5 joined by `,`. `cur` = a value of `SUPPORTED_CURRENCIES`.
+- (amended 2026-11-21, owner UAT) `pmax` and `name` are no longer search parameters. `decodeSearch` treats them as unknown parameters and ignores them, so an older link that carries them still opens (without those filters, never as invalid), and `encodeSearch` never writes them, so the next URL the app writes drops them. Nothing in the SPA reads a hotel name filter from the URL: the 05 property-limited search builds its own request with `filter.name` from the hotel name.
+- Canonical order is `SEARCH_PARAMS`. `normalizeSearchState` drops empty filters, sorts stars and drops `sort: "recommended"`, so `searchKey` is stable and a filter change is a new key.
 - `decodeSearch` collects every invalid or missing required parameter into `invalid` and keeps every valid one in `partial`, for the redirect of R04.4.5.
 
 ```ts
@@ -292,7 +293,7 @@ export const PAGE_SIZE = 20;
 export function toSearchRequest(state: SearchState, page?: number, perPage?: number): SearchRequest;
 ```
 
-Maps the state one to one. `filter` is present only when the state has at least one filter, and carries exactly those keys (P04.10). `currency` only when `cur` is set. The stream request carries no `page` or `perPage`. Polling and "Show more hotels" requests carry `page` and `perPage: PAGE_SIZE`.
+Maps the state one to one. `filter` is present only when the state has at least one filter, and carries exactly those keys (P04.10); since the amendment of 2026-11-21 (owner UAT) that is `filter.stars` only. `SearchRequest.filter.priceMax` and `filter.name` stay in `shared/schemas/search.ts` and the Worker for the 05 property-limited search, which sets `filter.name` itself. `currency` only when `cur` is set. The stream request carries no `page` or `perPage`. Polling and "Show more hotels" requests carry `page` and `perPage: PAGE_SIZE`.
 
 ### Component 4: Search run reducer (`search-run.ts`, `lamps.ts`)
 
@@ -462,25 +463,36 @@ DOM (both modes; the mock's `.s-board > .s-door`):
 </section>
 ```
 
-`CostumeLabel` renders the mock's `.s-lab`: a costume line (Bodoni `--nd-weight-bold`, `--nd-text-1`, `--nd-tracking-caps`, uppercase, `--nd-brass-bright`, `aria-hidden`) above a small plain line (Newsreader `--nd-text-1`, `--nd-bone-dim`) whose first words are the real `<label>` text (`FieldLabel` or `ComboboxLabel`), so the accessible name is exactly the plain label. Amended 2026-11-21 (owner review): both lines sit inside the real label element with a visually hidden comma, so the accessible name is costume then plain ("Where, Destination", "Cost under, Maximum total price"), WCAG 2.5.3 label in name; built as `costume-label.tsx`.
+`CostumeLabel` renders the mock's `.s-lab`: a costume line (Bodoni `--nd-weight-bold`, `--nd-text-1`, `--nd-tracking-caps`, uppercase, `--nd-brass-bright`, `aria-hidden`) above a small plain line (Newsreader `--nd-text-1`, `--nd-bone-dim`) whose first words are the real `<label>` text (`FieldLabel` or `ComboboxLabel`), so the accessible name is exactly the plain label. Amended 2026-11-21 (owner review): both lines sit inside the real label element with a visually hidden comma, so the accessible name is costume then plain ("Where, Destination", "In the order, Sort by"), WCAG 2.5.3 label in name; built as `costume-label.tsx`.
 
 | Field | Costume line | Plain label (accessible name) | Raked echo |
 |---|---|---|---|
 | Destination | Where | Destination (+ helper "It rakes in what you type.") | typed text in a `--nd-mark-4` box (`--nd-mark-3` below 768 px); glyphs `--nd-mark-3` wide, `--nd-mark-2` narrow, a long word scaled below the 40 px minimum (as built 2026-11-21, per mock) |
 | Stay dates | Arriving, leaving | Stay dates | check-in and check-out day and month ("12 DEC"), `--nd-mark-1` each (as built 2026-11-21: `--nd-mark-2` overflows the mock's 68 px well); shown only once both dates are chosen |
 | Guests (fieldset legend) | Guests | One mark each (legend text "Guests") | `Tally` of all guests, `--nd-mark-1` (as built 2026-11-21) |
-| Maximum total price | Cost under | Maximum total price | the value, `chosen` (filter-on colour), `--nd-mark-1` (as built 2026-11-21), caption "USD, whole stay"; no steppers on this field |
 | Stars (CheckboxGroup) | Have stars | Stars | none (typeset only, R04.8.9) |
-| Hotel name contains | Are called | Hotel name contains | none |
 | Sort by (Select) | In the order | Sort by | none |
+
+(amended 2026-11-21, owner UAT) The "Maximum total price" row (costume "Cost under", raked value with the caption "USD, whole stay") and the "Hotel name contains" row (costume "Are called") are removed: the door no longer has those fields (R04.8.2, R04.8.9 withdrawn).
 
 `DestinationField`: `Combobox` with `items` = `[{ type: "group", label: "Places", items }]` built from `fetchPlaces` (the response has no hotel rows, so the "Hotels" group is never rendered, Requirement 1.3), `filter={false}`, `query` controlled by the draft text, `status` from `use-places`, `ComboboxEmpty` "No place by that name in our directory", `ComboboxStatus` for loading. Selecting stores `{ id, type: locationType, name }` and sets the text to the name; typing after a selection clears the location (Requirement 1.11). `use-places` waits 250 ms after the last keystroke with 3 or more characters, aborts the previous request, drops responses of aborted requests, and exposes `retry()` for "Try again".
 
 `StayDatesField`: `DatePicker mode="range"` with `startName="checkin"`, `endName="checkout"`, `min = today`, `max = today + 365`, `minDays={2}` and `maxDays={31}` (the SDK counts both endpoints, so this is 1 to 30 nights; Requirement 2.2), `months={wide ? 2 : 1}` from `use-wide` (`matchMedia("(min-width: 48rem)")`), today from `use-today` (local date, rechecked every 60 s with the injected clock). Night count "3 nights" in plain type beside the inputs. `FieldError` states "Stay dates - choose a check-in from today to <date> and a stay of 1 to 30 nights." The two echoes sit in a row above the inputs, each `aria-hidden`.
 
+Opening the calendar from the inputs (R04.2.8, amended 2026-11-21, owner UAT). The SDK has no open-on-focus option and `DatePickerContent` takes no `initialFocus`: any open the app requests through `open`/`onOpenChange` or the controller counts as an imperative open, and the popup then moves focus to the calendar's tab stop. So the field keeps the open state in the SDK and drives it with a `createDatePickerController()` controller, re-exported by `src/components/date-picker.tsx` together with `openDatePickerKeepingFocus(controller)`. That helper opens with the popup's own "leave focus alone" opener (the `by: "hover"` plan of `popups.md`, Focus: "Hover - Nowhere. Focus stays where it is."), so focus stays in the input and typing works; the workaround is commented in the wrapper. Rules in `StayDatesField`:
+
+- Focus on, or a click on, either date input opens the calendar (if closed).
+- A press on a date input while the calendar is open is not an outside press for this field: the close is cancelled in `onOpenChange` (reason `outside-press`, event target inside a date input), so the calendar does not flicker shut and open again.
+- A close (Escape, a picked end date, a typed range) sets a one-shot flag that swallows the next focus of a date input, so focus that the popup returns to an input after closing never reopens it; any other focus inside the field, a blur of an input, or focus leaving the field clears the flag.
+- Tab or Shift+Tab out of the field closes the calendar through the SDK's own `focus-out` rule. That rule also fires when focus moves to the other date input (it is outside the popup layer), so a `focus-out` or `outside-press` close whose event target is one of this field's inputs is cancelled. Tab from the trigger enters the calendar and keeps it open.
+- A close for `focus-out`, `outside-press` or `window-blur` does not set the one-shot flag (focus went elsewhere and is never handed back to an input).
+- A range finished by typing Check-out (`onValueChange` with reason `input-commit`, both ends set, event target the Check-out input) closes the calendar; a new Check-in committed beside an old Check-out (editing a search) keeps it open on the way to Check-out, as a picked end date does, so it does not stay over the rest of the door.
+- The calendar is anchored to the whole picker (`DatePickerContent anchor`), not to the Check-in input, so on a narrow screen it opens below Check-out instead of covering it.
+- Alt+Down Arrow in an input moves focus into the open calendar (`controller.focus()`); when it is closed the SDK's own Alt+Down opens it with focus in the grid, as before.
+
 `GuestsField`: `Tally count={guests}` and the summary "2 adults, 1 child, 1 room" in plain type beside it (the mock's `#nd-g` cell). The room inputs follow as a full-width `FieldSet`: "Rooms" `NumberInput` 1 to 4, then per room a `FieldSet` legend "Room N" with "Adults in room N" (1 to 6), "Children in room N" (0 to 4) and one required "Age of child M in room N" (0 to 17, empty by default) per child. Steppers are the mock's brass studs: `NumberInputDecrement` and `NumberInputIncrement` 44 by 44 (`--nd-target-min`), `--nd-radius-pill`, `--nd-brass-plate`, `--nd-ink`, `--nd-text-6` glyph, `--nd-shadow-1`; the control centred between them.
 
-`SortAndFilters`: "Maximum total price" `NumberInput` (1 to 999999, empty = none) with the echo and caption; "Stars" `CheckboxGroup` of three `Checkbox` cells (3, 4, 5) styled as the mock's segmented cells; "Hotel name contains" `Input` (`maxLength={60}`); "Sort by" `Select` with the five options of R04.8.1; "Clear filters" `Button` beside them while any filter is set. In place, a sort or Stars change, or a price or name value unchanged for 400 ms or committed with Enter, calls `onSortOrFilterChange` (R04.8.3). Invalid values show an inline error and are not applied (Requirement 8.12).
+`SortAndFilters` (amended 2026-11-21, owner UAT): "Stars" `CheckboxGroup` of three `Checkbox` cells (3, 4, 5) styled as the mock's segmented cells; "Sort by" `Select` with the five options of R04.8.1; "Clear filters" `Button` beside them while a Stars value is checked (or, in place, while the running search has one). In place, a sort or Stars change calls `onSortOrFilterChange` at once (R04.8.3). The "Maximum total price" `NumberInput` with its raked echo and caption, the "Hotel name contains" `Input`, their 400 ms quiet period, their Enter rule and their inline errors are removed (R04.8.2, R04.8.9 and criterion 8.12 withdrawn).
 
 Actions:
 
@@ -582,7 +594,7 @@ export interface FormDraft {
   text: string; location: SearchState["location"] | null;
   range: [string, string] | null; rangeInvalid: boolean;
   rooms: RoomDraft[];
-  sort: SortValue; stars: number[]; priceMax: number | null; name: string;
+  sort: SortValue; stars: number[];                  // priceMax, priceInvalid and name dropped (amended 2026-11-21, owner UAT)
   currency?: string;
 }
 export function draftFrom(partial: Partial<SearchState>): FormDraft;
@@ -688,7 +700,8 @@ Every value below is the mock's, mapped to a token. Selectors are scoped under `
 | Plate (`.s-plate`) | brass, one nail at 11 px, rotated -2.4deg about the nail, Bodoni 700 18 px, 0.14em caps; small line 0.04em, normal case | `background: radial-gradient(circle at var(--nd-space-3) 50%, var(--nd-nail) 0 3px, transparent 4px), var(--nd-brass-plate)`; `color: var(--nd-ink)`; `font: var(--nd-weight-bold) var(--nd-text-3)/var(--nd-leading-snug) var(--nd-font-display)`; `letter-spacing: var(--nd-tracking-caps)`; `box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2)`; padding `var(--nd-space-1) var(--nd-space-5)`; small line `var(--nd-text-1)` Newsreader. It is the scene heading (`h1` at `/`, `h2` in place). The nail dot sizes (3 px, 4 px) are the token request `--nd-nail-size` (see Open questions); until then `TODO(token)` with `var(--nd-space-1)` |
 | Raked word box (`.s-word`) | `min-height: 112px` (76 px narrow), colour `#e6c98f` | `min-block-size: var(--nd-mark-4)` (narrow `var(--nd-mark-3)`); colour comes from `RakedText` (`--nd-raw`) |
 | Labels (`.s-lab`) | Bodoni 700 15 px, 0.16em caps, `#d4b160`; small 14 px Newsreader `#cdbf9f` | costume line `font: var(--nd-weight-bold) var(--nd-text-1)/var(--nd-leading-snug) var(--nd-font-display)`, `letter-spacing: var(--nd-tracking-caps)`, `color: var(--nd-brass-bright)`; plain line `var(--nd-text-1)` `--nd-font-ui`, `color: var(--nd-bone-dim)` |
-| Destination input | 44 px tall, 0 8 px padding, 2 px bottom rule `#6a5020`, dark well, `#efe3cc`, 20 px | `min-block-size: var(--nd-target-min)`, `padding-inline: var(--nd-space-2)`, `border-block-end: var(--nd-focus-width) solid var(--nd-brass-dim)`, `background: var(--nd-veil)`, `color: var(--nd-bone)`, `font-size: var(--nd-text-4)`, `border-radius: 0` |
+| Destination input | 44 px tall, 0 8 px padding, 2 px bottom rule `#6a5020`, dark well, `#efe3cc`, 20 px | `min-block-size: var(--nd-target-min)`, `padding-inline: var(--nd-space-2)`, `border-block-end: var(--nd-focus-width) solid var(--nd-brass-dim)`, `background: var(--nd-veil)`, `color: var(--nd-bone)`, `font-size: var(--nd-text-4)`, `border-radius: 0`. Superseded by the field box row below (amended 2026-11-21, owner UAT) |
+| Field boxes (owner UAT 2026-11-21: "keep the theme, but clearer boxes") | not in the mock | Every field control on the door (`combobox-input`, `date-picker-input`, the Guests `number-input-control`, the Sort by `select-trigger`), scoped under `[data-slot="search-door"]` so the shared controls and the ledger are untouched (R04.10.6): `min-block-size: calc(var(--nd-target-min) + var(--nd-space-2))`, `padding-inline: var(--nd-space-3)`, `background-color: var(--nd-ground-sunken)`, `border: 1px solid var(--nd-brass)` (3:1 or more on the well and the wood), `border-radius: var(--nd-radius-1)`, `box-shadow: var(--nd-shadow-1)`; hover `border-color: var(--nd-brass-bright)`; focus keeps the house ring; invalid keeps the shared ember rule (`background-image`) and turns the border `--nd-ember`. The Destination box keeps its larger `--nd-text-4` type |
 | Grid (`.s-grid`) | 3 columns, gap 14 x 24; narrow 1 column, each row `0.8fr 1.5fr`, gap 10 | `grid-template-columns: repeat(3, minmax(0, 1fr))`, `gap: var(--nd-space-3) var(--nd-space-5)`; narrow `minmax(0, 1fr)` and rows `minmax(0, 0.8fr) minmax(0, 1.5fr)`, `gap: var(--nd-space-2)` |
 | Value cell (`.s-st output`) | 66 px tall, centred, `#e6c98f`, colour change 0.4 s | `min-block-size: calc(var(--nd-target-min) + var(--nd-space-5))`; the echo's colour is `RakedText`'s; no colour transition of our own |
 | Stepper studs | 44 px round brass, 30 px glyph, drop shadow | Number Input steppers as in Component 11 |
@@ -741,7 +754,7 @@ Lights On has no hall. The results page there is: the `h1` (visible, `--nd-font-
 | Mock | This design | Reason |
 |---|---|---|
 | Papered-over doors, boarded doors, "Unavailable", "N left" on signs, "4 of 6 doors match" | Not built. A filtered search has fewer doors; the count is "N hotels found with your filters" | Brief decisions 2026-11-19, R04.11.2, R04.11.10, plan "Counts" |
-| Rating and breakfast filters | Not built. Stars, maximum total price, hotel name, sort | R04.8.2; `HotelSummary` has no board basis |
+| Rating and breakfast filters | Not built. Stars and sort only (maximum total price and hotel name removed, amended 2026-11-21, owner UAT) | R04.8.2; `HotelSummary` has no board basis |
 | Filtering in the browser | Filters go to the partner | R04.8.5 |
 | Date and guest steppers | Date Picker range and Number Inputs, with the raked echoes | R04.2.1, R04.3.1; the mock's own UI SDK table says the steppers are stand-ins |
 | Raked "COME IN" in the corner of the door | Restored as Scenery: `RakedText` in `DoorScenery`, `aria-hidden`, absent at Lights On and on narrow screens | Owner instruction to match the mock (coordinator 2026-11-20). Owner-review item: the steering scenery rule says scenery is never aimed at the guest in words |
@@ -815,7 +828,7 @@ walkTo(index):
 | Stream fails before the first frame (transport) | none | none | Silent polling fallback |
 | Stopped because a door was opened | "The rest of the hall is dark" | "The search stopped when you opened a door." | "Knock again" |
 | Held run expired on return | "The night has moved on" | "These prices have expired. Searching again." | Search runs by itself; focus on the `h1` |
-| `ignoredFilters` not empty | none | "The booking system ignored these filters: Maximum total price, Stars." | Stays until the next restart |
+| `ignoredFilters` not empty | none | "The booking system ignored this filter: Stars." (the partner's names `priceMax` and `name` keep their plain names in `FILTER_NAMES`, in case the partner reports them) | Stays until the next restart |
 | Next page failed | none | "More hotels could not be loaded." | "Show more hotels" stays available |
 | Places lookup failed | none | "Destination - the place list could not be loaded." | "Try again" repeats the lookup with the current text |
 | `session_required` that the client cannot recover, `session_rejected` | as the app shell's `ApiErrorState` | as the app shell's | as the app shell's; the live region also announces the matching `sessionAnnouncements` line from `copy.ts`, with a "Walk the hall" variant while the door is shown in place (added 2026-11-21) |
@@ -837,11 +850,11 @@ Vitest with fast-check, `numRuns` at least 100, seeds recorded as regression `ex
 | P04.5 | `src/features/search/form-draft.test.ts` | Sequences of room, adult, child and age edits |
 | P04.6 (stretch) | `src/features/search/moon-phase.test.ts` | Dates 1900 to 2100 |
 | P04.8, P04.9, P04.11 | `src/features/search/doors.test.ts` | Hotel lists 0 to 200, every current index, lit counts |
-| P04.10 | `src/features/search/search-request.test.ts` | States with every filter subset |
+| P04.10 | `src/features/search/search-request.test.ts` | States with and without a Stars filter (amended 2026-11-21, owner UAT) |
 | P04.12 | `src/features/search/held-run.test.ts` | Runs and current doors, clock values around `SEARCH_LIFETIME_MS` |
 | P04.13 | `src/lib/api/sse.test.ts` | Valid frames, serialized, split at arbitrary byte positions (inside lines, inside multi-byte characters, between `\r` and `\n`), with comment lines and invalid frames mixed in |
 | P04.14 | `src/features/search/hotel-text.test.ts` | Arbitrary `HotelSummary` values with nullable fields and currencies from `SUPPORTED_CURRENCIES` |
-| P04.15 | `src/features/search/search-echo.test.tsx` | Destination strings, dates and price values; party sizes |
+| P04.15 | `src/features/search/search-echo.test.tsx` | Destination strings and dates; party sizes (price values dropped, amended 2026-11-21, owner UAT) |
 | P04.16 | `src/features/search/form-draft.test.ts` | Date pairs and time zone offsets |
 | P04.17 | `src/features/search/form-draft.test.ts` | Arbitrary drafts compared with `validateSearchRequest` |
 | P04.18 | `src/features/search/scenery-plan.test.ts` | Door counts, current indexes, creep counts |
@@ -856,7 +869,7 @@ Vitest with fast-check, `numRuns` at least 100, seeds recorded as regression `ex
 - `ClawMarks`: renders nothing at `presentation === "plain"`, is `aria-hidden`, has an empty value, and draws through `RakedDrawing` only.
 - `DoorScenery`: "COME IN" exists at Dusk and Witching Hour inside an `aria-hidden` box and does not exist at Lights On.
 - `useOpenDoor`: for every entry point, the order signal, then navigation with `HotelNavState`, then nothing awaited; a second open is ignored.
-- `SearchDoor`: Knock disabled with the right reasons; Knock's `onClick` Promise settles on the reported outcome or after 30 s with `{ kind: "error" }`; Escape closes only an open popup; Walk the hall restores destination, dates and party and keeps sort and filters; at Lights On no `[data-slot="raked"]` exists on the door.
+- `SearchDoor`: Knock disabled with the right reasons; Knock's `onClick` Promise settles on the reported outcome or after 30 s with `{ kind: "error" }`; Escape closes only an open popup; Walk the hall restores destination, dates and party and keeps sort and filters; at Lights On no `[data-slot="raked"]` exists on the door. `StayDatesField` (R04.2.8, amended 2026-11-21, owner UAT): focus or a click on Check-in or Check-out opens the calendar with focus left in the input and typing still committing; Escape closes it and it stays closed; Tab out of the field closes it; Alt+Down moves focus into the calendar; picking the end date closes it and it does not reopen. No price or name field exists on the door.
 
 ### End-to-end (`e2e/search.spec.ts`, Playwright with axe, fixture mode)
 
@@ -865,6 +878,8 @@ Vitest with fast-check, `numRuns` at least 100, seeds recorded as regression `ex
 - axe on `/`, `/results` searching, complete, empty (opened directly with `loc=nd-fixture-empty`), rate limited (`loc=nd-fixture-429`) and switchboard silent (`loc=nd-fixture-500`), with zero serious or critical violations. These fixture destinations exist in `worker/partner/fixtures.ts`.
 - `prefers-reduced-motion: reduce`: no running animations on the hall or the door.
 - Every raked value on `/` has an equal text twin in its control.
+- (amended 2026-11-21, owner UAT) Clicking Check-in opens the calendar with focus still in the input, and typing a date there still works (R04.2.8).
+- (amended 2026-11-21, owner UAT) Back navigation: at Dusk, search, open a hotel, take a key to the ledger, then press Back until `/results`; the Hall `[data-slot="hall"]` is visible and the list carries `sr-only`. At Lights On the list is the visible presentation (R04.12.8).
 
 ## Correctness Properties
 
@@ -928,7 +943,7 @@ P04.1 to P04.15 keep the identifiers of the requirements document. P04.16 to P04
 
 ### Property 10: The request carries exactly the state's filters (P04.10)
 
-*For any* `SearchState`, `toSearchRequest(state)` SHALL carry a `filter` whose keys and values equal the state's filter, and SHALL carry no `filter` key when the state has none.
+*For any* `SearchState`, `toSearchRequest(state)` SHALL carry a `filter` whose keys and values equal the state's filter, and SHALL carry no `filter` key when the state has none. Since the amendment of 2026-11-21 (owner UAT) the state's filter can hold only `stars`, so the request never carries `priceMax` or `name` from the door.
 
 **Validates: Requirement 8.5**
 
@@ -958,9 +973,9 @@ P04.1 to P04.15 keep the identifiers of the requirements document. P04.16 to P04
 
 ### Property 15: Raked echoes equal their controls (P04.15)
 
-*For any* destination text of 1 to 12 drawable characters, chosen dates, price ceiling and party, each `[data-slot="raked"]` on the door SHALL have a value equal to the plain text of its control (the field text, `echoDate` of the picker value, the Number Input value, the guest count), SHALL sit inside an `aria-hidden="true"` ancestor, and at Lights On SHALL not exist.
+*For any* destination text of 1 to 12 drawable characters, chosen dates and party, each `[data-slot="raked"]` on the door SHALL have a value equal to the plain text of its control (the field text, `echoDate` of the picker value, the guest count), SHALL sit inside an `aria-hidden="true"` ancestor, and at Lights On SHALL not exist. (amended 2026-11-21, owner UAT: the price ceiling and its Number Input are removed from the door, so they are no longer generated.)
 
-**Validates: Requirements 1.7, 1.8, 2.6, 3.9, 8.11, 10.2**
+**Validates: Requirements 1.7, 1.8, 2.6, 3.9, 10.2**
 
 ### Property 16: Nights are calendar days (P04.16)
 
@@ -1001,7 +1016,7 @@ P04.1 to P04.15 keep the identifiers of the requirements document. P04.16 to P04
 
 What 04 hands to 05 and 06. 05 and 06 import only from `src/lib/handoff/` and `shared/`, never from `src/features/search/`.
 
-1. Route and URL: `/hotel/:id?<query>`, where `:id` is `HotelSummary.id` (URL-encoded) and `<query>` is exactly `encodeSearch(state)` of the `/results` URL the door was opened from: `loc`, `lt`, `ln`, `in`, `out`, `rooms` always; `sort`, `stars`, `pmax`, `name`, `cur` when set. 05 decodes it with `decodeSearch(params, todayIso)` to get `checkIn`, `checkOut`, `rooms` and `currency` for rooms and `createStay`, and builds the way back with `resultsHref(state)`.
+1. Route and URL: `/hotel/:id?<query>`, where `:id` is `HotelSummary.id` (URL-encoded) and `<query>` is exactly `encodeSearch(state)` of the `/results` URL the door was opened from: `loc`, `lt`, `ln`, `in`, `out`, `rooms` always; `sort`, `stars`, `cur` when set (`pmax` and `name` dropped, amended 2026-11-21, owner UAT). 05 decodes it with `decodeSearch(params, todayIso)` to get `checkIn`, `checkOut`, `rooms` and `currency` for rooms and `createStay`, and builds the way back with `resultsHref(state)`.
 2. Navigation state (`location.state`, read with `readHotelNavState`): `{ v: 1, searchId, searchStartedAt, hotelName, doorIndex }`. Present when opened from the hall or the list in this tab (it survives a reload of that tab); absent on a shared link, a new tab or a direct load, in which case 05 has no `searchId` and falls back to its own Check rates form search, prefilled from the decoded query (R05.8). 05 reads nothing else: no `sid` or `st` query parameter exists. `searchStartedAt` plus `SEARCH_LIFETIME_MS` is the expiry of R05.7.1. `hotelName` is the fallback heading of R05.1.5.
 3. Door signal: `onDoorOpened(listener)` from `src/lib/handoff/door-signal.ts`. Emitted synchronously before navigation with `{ propertyId, searchId, hotelName, doorIndex, currency }`; `currency` is the search currency (`cur`, or `DEFAULT_CURRENCY` when absent), so 05's preload can request rooms before its route loads. `doorSideOf(doorIndex)` tells the walk-in which way to turn (even is left). The hall marks the opened door with `data-opening` on its leaf and draws nothing further; 05's walk-in draws its own copy of the door.
 4. Return: "Back to the hall" in 05 calls `navigate(-1)` when `readHotelNavState(location.state)` is not null (it came from the hall in this tab), else `navigate(resultsHref(state))`. Either way `/results` finds the held run under `searchKey(state)` and restores the same hotels at `doorIndex` with focus on that hotel's option (R04.12.4), or shows the expiry notice and searches again (R04.12.6), or searches afresh when nothing is held.
@@ -1049,7 +1064,7 @@ Coordinator decision (owner review), WCAG 2.5.3:
 
 Lane A, search door (tasks 3.1 to 3.11; P04.5, P04.15 to P04.17):
 
-- Names "Knock, search hotels", "Knock again, search again", "Walk the hall, show results"; field labels "Where, Destination" and "Cost under, Maximum total price" through the new `costume-label.tsx` (owner review).
+- Names "Knock, search hotels", "Knock again, search again", "Walk the hall, show results"; field labels "Where, Destination" and "Cost under, Maximum total price" through the new `costume-label.tsx` (owner review). The price field was later removed (amended 2026-11-21, owner UAT).
 - The heading at `/` reads "Night Desk Search hotels" on screen, with `aria-label="Night Desk, Search hotels"` (check in the final design review).
 - Echo sizes follow the mock: destination glyphs `--nd-mark-3` wide and `--nd-mark-2` narrow, a long word scaled below the 40 px minimum; dates, tally and price at `--nd-mark-1`; the price field has no steppers; the date echoes appear only once both dates are chosen (Component 11, Open questions).
 - `TODO(token)` for `--nd-nail-size` stays open (Open questions). The stepper names moved into `copy.ts` in the polish pass.
@@ -1067,6 +1082,13 @@ Lane B, engine and results page (tasks 1.1 to 1.13, 2.1 to 2.7, 5.1 to 5.3):
 Polish pass:
 
 - `POLL_INTERVAL_MS` 2000, `sessionAnnouncements` and the stepper names in `copy.ts`, the heading `aria-label` "Night Desk, Search hotels".
+
+Owner UAT (amended 2026-11-21, owner UAT):
+
+- The "Maximum total price" and "Hotel name contains" fields are removed from the door, with their copy, draft fields, errors, Knock reasons, raked echo and URL parameters (`pmax`, `name`). `SearchState.filter` holds `stars` only. The shared request schema and the Worker keep `filter.priceMax` and `filter.name` (05's property-limited search sends `filter.name`); `api-contract.md` is unchanged (R04.4.2, R04.8.2, R04.8.3, R04.8.5, R04.8.6, R04.8.9, P04.10, P04.15; Component 1, Component 3, Component 11).
+- Focus or a click on a date input opens the calendar with focus left in the input (R04.2.8; Component 11, `StayDatesField`).
+- Every field on the door is drawn as a bounded brass-edged box with a 52 px hit area, scoped to the door (R04.10.6; Visual design: the search door).
+- An e2e test covers Back from the ledger to `/results` at Dusk (hall shown, list `sr-only`) and the list at Lights On (R04.12.8).
 - The horizon has pixel minimums: `max(42%, 296px)` wide, `max(42%, 392px)` from 48rem to 75rem, `max(38%, 284px)` narrow (lower than the mock's 255 px) (Geometry).
 - Open for the final polish, in the shell and not in this feature: the header dial wraps to three rows at 320 px; the route fallback is plain "Loading" text; the plate height against the sign at mid widths with a long destination.
 

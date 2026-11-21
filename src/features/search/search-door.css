@@ -153,26 +153,42 @@
   min-block-size: var(--nd-mark-4);
 }
 
+/* The box itself is the shared field box below; Destination keeps its larger type. */
 [data-slot="search-door"] [data-part="where"] [data-slot="combobox-input"] {
   inline-size: 100%;
-  min-block-size: var(--nd-target-min);
-  padding-block: 0;
-  padding-inline: var(--nd-space-2);
-  border: 0;
-  /* The field's only boundary: --nd-brass holds 3:1 on the dark well, --nd-brass-dim does not. */
-  border-block-end: var(--nd-focus-width) solid var(--nd-brass);
-  border-radius: 0;
-  background: var(--nd-veil);
   color: var(--nd-bone);
   font-family: var(--nd-font-ui);
   font-size: var(--nd-text-4);
-  box-shadow: none;
 }
 
-[data-slot="search-door"] [data-part="where"] [data-slot="combobox-input"]:focus-visible {
-  outline: var(--nd-focus-width) solid var(--nd-ecto);
-  outline-offset: var(--nd-focus-offset);
-  box-shadow: var(--nd-shadow-focus);
+/* ---- Field boxes (owner UAT 2026-11-21, R04.10.6): every field on the door is a bounded box. ----
+   A sunken well with a brass edge (--nd-brass holds 3:1 on the well and on the wood; --nd-brass-dim does
+   not) and a 52 px hit area. Scoped to the door, so the shared controls and the ledger keep their look. */
+[data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"]) {
+  box-sizing: border-box;
+  min-block-size: calc(var(--nd-target-min) + var(--nd-space-2));
+  padding-block: var(--nd-space-2);
+  padding-inline: var(--nd-space-3);
+  border: 1px solid var(--nd-brass);
+  border-radius: var(--nd-radius-1);
+  /* Colour only: the shared invalid state draws its ember rule as a background image. */
+  background-color: var(--nd-ground-sunken);
+  box-shadow: var(--nd-shadow-1);
+  transition: border-color var(--nd-dur-1) var(--nd-ease-out);
+}
+
+[data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"]):not([data-disabled]):hover {
+  border-color: var(--nd-brass-bright);
+}
+
+[data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"]):is(:focus-visible, [data-preview~="focus"]) {
+  border-color: var(--nd-brass-bright);
+  box-shadow: var(--nd-shadow-focus), var(--nd-shadow-1);
+}
+
+[data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"])[data-invalid],
+[data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"])[data-invalid]:hover {
+  border-color: var(--nd-ember);
 }
 
 /* ---- The grids (mock `.s-grid`): three columns wide, one narrow. ---- */
@@ -243,13 +259,9 @@
 }
 
 [data-slot="search-door"] [data-part="dates"] [data-slot="date-picker-input"],
-[data-slot="search-door"] [data-field="name"] [data-slot="input"],
-[data-slot="search-door"] [data-field="price"] [data-slot="number-input-control"],
 [data-slot="search-door"] [data-field="sort"] [data-slot="select-trigger"] {
   inline-size: 100%;
   min-inline-size: 0;
-  /* Colour only: the shared invalid state draws its ember rule as a background image. */
-  background-color: var(--nd-veil);
   font-size: var(--nd-text-2);
   text-align: center;
 }
@@ -367,7 +379,6 @@
 [data-slot="search-door"] [data-part="stepper"] [data-slot="number-input-control"] {
   inline-size: 100%;
   min-inline-size: 0;
-  background-color: var(--nd-veil);
   font-size: var(--nd-text-4);
   text-align: center;
 }
@@ -395,22 +406,7 @@
   color: var(--nd-bone-dim);
 }
 
-/* ---- Price (mock `.s-st output.on`): the echo is drawn in the filter-on colour by RakedText. ---- */
-[data-slot="search-door"] [data-field="price"] [data-slot="field"] {
-  gap: var(--nd-space-1);
-}
-
-/* The echo wells span their track, so a drawing measures the room it really has. */
-[data-slot="search-door"] [data-part="price-echo"] {
-  display: flex;
-  justify-content: center;
-  justify-self: stretch;
-  min-block-size: 0;
-  min-inline-size: 0;
-}
-
 /* The drawing reaches 15% past the glyph above and below, so the box is the glyph plus that. */
-[data-slot="search-door"][data-presentation="full"] [data-part="price-echo"],
 [data-slot="search-door"][data-presentation="full"] [data-part="date-echo"] {
   min-block-size: calc(var(--nd-mark-1) + var(--nd-space-3));
   align-items: center;

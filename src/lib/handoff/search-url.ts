@@ -26,14 +26,20 @@ export interface SearchState {
   rooms: { adults: number; children: number[] }[];
   /** Absent means Recommended. */
   sort?: Exclude<SortValue, "recommended">;
-  /** Absent when no filter is set. `priceMax` is the whole stay, all rooms, in major units of the currency. */
-  filter?: { stars?: number[]; priceMax?: number; name?: string };
+  /**
+   * Absent when no filter is set. Stars is the only filter the door offers: the price ceiling and the hotel
+   * name filter were removed (owner UAT 2026-11-21, R04.8.2).
+   */
+  filter?: { stars?: number[] };
   /** Absent means DEFAULT_CURRENCY. Typed as SupportedCurrency so it fits DoorOpened.currency as is. */
   currency?: SupportedCurrency;
 }
 
-/** Every query parameter of a search, in canonical order. */
-export const SEARCH_PARAMS = ["loc", "lt", "ln", "in", "out", "rooms", "sort", "stars", "pmax", "name", "cur"] as const;
+/**
+ * Every query parameter of a search, in canonical order. `pmax` and `name` were dropped (R04.4.2): an older
+ * link that still carries them decodes with them ignored as unknown parameters, and they are never written.
+ */
+export const SEARCH_PARAMS = ["loc", "lt", "ln", "in", "out", "rooms", "sort", "stars", "cur"] as const;
 export type SearchParam = (typeof SEARCH_PARAMS)[number];
 
 export type DecodeResult =
@@ -47,11 +53,8 @@ export const STAR_FILTER_VALUES = [3, 4, 5] as const;
  * (worker CAPTION_CAP), so any suggestion a guest can pick survives the URL.
  */
 export const MAX_LOCATION_NAME = 200;
-export const MAX_HOTEL_NAME_FILTER = 60;
-export const MAX_PRICE_FILTER = 999_999;
 
 const REQUIRED: readonly SearchParam[] = ["loc", "lt", "ln", "in", "out", "rooms"];
-const DIGITS = /^\d{1,7}$/;
 const ROOM = /^(\d{1,2})(?::(\d{1,2}(?:,\d{1,2})*))?$/;
 const DAY_MS = 86_400_000;
 
@@ -60,8 +63,8 @@ function isWholeInRange(n: number, min: number, max: number): boolean {
 }
 
 /**
- * The one canonical form of a state: drops `sort: "recommended"`, sorts and de-duplicates stars, trims the
- * name, and drops empty filters, so `searchKey` is stable and a filter change is a new key.
+ * The one canonical form of a state: drops `sort: "recommended"`, sorts and de-duplicates stars and drops
+ * empty filters, so `searchKey` is stable and a filter change is a new key.
  */
 export function normalizeSearchState(state: SearchState): SearchState {
   const out: SearchState = {
@@ -81,9 +84,6 @@ function normalizeFilter(filter: SearchState["filter"]): SearchState["filter"] |
   if (!filter) return undefined;
   const out: NonNullable<SearchState["filter"]> = {};
   if (filter.stars && filter.stars.length > 0) out.stars = [...new Set(filter.stars)].sort((a, b) => a - b);
-  if (filter.priceMax !== undefined) out.priceMax = filter.priceMax;
-  const name = filter.name?.trim();
-  if (name) out.name = name;
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
@@ -113,8 +113,6 @@ export function encodeSearchParts(state: Partial<SearchState>): URLSearchParams 
     rooms: state.rooms ? encodeRooms(state.rooms) : undefined,
     sort,
     stars: filter?.stars ? filter.stars.join(",") : undefined,
-    pmax: filter?.priceMax !== undefined ? String(filter.priceMax) : undefined,
-    name: filter?.name,
     cur: state.currency,
   };
   for (const param of SEARCH_PARAMS) {
@@ -124,7 +122,7 @@ export function encodeSearchParts(state: Partial<SearchState>): URLSearchParams 
   return params;
 }
 
-/** The query of a search: always loc, lt, ln, in, out, rooms; sort, stars, pmax, name, cur only when set. */
+/** The query of a search: always loc, lt, ln, in, out, rooms; sort, stars, cur only when set. */
 export function encodeSearch(state: SearchState): URLSearchParams {
   // encodeSearchParts applies the same canonical form as normalizeSearchState, so full and partial links
   // share one path.
@@ -236,16 +234,6 @@ export function decodeSearch(params: URLSearchParams, todayIso: string): DecodeR
     const stars = decodeStars(raw.stars);
     if (stars) filter.stars = stars;
     else invalid.add("stars");
-  }
-  if (raw.pmax !== undefined) {
-    const n = Number(raw.pmax);
-    if (DIGITS.test(raw.pmax) && isWholeInRange(n, 1, MAX_PRICE_FILTER)) filter.priceMax = n;
-    else invalid.add("pmax");
-  }
-  if (raw.name !== undefined) {
-    const trimmed = raw.name.trim();
-    if (trimmed.length > MAX_HOTEL_NAME_FILTER) invalid.add("name");
-    else if (trimmed !== "") filter.name = trimmed;
   }
   if (Object.keys(filter).length > 0) partial.filter = filter;
 

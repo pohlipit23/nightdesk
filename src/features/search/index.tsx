@@ -37,14 +37,7 @@ function prefill(search: string, invalid: readonly SearchParam[]): Partial<Searc
   if (has("rooms")) delete out.rooms;
   if (has("sort")) delete out.sort;
   if (has("cur")) delete out.currency;
-  if (out.filter) {
-    const filter = { ...out.filter };
-    if (has("stars")) delete filter.stars;
-    if (has("pmax")) delete filter.priceMax;
-    if (has("name")) delete filter.name;
-    if (Object.keys(filter).length > 0) out.filter = filter;
-    else delete out.filter;
-  }
+  if (has("stars")) delete out.filter;
   return out;
 }
 

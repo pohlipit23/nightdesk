@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { FRIGHT_LEVELS } from "../src/theme/tokens";
 import type { FrightLevel } from "../src/theme/tokens";
+import { knockForTrials, open as openForStay, openTrialsDoor, takeKey, TRIALS } from "./stay-support";
 
 // Front desk search, fixture mode: the search door at /, Knock, the hall or list at /results, the door
 // opened with its handoff to /hotel/:id, and the way back. Most tests open /results with the URL Knock
@@ -118,6 +119,52 @@ test.describe("from the search door", () => {
   }
 });
 
+test.describe("stay dates", () => {
+  test.use({ locale: "en-GB" });
+
+  test("dusk: focusing a date input opens the calendar, focus stays in it and typing works (R04.2.8)", async ({ page }) => {
+    await open(page, "dusk");
+    await page.goto("/");
+    const checkIn = page.getByRole("textbox", { name: "Check-in" });
+    const checkOut = page.getByRole("textbox", { name: "Check-out" });
+    const calendar = page.getByRole("dialog", { name: "Choose dates" });
+    await checkIn.click();
+    await expect(calendar).toBeVisible();
+    await expect(checkIn).toBeFocused();
+    // Escape closes it and it stays closed; a click opens it again.
+    await page.keyboard.press("Escape");
+    await expect(calendar).toBeHidden();
+    await expect(checkIn).toBeFocused();
+    await checkIn.click();
+    await expect(calendar).toBeVisible();
+    await page.keyboard.type(typed(20));
+    await expect(checkIn).toHaveValue(typed(20));
+    await page.keyboard.press("Tab");
+    await expect(checkOut).toBeFocused();
+    await expect(calendar).toBeVisible();
+    await page.keyboard.type(typed(23));
+    await page.keyboard.press("Enter");
+    // The range finished by typing closes the calendar.
+    await expect(calendar).toBeHidden();
+    await expect(page.getByText("3 nights")).toBeVisible();
+  });
+
+  test("dusk, narrow: the open calendar does not cover Check-out (R04.2.8)", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, "dusk");
+    await page.goto("/");
+    await page.getByRole("textbox", { name: "Check-in" }).click();
+    const calendar = page.getByRole("dialog", { name: "Choose dates" });
+    await expect(calendar).toBeVisible();
+    const out = await page.getByRole("textbox", { name: "Check-out" }).boundingBox();
+    const box = await calendar.boundingBox();
+    expect(out && box).toBeTruthy();
+    if (!out || !box) return;
+    const overlaps = out.x < box.x + box.width && box.x < out.x + out.width && out.y < box.y + box.height && box.y < out.y + out.height;
+    expect(overlaps).toBe(false);
+  });
+});
+
 for (const level of FRIGHT_LEVELS) {
   test(`${level}: results, open door 3 from the list, hand off to /hotel/:id and come back`, async ({ page }) => {
     const { streams } = await open(page, level);
@@ -171,6 +218,37 @@ for (const level of FRIGHT_LEVELS) {
     expect(streams.length).toBe(before);
   });
 }
+
+test.describe("back from the ledger", () => {
+  test.use({ locale: "en-GB" });
+
+  for (const level of ["dusk", "lights-on"] as const) {
+    test(`${level}: Back from the ledger to /results shows the presentation of the level (R04.12.8)`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await openForStay(page, level);
+      await knockForTrials(page);
+      await openTrialsDoor(page);
+      await takeKey(page, TRIALS.happy);
+      await expect(page).toHaveURL(/\/ledger\//);
+
+      for (let i = 0; i < 5 && !new URL(page.url()).pathname.startsWith("/results"); i++) {
+        await page.goBack();
+        await page.waitForLoadState();
+      }
+      await expect(page).toHaveURL(/\/results\?/);
+      const list = page.locator('[data-slot="hotel-list"]');
+      await expect(page.locator('[data-slot="brass-plate"]')).toContainText(/hotels? found/, { timeout: 20_000 });
+      if (level === "dusk") {
+        await expect(page.locator('[data-slot="hall"]')).toBeVisible();
+        await expect(list).toHaveClass(/sr-only/);
+      } else {
+        await expect(page.locator('[data-slot="hall"]')).toHaveCount(0);
+        await expect(list).not.toHaveClass(/sr-only/);
+        await expect(page.getByRole("listbox", { name: "Hotels" }).getByRole("option").first()).toBeVisible();
+      }
+    });
+  }
+});
 
 for (const level of ["dusk", "lights-on"] as const) {
   test(`${level}: keyboard only from the page to an open hotel`, async ({ page }) => {
