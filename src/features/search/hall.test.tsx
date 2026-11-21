@@ -14,8 +14,13 @@ vi.mock("../../theme/fright", async (importOriginal) => ({
   useFrightView: () => state.view,
 }));
 
+import { doorSideOf } from "../../lib/handoff/door-signal";
+import { waitingStatus } from "./copy";
 import Hall from "./hall";
+import { HallCameraContext } from "./hall-camera";
+import { walkerStop, WAITING_DOORS } from "./waiting-doors";
 import {
+  CAMERA_YAW_DEG,
   CLAW_DOOR_1,
   CLAW_DOOR_6,
   DOORS_AHEAD,
@@ -90,6 +95,7 @@ function renderHall(overrides: Partial<HallProps> = {}) {
     listFocused: false,
     opened: null,
     cut: false,
+    progress: 0,
     searchKey: "k1",
     nights: 3,
     canShowMore: false,
@@ -113,12 +119,22 @@ const segmentOf = (el: Element) => el.closest('[data-part="segment"]') as HTMLEl
 const segmentIndex = (el: Element) => Number(segmentOf(el).style.getPropertyValue("--i"));
 
 describe("Hall", () => {
-  it("draws no door, sign or lamp before the first hotel", () => {
+  it("draws six shut waiting doors, and no sign, plate or lit lamp, before the first hotel", () => {
     const { root } = renderHall({ hotels: [], current: null, lit: 0, status: "searching" });
+    expect(root.querySelectorAll('[data-part="leaf"]')).toHaveLength(6);
+    expect(root.querySelectorAll('[data-part="segment"][data-waiting]')).toHaveLength(6);
+    expect(root.querySelectorAll('[data-part="sign"]')).toHaveLength(0);
+    expect(root.querySelectorAll('[data-part="plate"]')).toHaveLength(0);
+    expect(root.querySelectorAll('[data-part="lamp"][data-lit]')).toHaveLength(0);
+    expect(screen.getByText("Searching for hotels")).toBeInTheDocument();
+  });
+
+  it("draws no door, sign or lamp before the first hotel once the search is over with none", () => {
+    const { root } = renderHall({ hotels: [], current: null, lit: 0, status: "empty", statusLine: "0 hotels found" });
     expect(root.querySelectorAll('[data-part="leaf"]')).toHaveLength(0);
     expect(root.querySelectorAll('[data-part="sign"]')).toHaveLength(0);
     expect(root.querySelectorAll('[data-part="lamp"]')).toHaveLength(0);
-    expect(screen.getByText("Searching for hotels")).toBeInTheDocument();
+    expect(root.querySelector('[data-part="walker"]')).toBeNull();
   });
 
   it("lights exactly `lit` lamps, one per door, with the mouth sconce present and not a lamp", () => {
@@ -672,5 +688,222 @@ describe("Hall", () => {
     const bar = root.querySelector('[data-part="bar"]') as HTMLElement;
     expect(within(bar).getByText(/^Door 2 of 7\. Hollow Pines 2, from USD 413, rated 8\.6$/)).toBeInTheDocument();
     expect(bar.closest('[aria-hidden="true"]')).toBeNull();
+  });
+});
+
+// The waiting hall (R07.4): six shut doors with light under them while the search runs.
+describe("Hall, waiting for the first hotels", () => {
+  const segments = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-part="segment"][data-kind="door"]')];
+  const indexOf = (el: HTMLElement) => Number(el.style.getPropertyValue("--i"));
+  const strips = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('[data-part="strip"]')];
+  const warm = (root: HTMLElement) => strips(root).filter((s) => s.hasAttribute("data-warm")).length;
+  const searching = (n: number, extra: Partial<HallProps> = {}): Partial<HallProps> => ({
+    hotels: hotels(n),
+    lit: n,
+    current: n === 0 ? null : 0,
+    status: "searching",
+    statusLine: waitingStatus(n),
+    ...extra,
+  });
+
+  it("shows six doors at once, three on each side, in the hall's own segments, each with a cold strip", () => {
+    const { root } = renderHall(searching(0));
+    const doors = segments(root);
+    expect(doors.map(indexOf)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(doors.map((d) => d.querySelector<HTMLElement>('[data-part="leaf"]')?.dataset.side)).toEqual([
+      "left",
+      "right",
+      "left",
+      "right",
+      "left",
+      "right",
+    ]);
+    expect(strips(root)).toHaveLength(WAITING_DOORS);
+    expect(warm(root)).toBe(0);
+    expect(root).toHaveAttribute("data-waiting");
+    // The eye stands in the mouth, and the figure keeps to its far place: all six doors are drawn.
+    expect((root.querySelector('[data-part="track"]') as HTMLElement).style.getPropertyValue("--current")).toBe("-1");
+    expect(root.querySelectorAll('[data-kind="gap"]')).toHaveLength(0);
+  });
+
+  it("keeps the waiting doors scenery: aria-hidden, nothing focusable, never over the controls", () => {
+    const { root, view } = renderHall(searching(0));
+    expect(view).toHaveAttribute("aria-hidden", "true");
+    expect(view.querySelectorAll("button, a[href], input, select, textarea, [tabindex]:not([tabindex='-1'])")).toHaveLength(0);
+    const status = within(root.querySelector('[data-part="bar"]') as HTMLElement).getByText("Checking the rooms. No hotels have answered.");
+    expect(status.closest('[aria-hidden="true"]')).toBeNull();
+    // The three walking Buttons keep their disabled state until a hotel exists (R07.4.9).
+    for (const part of ["walk-on", "step-back", "open"]) {
+      expect(root.querySelector(`[data-part="${part}"]`)).toHaveAttribute("aria-disabled", "true");
+    }
+  });
+
+  it("warms one strip per hotel up to six, and a strip never goes cold within a run", () => {
+    const { root, rerender } = renderHall(searching(0));
+    let previous = 0;
+    for (const n of [0, 1, 3, 3, 4, 6, 9]) {
+      rerender(searching(n));
+      const now = warm(root);
+      expect(now).toBe(Math.min(n, WAITING_DOORS));
+      expect(now).toBeGreaterThanOrEqual(previous);
+      previous = now;
+    }
+    // After the run's end the doors drawn among the first six keep their warm strips.
+    rerender(searching(9, { status: "complete" }));
+    expect(strips(root).length).toBeGreaterThan(0);
+    expect(warm(root)).toBe(strips(root).length);
+  });
+
+  it("hands each waiting door to its hotel in place: the same element gains the sign, the plate and the lamp", () => {
+    const { root, rerender } = renderHall(searching(0));
+    const before = segments(root);
+    expect(before[0]?.hasAttribute("data-waiting")).toBe(true);
+    const leaf0 = before[0]?.querySelector('[data-part="leaf"]');
+    const lamp0 = before[0]?.querySelector('[data-part="lamp"]');
+    rerender(searching(1));
+    const after = segments(root);
+    expect(after).toHaveLength(WAITING_DOORS);
+    // Nothing remounts: every segment, the first door's leaf and its lamp are the very same nodes.
+    expect(after.every((segment, i) => segment === before[i])).toBe(true);
+    expect(after[0]?.querySelector('[data-part="leaf"]')).toBe(leaf0);
+    expect(after[0]?.querySelector('[data-part="lamp"]')).toBe(lamp0);
+    expect(after[0]?.hasAttribute("data-waiting")).toBe(false);
+    expect(after[1]?.hasAttribute("data-waiting")).toBe(true);
+    expect(after[0]?.querySelector('[data-part="sign"]')?.textContent).toContain("Hollow Pines 1");
+    expect(after[0]?.querySelector('[data-part="plate"]')?.textContent).toBe("1");
+    expect(after[0]?.querySelector('[data-part="lamp"]')).toHaveAttribute("data-lit");
+    expect(after[1]?.querySelector('[data-part="sign"]')).toBeNull();
+    expect(after[0]?.querySelector('[data-part="leaf"]')).toHaveAttribute("data-door-index", "0");
+    expect(after[1]?.querySelector('[data-part="leaf"]')).not.toHaveAttribute("data-door-index");
+    // The eye now stands at the first door, with the doors' places unchanged.
+    expect((root.querySelector('[data-part="track"]') as HTMLElement).style.getPropertyValue("--current")).toBe("0");
+  });
+
+  it("drops the waiting doors once six hotels have answered, and after the run for the doors with no hotel", () => {
+    const { root, rerender } = renderHall(searching(5));
+    expect(segments(root)).toHaveLength(6);
+    expect(root.querySelectorAll('[data-part="segment"][data-waiting]')).toHaveLength(1);
+    rerender(searching(6));
+    expect(root.querySelectorAll('[data-part="segment"][data-waiting]')).toHaveLength(0);
+    expect(root.querySelector('[data-part="walker"]')).toBeNull();
+    expect(root).not.toHaveAttribute("data-waiting");
+    rerender(searching(3, { status: "complete" }));
+    expect(root.querySelectorAll('[data-part="segment"][data-waiting]')).toHaveLength(0);
+    expect(segments(root)).toHaveLength(3);
+  });
+
+  it("paces the Walker with the run's progress, one door to a step, and loops at the ambient pace without any", () => {
+    const { root, rerender } = renderHall(searching(0));
+    const walker = () => root.querySelector<HTMLElement>('[data-part="walker"]');
+    expect(walker()).not.toBeNull();
+    expect(walker()).not.toHaveAttribute("data-paced");
+    expect(walker()?.querySelectorAll('[data-part="foot"]')).toHaveLength(2);
+    expect(walker()).toHaveAttribute("aria-hidden", "true");
+    for (const [progress, door] of [
+      [0.05, 0],
+      [0.2, 1],
+      [0.5, 3],
+      [0.84, 5],
+      [1, 5],
+    ] as const) {
+      rerender(searching(0, { progress }));
+      expect(walker()).toHaveAttribute("data-paced");
+      expect(walker()?.style.getPropertyValue("--walker-at")).toBe(String(door));
+      expect(walkerStop(progress)).toBe(door);
+    }
+  });
+
+  it("shows the strips with no Walker under reduced motion", () => {
+    state.view = REDUCED;
+    const { root } = renderHall(searching(2));
+    expect(root.querySelector('[data-part="walker"]')).toBeNull();
+    expect(strips(root)).toHaveLength(WAITING_DOORS);
+    expect(warm(root)).toBe(2);
+    expect(root.getAnimations({ subtree: true })).toEqual([]);
+  });
+
+  it("keeps the creep and the figure's head start off until the run is complete (R07.4.6)", () => {
+    vi.useFakeTimers();
+    const { root, rerender } = renderHall(searching(4));
+    const figure = () => Number((root.querySelector('[data-part="figure"]') as HTMLElement).style.getPropertyValue("--figure"));
+    const far = figureDepth({ doorCount: WAITING_DOORS, current: 0, creep: 0 });
+    expect(figure()).toBe(far);
+    act(() => vi.advanceTimersByTime(40000));
+    expect(figure()).toBe(far);
+    expect(root.querySelector('[data-part="dip"]')).not.toHaveAttribute("data-dip");
+    rerender(searching(4, { status: "complete" }));
+    expect(figure()).toBeLessThan(far);
+  });
+
+  it("answers a click on a waiting door with nothing", () => {
+    const { root, props } = renderHall(searching(0));
+    fireEvent.click(root.querySelector('[data-part="segment"][data-waiting] [data-part="leaf"]') as HTMLElement);
+    expect(props.onWalkTo).not.toHaveBeenCalled();
+    expect(props.onOpen).not.toHaveBeenCalled();
+  });
+});
+
+// The camera walk-in (R07.5): the frozen copy of the hall plays the move, the live hall only freezes.
+describe("Hall, the camera move", () => {
+  const withCamera = (direction: "in" | "out" | null, extra: Partial<HallProps> = {}) => {
+    const props: HallProps = {
+      hotels: hotels(7),
+      lit: 7,
+      current: 1,
+      status: "stopped",
+      statusLine: "Door 2 of 7",
+      listFocused: false,
+      opened: 1,
+      cut: true,
+      progress: 1,
+      searchKey: "k1",
+      nights: 3,
+      canShowMore: false,
+      onShowMore: vi.fn(() => Promise.resolve()),
+      onWalkTo: vi.fn(),
+      onOpen: vi.fn(),
+      ...extra,
+    };
+    const utils = render(
+      <HallCameraContext.Provider value={direction}>
+        <Hall {...props} />
+      </HallCameraContext.Provider>,
+    );
+    return { ...utils, root: utils.container.querySelector('[data-slot="hall"]') as HTMLElement };
+  };
+
+  it("turns towards the door's side: left negative, right positive, from doorSideOf", () => {
+    for (const opened of [0, 1, 2, 3]) {
+      const { root, unmount } = withCamera("in", { opened, current: opened });
+      const yaw = Number.parseFloat(root.style.getPropertyValue("--hall-yaw"));
+      expect(Math.sign(yaw)).toBe(doorSideOf(opened) === "left" ? -1 : 1);
+      expect(Math.abs(yaw)).toBe(CAMERA_YAW_DEG);
+      expect(root.style.getPropertyValue("--hall-push")).toBe("1");
+      unmount();
+    }
+  });
+
+  it("marks only the opened leaf as opening, adds the lamplight fill and names the direction", () => {
+    const { root } = withCamera("in", { opened: 2, current: 2 });
+    expect(root).toHaveAttribute("data-opened");
+    expect(root).toHaveAttribute("data-camera", "in");
+    expect([...root.querySelectorAll("[data-opening]")].map((el) => (el as HTMLElement).dataset.doorIndex)).toEqual(["2"]);
+    expect(root.querySelector('[data-part="fill"]')).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("plays in reverse for Back, and the live hall (no provider) only freezes with no camera", () => {
+    const out = withCamera("out");
+    expect(out.root).toHaveAttribute("data-camera", "out");
+    out.unmount();
+    const live = withCamera(null);
+    expect(live.root).toHaveAttribute("data-opened");
+    expect(live.root).not.toHaveAttribute("data-camera");
+  });
+
+  it("sets no camera property while no door is open", () => {
+    const { root } = renderHall();
+    expect(root.style.getPropertyValue("--hall-yaw")).toBe("");
+    expect(root.querySelector('[data-part="fill"]')).toBeNull();
+    expect(root).not.toHaveAttribute("data-camera");
   });
 });

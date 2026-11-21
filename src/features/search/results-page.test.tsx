@@ -12,6 +12,7 @@ import { searchKey } from "../../lib/handoff/search-url";
 import type { SearchState } from "../../lib/handoff/search-url";
 import type { FrightView } from "../../theme/fright";
 import { sessionAnnouncements } from "./copy";
+import { rememberHallBox } from "./hall-box";
 import { createHeldStore, holdRun } from "./held-run";
 import ResultsPage, { invalidParamsOf } from "./results-page";
 import { initialRun } from "./search-run";
@@ -46,6 +47,9 @@ vi.mock("../../theme/fright", async (importOriginal) => {
 });
 const setView = (view: FrightView) => act(() => dial.set(view));
 vi.mock("../../sound/use-sound", () => ({ useSound: () => ({ play, setAmbient }) }));
+
+// Where the hall stood is remembered for the camera walk-in; its own test reads the real thing.
+vi.mock("./hall-box", () => ({ rememberHallBox: vi.fn() }));
 
 // The hall (lane C) is tested on its own; here a stand-in records the HallProps the page passes.
 const hallProps: { current?: HallProps } = {};
@@ -128,22 +132,46 @@ describe("ResultsPage", () => {
     expect(screen.getByRole("progressbar", { name: "Search progress" })).toHaveAttribute("aria-valuenow", "37");
   });
 
-  it("announces the start, a door change and the completion, and nothing on arrival; knocks once", async () => {
+  it("announces the start, how many hotels have answered, a door change and the completion; knocks once", async () => {
     const { emit, region } = setup();
     expect(region()).toHaveTextContent("Searching for hotels");
+    expect(hallProps.current?.statusLine).toBe("Checking the rooms. No hotels have answered.");
     emit({ type: "meta", searchId: "s-1" });
     emit({ type: "results", hotels: ids(2) });
-    expect(region()).toHaveTextContent("Searching for hotels");
+    // The count of hotels that answered is said when it changes (R07.4.4), not the door's own line.
+    expect(region()).toHaveTextContent("Checking the rooms. 2 hotels have answered.");
+    expect(hallProps.current?.statusLine).toBe("Checking the rooms. 2 hotels have answered.");
     expect(hallProps.current?.current).toBe(0);
     act(() => hallProps.current?.onWalkTo(1));
     expect(region()).toHaveTextContent("Door 2 of 2. Hotel h2, from USD 300");
     emit({ type: "results", hotels: ids(3) });
-    expect(region()).toHaveTextContent("Door 2 of 2. Hotel h2, from USD 300");
+    expect(region()).toHaveTextContent("Checking the rooms. 3 hotels have answered.");
     expect(hallProps.current?.current).toBe(1);
     emit({ type: "done", totalCount: 3 });
     expect(region()).toHaveTextContent("3 hotels found");
-    expect(play).toHaveBeenCalledTimes(1);
-    expect(play).toHaveBeenCalledWith("door-knock");
+    expect(hallProps.current?.statusLine.replace(/\s/g, " ")).toBe("Door 2 of 3. Hotel h2, from USD 300");
+    // One soft tap for each arrival, then the knock of the complete search, once.
+    expect(play.mock.calls.map(([cue]) => cue)).toEqual(["door-tap", "door-tap", "door-knock"]);
+  });
+
+  it("taps a door only for the first six hotels, and not while the plain list is shown", async () => {
+    const { emit } = setup();
+    emit({ type: "meta", searchId: "s-1" });
+    emit({ type: "results", hotels: ids(5) });
+    emit({ type: "results", hotels: ids(8) });
+    emit({ type: "results", hotels: ids(9) });
+    expect(play.mock.calls.map(([cue]) => cue)).toEqual(["door-tap", "door-tap"]);
+    play.mockClear();
+    await setView(LIGHTS_ON);
+    emit({ type: "results", hotels: ids(10) });
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it("passes the run's progress to the hall, which paces the Walker with it", () => {
+    const { emit } = setup();
+    expect(hallProps.current?.progress).toBe(0);
+    emit({ type: "results", progress: 0.4, hotels: ids(1) });
+    expect(hallProps.current?.progress).toBeCloseTo(0.4);
   });
 
   it("announces a session error in the live region while the app shell's state shows the way out", async () => {
@@ -184,6 +212,28 @@ describe("ResultsPage", () => {
     await user.click(screen.getAllByRole("option")[2] as HTMLElement);
     expect(router.state.location.pathname).toBe("/hotel/h3");
     expect(router.state.location.state).toMatchObject({ v: 1, searchId: "s-1", doorIndex: 2 });
+  });
+
+  it("remembers where the hall stood before a door opens, so the camera starts there (R07.5.3)", () => {
+    const { emit, router } = setup();
+    vi.mocked(rememberHallBox).mockClear();
+    emit({ type: "meta", searchId: "s-1" });
+    emit({ type: "results", hotels: ids(3) });
+    // The hall's own Button and click, and the list, go through the one open function.
+    act(() => hallProps.current?.onOpen(1));
+    expect(rememberHallBox).toHaveBeenCalledTimes(1);
+    expect(router.state.location.pathname).toBe("/hotel/h2");
+  });
+
+  it("remembers it for a press in the list too", async () => {
+    const user = userEvent.setup();
+    const { emit, router } = setup();
+    vi.mocked(rememberHallBox).mockClear();
+    emit({ type: "meta", searchId: "s-1" });
+    emit({ type: "results", hotels: ids(3) });
+    await user.click(screen.getAllByRole("option")[2] as HTMLElement);
+    expect(rememberHallBox).toHaveBeenCalledTimes(1);
+    expect(router.state.location.pathname).toBe("/hotel/h3");
   });
 
   it("restores a held run at its door with focus on its option and no request", async () => {
