@@ -5,7 +5,7 @@ import jsxA11y from "eslint-plugin-jsx-a11y";
 import reactHooks from "eslint-plugin-react-hooks";
 
 export default tseslint.config(
-  { ignores: ["dist", ".wrangler", "node_modules", "test-results", "playwright-report", "worker-configuration.d.ts", "src/theme"] },
+  { ignores: ["dist", ".wrangler", "node_modules", "test-results", "playwright-report", "worker-configuration.d.ts", "src/theme", ".claude"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
