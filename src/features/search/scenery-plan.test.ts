@@ -1,8 +1,23 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { MAX_TALLY_MARKS } from "../../components/raked-strokes";
-import { CLAW_DOOR_1, CLAW_DOOR_6, DOORS_AHEAD, EYE_MAX, EYE_MIN, FIGURE_NEAR, TAIL_SEGMENTS, WALL_SLOTS } from "./hall-geometry";
-import { MOUTH, eyeOpacity, figureDepth, sceneryFor } from "./scenery-plan";
+import {
+  CLAW_DOOR_1,
+  CLAW_DOOR_6,
+  CREEP_HEAD_START,
+  CREEP_STEP,
+  DOORS_AHEAD,
+  EYE_MAX,
+  EYE_MIN,
+  FIGURE_CLEAR,
+  FIGURE_FAR,
+  FIGURE_NEAR,
+  FIGURE_NEAREST,
+  TAIL_SEGMENTS,
+  WALL_SLOTS,
+  fogSegment,
+} from "./hall-geometry";
+import { MOUTH, doorsAheadOf, eyeOpacity, figureDepth, hallLayout, sceneryFor } from "./scenery-plan";
 
 const segmentsOf = (doorCount: number) =>
   Array.from({ length: doorCount + TAIL_SEGMENTS + 1 }, (_, k) => k - 1).map((segment) => ({
@@ -79,10 +94,67 @@ describe("figureDepth", () => {
     }
     expect(figureDepth({ doorCount: 3, current: 0, creep: 1 })).toBeLessThan(figureDepth({ doorCount: 3, current: 0, creep: 0 }));
   });
+
+  // Amended 2026-11-21 (owner UAT): with eight doors or more the clearance behind the eighth drawn door kept
+  // the figure where it was, so the creep never showed at the first door.
+  it("creeps nearer from the first door of a long hall, step by step, down to FIGURE_NEAREST", () => {
+    for (const doors of [8, 9, 12, 30, 200]) {
+      const at = (creep: number) => figureDepth({ doorCount: doors, current: 0, creep });
+      const witching = at(CREEP_HEAD_START);
+      expect(witching).toBeLessThan(at(0));
+      expect(at(CREEP_HEAD_START + 1)).toBeLessThan(witching);
+      expect(at(CREEP_HEAD_START + 1)).toBeCloseTo(witching - CREEP_STEP, 9);
+      expect(at(1000)).toBe(FIGURE_NEAREST);
+    }
+  });
+
+  it("keeps the Dusk hall as it was when nothing has crept", () => {
+    for (let doors = 0; doors <= 30; doors++) {
+      for (let current = doors === 0 ? -1 : 0; current < Math.max(doors, 0); current++) {
+        const lastDrawnDoor = Math.min(doors - 1, current + DOORS_AHEAD);
+        const far = Math.min(current + FIGURE_FAR, Math.max(0, doors) + TAIL_SEGMENTS - FIGURE_CLEAR);
+        const dusk = Math.max(current + FIGURE_NEAR, lastDrawnDoor + 1 + FIGURE_CLEAR, far);
+        const layout = hallLayout({ doorCount: doors, current, creep: 0 });
+        expect(layout.figure).toBe(dusk);
+        expect(Math.min(doors - 1, current + layout.ahead)).toBe(lastDrawnDoor);
+        expect(layout.fog).toBe(fogSegment(doors, current));
+      }
+    }
+  });
+
+  it("never moves a figure that already stands nearer than FIGURE_NEAREST back down the hall", () => {
+    const still = figureDepth({ doorCount: 3, current: 2, creep: 0 });
+    expect(still - 2).toBeLessThan(FIGURE_NEAREST);
+    expect(figureDepth({ doorCount: 3, current: 2, creep: CREEP_HEAD_START + 3 })).toBe(still);
+  });
+});
+
+describe("hallLayout", () => {
+  it("draws only the doors in front of a nearer figure and closes the fog in just behind it", () => {
+    const dusk = hallLayout({ doorCount: 12, current: 0, creep: 0 });
+    const witching = hallLayout({ doorCount: 12, current: 0, creep: CREEP_HEAD_START });
+    expect(dusk.ahead).toBe(DOORS_AHEAD);
+    expect(witching.ahead).toBeLessThan(DOORS_AHEAD);
+    expect(witching.ahead).toBeGreaterThanOrEqual(1);
+    expect(witching.fog).toBeGreaterThan(witching.figure);
+    expect(witching.fog).toBeLessThan(dusk.fog);
+    const nearest = hallLayout({ doorCount: 12, current: 4, creep: 1000 });
+    expect(nearest.figure).toBe(4 + FIGURE_NEAREST);
+    expect(nearest.ahead).toBe(2);
+  });
+
+  it("counts doors ahead from the figure, never more than DOORS_AHEAD", () => {
+    expect(doorsAheadOf({ current: 0, figure: 9.5 })).toBe(8);
+    expect(doorsAheadOf({ current: 0, figure: 50 })).toBe(DOORS_AHEAD);
+    expect(doorsAheadOf({ current: 3, figure: 3 + FIGURE_NEAREST })).toBe(2);
+    expect(doorsAheadOf({ current: 0, figure: 1 })).toBe(0);
+    expect(doorsAheadOf({ current: 0, figure: Number.NaN })).toBe(0);
+  });
 });
 
 describe("eyeOpacity", () => {
-  it("stays faint, between EYE_MIN and EYE_MAX", () => {
+  it("stays lit, between EYE_MIN and EYE_MAX, and clearly visible from the first door", () => {
+    expect(EYE_MIN).toBeGreaterThanOrEqual(0.5);
     for (const gap of [0, 0.5, FIGURE_NEAR, 2, 4, 8.4, 50, -3]) {
       const o = eyeOpacity({ figure: 10 + gap, current: 10 });
       expect(o).toBeGreaterThanOrEqual(EYE_MIN);
@@ -106,13 +178,24 @@ describe("properties", () => {
           }),
         ),
         ({ doorCount, current, creep }) => {
-          const figure = figureDepth({ doorCount, current, creep });
-          const lastDrawnDoor = Math.min(doorCount - 1, current + DOORS_AHEAD);
+          // Amended 2026-11-21: the drawn doors stop short of the figure (doorsAheadOf), so it may come nearer.
+          const { figure, ahead, fog } = hallLayout({ doorCount, current, creep });
+          const lastDrawnDoor = Math.min(doorCount - 1, current + ahead);
           expect(figure).toBeGreaterThan(lastDrawnDoor + 1);
           expect(figure).toBeGreaterThanOrEqual(current + FIGURE_NEAR);
+          expect(fog).toBeGreaterThan(lastDrawnDoor + 1);
+          expect(ahead).toBeLessThanOrEqual(DOORS_AHEAD);
         },
       ),
-      { numRuns: 300, examples: [[{ doorCount: 1, current: 0, creep: 1000 }], [{ doorCount: 0, current: -1, creep: 0 }]] },
+      {
+        numRuns: 300,
+        examples: [
+          [{ doorCount: 1, current: 0, creep: 1000 }],
+          [{ doorCount: 0, current: -1, creep: 0 }],
+          [{ doorCount: 8, current: 0, creep: 7 }],
+          [{ doorCount: 200, current: 0, creep: 6 }],
+        ],
+      },
     );
   });
 });

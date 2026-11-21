@@ -9,10 +9,10 @@ import { useFrightView } from "../../theme/fright";
 import { mark } from "../../theme/tokens";
 import { CELL_H, tallyBox } from "../../components/raked-strokes";
 import { segmentDarkness } from "./doors";
-import { DOORS_AHEAD, DOORS_BEHIND, EYE_R, FEET_TILE_H, SEGMENT_DEPTH, TAIL_SEGMENTS, WALL_SLOTS, fogSegment } from "./hall-geometry";
+import { DOORS_BEHIND, DYING_LAMP_BEFORE, EYE_GLINT_R, EYE_R, FEET_TILE_H, SEGMENT_DEPTH, TAIL_SEGMENTS, WALL_SLOTS } from "./hall-geometry";
 import type { WallItem } from "./hall-geometry";
-import { MOUTH, SLUMP_SEGMENT, eyeOpacity, figureDepth, sceneryFor } from "./scenery-plan";
-import type { SegmentScenery } from "./scenery-plan";
+import { MOUTH, SLUMP_SEGMENT, eyeOpacity, sceneryFor } from "./scenery-plan";
+import type { HallLayout, SegmentScenery } from "./scenery-plan";
 
 const TALLY_HEIGHT = Number.parseFloat(mark["--nd-mark-3"]);
 const FEET_TILES = Math.ceil(SEGMENT_DEPTH / FEET_TILE_H);
@@ -185,8 +185,8 @@ export interface HallSceneryProps {
   at: number;
   nights: number;
   searchKey: string;
-  /** Steps the figure has crept nearer in this search (Witching Hour). */
-  creep: number;
+  /** Where the figure, the last drawn door and the fog stand (`hallLayout`, with the Witching Hour creep). */
+  layout: HallLayout;
   /** The door segments, drawn by HallDoor. */
   children: ReactNode;
 }
@@ -201,8 +201,10 @@ interface SlumpTrack {
 /**
  * The mouth and the tail of the hall around the door segments, the fog at the end and the figure in it.
  * `data-scenery` carries the fright view's scenery so the CSS can switch the Witching Hour changes on.
+ * At Witching Hour a bare lamp hangs just before the figure and dies once (amended 2026-11-21, owner UAT).
+ * It is not a door's Lamp: no shade, its own colour, beyond the last drawn door, never counted as progress.
  */
-export function HallScenery({ doorCount, at, nights, searchKey, creep, children }: HallSceneryProps) {
+export function HallScenery({ doorCount, at, nights, searchKey, layout, children }: HallSceneryProps) {
   const { scenery } = useFrightView();
 
   // The slumped shape is gone once the guest has walked past door 6 and steps back (mock `is-gone`).
@@ -220,8 +222,8 @@ export function HallScenery({ doorCount, at, nights, searchKey, creep, children 
 
   const hasDoors = doorCount > 0;
   const showMouth = !hasDoors || at - DOORS_BEHIND <= 0;
-  const showTail = !hasDoors || doorCount - 1 <= at + DOORS_AHEAD;
-  const figure = figureDepth({ doorCount, current: at, creep });
+  const showTail = !hasDoors || doorCount - 1 <= at + layout.ahead;
+  const { figure } = layout;
   const figureStyle = {
     "--figure": String(figure),
     "--figure-eyes": eyeOpacity({ figure, current: at }).toFixed(2),
@@ -232,15 +234,26 @@ export function HallScenery({ doorCount, at, nights, searchKey, creep, children 
       {showMouth && emptySegment(MOUTH, at, "mouth", doorCount, nights)}
       {children}
       {showTail && Array.from({ length: TAIL_SEGMENTS }, (_, k) => emptySegment(doorCount + k, at, "tail", doorCount, nights))}
-      <div data-part="fog" style={{ "--fog": String(fogSegment(doorCount, at)) } as CSSProperties} />
+      <div data-part="fog" style={{ "--fog": String(layout.fog) } as CSSProperties} />
+      {scenery === "changing" && (
+        <i data-part="dying-lamp" style={{ "--lamp-at": String(figure - DYING_LAMP_BEFORE) } as CSSProperties}>
+          <i data-part="dying-bulb" />
+        </i>
+      )}
       <div data-part="figure" style={figureStyle}>
         <svg viewBox="0 0 80 515" preserveAspectRatio="none" focusable="false">
           <g data-part="figure-body">{FIGURE}</g>
           {scenery === "changing" && (
-            <g data-part="figure-eyes">
-              <circle cx="37" cy="23" r={EYE_R} />
-              <circle cx="46" cy="24" r={EYE_R} />
-            </g>
+            <>
+              <g data-part="figure-glint">
+                <circle cx="37" cy="23" r={EYE_GLINT_R} />
+                <circle cx="46" cy="24" r={EYE_GLINT_R} />
+              </g>
+              <g data-part="figure-eyes">
+                <circle cx="37" cy="23" r={EYE_R} />
+                <circle cx="46" cy="24" r={EYE_R} />
+              </g>
+            </>
           )}
         </svg>
       </div>

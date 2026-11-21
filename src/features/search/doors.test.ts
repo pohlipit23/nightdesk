@@ -58,6 +58,14 @@ describe("visibleDoors", () => {
     expect(visibleDoors(doors, 0).map((d) => d.index)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
     expect(visibleDoors(doors, 29).map((d) => d.index)).toEqual([28, 29]);
   });
+
+  it("draws fewer doors ahead when asked (the Witching Hour figure), never more than eight", () => {
+    const doors = toDoors(hotels(30), 30);
+    expect(visibleDoors(doors, 10, 2).map((d) => d.index)).toEqual([9, 10, 11, 12]);
+    expect(visibleDoors(doors, 10, 0).map((d) => d.index)).toEqual([9, 10]);
+    expect(visibleDoors(doors, 10, 50)).toHaveLength(DOORS_BEHIND + 1 + DOORS_AHEAD);
+    expect(visibleDoors(doors, 10, -3).map((d) => d.index)).toEqual([9, 10]);
+  });
 });
 
 describe("segmentDarkness", () => {

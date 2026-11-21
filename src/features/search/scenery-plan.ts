@@ -13,8 +13,10 @@ import {
   FIGURE_CLEAR,
   FIGURE_FAR,
   FIGURE_NEAR,
+  FIGURE_NEAREST,
   TAIL_SEGMENTS,
   WALL_SLOTS,
+  fogSegment,
 } from "./hall-geometry";
 import type { Placement } from "./hall-geometry";
 
@@ -91,19 +93,57 @@ export function sceneryFor(segment: number, doorCount: number, nights: number): 
 }
 
 /**
- * How deep the figure stands, in segments from the mouth: far down the hall, coming one step nearer per
- * creep, but never nearer than FIGURE_NEAR to the eye and always behind the last drawn door (P04.18).
- * Its far place is kept inside the end of the hall, so the fog at the end never hides it in a short hall,
- * and it creeps from there; the clearance behind the last drawn door always wins.
+ * How deep the figure stands, in segments from the mouth. With no creep (Dusk) it stands far down the hall,
+ * inside the end of the hall, never nearer than FIGURE_NEAR to the eye and behind the last of the
+ * DOORS_AHEAD doors. Each creep step (Witching Hour, which starts CREEP_HEAD_START steps in) brings it
+ * CREEP_STEP nearer from there, down to FIGURE_NEAREST ahead of the current door, also at the first door
+ * (amended 2026-11-21, owner UAT). The doors beyond it are then not drawn (`doorsAheadOf`), so it still never
+ * stands in front of a drawn door (P04.18).
  */
 export function figureDepth({ doorCount, current, creep }: { doorCount: number; current: number; creep: number }): number {
   const lastDrawnDoor = Math.min(doorCount - 1, current + DOORS_AHEAD);
   const endOfHall = Math.max(0, doorCount) + TAIL_SEGMENTS - FIGURE_CLEAR;
-  const far = Math.min(current + FIGURE_FAR, endOfHall) - creep * CREEP_STEP;
-  return Math.max(current + FIGURE_NEAR, lastDrawnDoor + 1 + FIGURE_CLEAR, far);
+  const far = Math.min(current + FIGURE_FAR, endOfHall);
+  const still = Math.max(current + FIGURE_NEAR, lastDrawnDoor + 1 + FIGURE_CLEAR, far);
+  if (!(creep > 0)) return still;
+  // A figure already nearer than FIGURE_NEAREST (the last doors of a short hall) does not move back.
+  return Math.max(Math.min(still, current + FIGURE_NEAREST), still - creep * CREEP_STEP);
 }
 
-/** Opacity of the figure's two points of light: faint far away, a little brighter as it comes nearer. */
+/**
+ * How many doors ahead of the current door are drawn: DOORS_AHEAD (R04.11.16), but none that would stand
+ * within FIGURE_CLEAR of the figure, so the figure is always beyond the last drawn door (P04.18).
+ */
+export function doorsAheadOf({ current, figure }: { current: number; figure: number }): number {
+  // The small epsilon keeps an exact fit (the Dusk figure behind door current + 8) from flooring one short.
+  const room = Math.floor(figure - current - 1 - FIGURE_CLEAR + 1e-9);
+  return Math.max(0, Math.min(DOORS_AHEAD, Number.isFinite(room) ? room : 0));
+}
+
+export interface HallLayout {
+  /** The figure's depth, in segments from the mouth. */
+  figure: number;
+  /** Doors drawn ahead of the current door. */
+  ahead: number;
+  /** The fog plane's depth, in segments from the mouth. */
+  fog: number;
+}
+
+/**
+ * Where the figure, the last drawn door and the fog stand for a creep count. With no creep this is the Dusk
+ * hall unchanged; once the figure has come nearer the fog closes in just behind it.
+ */
+export function hallLayout({ doorCount, current, creep }: { doorCount: number; current: number; creep: number }): HallLayout {
+  const figure = figureDepth({ doorCount, current, creep });
+  const endFog = fogSegment(doorCount, current);
+  return {
+    figure,
+    ahead: doorsAheadOf({ current, figure }),
+    fog: creep > 0 ? Math.min(endFog, figure + FIGURE_CLEAR) : endFog,
+  };
+}
+
+/** Opacity of the figure's two points of light: lit from the first door, brighter as it comes nearer. */
 export function eyeOpacity({ figure, current }: { figure: number; current: number }): number {
   const raw = 1 - (figure - current - FIGURE_NEAR) / EYE_FADE;
   return Math.min(EYE_MAX, Math.max(EYE_MIN, Number.isFinite(raw) ? raw : EYE_MIN));

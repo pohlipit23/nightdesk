@@ -107,6 +107,15 @@ export const FIGURE_FAR = 8.4;
 export const FIGURE_NEAR = 1.6;
 export const FIGURE_CLEAR = 0.5;
 export const CREEP_STEP = 0.55;
+/**
+ * Witching Hour (amended 2026-11-21, owner UAT): the figure starts this many creep steps nearer than at Dusk,
+ * and creeping never brings it nearer than FIGURE_NEAREST segments ahead of the current door. The doors beyond
+ * it are not drawn, so it never stands in front of a drawn door (P04.18).
+ */
+export const CREEP_HEAD_START = 6;
+export const FIGURE_NEAREST = 3.6;
+/** The bare lamp that dies at Witching Hour hangs this many segments in front of the figure. */
+export const DYING_LAMP_BEFORE = 0.4;
 
 /** Darkness laid over a segment (`light()` `--dk`). */
 export const DARK_NEAR = 0.14;
@@ -191,10 +200,14 @@ export const POOL_H = 400;
 export const SCONCE_X = 300;
 export const SCONCE_Y = -150;
 
-/** The figure's eyes (`.h-thing` circles and `--ey`). The maximum is lowered from 0.9 to keep them faint. */
-export const EYE_R = 1.5;
-export const EYE_MIN = 0.15;
-export const EYE_MAX = 0.4;
+/**
+ * The figure's eyes (`.h-thing` circles and `--ey`). Amended 2026-11-21 (owner UAT): at 1.5 and 0.15 to 0.4
+ * they could not be seen, so they are larger and lit from the first door, with a soft glint round each.
+ */
+export const EYE_R = 2.4;
+export const EYE_GLINT_R = 6;
+export const EYE_MIN = 0.55;
+export const EYE_MAX = 0.9;
 export const EYE_FADE = 6;
 
 /** Doors drawn ahead of and behind the current door (R04.11.16), and empty segments after the last door. */
