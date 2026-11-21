@@ -341,6 +341,17 @@
     "rt rt rt";
 }
 
+/* On a phone every total takes the first row: beside a drawn total the words had about 70 px at 320 px, so
+   "Non-refundable" broke inside the word and a fob stood one word to a line. */
+@media (width < 30rem) {
+  [data-slot="listbox-item"][data-part="key"] {
+    grid-template-areas:
+      "num num key"
+      "name name name"
+      "rt rt rt";
+  }
+}
+
 /* Forced colours would paint the print in the text colour behind the text; it carries no data, so it goes. */
 @media (forced-colors: active) {
   [data-slot="door-scenery"] {
