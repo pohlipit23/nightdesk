@@ -22,6 +22,9 @@ import type { HeldRun } from "./types";
 // which time the hall's own code is in the page.
 const HeldHallPreview = lazy(() => import("./held-hall-preview"));
 
+/** How long the frozen hall stays over the restored hall, so the real one has painted under it. */
+const HALL_PAINT_MS = 100;
+
 interface Move {
   /** The history entry of the room the move belongs to, or the hall's key for a move back. */
   id: string;
@@ -102,10 +105,9 @@ export default function HallStage() {
   // Once the hall is back in the page (the route left the room), the copy goes after the hall has painted.
   useEffect(() => {
     if (back === null || inRoom) return;
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => setBack(null));
-    });
-    return () => cancelAnimationFrame(frame);
+    // A few frames' worth of time, by timer: this file keeps clear of requestAnimationFrame (canvas-guard).
+    const id = window.setTimeout(() => setBack(null), HALL_PAINT_MS);
+    return () => window.clearTimeout(id);
   }, [back, inRoom]);
   // A move back that never reaches the hall is not left over the page.
   useEffect(() => {

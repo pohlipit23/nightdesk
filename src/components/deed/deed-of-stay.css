@@ -1,0 +1,160 @@
+/* The Deed of stay (R07.10): a parchment deed in the language of the ledger and the payment sheet. Typeset in ink
+   throughout; the only blood is the signature and the desk's mark, drawn by the blood components. Every value is a
+   token. Still at every level (the signature dries on its own at full motion). */
+
+[data-slot="deed"] {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--nd-space-4);
+  inline-size: 100%;
+  max-inline-size: 44rem;
+  margin-inline: auto;
+  padding: var(--nd-space-6) var(--nd-space-6) var(--nd-space-6) calc(var(--nd-space-6) + var(--nd-space-3));
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-3);
+  font-family: var(--nd-font-ui);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* A margin rule at Witching Hour, as on the ledger and the payment sheet: decoration only. */
+[data-slot="deed"][data-presentation="full"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--nd-space-5);
+  inline-size: 1px;
+  background: var(--nd-blood);
+  pointer-events: none;
+}
+
+/* Headings take focus only from script, on load; they show no ring. */
+[data-slot="deed"] :where([tabindex="-1"]) {
+  outline: none;
+  box-shadow: none;
+}
+
+[data-slot="deed"] [data-part="title"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nd-space-2) var(--nd-space-3);
+  margin: 0;
+  padding-block-end: var(--nd-space-2);
+  border-block-end: 1px solid var(--nd-brass-dim);
+  color: var(--nd-ink);
+}
+
+[data-slot="deed"] [data-slot="costume-name"] {
+  color: var(--nd-ink);
+  font: var(--nd-weight-bold) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-display);
+}
+
+[data-slot="deed"] [data-slot="costume-plain"] {
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+[data-slot="deed"] [data-part="intro"] {
+  margin: 0;
+  max-inline-size: var(--nd-measure);
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-body);
+}
+
+/* The facts: a term and its value on one line, wrapping when they must, with a dotted rule as on the payment sheet. */
+[data-slot="deed"] [data-part="facts"] {
+  display: grid;
+  gap: var(--nd-space-1);
+  margin: 0;
+}
+
+[data-slot="deed"] [data-part="facts"] > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0 var(--nd-space-3);
+  padding-block: var(--nd-space-1);
+  border-block-end: 1px dotted;
+}
+
+[data-slot="deed"] dt {
+  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="deed"] dd {
+  margin: 0;
+  margin-inline-start: auto;
+  overflow-wrap: anywhere;
+  text-align: end;
+  font-size: var(--nd-text-2);
+}
+
+[data-slot="deed"] [data-part="hotel"] {
+  font: var(--nd-weight-bold) var(--nd-text-4) / var(--nd-leading-snug) var(--nd-font-display);
+}
+
+[data-slot="deed"] [data-part="total"] {
+  font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+}
+
+/* The booking code is a mark of the desk's own: mono, spaced, never wrapped mid-code. */
+[data-slot="deed"] [data-part="code"] {
+  font: var(--nd-weight-semibold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-mono);
+  letter-spacing: var(--nd-tracking-label);
+  overflow-wrap: anywhere;
+}
+
+/* The signatures: the lead guest's, signed in blood over a rule, then the desk's. */
+[data-slot="deed"] [data-part="signatures"] {
+  display: grid;
+  gap: var(--nd-space-4);
+  padding-block-start: var(--nd-space-4);
+  border-block-start: var(--nd-space-1) double var(--nd-brass-dim);
+}
+
+[data-slot="deed"] [data-part="signed"] {
+  position: relative;
+  min-inline-size: 0;
+}
+
+[data-slot="deed"] [data-part="signed-by"],
+[data-slot="deed"] [data-part="countersign-line"] {
+  margin: 0;
+  color: var(--nd-ink);
+  font: var(--nd-weight-medium) italic var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+}
+
+/* At Lights On the name is plain ink: a line of ordinary text above the rule. */
+[data-slot="deed"] [data-slot="blood-echo"][data-presentation="plain"] {
+  display: block;
+  font: var(--nd-weight-medium) italic var(--nd-text-5) / var(--nd-leading-snug) var(--nd-font-display);
+}
+
+[data-slot="deed"] [data-part="signing-rule"] {
+  display: block;
+  border-block-end: 1px solid var(--nd-ink);
+}
+
+[data-slot="deed"] [data-part="countersigned"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nd-space-2) var(--nd-space-5);
+}
+
+@media (width < 45rem) {
+  [data-slot="deed"] {
+    padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-5) calc(var(--nd-space-4) + var(--nd-space-3));
+  }
+
+  [data-slot="deed"][data-presentation="full"]::before {
+    inset-inline-start: var(--nd-space-3);
+  }
+}

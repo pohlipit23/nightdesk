@@ -4,6 +4,7 @@ import {
   axe,
   button,
   call,
+  continueButton,
   createStay,
   fillLead,
   ledgerHeading,
@@ -11,6 +12,7 @@ import {
   open,
   payButton,
   paymentHeading,
+  pressContinue,
   signAndContinue,
   SIZES,
   toLedger,
@@ -33,7 +35,7 @@ test.describe("Ledger scenarios", () => {
     await line(page, "lead.title").locator('[data-slot="select-trigger"]').click();
     expect((await page.getByRole("option").allTextContents()).map((t) => t.trim())).toEqual(["Mr", "Ms", "Mrs", "Dr"]);
     await page.keyboard.press("Escape");
-    await button(page, "Continue to payment").click();
+    await pressContinue(page);
     const first = line(page, "lead.given").locator("input");
     await expect(first).toHaveAttribute("aria-invalid", "true");
     await expect(line(page, "lead.email").locator("input")).toHaveAttribute("aria-invalid", "true");
@@ -45,7 +47,7 @@ test.describe("Ledger scenarios", () => {
     const stayId = await toLedger(page, TRIALS.happy);
     // The lead guest's four lines, the rest of the party as read-only lines (amended 2026-11-21, owner UAT).
     await expect(page.locator('[data-slot="ledger"] [data-part="line"]')).toHaveCount(4);
-    await expect(page.getByRole("region", { name: "Your party" }).getByRole("listitem")).toHaveText(["Lead guest", "Adult 2"]);
+    await expect(page.getByRole("region", { name: "Your party" }).getByRole("listitem")).toHaveText(["Lead guest", "With Adult 2"]);
     await signAndContinue(page);
     await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
     await expect(paymentHeading(page)).toBeFocused();
@@ -70,10 +72,10 @@ test.describe("Ledger scenarios", () => {
     const banner = page.getByRole("region", { name: "Price change" });
     await expect(banner).toBeVisible();
     await expect(banner.getByRole("button", { name: "Accept new price" })).toBeFocused();
-    await expect(button(page, "Continue to payment")).toHaveAttribute("aria-disabled", "true");
+    await expect(continueButton(page)).toHaveAttribute("aria-disabled", "true");
     await banner.getByRole("button", { name: "Accept new price" }).click();
     await expect(banner).toHaveCount(0);
-    await expect(button(page, "Continue to payment")).not.toHaveAttribute("aria-disabled", "true");
+    await expect(continueButton(page)).not.toHaveAttribute("aria-disabled", "true");
   });
 
   test("cart-price: choose another room goes back to the hotel with no call", async ({ page }) => {
@@ -135,7 +137,7 @@ test.describe("Ledger scenarios", () => {
     await toLedger(page, "nd-fixture-offer-busy");
     await signAndContinue(page);
     await expect(page.getByText(/try again in \d+ seconds?/i).first()).toBeVisible();
-    await expect(button(page, "Continue to payment")).toHaveAttribute("aria-disabled", "true");
+    await expect(continueButton(page)).toHaveAttribute("aria-disabled", "true");
   });
 
   test("rejected: the partner refuses a postcode the ledger never asks for, a focused note on the block", async ({ page }) => {
@@ -185,12 +187,76 @@ test.describe("Ledger scenarios", () => {
       await new Promise((r) => setTimeout(r, 800));
       await route.continue();
     });
-    await button(page, "Continue to payment").click();
-    await button(page, "Continue to payment").click({ force: true });
-    await button(page, "Continue to payment").click({ force: true });
+    await pressContinue(page);
+    await pressContinue(page, { force: true });
+    await pressContinue(page, { force: true });
     await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
     // One run: the travelers, the contact and the price check, once each.
     expect(writes).toEqual(["travelers", "contact", "prebook"]);
+  });
+
+  // Signed in blood (UI redesign R07.8.4): a thumb held for about 900 ms signs, an early release signs nothing, and
+  // Enter signs at once. The unit tests cover the gate's clock; this is the real pointer in the real page.
+  test("hold to sign with the pointer: an early release signs nothing, a full hold goes on to payment", async ({ page }) => {
+    await open(page, "witching-hour");
+    const stayId = await toLedger(page, TRIALS.happy);
+    await fillLead(page);
+    const sign = continueButton(page);
+    await expect(sign).toHaveAccessibleDescription("Hold to sign, or press Enter or Space");
+    // The real pointer needs the button on screen.
+    await sign.scrollIntoViewIfNeeded();
+    const box = await sign.boundingBox();
+    if (box === null) throw new Error("the sign button has no box");
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await expect(sign).toHaveAttribute("data-holding", "");
+    await page.waitForTimeout(300);
+    await page.mouse.up();
+    await page.waitForTimeout(1200);
+    await expect(page).toHaveURL(new RegExp(`/ledger/${stayId}$`));
+    await page.mouse.down();
+    await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`), { timeout: 5000 });
+    await page.mouse.up();
+    await expect(paymentHeading(page)).toBeFocused();
+  });
+
+  // Hands on the glass (UI redesign R07.7): the cover is aria-hidden and inert, never takes focus, and is gone within
+  // its cap; the route changed at once, and focus is on the payment page's heading.
+  test("hands on the glass cover the step to payment and never take focus", async ({ page }) => {
+    await open(page, "witching-hour");
+    const stayId = await toLedger(page, TRIALS.happy);
+    await fillLead(page);
+    await pressContinue(page);
+    const cover = page.locator('[data-slot="page-turn"]');
+    await expect(cover).toBeAttached({ timeout: 8000 });
+    await expect(cover).toHaveAttribute("aria-hidden", "true");
+    await expect(cover).toHaveAttribute("inert", "");
+    await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
+    await expect(cover.locator("button, a, input, select, textarea, [tabindex]")).toHaveCount(0);
+    await expect(cover).toHaveCount(0, { timeout: 4000 });
+    await expect(paymentHeading(page)).toBeFocused();
+  });
+
+  test("reduced motion: the step to payment is a cut, with no cover", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "witching-hour");
+    const stayId = await toLedger(page, TRIALS.happy);
+    await fillLead(page);
+    await pressContinue(page);
+    await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
+    await expect(page.locator('[data-slot="page-turn"]')).toHaveCount(0);
+  });
+
+  test("Lights On keeps the plain Continue button: one click goes on to payment", async ({ page }) => {
+    await open(page, "lights-on");
+    const stayId = await toLedger(page, TRIALS.happy);
+    await fillLead(page);
+    await expect(page.getByRole("button", { name: "Continue to payment", exact: true })).toBeVisible();
+    await expect(page.locator('[data-slot="blood-echo"], canvas')).toHaveCount(0);
+    await pressContinue(page);
+    await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
   });
 
   test("reduced motion: nothing runs on the ledger", async ({ page }) => {
@@ -200,7 +266,7 @@ test.describe("Ledger scenarios", () => {
     // Valid entries draw the pen stroke and an empty save marks errors: neither may animate under reduced motion.
     await fillLead(page);
     await line(page, "lead.email").locator("input").fill("");
-    await button(page, "Continue to payment").click();
+    await pressContinue(page);
     await expect(line(page, "lead.email").locator("input")).toHaveAttribute("aria-invalid", "true");
     await page.waitForTimeout(400);
     const running = await page.evaluate(
@@ -223,7 +289,7 @@ test.describe("Stay pages with axe", () => {
         await toLedger(page, TRIALS.happy);
         await expect(line(page, "lead.given")).toBeVisible();
         await check("ledger");
-        await button(page, "Continue to payment").click();
+        await pressContinue(page);
         await expect(line(page, "lead.given").locator("input")).toHaveAttribute("aria-invalid", "true");
         await check("ledger with errors");
         await fillLead(page);

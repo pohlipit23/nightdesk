@@ -16,6 +16,7 @@ import type { ApiErrorKind } from "../../app/api-error-kind";
 import { ApiErrorState } from "../../app/api-error-state";
 import { useHallStage } from "../../app/hall-stage-context";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
+import { usePageTurn } from "../../components/blood/page-turn";
 import { Button } from "../../components/button";
 import ClosetBreakdown from "../../components/closet-breakdown";
 import CostumeHeading from "../../components/costume-heading";
@@ -188,6 +189,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   const propertyId = rawId ?? "";
   const location = useLocation();
   const navigate = useNavigate();
+  const { turn } = usePageTurn();
   const [entryId] = useState(() => entry ?? location.key);
   const today = localTodayIso();
   const nav = useMemo(() => readHotelNavState(location.state), [location.state]);
@@ -397,7 +399,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
     if (!mounted.current || leaving.current) return;
     switch (outcome.kind) {
       case "created":
-        await navigate(stayPagePath("ledger", outcome.stayId));
+        await turn(() => navigate(stayPagePath("ledger", outcome.stayId)));
         return;
       case "taken":
         setHold(null);

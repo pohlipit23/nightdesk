@@ -1,0 +1,250 @@
+/* The talking board costume (R07.3). Tokens only. Everything here is decoration over the real controls: the board,
+   the stars and the corner words are `aria-hidden`, never take a press, and sit under content. It loads with the
+   board chunk, after the door's own stylesheet, so the door's rules for the calendar are the base it dresses. */
+
+/* ---- The talking board, over the destination field. ---- */
+[data-slot="talking-board"] {
+  display: grid;
+  gap: var(--nd-space-1);
+  justify-self: center;
+  inline-size: min(100%, calc(var(--nd-space-8) * 6));
+  min-inline-size: 0;
+  pointer-events: none;
+  user-select: none;
+}
+
+[data-slot="talking-board"] svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  overflow: visible;
+}
+
+[data-slot="talking-board"] [data-part="edge"] {
+  fill: color-mix(in srgb, var(--nd-wood-deep) 72%, transparent);
+  stroke: var(--nd-brass-dim);
+  stroke-width: 1.5;
+}
+
+[data-slot="talking-board"] :is([data-part="sun"], [data-part="moon"]) {
+  fill: var(--nd-brass-dim);
+}
+
+[data-slot="talking-board"] [data-part="letter"] {
+  fill: var(--nd-bone-dim);
+  font-family: var(--nd-font-display);
+  font-weight: var(--nd-weight-bold);
+}
+
+[data-slot="talking-board"] [data-part="letter"][data-lit] {
+  fill: var(--nd-lamp-core);
+}
+
+/* The planchette glides by transform only; the position is data, set per step as two numbers. */
+[data-slot="talking-board"] [data-part="planchette"] {
+  transform: translate(calc(var(--px) * 1px), calc(var(--py) * 1px));
+  transition: transform var(--nd-dur-2) var(--nd-ease-out);
+}
+
+/* Reduced motion: the planchette jumps to the last letter (R07.3.9). */
+[data-slot="talking-board"][data-glide="off"] [data-part="planchette"] {
+  transition: none;
+}
+
+[data-slot="talking-board"] [data-part="planchette-shape"] path {
+  fill: var(--nd-wood);
+  stroke: var(--nd-brass);
+  stroke-width: 1.2;
+}
+
+[data-slot="talking-board"] [data-part="window"] {
+  fill: color-mix(in srgb, var(--nd-lamp) 22%, transparent);
+  stroke: var(--nd-brass-bright);
+  stroke-width: 1;
+}
+
+/* The matches lie along the bottom edge, in type, truncated by the board. */
+[data-slot="talking-board"] [data-part="matches"] {
+  display: flex;
+  justify-content: center;
+  gap: var(--nd-space-4);
+  min-block-size: calc(var(--nd-text-1) * var(--nd-leading-snug));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--nd-bone-dim);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-1);
+  line-height: var(--nd-leading-snug);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="talking-board"] [data-part="matches"] li {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- Candelabra, one per room, over the room's own inputs. ---- */
+[data-slot="search-door"] [data-part="room"] > [data-part="candles"] {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: start;
+  min-inline-size: 0;
+  pointer-events: none;
+}
+
+[data-slot="candelabra"] {
+  inline-size: auto;
+  block-size: calc(var(--nd-space-7) + var(--nd-space-4));
+  max-inline-size: 100%;
+  overflow: visible;
+}
+
+[data-slot="candelabra"] [data-part="wax"] {
+  stroke: var(--nd-brass-dim);
+  stroke-width: 0.6;
+}
+
+[data-slot="candelabra"] [data-kind="adult"] [data-part="wax"] {
+  fill: var(--nd-bone);
+}
+
+[data-slot="candelabra"] [data-kind="child"] [data-part="wax"] {
+  fill: var(--nd-bone-dim);
+}
+
+[data-slot="candelabra"] :is([data-part="bar"], [data-part="stem"], [data-part="foot"]) {
+  fill: var(--nd-brass);
+}
+
+/* The flames are still. At full motion they may glow slowly: opacity only, held by the ambient flag. */
+[data-slot="candelabra"] [data-part="flame"] {
+  fill: var(--nd-lamp);
+  stroke: var(--nd-lamp-core);
+  stroke-width: 0.6;
+  animation: candle-glow var(--nd-dur-ambient) var(--nd-ease-in-out) infinite alternate;
+  animation-play-state: var(--nd-ambient-state);
+}
+
+@keyframes candle-glow {
+  from {
+    opacity: 0.78;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---- Stars pricked into a corner of the door, left of the handprint. ---- */
+[data-slot="search-door"] [data-slot="pricks"] {
+  position: absolute;
+  z-index: var(--nd-z-scenery);
+  inset-block-start: var(--nd-space-3);
+  inset-inline-end: calc(var(--nd-space-8) + var(--nd-space-4));
+  inline-size: var(--nd-space-8);
+  block-size: auto;
+  pointer-events: none;
+}
+
+[data-slot="pricks"] [data-part="prick"] {
+  fill: var(--nd-bone-dim);
+  opacity: var(--nd-opacity-struck);
+}
+
+[data-slot="pricks"] [data-on] [data-part="prick"] {
+  fill: var(--nd-lamp-core);
+  opacity: 1;
+}
+
+[data-slot="pricks"] [data-part="thread"] {
+  stroke: var(--nd-brass);
+  stroke-width: 0.5;
+}
+
+/* ---- Sort set as corner words, under the real Select. ---- */
+[data-slot="search-door"] [data-slot="corner-words"] {
+  justify-self: end;
+  color: var(--nd-brass-bright);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-1);
+  line-height: var(--nd-leading-snug);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+/* ---- The moon calendar: the door's calendar layout, each day drawn as a moon. ---- */
+/* The SDK parts sit directly in the popup as before (heading row first, grids after); only the days change. */
+[data-slot="search-door"] [data-slot="date-picker-content"] > p[data-part="moon-nights"] {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  margin: 0;
+  color: var(--nd-bone-dim);
+  font-size: var(--nd-text-1);
+  text-align: center;
+}
+
+/* A moon day is not a brass chip: the stay is shown by the moons, so the door's range wash and the shared
+   selected plate are taken off. `:has` lifts these above both. */
+[data-slot="search-door"] [data-slot="calendar-day"]:has(> [data-part="moon-day"]),
+[data-slot="search-door"] [data-slot="calendar-day"][data-selected]:has(> [data-part="moon-day"]),
+[data-slot="search-door"] [data-slot="calendar-day"][data-range-middle]:has(> [data-part="moon-day"]) {
+  background: transparent;
+  border-radius: var(--nd-radius-1);
+  color: var(--nd-ink);
+  font-weight: var(--nd-weight-regular);
+}
+
+[data-slot="search-door"] [data-slot="calendar-day"]:has(> [data-part="moon-day"]):is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-lamp) 16%, transparent);
+}
+
+[data-slot="calendar-day"] > [data-part="moon-day"] {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+[data-slot="calendar-day"] > [data-part="moon-day"] > * {
+  grid-area: 1 / 1;
+}
+
+[data-slot="calendar-day"] [data-part="moon"] {
+  inline-size: calc(var(--nd-target-min) - var(--nd-space-2));
+  block-size: calc(var(--nd-target-min) - var(--nd-space-2));
+  pointer-events: none;
+}
+
+[data-slot="calendar-day"] [data-part="moon"] [data-part="disc"] {
+  fill: var(--nd-bone-dim);
+}
+
+/* Days inside the stay are darkened; its two ends keep a crescent of light on the open side. */
+[data-slot="calendar-day"] [data-part="moon"]:is([data-phase="dark"], [data-phase="waxing"], [data-phase="waning"]) [data-part="disc"] {
+  fill: var(--nd-ground-sunken);
+  stroke: var(--nd-brass-dim);
+  stroke-width: 1;
+}
+
+[data-slot="calendar-day"] [data-part="moon"] [data-part="crescent"] {
+  fill: var(--nd-bone-dim);
+}
+
+[data-slot="calendar-day"] [data-part="moon-number"] {
+  position: relative;
+  line-height: 1;
+}
+
+/* A day that cannot be picked, and a day of the next month, keep the door's struck look, moon and all. */
+[data-slot="calendar-day"]:is([data-unavailable], [data-disabled], [data-outside]) [data-part="moon-day"] {
+  opacity: var(--nd-opacity-struck);
+}
+
+/* The numbers on a dark moon are bone; on a full moon, ink. The two states set the colour of the number only. */
+[data-slot="calendar-day"] [data-part="moon-day"]:has([data-phase="dark"], [data-phase="waxing"], [data-phase="waning"]) [data-part="moon-number"] {
+  color: var(--nd-bone);
+}

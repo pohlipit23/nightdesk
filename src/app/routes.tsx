@@ -10,6 +10,7 @@ const ResultsPage = lazy(() => import("../features/search/results-page"));
 const PropertyPage = lazy(() => import("../features/property"));
 const LedgerPage = lazy(() => import("../features/ledger"));
 const PaymentPage = lazy(() => import("../features/payment"));
+const ConfirmationPage = lazy(() => import("../features/confirmation"));
 const GalleryPage = lazy(() => import("../features/gallery/gallery"));
 
 export const routeObjects: RouteObject[] = [
@@ -33,6 +34,7 @@ export const routeObjects: RouteObject[] = [
       },
       { path: "/ledger/:stayId", element: <LedgerPage /> },
       { path: "/payment/:stayId", element: <PaymentPage /> },
+      { path: "/confirmation/:stayId", element: <ConfirmationPage /> },
       { path: "/gallery", element: <GalleryPage /> },
       { path: "*", element: <NotFound /> },
     ],

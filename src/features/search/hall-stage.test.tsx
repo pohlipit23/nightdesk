@@ -284,8 +284,7 @@ describe("HallStage: the move back to the hall", () => {
     await waitFor(() => expect(overlay()).toBeNull());
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Back to the hall" })));
     await appears();
-    // The frames that would remove the reverse copy never come, as when the machine is busy.
-    const frames = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 0);
+    // Going in again right away, inside the beat the reverse copy stays over the restored hall.
     fireEvent.animationEnd(overlay() as HTMLElement);
     await waitFor(() => expect(screen.getByText("The hall page")).toBeInTheDocument());
     expect(overlay()).toHaveAttribute("data-direction", "out");
@@ -294,7 +293,6 @@ describe("HallStage: the move back to the hall", () => {
     await waitFor(() => expect(document.querySelectorAll('[data-slot="held-hall"]')).toHaveLength(1));
     expect(overlay()).toHaveAttribute("data-direction", "in");
     expect(screen.getByTestId("moving")).toHaveTextContent("moving");
-    frames.mockRestore();
   });
 
   it("can be called off: the copy goes at once and the room stays", async () => {

@@ -11,6 +11,7 @@ import { DoorScenery } from "./door-scenery";
 import { SearchForm } from "./search-form";
 import { expectOutcome } from "./search-outcome";
 import type { SearchDoorProps, SearchOutcome } from "./types";
+import { useBoard } from "./use-board";
 import { useToday } from "./use-today";
 import "./search-door.css";
 
@@ -21,6 +22,9 @@ function popupOpen(door: HTMLElement, event: KeyboardEvent): boolean {
 
 export function SearchDoor(props: SearchDoorProps) {
   const { presentation } = useFrightView();
+  // The talking board costume: loaded after first paint at Witching Hour only (R07.3.10). The fields below
+  // dress themselves from it; the door only marks that it has arrived.
+  const board = useBoard();
   const today = useToday();
   const navigate = useNavigate();
   const sectionRef = useRef<HTMLElement>(null);
@@ -76,6 +80,7 @@ export function SearchDoor(props: SearchDoorProps) {
       data-slot="search-door"
       data-mode={props.mode}
       data-presentation={presentation}
+      data-board={board ? "" : undefined}
       aria-labelledby="door-h"
     >
       <div data-part="door">

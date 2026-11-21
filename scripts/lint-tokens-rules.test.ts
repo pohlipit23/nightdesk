@@ -150,6 +150,12 @@ describe("properties", () => {
       "src/components/raked-text.tsx",
       "src/components/tally.tsx",
       "src/components/raked-text.css",
+      // UI redesign: blood drawn as a mark.
+      "src/components/blood/blood-draw.ts",
+      "src/components/blood/page-turn.css",
+      "src/features/ledger/ledger.css",
+      "src/features/payment/countersign.tsx",
+      "src/features/confirmation/index.tsx",
     ];
     fc.assert(
       fc.property(tokenContexts("--nd-blood-wet", "text-blood-wet"), fc.constantFrom(...allowed), (line, path) => {
@@ -166,6 +172,14 @@ describe("scopeOf", () => {
     expect(scopeOf("src/theme/global.css")).toEqual({ colours: false, sdkImport: true, retired: true, bloodWet: true });
     expect(scopeOf("src/theme/tokens.ts")).toEqual({ colours: false, sdkImport: true, retired: false, bloodWet: false });
     expect(scopeOf("src/components/tally.tsx").bloodWet).toBe(false);
+    expect(scopeOf("src/components/blood/blood-canvas.tsx").bloodWet).toBe(false);
+    expect(scopeOf("src/features/ledger/ledger.css").bloodWet).toBe(false);
+    expect(scopeOf("src/features/payment/payment.css").bloodWet).toBe(false);
+    expect(scopeOf("src/features/confirmation/index.tsx").bloodWet).toBe(false);
+    // Everything else under src stays restricted: the deed component, the gallery and the search features.
+    expect(scopeOf("src/components/deed/deed-of-stay.css").bloodWet).toBe(true);
+    expect(scopeOf("src/features/gallery/gallery.css").bloodWet).toBe(true);
+    expect(scopeOf("src/features/search/hall.css").bloodWet).toBe(true);
     expect(scopeOf("src\\components\\raked-text.css").bloodWet).toBe(false);
     expect(scopeOf("worker/index.ts")).toEqual({ colours: false, sdkImport: false, retired: false, bloodWet: false });
     expect(scopeOf("src/logo.png")).toEqual({ colours: false, sdkImport: false, retired: false, bloodWet: false });

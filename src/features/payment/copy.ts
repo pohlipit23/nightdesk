@@ -41,6 +41,8 @@ export const paymentCopy = {
     /** A value the ledger did not hold. Phase 1 reaches payment only with both saved, so this is a safeguard. */
     missing: "Not recorded",
   },
+  /** The contract's foot (R07.9.1). Costume only: it says who signed, never that anything is booked. */
+  countersign: { line: "Countersigned by the night desk" },
   change: {
     toggle: "Change guest details",
     locked: "Guest details are locked once the price has been checked.",

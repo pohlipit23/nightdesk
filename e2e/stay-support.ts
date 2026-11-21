@@ -151,6 +151,18 @@ export async function axe(page: Page): Promise<string[]> {
     .map((v) => `${v.id}: ${v.help} [${v.nodes.map((n) => n.target.join(" ")).join(" | ")}]`);
 }
 
+/** The step from the ledger to payment: "Sign, continue to payment" (a thumb held to sign) at Witching Hour, "Continue to payment" at Lights On. */
+export const continueButton = (page: Page) => page.getByRole("button", { name: /^(Sign, continue to payment|Continue to payment)$/ });
+
+/** Presses it as a keyboard guest does: Enter on the sign button signs at once; at Lights On it is a plain click. */
+export async function pressContinue(page: Page, options: { force?: boolean } = {}) {
+  const target = continueButton(page);
+  if ((await target.getAttribute("data-sign")) !== null) {
+    await target.focus();
+    await page.keyboard.press("Enter");
+  } else await target.click(options);
+}
+
 export const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 export const payButton = (page: Page) => page.getByRole("button", { name: /^Pay the ferryman, pay USD\s[\d,.]+ and book$/ });
 export const ledgerHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Sign the ledger Guest details" });
@@ -177,10 +189,10 @@ export async function fillLead(page: Page) {
   await type(page, "lead.email", LEAD.email);
 }
 
-/** Fill the lead guest's lines and press "Continue to payment". */
+/** Fill the lead guest's lines and sign (press Continue to payment). */
 export async function signAndContinue(page: Page) {
   await fillLead(page);
-  await button(page, "Continue to payment").click();
+  await pressContinue(page);
 }
 
 const hotelOption = (page: Page, index: number) => page.getByRole("listbox", { name: "Hotels" }).getByRole("option").nth(index);

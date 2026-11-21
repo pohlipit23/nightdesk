@@ -4,12 +4,12 @@ import "./ledger.css";
 
 export interface PartyRoom {
   name: string;
-  members: readonly { index: number; heading: string }[];
+  members: readonly { index: number; heading: string; lead?: boolean }[];
 }
 
 /**
  * The party as searched, room by room (R06.4.1, amended 2026-11-21, owner UAT): each guest is a read-only line
- * ("Lead guest", "Adult 2", "Child 1, age 7"); only the lead guest writes anything.
+ * ("Lead guest", then "With Adult 2", "With Child 1, age 7", R07.8.3); only the lead guest writes anything.
  */
 export function PartyList({ rooms }: { rooms: readonly PartyRoom[] }) {
   const headingId = useId();
@@ -23,8 +23,8 @@ export function PartyList({ rooms }: { rooms: readonly PartyRoom[] }) {
           <h3 data-part="room-name">{ledgerCopy.room(r + 1, name)}</h3>
           {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari and VoiceOver drop list semantics from a list with list-style: none unless the role is explicit. */}
           <ul data-part="members" role="list">
-            {members.map(({ index, heading }) => (
-              <li key={index}>{heading}</li>
+            {members.map(({ index, heading, lead }) => (
+              <li key={index}>{lead === true ? heading : ledgerCopy.with(heading)}</li>
             ))}
           </ul>
         </div>
