@@ -4,6 +4,7 @@
   justify-items: start;
   padding: var(--nd-space-5);
 }
+[data-slot="api-error"] > h1,
 [data-slot="api-error"] > h2,
 [data-slot="api-error"] > p {
   margin: 0;

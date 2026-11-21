@@ -1,6 +1,10 @@
 import { Component, type ReactNode } from "react";
 import { classifyApiError } from "./api-error-kind";
-import { ApiErrorState } from "./api-error-state";
+import type { ApiErrorKind } from "./api-error-kind";
+import { API_ERROR_TITLES, ApiErrorState } from "./api-error-state";
+import { shellCopy } from "./shell-copy";
+import { useRouteAnnouncer } from "./use-route-announcer";
+import "./shell.css";
 
 interface Props {
   children: ReactNode;
@@ -8,16 +12,40 @@ interface Props {
   standalone?: boolean;
 }
 
+const copy = shellCopy.error;
+
+type ApiErrorStateKind = Exclude<ApiErrorKind, { kind: "other" }>;
+
 export function ErrorPage({ standalone = false }: { standalone?: boolean }) {
-  const Wrapper = standalone ? "main" : "section";
+  useRouteAnnouncer(copy.plain);
+  const Wrapper = standalone ? "main" : "div";
   return (
-    <Wrapper>
-      <h1>Something stirred behind the desk</h1>
-      <p>This page could not be shown.</p>
-      <p>
+    <Wrapper data-slot="shell-scene" data-standalone={standalone ? "" : undefined}>
+      <section data-slot="shell-notice" data-kind="error">
+        <h1 tabIndex={-1} data-slot="costume-heading">
+          <span data-slot="costume-name">{copy.costume}</span> <span data-slot="costume-plain">{copy.plain}</span>
+        </h1>
+        <p data-part="note">
+          {copy.note} {copy.next}
+        </p>
         {/* Plain anchor: the router may be the thing that failed, and a full load resets state. */}
-        <a href="/">Back to the desk</a>
-      </p>
+        <a href="/" data-part="action">
+          {shellCopy.home}
+        </a>
+      </section>
+    </Wrapper>
+  );
+}
+
+/** An API error that took the whole page: a scene change, so its heading is the h1, takes focus and the title. */
+function BoundaryApiError({ kind, onRetry, standalone }: { kind: ApiErrorStateKind; onRetry: () => void; standalone: boolean }) {
+  useRouteAnnouncer(API_ERROR_TITLES[kind.kind]);
+  const Wrapper = standalone ? "main" : "div";
+  return (
+    <Wrapper data-slot="shell-scene" data-standalone={standalone ? "" : undefined}>
+      <div data-slot="shell-notice" data-kind="api-error">
+        <ApiErrorState kind={kind} onRetry={onRetry} headingLevel={1} />
+      </div>
     </Wrapper>
   );
 }
@@ -36,8 +64,7 @@ export class ErrorBoundary extends Component<Props, { failed: boolean; error: un
     if (!this.state.failed) return this.props.children;
     const kind = classifyApiError(this.state.error);
     if (kind.kind !== "other") {
-      const state = <ApiErrorState kind={kind} onRetry={this.retry} />;
-      return this.props.standalone ? <main>{state}</main> : state;
+      return <BoundaryApiError kind={kind} onRetry={this.retry} standalone={this.props.standalone ?? false} />;
     }
     return <ErrorPage standalone={this.props.standalone ?? false} />;
   }

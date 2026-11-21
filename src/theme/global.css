@@ -124,24 +124,7 @@
     box-shadow: var(--nd-shadow-focus);
   }
 
-  [data-shell="header"] {
-    position: relative;
-    z-index: var(--nd-z-bar);
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--nd-space-3) var(--nd-space-5);
-    padding: var(--nd-space-3) var(--nd-space-4);
-    background: var(--nd-ground-raised);
-    box-shadow: var(--nd-shadow-keyline);
-  }
-
-  [data-shell="header"] > span {
-    font-family: var(--nd-font-display);
-    font-size: var(--nd-text-4);
-    font-weight: var(--nd-weight-bold);
-    letter-spacing: var(--nd-tracking-caps);
-  }
+  /* The header's layout lives in src/app/shell.css, beside the Shell, unlayered like the controls it places. */
 
   .skip-link {
     position: absolute;

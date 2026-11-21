@@ -25,10 +25,10 @@
 }
 
 /* At `/` the door is the whole scene: it bleeds to the edges of the main area and fills the screen under
-   the header (the header is one control row tall: a 44 px control with 12 px above and below). */
+   the header (--shell-header, src/app/shell.css). */
 [data-slot="search-door"][data-mode="page"] {
   margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
-  min-block-size: calc(100svh - var(--nd-target-min) - var(--nd-space-3) * 2);
+  min-block-size: calc(100svh - var(--shell-header));
   overflow-x: clip;
 }
 

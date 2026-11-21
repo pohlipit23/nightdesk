@@ -45,7 +45,7 @@ describe("shell", () => {
 
   it("shows not-found with a link to /", async () => {
     await open("/nowhere");
-    const link = await screen.findByRole("link", { name: "Back to the desk" });
+    const link = await screen.findByRole("link", { name: "Back to the front desk" });
     expect(link).toHaveAttribute("href", "/");
   });
 
@@ -73,7 +73,7 @@ describe("shell", () => {
         <Boom />
       </ErrorBoundary>,
     );
-    expect(screen.getByRole("link", { name: "Back to the desk" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Back to the front desk" })).toHaveAttribute("href", "/");
     spy.mockRestore();
   });
 });

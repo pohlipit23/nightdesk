@@ -1,0 +1,249 @@
+/* The shell: the header, and the scenes the shell itself shows (route loading, not found, a page error).
+   Unlayered, like the header controls it places (components/header-controls.css). Every value is a token. */
+
+/* ---------- Header ---------- */
+
+/* One row of 68 px: the dial's 44 px items in a 4 px well, with 8 px above and below. --shell-header is
+   that height for the first paint; the Shell then keeps it equal to the header's rendered height, for the
+   scenes that fill the rest of the viewport. The sound control's note (at Lights On, or without sound) sits
+   just before Sound. Below 48rem the name and Sound share the first row
+   and the dial runs across the width under them, so nothing wraps at 320 px. */
+:root {
+  --shell-header: calc(var(--nd-target-min) + var(--nd-space-1) * 2 + var(--nd-space-2) * 2);
+}
+
+[data-shell="header"] {
+  position: relative;
+  z-index: var(--nd-z-bar);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: "brand note sound dial";
+  align-items: center;
+  gap: var(--nd-space-2) var(--nd-space-4);
+  padding: var(--nd-space-2) var(--nd-space-4);
+  background: var(--nd-ground-raised);
+  box-shadow: var(--nd-shadow-keyline);
+}
+
+[data-shell="header"] > [data-part="brand"] {
+  grid-area: brand;
+  color: var(--nd-brass-bright);
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-3);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+[data-shell="header"] > [data-slot="fright-dial"] {
+  grid-area: dial;
+  min-inline-size: 0;
+}
+
+/* The toggle and its note are placed on the header grid directly. */
+[data-shell="header"] > [data-slot="sound-control"] {
+  display: contents;
+}
+
+[data-shell="header"] [data-slot="toggle"] {
+  grid-area: sound;
+}
+
+[data-shell="header"] [data-slot="sound-note"] {
+  grid-area: note;
+  justify-self: end;
+  max-inline-size: 30ch;
+  line-height: var(--nd-leading-snug);
+  text-align: end;
+}
+
+@media (width < 48rem) {
+  :root {
+    --shell-header: calc(var(--nd-target-min) * 2 + var(--nd-space-1) * 2 + var(--nd-space-2) * 3);
+  }
+
+  [data-shell="header"] {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "brand sound"
+      "dial dial";
+    padding-inline: var(--nd-space-3);
+  }
+
+  /* At a larger text size the name wraps rather than running under Sound. */
+  [data-shell="header"] > [data-part="brand"] {
+    white-space: normal;
+  }
+
+  /* Only at Lights On, or without sound: a third row, under the dial. */
+  [data-shell="header"] [data-slot="sound-note"] {
+    grid-area: auto;
+    grid-row: 3;
+    grid-column: 1 / -1;
+    justify-self: start;
+    max-inline-size: none;
+    text-align: start;
+  }
+
+  [data-shell="header"] [data-slot="segmented-control"] {
+    box-sizing: border-box;
+    display: flex;
+    inline-size: 100%;
+  }
+
+  /* Three items across 296 px at 320 px wide: each takes its share, with less padding and no added tracking.
+     At a larger text size a label wraps inside its item rather than pushing the dial past the screen. */
+  [data-shell="header"] [data-slot="segmented-control-item"] {
+    flex: 1 1 auto;
+    padding-inline: var(--nd-space-2);
+    letter-spacing: normal;
+    line-height: var(--nd-leading-snug);
+    text-align: center;
+  }
+}
+
+/* ---------- Shell scenes and notices ---------- */
+
+/* The same wood under a lamp as the stay pages (components/stay/stay.css, stay-scene), edge to edge under the
+   header: this undoes the shell's main padding (global.css). */
+[data-slot="shell-scene"] {
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
+  min-block-size: calc(100svh - var(--shell-header));
+  padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-7);
+  background:
+    radial-gradient(ellipse 60% 40% at 30% 12%, color-mix(in srgb, var(--nd-lamp) 16%, transparent), transparent 70%),
+    var(--nd-wood-grain);
+  color: var(--nd-bone);
+}
+
+/* Outside the shell (the shell itself failed): no header above and no main padding to undo. */
+[data-slot="shell-scene"][data-standalone] {
+  margin: 0;
+  min-block-size: 100svh;
+}
+
+/* While a route's code loads: the dark ground of every scene. The notice appears only once the load is slow
+   (route-loading.tsx) and fades in, opacity only, over a motion token. */
+[data-slot="shell-scene"][data-kind="loading"] {
+  background: none;
+}
+
+[data-slot="shell-scene"] > [data-part="loading-status"] {
+  display: grid;
+}
+
+[data-slot="shell-notice"][data-kind="loading"] {
+  animation: nd-shell-arrive var(--nd-dur-2) var(--nd-ease-out) both;
+}
+
+@keyframes nd-shell-arrive {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* The parchment notice (mock `.d-notice`), as the stay pages' notices. */
+[data-slot="shell-notice"] {
+  box-sizing: border-box;
+  justify-self: center;
+  display: grid;
+  gap: var(--nd-space-4);
+  inline-size: min(100%, 32rem);
+  margin-block: var(--nd-space-7) 0;
+  padding: var(--nd-space-6);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-3);
+}
+
+[data-slot="shell-notice"] > :is(p, h1, h2) {
+  margin: 0;
+}
+
+[data-slot="shell-notice"] [data-slot="costume-heading"] {
+  display: grid;
+  gap: var(--nd-space-2);
+}
+
+/* Focus arrives here from script only (the page changed); the heading is not operable, so it shows no ring. */
+[data-slot="shell-notice"] [data-slot="costume-heading"]:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+[data-slot="shell-notice"] [data-slot="costume-name"] {
+  font: var(--nd-weight-bold) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-display);
+  overflow-wrap: anywhere;
+}
+
+[data-slot="shell-notice"] [data-slot="costume-plain"],
+[data-slot="shell-notice"] [data-part="note"] {
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-ui);
+}
+
+[data-slot="shell-notice"] [data-slot="costume-plain"] {
+  font-weight: var(--nd-weight-semibold);
+}
+
+/* The loading notice is one short line: "One moment. Loading the hotel". */
+[data-slot="shell-notice"][data-kind="loading"] {
+  display: block;
+  padding: var(--nd-space-4) var(--nd-space-5);
+}
+
+[data-slot="shell-notice"][data-kind="loading"] [data-slot="costume-name"] {
+  font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
+}
+
+/* An API error caught by the shell's boundary (ApiErrorState), set on the paper. */
+[data-slot="shell-notice"] [data-slot="api-error"] {
+  padding: 0;
+}
+
+[data-slot="shell-notice"] [data-slot="api-error"] > :is(h1, h2) {
+  font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+  overflow-wrap: anywhere;
+}
+
+/* The h1 takes focus from script only (the page changed); it is not operable, so it shows no ring. */
+[data-slot="shell-notice"] [data-slot="api-error"] > h1:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+/* The way out of a notice: a link styled as the primary button (mock `.h-btn.pri`), as on the stay pages. */
+[data-slot="shell-notice"] [data-part="action"] {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--nd-target-min);
+  min-inline-size: var(--nd-target-min);
+  padding: var(--nd-space-2) var(--nd-space-5);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-blood);
+  color: var(--nd-bone);
+  font: var(--nd-weight-semibold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-ui);
+  text-decoration: none;
+  box-shadow: var(--nd-shadow-2);
+}
+
+[data-slot="shell-notice"] [data-part="action"]:hover {
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-lamp) 16%, transparent), color-mix(in srgb, var(--nd-lamp) 16%, transparent)),
+    var(--nd-blood);
+}
+
+[data-slot="shell-notice"] [data-part="action"]:focus-visible {
+  box-shadow: var(--nd-shadow-focus), var(--nd-shadow-2);
+}

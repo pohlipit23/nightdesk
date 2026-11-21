@@ -53,7 +53,15 @@ export function BrassPlate({ state, count, onOpen, ref }: BrassPlateProps) {
           return (
             <Fragment key={index}>
               {index > 0 ? space : null}
-              {index === 0 ? text : <span data-part="keep">{text}</span>}
+              {index === 0 ? (
+                // The name reads in its own direction (bdi); its comma stays outside, after it.
+                <span data-part="place">
+                  <bdi>{part}</bdi>
+                  {index < parts.length - 1 ? comma : null}
+                </span>
+              ) : (
+                <span data-part="keep">{text}</span>
+              )}
             </Fragment>
           );
         })}

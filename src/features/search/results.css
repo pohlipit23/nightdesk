@@ -121,6 +121,33 @@
   max-inline-size: min(100% - var(--nd-space-6), 30ch);
 }
 
+/* Mid widths (hall.css lowers the horizon here, so the first blade sign hangs under the plate rather than
+   beside it): the plate's height is reserved. The place has a line of its own and is cut short there (the
+   whole summary is the Button's description, and the door in place shows every value), the dates and party
+   take the next line, then the action line. So a long destination never pushes the dates out or grows the
+   plate down onto the sign; only a party too long for one line adds a line. */
+@media (48rem <= width < 75rem) {
+  [data-presentation="hall"] [data-slot="brass-plate"] {
+    max-inline-size: min(100% - var(--nd-space-6), 36ch);
+    min-block-size: calc(var(--nd-text-2) * var(--nd-leading-snug) * 2 + var(--nd-text-1) * var(--nd-leading-snug) + var(--nd-space-2) * 2);
+    box-sizing: border-box;
+    align-content: start;
+  }
+
+  [data-presentation="hall"] [data-slot="brass-plate"] > [data-part="summary"] {
+    justify-self: stretch;
+    min-inline-size: 0;
+  }
+
+  [data-presentation="hall"] [data-slot="brass-plate"] [data-part="place"] {
+    display: block;
+    max-inline-size: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+}
+
 /* The notices (mock .d-notice): parchment, ink, a nailed-on shadow. */
 [data-slot="search-notices"] {
   display: grid;
@@ -412,5 +439,14 @@
     margin: calc(var(--nd-space-8) + var(--nd-space-3)) auto var(--nd-space-3);
     overflow: visible;
     pointer-events: auto;
+  }
+}
+
+/* At mid widths the plate's reserved height (three lines) is taller than that offset: start under it. */
+@media (48rem <= width < 75rem) and (height < 32rem) {
+  [data-presentation="hall"] [data-slot="search-notices"] {
+    margin-block-start: calc(
+      var(--nd-text-2) * var(--nd-leading-snug) * 2 + var(--nd-text-1) * var(--nd-leading-snug) + var(--nd-space-2) * 2 + var(--nd-space-3) * 2
+    );
   }
 }
