@@ -223,6 +223,24 @@ describe("normalizePlaces scope", () => {
   });
 });
 
+describe("normalizePlaces with options", () => {
+  const rows = PartnerPlacesDataSchema.parse({
+    places: [
+      { id: "a", type: "administrative_area_level_4", name: "Kuala Lumpur", long_name: "Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia" },
+      { id: "b", code: "KUL", type: "airport", name: "Kuala Lumpur (KUL-Kuala Lumpur Intl.)", long_name: "Kuala Lumpur, Malaysia (KUL-Kuala Lumpur Intl.)" },
+      { id: "c", type: "administrative_area_level_3", name: "Federal Territory of Kuala Lumpur", long_name: "Federal Territory of Kuala Lumpur, Malaysia" },
+      { id: "d", type: "property", name: "Kuala Lumpur Hotel" },
+    ],
+  });
+  it("narrows to one row per city and cuts to the limit", () => {
+    expect(normalizePlaces(rows, { q: "Kuala Lumpur", limit: 8 }).places.map((p) => p.id)).toEqual(["a"]);
+    expect(normalizePlaces(rows, { limit: 0 }).places).toEqual([]);
+  });
+  it("keeps every mappable row when called without options", () => {
+    expect(normalizePlaces(rows).places.map((p) => p.id)).toEqual(["a", "KUL", "c"]);
+  });
+});
+
 describe("properties", () => {
   // Feature: partner-proxy, Property 20: places offers destinations only, and unknown types search by place id
   it("P03.20 no place is a single property, unknown types become place_id, and order is kept", () => {

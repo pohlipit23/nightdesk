@@ -15,6 +15,7 @@ import shoppingTravelersSaved from "../../fixtures/partner/shopping-travelers.sa
 import errorUpstreamFailure from "../../fixtures/partner/error.upstream-failure.json";
 import imagesPage1 from "../../fixtures/partner/images.page-1.json";
 import placesDefault from "../../fixtures/partner/places.default.json";
+import placesKualaLumpur from "../../fixtures/partner/places.kuala-lumpur.json";
 import propertyDefault from "../../fixtures/partner/property.default.json";
 import roomsRefundable from "../../fixtures/partner/rooms.refundable.json";
 import searchComplete from "../../fixtures/partner/search.complete.json";
@@ -163,6 +164,7 @@ export type FixtureLoader = (name: string) => unknown;
 
 const BUNDLE: Record<string, unknown> = {
   "places.default.json": placesDefault,
+  "places.kuala-lumpur.json": placesKualaLumpur,
   "search.complete.json": searchComplete,
   "search.empty.json": searchEmpty,
   "search-stream.script.json": searchStreamScript,
@@ -415,6 +417,8 @@ export function createFixtureClient(
     isFixture: true,
 
     async places(q) {
+      // Kuala Lumpur comes back as the partner returns it: the city, its airport, its territory and its vicinity.
+      if (/\bkuala\s+lumpur\b/i.test(q)) return parseWith(PartnerPlacesDataSchema, data("places.kuala-lumpur.json"));
       const places = parseWith(PartnerPlacesDataSchema, data("places.default.json"));
       // The trials destination is offered only to a query that asks for it.
       return /\btrials?\b/i.test(q) ? { ...places, places: [...places.places, { ...TRIALS_PLACE }] } : places;

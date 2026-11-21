@@ -4,6 +4,9 @@ import { z } from "zod";
 export const LocationTypeSchema = z.enum(["place_id", "city_code", "airport_code"]);
 export type LocationType = z.infer<typeof LocationTypeSchema>;
 
+/** At most this many places are listed (R04.1.3). The Worker narrows to one row per city first, then cuts to this. */
+export const MAX_PLACES = 8;
+
 export const PlacesQuerySchema = z.strictObject({
   q: z.string().trim().min(3).max(80),
 });
