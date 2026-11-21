@@ -8,9 +8,12 @@ export interface MoonProps {
   phase: MoonPhase;
 }
 
-/** The phase of a day from the calendar's own state: its place in the range. */
+/**
+ * The phase of a day from the calendar's own state: its place in the range. While the guest is choosing check-out
+ * the calendar reports the chosen check-in as both ends of a one-day range (a real stay is at least two days
+ * long); that day is the first night, so it is a waxing crescent and stays marked wherever focus goes.
+ */
 export function phaseOf(day: { inRange: boolean; rangeStart: boolean; rangeEnd: boolean }): MoonPhase {
-  if (day.rangeStart && day.rangeEnd) return "full";
   if (day.rangeStart) return "waxing";
   if (day.rangeEnd) return "waning";
   return day.inRange ? "dark" : "full";

@@ -1,7 +1,7 @@
 // Stars pricked into a corner of the door (R07.3.7): one row of pinpricks per Stars option, lit for the options the
 // guest has checked. It mirrors the checked stars and carries nothing else: `aria-hidden`, never focusable, and
-// the CheckboxGroup keeps its own checked state and names. The numbers are drawing units of this module's viewBox.
-import type { CSSProperties } from "react";
+// the CheckboxGroup keeps its own checked state and names. The numbers are drawing units of this module's viewBox,
+// the one source of the drawing's size; board.css sets how large it is drawn.
 
 const PITCH = 11;
 const ROW = 12;
@@ -30,7 +30,6 @@ export function Stars({ options, checked }: StarsProps) {
       data-slot="pricks"
       data-lit={options.filter((o) => checked.includes(o)).length}
       viewBox={`0 0 ${width} ${height}`}
-      style={{ "--pricks-w": width, "--pricks-h": height } as CSSProperties}
       focusable="false"
       aria-hidden="true"
     >

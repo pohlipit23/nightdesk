@@ -109,12 +109,34 @@ describe("MoonCalendar", () => {
     await waitFor(() => expect(focusedDate()).toBe(TODAY));
     await user.keyboard("{ArrowRight}{ArrowRight}{Enter}");
     expect(onRange).not.toHaveBeenCalled();
-    // While the end is not chosen the start stays dark on its open side, and the days to the focus are previewed.
-    expect(dayCell(dialog, "2026-11-23").querySelector('[data-part="moon"]')).toHaveAttribute("data-phase", "full");
+    // While the end is not chosen the chosen check-in is a first night, a waxing crescent, not an ordinary free day.
+    expect(dayCell(dialog, "2026-11-23").querySelector('[data-part="moon"]')).toHaveAttribute("data-phase", "waxing");
     await user.keyboard("{ArrowRight}{ArrowRight}{Enter}");
     expect(onRange).toHaveBeenLastCalledWith(["2026-11-23", "2026-11-25"]);
   });
 
+  it("keeps the chosen check-in marked while check-out is chosen, wherever focus goes", async () => {
+    const { user, dialog } = await openCalendar();
+    await waitFor(() => expect(focusedDate()).toBe(TODAY));
+    const phase = () => dayCell(dialog, "2026-11-23").querySelector('[data-part="moon"]')?.getAttribute("data-phase");
+    const free = () => dayCell(dialog, "2026-11-30").querySelector('[data-part="moon"]')?.getAttribute("data-phase");
+    await user.keyboard("{ArrowRight}{ArrowRight}{Enter}");
+    // Focus is still on the start: a one-day range, which must not read as a free day.
+    expect(focusedDate()).toBe("2026-11-23");
+    expect(phase()).toBe("waxing");
+    // Focus moves on, forward and back, and off the grid onto the calendar's own buttons: the start stays marked.
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(phase()).toBe("waxing");
+    await user.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(focusedDate()).toBe("2026-11-23");
+    expect(phase()).toBe("waxing");
+    await user.tab();
+    expect(dialog.contains(document.activeElement) && focusedDate() === "2026-11-23").toBe(false);
+    expect(phase()).toBe("waxing");
+    // A day that is not the start is still an ordinary full moon.
+    expect(free()).toBe("full");
+    expect(dayCell(dialog, "2026-11-23")).toHaveAttribute("data-selected");
+  });
   it("picks with Space as well", async () => {
     const { user, onRange } = await openCalendar();
     await waitFor(() => expect(focusedDate()).toBe(TODAY));

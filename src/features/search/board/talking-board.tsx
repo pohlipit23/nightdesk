@@ -3,7 +3,7 @@
 // the bottom edge. Decoration only: `aria-hidden`, never focusable, and the Combobox under it keeps its own text,
 // role and keyboard behaviour. The glide is a `transform` transition set in board.css; under reduced motion the
 // planchette jumps to the last letter at once and the transition is off.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { BOARD_HOME, BOARD_LETTERS, BOARD_VIEW, boardPath, LETTER_SIZE } from "./board-path";
 
@@ -12,11 +12,18 @@ export const LETTER_STEP_MS = 120;
 /** The matches that fit along the bottom edge. */
 export const MATCHES_SHOWN = 3;
 
+/** One match along the bottom edge: the place's stable id and the name drawn for it. */
+export interface BoardMatch {
+  /** The place's own key. Names can repeat; the key never does, so it is what a row is keyed by. */
+  key: string;
+  label: string;
+}
+
 export interface TalkingBoardProps {
   /** What the guest has typed, as it stands. */
   text: string;
-  /** The Combobox's current place names, plain text along the bottom edge. */
-  matches: readonly string[];
+  /** The Combobox's current places, plain text along the bottom edge. */
+  matches: readonly BoardMatch[];
   motion: "full" | "reduced";
   /** The pause between letters; a test passes its own. */
   stepMs?: number;
@@ -25,30 +32,64 @@ export interface TalkingBoardProps {
 /** A crescent in a 24 by 24 box, for the corner of the board opposite the sun. */
 const CRESCENT = "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z";
 
+/** The window to read a letter through, in the planchette's own units. */
+const WINDOW = { cx: 0, cy: -2, r: 5.5 } as const;
+/** The teardrop with the window cut out of it (even-odd), so the letter beneath shows through a real opening. */
+const PLANCHETTE_BODY =
+  "M0 -15 C9 -15 14 -7 12 1 C10 9 4 14 0 17 C-4 14 -10 9 -12 1 C-14 -7 -9 -15 0 -15 Z " +
+  `M${WINDOW.cx - WINDOW.r} ${WINDOW.cy} a${WINDOW.r} ${WINDOW.r} 0 1 0 ${WINDOW.r * 2} 0 a${WINDOW.r} ${WINDOW.r} 0 1 0 ${-WINDOW.r * 2} 0 Z`;
+
 /** The planchette: a rounded teardrop with a window to read a letter through, drawn about its own origin. */
 function Planchette() {
   return (
     <g data-part="planchette-shape">
-      <path d="M0 -15 C9 -15 14 -7 12 1 C10 9 4 14 0 17 C-4 14 -10 9 -12 1 C-14 -7 -9 -15 0 -15 Z" />
-      <circle data-part="window" cx="0" cy="-2" r="5.5" />
+      <path d={PLANCHETTE_BODY} fillRule="evenodd" />
+      <circle data-part="window" cx={WINDOW.cx} cy={WINDOW.cy} r={WINDOW.r} />
     </g>
   );
 }
 
+/** How many leading characters two strings share. */
+function sharedPrefix(a: string, b: string): number {
+  let n = 0;
+  while (n < a.length && n < b.length && a[n] === b[n]) n++;
+  return n;
+}
+
 export function TalkingBoard({ text, matches, motion, stepMs = LETTER_STEP_MS }: TalkingBoardProps) {
   const path = boardPath(text);
-  const [step, setStep] = useState(0);
-  // A step the path no longer has (text deleted) is dropped during render, so typing again starts from the new end.
-  if (step > path.length) setStep(path.length);
-  // Backspacing clamps at once; reduced motion shows the last stop with no steps between.
-  const shown = motion === "reduced" ? path.length : Math.min(step, path.length);
+  const chars = path.map((p) => p.char).join("");
+  // The stops the planchette has visited, as the letters it touched. Only the part that still matches the path
+  // counts: edit `Bri` to `Bath` and it stands on `B` and walks on to `A`, `T`, `H`; it never skips the letters
+  // the new word has that the old one did not.
+  const [visited, setVisited] = useState("");
+  const reached = sharedPrefix(visited, chars);
+  // Reduced motion skips the walk, so the cursor is carried to the end: turning full motion back on then starts
+  // from the last letter, with nothing to replay. Otherwise a stop the path no longer has is dropped at once.
+  const synced = motion === "reduced" ? chars : visited.slice(0, reached);
+  if (synced !== visited) setVisited(synced);
+  const shown = motion === "reduced" ? path.length : reached;
 
+  // The path as it stands when a queued step fires, so typing on does not restart a step already waiting.
+  const latest = useRef(chars);
   useEffect(() => {
-    if (motion === "reduced" || step >= path.length) return;
+    latest.current = chars;
+  }, [chars]);
+
+  const hasNext = reached < path.length;
+  useEffect(() => {
+    if (motion === "reduced" || !hasNext) return;
     // The first letter moves at once; each letter after it waits one step, so a fast typist is never outrun.
-    const timer = setTimeout(() => setStep((s) => s + 1), step === 0 ? 0 : stepMs);
+    const timer = setTimeout(
+      () =>
+        setVisited((seen) => {
+          const behind = sharedPrefix(seen, latest.current);
+          return behind < latest.current.length ? latest.current.slice(0, behind + 1) : seen.slice(0, behind);
+        }),
+      reached === 0 ? 0 : stepMs,
+    );
     return () => clearTimeout(timer);
-  }, [motion, step, path.length, stepMs]);
+  }, [motion, reached, hasNext, stepMs]);
 
   const stop = shown === 0 ? BOARD_HOME : (path[shown - 1] ?? BOARD_HOME);
   const lit = shown === 0 ? null : (path[shown - 1]?.char ?? null);
@@ -70,8 +111,8 @@ export function TalkingBoard({ text, matches, motion, stepMs = LETTER_STEP_MS }:
         </g>
       </svg>
       <ul data-part="matches">
-        {listed.map((name) => (
-          <li key={name}>{name}</li>
+        {listed.map((match) => (
+          <li key={match.key}>{match.label}</li>
         ))}
       </ul>
     </div>

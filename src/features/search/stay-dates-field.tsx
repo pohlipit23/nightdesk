@@ -19,6 +19,7 @@ import { addDays, BOOKING_HORIZON_DAYS, lastCheckInText, nightsBetween } from ".
 import { echoDate } from "./hotel-text";
 import { SearchEcho } from "./search-echo";
 import { useBoard } from "./use-board";
+import type { Board } from "./use-board";
 import { useWide } from "./use-wide";
 
 const copy = doorCopy.stayDates;
@@ -38,6 +39,19 @@ export interface StayDatesFieldProps {
   onRangeChange: (range: [string, string] | null) => void;
   onInvalidChange: (invalid: boolean) => void;
   checkInRef?: Ref<HTMLInputElement>;
+}
+
+/**
+ * The calendar the popup draws: the SDK's own days, or the moon days once the costume has loaded. The costume can
+ * arrive while the popup is open, and swapping the calendar then would unmount the day the guest has focus on. So
+ * the variant is fixed for as long as the popup stays open: it follows the costume while closed, and a popup that
+ * opened plain stays plain until it closes (the moons are there the next time it opens).
+ */
+function StayCalendar({ open, board, months, range }: { open: boolean; board: Board | null; months: number; range: [string, string] | null }) {
+  const [shown, setShown] = useState(board);
+  if (!open && shown !== board) setShown(board);
+  const costume = open ? shown : board;
+  return <DatePickerContent anchor={PICKER_ANCHOR}>{costume ? <costume.MoonCalendar months={months} range={range} /> : undefined}</DatePickerContent>;
 }
 
 /** Reports the picker's own `invalid` state upward after render. */
@@ -166,7 +180,7 @@ export function StayDatesField({ range, showError, today, onRangeChange, onInval
             {/* Below the whole field, not the Check-in input: on a narrow screen Check-out sits under Check-in,
                 and a calendar opened on focus must not cover the input the guest goes to next. */}
             {/* Empty content is the SDK's plain calendar; once the costume has loaded each day is a moon. */}
-            <DatePickerContent anchor={PICKER_ANCHOR}>{board ? <board.MoonCalendar months={wide ? 2 : 1} range={range} /> : undefined}</DatePickerContent>
+            <StayCalendar open={state.open} board={board} months={wide ? 2 : 1} range={range} />
           </>
         )}
       </DatePicker>

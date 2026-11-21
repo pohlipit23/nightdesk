@@ -40,10 +40,12 @@
   fill: var(--nd-lamp-core);
 }
 
-/* The planchette glides by transform only; the position is data, set per step as two numbers. */
+/* The planchette glides by transform only; the position is data, set per step as two numbers. The glide is one
+   --nd-dur-1 (120 ms, the letter step) at every level: a longer glide would be cut short by the next stop when a
+   word is pasted or typed fast, and the planchette would never reach the letters between. */
 [data-slot="talking-board"] [data-part="planchette"] {
   transform: translate(calc(var(--px) * 1px), calc(var(--py) * 1px));
-  transition: transform var(--nd-dur-2) var(--nd-ease-out);
+  transition: transform var(--nd-dur-1) var(--nd-ease-out);
 }
 
 /* Reduced motion: the planchette jumps to the last letter (R07.3.9). */
@@ -178,6 +180,18 @@
 
 /* ---- The moon calendar: the door's calendar layout, each day drawn as a moon. ---- */
 /* The SDK parts sit directly in the popup as before (heading row first, grids after); only the days change. */
+/* Explicit columns, so the nights line's `1 / -1` spans every month: one column below 48rem, two from it (the
+   field shows one month, then two; `useWide`). The door's rule has explicit rows only. */
+[data-slot="search-door"] [data-slot="date-picker-content"]:has(> [data-part="moon-head"]) {
+  grid-template-columns: auto;
+}
+
+@media (width >= 48rem) {
+  [data-slot="search-door"] [data-slot="date-picker-content"]:has(> [data-part="moon-head"]) {
+    grid-template-columns: repeat(2, auto);
+  }
+}
+
 [data-slot="search-door"] [data-slot="date-picker-content"] > p[data-part="moon-nights"] {
   grid-column: 1 / -1;
   grid-row: 3;
@@ -239,12 +253,39 @@
   line-height: 1;
 }
 
-/* A day that cannot be picked, and a day of the next month, keep the door's struck look, moon and all. */
-[data-slot="calendar-day"]:is([data-unavailable], [data-disabled], [data-outside]) [data-part="moon-day"] {
-  opacity: var(--nd-opacity-struck);
-}
+/* A day that cannot be picked, and a day of the next month, keep the door's struck look, moon and all: the
+   day-level rules in popups.css and search-door.css set `--nd-opacity-struck` on the day, which dims what is in it.
+   Setting it again on the moon would compound (0.55 twice is about 0.30), so nothing is set here. */
 
 /* The numbers on a dark moon are bone; on a full moon, ink. The two states set the colour of the number only. */
 [data-slot="calendar-day"] [data-part="moon-day"]:has([data-phase="dark"], [data-phase="waxing"], [data-phase="waning"]) [data-part="moon-number"] {
   color: var(--nd-bone);
+}
+
+/* Forced colours: the disc and the number would both map to the text colour, hiding the number and flattening the
+   phases. The decorative moon is dropped, the number stays as text, and the stay is told by system colours: every
+   selected day (the range, or the chosen check-in while check-out is picked) is a Highlight plate, and its two ends
+   also carry a border. */
+@media (forced-colors: active) {
+  [data-slot="calendar-day"] [data-part="moon"] {
+    display: none;
+  }
+
+  [data-slot="search-door"] [data-slot="calendar-day"]:has(> [data-part="moon-day"]) {
+    color: ButtonText;
+  }
+
+  [data-slot="search-door"] [data-slot="calendar-day"]:is([data-unavailable], [data-disabled]):has(> [data-part="moon-day"]) {
+    color: GrayText;
+  }
+
+  [data-slot="search-door"] [data-slot="calendar-day"][data-selected]:has(> [data-part="moon-day"]) {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+
+  [data-slot="search-door"] [data-slot="calendar-day"]:is([data-range-start], [data-range-end]):has(> [data-part="moon-day"]) {
+    border: var(--nd-focus-width) solid ButtonText;
+  }
 }

@@ -142,6 +142,35 @@
   min-inline-size: 0;
 }
 
+/* The talking board's room (R07.3.10). The board arrives after first paint; its room is there from the first
+   Witching Hour paint, the same size the board will be (the drawing at its own ratio, a gap, one matches line:
+   see board.css), so the input and the form below do not move when the chunk lands. The room is empty until then. */
+[data-slot="search-door"] [data-part="board-room"] {
+  display: grid;
+  grid-template-rows: auto auto;
+  row-gap: var(--nd-space-1);
+  justify-self: center;
+  inline-size: min(100%, calc(var(--nd-space-8) * 6));
+  min-inline-size: 0;
+  pointer-events: none;
+}
+
+[data-slot="search-door"] [data-part="board-room"]::before {
+  content: "";
+  grid-area: 1 / 1;
+  aspect-ratio: var(--board-w) / var(--board-h);
+}
+
+[data-slot="search-door"] [data-part="board-room"]::after {
+  content: "";
+  grid-area: 2 / 1;
+  min-block-size: calc(var(--nd-text-1) * var(--nd-leading-snug));
+}
+
+[data-slot="search-door"] [data-part="board-room"] > [data-slot="talking-board"] {
+  grid-area: 1 / 1 / 3 / 2;
+}
+
 [data-slot="search-door"] [data-part="word"] {
   display: flex;
   align-items: center;

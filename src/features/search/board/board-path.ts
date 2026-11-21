@@ -1,19 +1,24 @@
 // The talking board's letter layout and the planchette's path (R07.3.1 to R07.3.3). Pure: destination text in,
 // ordered positions out. The numbers below are drawing units of the board's own viewBox, kept in this one
 // module like the hall's geometry constants; nothing else in the board knows them.
-import { MAX_RAKED_CHARS } from "../../../components/raked-strokes";
+import { drawableText, MAX_RAKED_CHARS } from "../../../components/raked-strokes";
 
 /** The letters of the board, in rows: two arcs of letters, then the digits in a line (the mock's board). */
 const ARC_ONE = "ABCDEFGHIJKLM";
 const ARC_TWO = "NOPQRSTUVWXYZ";
 const DIGITS = "0123456789";
 
-/** The board's drawing box, in drawing units. */
-export const BOARD_VIEW = { width: 260, height: 124 } as const;
+/** The board's drawing box, in drawing units: the letters above, then room below the digits for the planchette at rest. */
+export const BOARD_VIEW = { width: 260, height: 158 } as const;
 /** The letters' height in drawing units: about 15 px at the narrowest the board is drawn. */
 export const LETTER_SIZE = 13;
-/** Where the planchette rests before anything is typed: the middle of the board, under the digits. */
-export const BOARD_HOME = { x: 130, y: 112 } as const;
+/** How far the planchette's shape reaches above and below its own origin (see `Planchette` in talking-board.tsx). */
+export const PLANCHETTE_REACH = { up: 15, down: 17 } as const;
+/**
+ * Where the planchette rests before anything is typed: the middle of the board, wholly under the digit row (the
+ * shape's top edge clears the digits' bottom edge) and inside the drawing box.
+ */
+export const BOARD_HOME = { x: 130, y: 139 } as const;
 
 const CENTRE_X = 130;
 const ARC_CENTRE_Y = 130;
@@ -50,12 +55,14 @@ export const BOARD_LETTERS: readonly BoardPoint[] = [
 
 const BY_CHAR: ReadonlyMap<string, BoardPoint> = new Map(BOARD_LETTERS.map((p) => [p.char, p]));
 
-/** The board character a typed character stands for: an accent is dropped, a letter is capitalised; else null. */
+/**
+ * The board character a typed character stands for: an accent is dropped, a letter is capitalised; else null. The
+ * normalisation is the raked word's own (`drawableText`), so the two cannot drift; the board then keeps only what
+ * it draws (the raked word also takes a space and a plus sign).
+ */
 export function boardChar(ch: string): string | null {
-  const base = ch.normalize("NFD").replace(/\p{M}/gu, "");
-  if (base.length !== 1) return null;
-  const upper = base >= "a" && base <= "z" ? base.toUpperCase() : base;
-  return BY_CHAR.has(upper) ? upper : null;
+  const drawn = drawableText(ch);
+  return drawn !== null && BY_CHAR.has(drawn) ? drawn : null;
 }
 
 /**

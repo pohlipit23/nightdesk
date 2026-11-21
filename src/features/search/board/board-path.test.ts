@@ -1,5 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { drawableText } from "../../../components/raked-strokes";
 import { BOARD_LETTERS, BOARD_VIEW, boardChar, boardPath } from "./board-path";
 
 const BOARD_CHARS = new Set(BOARD_LETTERS.map((p) => p.char));
@@ -52,6 +53,31 @@ describe("properties", () => {
         expect(after.slice(0, before.length)).toEqual(before);
       }),
       { numRuns: 200 },
+    );
+  });
+});
+
+describe("normalisation shared with the raked word", () => {
+  // Feature: ui-redesign, Property 3: The path visits only board letters, in order, at most 12
+  it("P07.3 boardChar is the raked word's own normalisation, kept to what the board draws", () => {
+    fc.assert(
+      fc.property(fc.oneof(fc.string({ maxLength: 3 }), fc.constantFrom("é", "ü", "ñ", "+", " ", "7", "z", "Ø", "ß", "東")), (ch) => {
+        const drawn = drawableText(ch);
+        const expected = drawn !== null && BOARD_CHARS.has(drawn) ? drawn : null;
+        expect(boardChar(ch)).toBe(expected);
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  it("P07.3 draws the board characters of exactly what the raked word draws of the first 12 characters", () => {
+    fc.assert(
+      fc.property(textArb, (text) => {
+        const raked = drawableText(Array.from(text).slice(0, 12).join("")) ?? "";
+        const onBoard = Array.from(raked).filter((ch) => BOARD_CHARS.has(ch));
+        expect(boardPath(text).map((p) => p.char)).toEqual(onBoard);
+      }),
+      { numRuns: 300 },
     );
   });
 });

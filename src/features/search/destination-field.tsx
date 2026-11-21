@@ -1,6 +1,7 @@
 // Destination (Requirement 1): a Combobox fed by the debounced places lookup, with the typed text raked
 // above it. The places response has no hotel rows, so only the "Places" group is ever shown (R04.1.3).
 import { useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import type { Place } from "../../../shared/schemas/place";
 import { Button } from "../../components/button";
 import {
@@ -22,7 +23,8 @@ import { doorCopy } from "./copy";
 import { CostumeLabel } from "./costume-label";
 import type { FormDraft } from "./form-draft";
 import { SearchEcho } from "./search-echo";
-import { useBoard } from "./use-board";
+import { BOARD_VIEW } from "./board/board-path";
+import { useBoard, useBoardPending } from "./use-board";
 import { canLookUp, usePlaces } from "./use-places";
 import type { PlacesDeps, PlacesStatus } from "./use-places";
 import { useWide } from "./use-wide";
@@ -49,6 +51,7 @@ const STATUS_TEXT: Readonly<Record<PlacesStatus, string>> = { idle: "", loading:
 export function DestinationField({ text, location, onChange, placesDeps }: DestinationFieldProps) {
   const { presentation, motion } = useFrightView();
   const board = useBoard();
+  const boardComing = useBoardPending();
   const wide = useWide();
   // The text the lookup runs on: only what the guest typed, never the label written in by a selection.
   const [lookup, setLookup] = useState(location ? "" : text);
@@ -58,6 +61,7 @@ export function DestinationField({ text, location, onChange, placesDeps }: Desti
   const listable = canLookUp(lookup);
   // Only the answer for the current text can be chosen: rows of an older text never stay selectable.
   const rows: PlaceItem[] = places.answered ? places.places.map((p) => ({ value: placeKey(p), label: p.name })) : [];
+  const boardSize = { "--board-w": BOARD_VIEW.width, "--board-h": BOARD_VIEW.height } as CSSProperties;
   const items = rows.length > 0 ? [{ type: "group" as const, label: copy.placesGroup, items: rows }] : [];
   const byKey = (key: string): Place | undefined => places.places.find((p) => placeKey(p) === key);
   const chosenKey = location ? placeKey({ id: location.id, locationType: location.type }) : null;
@@ -65,8 +69,14 @@ export function DestinationField({ text, location, onChange, placesDeps }: Desti
 
   return (
     <div data-part="where">
-      {/* The talking board (decoration): it spells what is typed and lays the matches along its bottom edge. */}
-      {board && <board.TalkingBoard text={text} matches={rows.map((row) => row.label)} motion={motion} />}
+      {/* The talking board (decoration): it spells what is typed and lays the matches along its bottom edge. Its room is
+          held from the first Witching Hour paint (search-door.css), so the input and the form do not move when the
+          chunk arrives; matches carry the place key, since two places can share a name. */}
+      {(board || boardComing) && (
+        <div data-part="board-room" aria-hidden="true" style={boardSize}>
+          {board && <board.TalkingBoard text={text} matches={rows.map((row) => ({ key: row.value, label: row.label }))} motion={motion} />}
+        </div>
+      )}
       <div data-part="word">
         <SearchEcho kind="text" text={text} height={wide ? WORD_WIDE : WORD_NARROW} />
       </div>
