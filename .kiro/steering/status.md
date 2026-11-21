@@ -5,15 +5,23 @@ inclusion: always
 # Night Desk - current status
 
 This is the single place for current project status. Keep it accurate after every spec task. Plain hyphens only.
-Last updated: 2026-11-21 (specs 04 to 06 built outside Kiro). Hooks 1 to 5 exist in `.kiro/hooks/`.
+Last updated: 2026-11-21 (specs 04 to 06 built outside Kiro). Hooks 1 to 5 plus a status-update hook exist in `.kiro/hooks/`; steering reconciled with the code.
 
 ## Phase 1
 
 - Deadline: Nov 26 (payment page with an inactive Pay control).
-- Specs 01 to 06 are done and built on local `main`. Nothing is pushed. Specs 04 to 06 were written and built by Claude Code outside Kiro on 2026-11-20 and 21 (`external` rows in `docs/kiro-log.md`).
+- Specs 01 to 06 are done and built on local `main`. Only the first 16 commits are on GitHub (`nightdesk/main`); everything after is local and unpushed. Specs 04 to 06 were written and built by Claude Code outside Kiro on 2026-11-20 and 21 (`external` rows in `docs/kiro-log.md`).
 - The Pay control is present and inactive. The WowPay or Stripe decision is due Nov 27.
 - Live staging check 2026-11-21: one cart + prebook flow passed; findings in spec 06 tasks 5.12.
 - `.kiro/specs/night-desk/requirements.md` is superseded. Do not implement from it.
+
+## Owner UAT 1 (2026-11-21, built outside Kiro)
+
+- Local dev runs against real staging: `.dev.vars` has `FIXTURE_MODE=false`. Tests and e2e stay in fixture mode.
+- Search door: price ceiling and hotel name filters removed; the calendar opens when a date input takes focus; boxed fields. `filter.name` stays in the API for the property page stopgap.
+- Ledger: only the lead guest's title, given name, family name and email. Other guests send `type`, `room`, `age` only; no phone, address, country or birthday is sent. Spec 06 records the partner evidence.
+- Witching Hour now differs from Dusk in the hall and on room door, ledger, payment and notices. The search door has no touch yet.
+- Back from the ledger shows the hall at Dusk and Witching Hour and the plain list at Lights On, as designed (e2e added).
 
 ## Changed outside Kiro on 2026-11-20
 
@@ -36,7 +44,8 @@ Last updated: 2026-11-21 (specs 04 to 06 built outside Kiro). Hooks 1 to 5 exist
 - WCAG 2.5.3 naming: costume controls are named costume word plus plain meaning (for example "Knock, search hotels"), which deviates from the plan's literal name "Search hotels".
 - Restored mock scenery: the figure's eyes at Witching Hour (versus "no faces"), raked COME IN, claw marks on doors, tallies bound to nights, the hall-mouth sconce.
 - 05 OQ1: the "search again" stopgap, because the proxy rejects `property_id`. OQ2: the `UNZONED_LABEL` wording.
-- 06: the title option key and the five staging values; 24 h retention; 3 open stays; child traveler fields; an unknown-outcome hold keeps its slot up to 24 h.
+- 06: the title option key and the five staging values; 24 h retention; 3 open stays; an unknown-outcome hold keeps its slot up to 24 h. Child traveler fields are closed by the minimal checkout.
+- 06 supplier risk: non-lead guests reach the hotel gateway with `title` and `last_name` null; the gateway may reject after the balance debit. The first live staging book must confirm.
 - Tax above the total and negative totals: how to flag and where to reject.
 - Token requests pending in `docs/handoff/token-requests.md`: nail size, 3px rule width, 15px and 17px text sizes.
 - `.kiro/settings/permissions.yaml` history (67f6f63, 5e4a5a5) contains a local Windows user path. The current file is clean; history is not rewritten.
@@ -57,4 +66,4 @@ Last updated: 2026-11-21 (specs 04 to 06 built outside Kiro). Hooks 1 to 5 exist
 
 ## Hooks
 
-Hooks live in `.kiro/hooks/` and are specified in `docs/handoff/hooks.md`. Scripts: `scripts/secret-guard.mjs`, `scripts/deploy-gate.mjs`, `scripts/kiro-log.mjs`.
+Hooks live in `.kiro/hooks/` and are specified in `docs/handoff/hooks.md`. Scripts: `scripts/secret-guard.mjs`, `scripts/deploy-gate.mjs`, `scripts/kiro-log.mjs`, `scripts/hook-run.mjs`. Hook 6 (accessibility check on agent stop) is not created. The status-update hook (`update-documentation-after-task.json`, on PostTaskExec) is not in `hooks.md`.

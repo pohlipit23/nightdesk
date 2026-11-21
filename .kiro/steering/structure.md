@@ -16,7 +16,8 @@ src/                     The SPA.
     search/              The search door (destination, dates, guests, filters), the hall and its lamps, the flat results list.
     property/            The room door: property page, photos, room rates as keys, closet, curse clause.
     ledger/              Guest ledger: travelers and contact forms.
-    payment/             Payment page and price summary.
+    payment/             Payment page and price summary. The seam for the phase 2 provider is `payment-provider.ts`.
+    gallery/             Photo viewport for the room door (the gashes).
   components/            Themed wrappers over UI SDK parts, plus RakedText and Tally, shared by features.
   theme/
     tokens.css           Design tokens as CSS variables. The only place raw values live. Supplied externally, read-only.
@@ -24,11 +25,13 @@ src/                     The SPA.
     fonts.css, fonts/    Font loading and font files. Supplied externally, read-only.
   sound/                 Web Audio engine and cue definitions.
   lib/api/               Typed client for /api/*. The only code that calls fetch.
+  lib/stay/              Stay helpers for the SPA: hold clock, route for a stay state, the `useStay` hook.
+  lib/handoff/           Door signal, hotel navigation state and search URL helpers.
 worker/                  The Cloudflare Worker.
   index.ts               Hono app, bindings, Durable Object export.
   routes/                One file per route group (session, places, search, properties, stays).
   partner/               PartnerClient and schemas for partner API responses.
-  stay/                  StaySession Durable Object and the pure state machine.
+  stay/                  StaySession and StayRegistry Durable Objects, and the pure state machine.
   lib/                   Session cookie, rate limit, cache, error mapping.
 shared/                  Schemas and types used by both src/ and worker/.
 fixtures/partner/        Synthetic partner API responses. Invented data only.

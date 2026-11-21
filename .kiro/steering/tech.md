@@ -12,7 +12,7 @@ inclusion: always
 | Components | UI SDK (`@ui-sdk/react`, Vercel Labs) | Headless, so the heavy theme never fights the library. Keeps keyboard and screen reader behaviour. Ships an agent bridge used later by the night porter. |
 | Styling | Tailwind v4 plus one tokens file (`src/theme/tokens.css`) | Tokens are the only source of colour, spacing and motion values. The token and font files are built outside Kiro and are read-only; see `night-desk-design.md`. |
 | Backend | One Cloudflare Worker with Hono | Serves the SPA and `/api/*` on the same origin, so there is no CORS. |
-| State | One SQLite-backed Durable Object per stay (`StaySession`) | Strong consistency for the booking state machine. |
+| State | One SQLite-backed Durable Object per stay (`StaySession`), plus one `StayRegistry` per browser session that counts open stays | Strong consistency for the booking state machine and the per-session stay limit. |
 | Cache | Cache API with ETag revalidation | Hotel content comes live from the partner API. No KV store. |
 | Abuse control | Turnstile session cookie, Rate Limiting binding | One partner key is shared by every visitor. |
 | Tests | Vitest with the Cloudflare Workers integration, fast-check, Playwright with axe | See `testing.md`. |
@@ -38,6 +38,7 @@ Verify any Cloudflare API, config key or package name through the Cloudflare doc
 - Workers Static Assets serves the built SPA. Use the single-page-application fallback for unknown paths, and run the Worker first only for `/api/*`.
 - Hono handles routing. Generate binding types with `wrangler types`.
 - `StaySession` is a SQLite-backed Durable Object. One instance per stay, addressed by stay id.
+- `StayRegistry` is a SQLite-backed Durable Object. One instance per session, addressed by a digest of the session id. It enforces the open-stay limit.
 - Cache API only. Do not add KV, D1, R2 or Queues without asking the owner.
 - Turnstile is verified server-side in `POST /api/session`. Use Cloudflare's published test keys in local dev and tests.
 - Rate Limiting binding is keyed on the session id, not on IP.
@@ -50,9 +51,10 @@ Verify any Cloudflare API, config key or package name through the Cloudflare doc
 | `PARTNER_API_KEY` | secret | Partner API key |
 | `SESSION_SECRET` | secret | Signs the session cookie |
 | `TURNSTILE_SECRET_KEY` | secret | Turnstile server key |
-| `PARTNER_API_BASE_URL` | var | Partner API staging base URL, from the developer portal |
+| `PARTNER_API_BASE_URL` | secret | Partner API staging base URL, from the developer portal. Required. Never in `vars`: Wrangler rejects a name that is both. |
 | `FIXTURE_MODE` | var | `"true"` serves `fixtures/partner/` instead of calling the partner API |
-| `TURNSTILE_SITE_KEY` | var | Public Turnstile site key |
+| `TURNSTILE_SITE_KEY` | var | Public Turnstile site key. The only source for the SPA build; dev and e2e use Cloudflare's test key |
+| `DEFAULT_CURRENCY` | var | Currency sent as `X-Currency` when a request names none. `USD` |
 
 Local values go in `.dev.vars`, which is gitignored.
 
@@ -62,14 +64,17 @@ These script names are the contract. The foundation spec creates them.
 
 | Command | Does |
 |---|---|
-| `npm run dev` | Vite dev server plus `wrangler dev` |
-| `npm run build` | Typecheck and build the SPA into `dist/` |
+| `npm run dev` | Vite dev server. The Cloudflare Vite plugin runs the Worker in the same process |
+| `npm run build` | Typecheck, build the SPA into `dist/`, then check bundle sizes (`scripts/check-bundle-size.mjs`) |
 | `npm run typecheck` | `tsc --noEmit` for app and Worker |
 | `npm test` | All unit and property tests |
 | `npm run test:worker` | Worker tests in the Workers runtime |
 | `npm run test:e2e` | Playwright with axe, against fixture mode |
 | `npm run lint:tokens` | Fails on raw colour, spacing or duration values in components |
-| `npm run deploy` | `wrangler deploy`, used by CI only |
+| `npm run deploy` | `wrangler deploy`, used by CI only. `predeploy` (`scripts/predeploy-guard.mjs`) first refuses a `FIXTURE_MODE=true` build |
+| `npm run lint` | ESLint plus `lint:tokens` |
+| `npm run contract:live` | Manual check of the live staging API. Not part of CI |
+| `npm run types` | `wrangler types` |
 
 ## Shell portability
 

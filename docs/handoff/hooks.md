@@ -75,3 +75,7 @@ This is a GitHub Action plus a Kiro task, not a `.kiro/hooks` file.
 | Action | Update `@ui-sdk/react` and `@ui-sdk/core` to the latest beta, run typecheck, unit, Worker and e2e tests, and open a pull request with the result |
 | On failure | Open the pull request as failing. In Kiro, start a session with the failing output and the changed docs under `node_modules/@ui-sdk/react/docs/`, and fix or pin back. |
 | Why | The owner wants every UI SDK improvement before the freeze, without an untested upgrade breaking the app. Disable the workflow on Dec 2. |
+
+## Created so far
+
+Hooks 1 to 5 exist in `.kiro/hooks/`. Hook 6 is not created. Hook 7 has only its script, `scripts/sdk-bump.mjs`. A sixth file, `update-documentation-after-task.json`, runs an agent after each spec task to keep `.kiro/steering/status.md` current.

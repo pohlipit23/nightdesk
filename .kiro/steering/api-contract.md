@@ -9,7 +9,7 @@ fileMatchPattern: ["worker/**"]
 
 The public Altovo developer portal at `https://developers.altovo.io` is the source of truth for the partner API. Re-read it whenever a field, header or status code is in doubt. The summary below and in `docs/handoff/00-plan.md` is a starting point, not a specification. Do not invent partner fields. Never use any private repository as a source.
 
-The base URL comes from `PARTNER_API_BASE_URL` (the staging host listed on the portal). The key comes from the `PARTNER_API_KEY` secret.
+The base URL comes from the `PARTNER_API_BASE_URL` secret (the staging host listed on the portal). The key comes from the `PARTNER_API_KEY` secret.
 
 ## Talking to the partner API
 
@@ -46,10 +46,11 @@ All calls go through `PartnerClient` in `worker/partner/`. Nothing else builds p
 | `POST /api/stays/:id/prebook` | `POST /shopping/prebook` |
 | `POST /api/stays/:id/acknowledge-price` | none (Durable Object) |
 | `GET /api/health` | none |
+| `GET /api/openapi.json` | none. OpenAPI document for the routes above; needs no session |
 
 Rules for these routes:
 
-- Every route except `POST /api/session` and `GET /api/health` requires a valid session cookie.
+- Every route except `POST /api/session`, `GET /api/health` and `GET /api/openapi.json` requires a valid session cookie.
 - Validate the request with a schema from `shared/` before any partner call.
 - The browser never sees `shoppingId`, the partner key, supplier identifiers or raw partner error text. It sees a stay id and the shapes in `shared/`.
 - Stay routes go through the `StaySession` Durable Object, which decides whether the transition is allowed before the partner call is made.
@@ -106,4 +107,5 @@ When `FIXTURE_MODE` is `"true"`, `PartnerClient` is replaced by a fixture client
 - All tests and CI run in fixture mode. CI never calls the live partner API.
 - Fixtures contain invented hotels, people and prices only.
 - Every `PartnerClient` method has at least one fixture, and each fixture passes the same response schema as live data.
-- `GET /api/health` reports which mode is active.
+- `GET /api/health` reports which mode is active. It returns `status: "degraded"` plus `problems` (setting names only) when live config is incomplete.
+- The `searchId` the browser holds is bound to the session, dates, party and currency. A stay created with different criteria gets 410 `search_expired`.
