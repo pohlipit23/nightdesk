@@ -255,44 +255,25 @@
   grid-column: span 2;
 }
 
-/* The value well of a cell (mock `.s-st output`): where the echo is drawn, centred. */
+/* The value of the Guests cell: the party summary in plain type, directly under its label. The party is marked once, by
+   the candelabra of each room (below), so no well is held here for a second drawing of it. */
 [data-slot="search-door"] [data-part="value"] {
   display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: var(--nd-space-1) 0;
+  justify-items: start;
   min-inline-size: 0;
-  color: var(--nd-raw);
-}
-
-/* The well is reserved only where something is drawn in it; at Lights On it holds plain type only. */
-[data-slot="search-door"][data-presentation="full"] [data-part="value"] {
-  min-block-size: calc(var(--nd-target-min) + var(--nd-space-5));
 }
 
 [data-slot="search-door"] [data-part="value"] :is(p, [data-part="caption"]) {
   margin: 0;
   color: var(--nd-bone-dim);
   font-size: var(--nd-text-1);
-  text-align: center;
+  text-align: start;
 }
 
 /* ---- Stay dates. ---- */
 [data-slot="search-door"] [data-part="picker"] {
   display: grid;
   gap: var(--nd-space-1);
-  min-inline-size: 0;
-}
-
-[data-slot="search-door"] [data-field="stay-dates"] [data-part="value"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  justify-items: center;
-}
-
-[data-slot="search-door"] [data-part="date-echo"] {
-  display: flex;
-  justify-content: center;
-  justify-self: stretch;
   min-inline-size: 0;
 }
 
@@ -315,8 +296,10 @@
   text-align: start;
 }
 
+/* The line is always there, empty until dates are chosen, so choosing them moves nothing. */
 [data-slot="search-door"] [data-part="nights"] {
   margin: 0;
+  min-block-size: calc(var(--nd-text-1) * var(--nd-leading-snug));
   color: var(--nd-bone-dim);
   font-size: var(--nd-text-1);
 }
@@ -455,12 +438,6 @@
   font-family: var(--nd-font-ui);
   font-size: var(--nd-text-1);
   color: var(--nd-bone-dim);
-}
-
-/* The drawing reaches 15% past the glyph above and below, so the box is the glyph plus that. */
-[data-slot="search-door"][data-presentation="full"] [data-part="date-echo"] {
-  min-block-size: calc(var(--nd-mark-1) + var(--nd-space-3));
-  align-items: center;
 }
 
 /* ---- Stars (mock `.s-seg`): three cells; checked is a red ring and a tick, never colour alone. ---- */
@@ -735,25 +712,16 @@
     margin-block-start: 0;
   }
 
-  /* Each date's echo sits over its own input; two echoes side by side do not fit a phone. */
+  /* Check-in over Check-out on a phone. */
   [data-slot="search-door"] [data-part="picker"] {
     grid-template-columns: minmax(0, 1fr) var(--nd-target-min);
     /* The trigger follows Check-out in the tab order, so it sits beside Check-out. */
-    grid-template-areas: "echo-in ." "in ." "echo-out ." "out trigger";
+    grid-template-areas: "in ." "out trigger";
     column-gap: var(--nd-space-2);
   }
 
-  [data-slot="search-door"] [data-field="stay-dates"] [data-part="value"],
   [data-slot="search-door"] [data-part="dates"] {
     display: contents;
-  }
-
-  [data-slot="search-door"] [data-part="date-echo"]:nth-child(1) {
-    grid-area: echo-in;
-  }
-
-  [data-slot="search-door"] [data-part="date-echo"]:nth-child(2) {
-    grid-area: echo-out;
   }
 
   [data-slot="search-door"] [data-part="dates"] > :nth-child(1) {
