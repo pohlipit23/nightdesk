@@ -10,6 +10,7 @@ import { formatMoney } from "../../../shared/money";
 import { moneyEquals } from "../../../shared/stay-money";
 import type { StayView } from "../../../shared/schemas/stay";
 import ChangeDetails from "./change-details";
+import Countersign from "./countersign";
 import { paymentCopy } from "./copy";
 import { JUDGE_NOTICE } from "./judge-notice";
 import PayButton from "./pay-button";
@@ -191,6 +192,9 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
             </dl>
             <ChangeDetails view={view} locked={blocked} lockNoteId={lockNoteId} />
           </section>
+
+          {/* The terms are signed by the lead guest and countersigned by the desk (R07.9.1); costume only, figures stay ink. */}
+          <Countersign leadName={lead} />
         </div>
 
         <div data-part="fare">

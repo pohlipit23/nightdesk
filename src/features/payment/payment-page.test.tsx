@@ -9,6 +9,7 @@ import type { StayView } from "../../../shared/schemas/stay";
 import { viewOf } from "../../theme/fright";
 import type { FrightView } from "../../theme/fright";
 import { FRIGHT_LEVELS } from "../../theme/tokens";
+import { pageTurns } from "../../components/blood/page-turn";
 import PaymentPage from "./payment-page";
 import type { PaymentPageProps } from "./payment-page";
 import type { PaymentProvider } from "./payment-provider";
@@ -265,5 +266,76 @@ describe("PaymentPage", () => {
     const root = document.querySelector('[data-slot="payment-page"]');
     expect(root).toHaveAttribute("data-presentation", level === "lights-on" ? "plain" : "full");
     expect(await seriousViolations()).toEqual([]);
+  });
+});
+
+describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () => {
+  const start = { kind: "redirect" as const, url: "https://pay.example.test/checkout" };
+  const available = (handoff: () => boolean) => ({ provider: { id: "t", isAvailable: () => true, begin: async () => start }, handoff });
+
+  it("covers the step when the provider's start is followed", async () => {
+    fright.view = viewOf("witching-hour", false);
+    const off = pageTurns.mount();
+    show(available(() => true));
+    await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+    await vi.waitFor(() => expect(pageTurns.getSnapshot()).not.toBeNull());
+    off();
+    expect(pageTurns.getSnapshot()).toBeNull();
+  });
+
+  it("does not cover a start that was not followed", async () => {
+    fright.view = viewOf("witching-hour", false);
+    const off = pageTurns.mount();
+    show(available(() => false));
+    await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(pageTurns.getSnapshot()).toBeNull();
+    off();
+  });
+});
+
+describe("countersigned (R07.9)", () => {
+  it("shows the lead guest's name as signed in blood and the desk's countersignature at Witching Hour, hidden from assistive technology", () => {
+    fright.view = viewOf("witching-hour", false);
+    show();
+    const foot = document.querySelector('[data-part="countersign"]') as HTMLElement;
+    expect(foot).not.toBeNull();
+    const signed = foot.querySelector('[data-part="signed"]') as HTMLElement;
+    expect(signed).toHaveAttribute("aria-hidden", "true");
+    expect(signed.querySelector('[data-slot="blood-echo"]')?.textContent).toBe("Ada Thornfield");
+    expect(within(foot).getByText("Countersigned by the night desk")).toBeVisible();
+    expect(foot.querySelector('[data-part="desk-mark"]')).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("draws it once and still at reduced motion: dried, no canvas", () => {
+    fright.view = viewOf("witching-hour", true);
+    show();
+    expect(document.querySelector('[data-part="countersign"] [data-slot="blood-echo"]')).toHaveAttribute("data-dry");
+    expect(document.querySelector('[data-part="countersign"] canvas')).toBeNull();
+    expect(document.querySelector('[data-part="desk-mark"]')).not.toHaveAttribute("data-wet");
+  });
+
+  it("is absent at Lights On", () => {
+    fright.view = viewOf("lights-on", false);
+    show();
+    expect(document.querySelector('[data-part="countersign"]')).toBeNull();
+    expect(screen.queryByText("Countersigned by the night desk")).toBeNull();
+  });
+
+  it("keeps Pay inactive with its note, and never puts money, dates or terms in blood", async () => {
+    fright.view = viewOf("witching-hour", false);
+    show();
+    const pay = screen.getByRole("button", { name: PAY_NAME });
+    expect(pay).toHaveAttribute("aria-disabled", "true");
+    expect(pay).toHaveAccessibleDescription(/Card payment opens in the next release/);
+    // The only blood on the page is the countersign block; the totals, the dates and the terms are outside it.
+    const echoes = [...document.querySelectorAll('[data-slot="blood-echo"], [data-slot="blood-canvas"], [data-part="desk-mark"]')];
+    expect(echoes.length).toBeGreaterThan(0);
+    for (const el of echoes) expect(el.closest('[data-part="countersign"]')).not.toBeNull();
+    for (const total of document.querySelectorAll('[data-part="tot"] b')) {
+      expect(total.closest('[data-part="countersign"]')).toBeNull();
+      expect(total.querySelector('[data-slot="blood-echo"]')).toBeNull();
+    }
+    for (const fact of document.querySelectorAll('[data-part="facts"]')) expect(fact.querySelector('[data-slot="blood-echo"]')).toBeNull();
   });
 });

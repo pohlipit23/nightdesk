@@ -159,6 +159,60 @@
   text-underline-offset: var(--nd-space-1);
 }
 
+/* The contract's foot (R07.9.1): the lead guest's name signed in blood over a rule, then the desk's countersignature
+   (a caption and its mark). Decoration; every figure above stays ink (R07.9.3). Wet blood is allowed here. */
+[data-slot="payment-page"] [data-part="sheet"] > section[data-part="countersign"] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--nd-space-2) var(--nd-space-5);
+}
+
+[data-slot="payment-page"] [data-part="signed"] {
+  grid-column: 1 / -1;
+  position: relative;
+  min-inline-size: 0;
+}
+
+[data-slot="payment-page"] [data-part="signing-rule"] {
+  display: block;
+  border-block-end: 1px solid var(--nd-ink);
+}
+
+[data-slot="payment-page"] [data-part="countersign-line"] {
+  margin: 0;
+  color: var(--nd-ink);
+  font: var(--nd-weight-medium) italic var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+}
+
+[data-slot="payment-page"] [data-part="desk-mark"] {
+  inline-size: calc(var(--nd-space-8) * 1.5);
+  block-size: var(--nd-space-6);
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 0 50%;
+  animation: nd-countersign-mark var(--nd-dur-3) var(--nd-ease-out) both;
+}
+
+[data-slot="payment-page"] [data-part="desk-mark"] path {
+  fill: none;
+  stroke: var(--nd-blood);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+[data-slot="payment-page"] [data-part="desk-mark"][data-wet] path {
+  stroke: var(--nd-blood-wet);
+}
+
+/* The mark is drawn from the left as the page opens; with no travel it is simply there. */
+@keyframes nd-countersign-mark {
+  from {
+    transform: scaleX(calc(1 - var(--nd-motion-travel)));
+  }
+}
+
 /* The fare: a dark well with a blood rule (the mock's `.d-sel`), kept in view beside the sheet. */
 [data-slot="payment-page"] [data-part="fare"] {
   position: sticky;
