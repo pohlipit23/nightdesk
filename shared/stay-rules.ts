@@ -109,7 +109,9 @@ const CONTACT_EMAIL_KEYS: readonly string[] = ["email", "email_address", "emaila
  */
 export function contactEmailFields(fields: readonly FieldDef[]): FieldDef[] {
   const contact = fields.filter((f) => f.scope === "contact");
-  const typed = contact.find((f) => f.type === "email");
+  // Among typed fields, the contact's own address key first ("email" before an "alternate_email" typed email).
+  const typedAll = contact.filter((f) => f.type === "email");
+  const typed = typedAll.find((f) => CONTACT_EMAIL_KEYS.includes(f.key)) ?? typedAll[0];
   if (typed) return [typed];
   const keyed = contact.filter((f) => EMAIL_KEY.test(f.key));
   return [...keyed.filter((f) => CONTACT_EMAIL_KEYS.includes(f.key)), ...keyed.filter((f) => !CONTACT_EMAIL_KEYS.includes(f.key))];
@@ -320,17 +322,20 @@ function roleField(fields: readonly FieldDef[], scope: FieldScope, role: LeadRol
 export function leadLines(fields: readonly FieldDef[]): LeadLine[] {
   const claimed = new Set<string>();
   return LEAD_ROLES.flatMap((role): LeadLine[] => {
-    const defs = ROLE_SCOPES[role].map((s) => roleField(fields, s, role, claimed)).filter((f): f is FieldDef => f !== undefined);
-    const first = defs[0];
+    const found = ROLE_SCOPES[role].map((s) => roleField(fields, s, role, claimed)).filter((f): f is FieldDef => f !== undefined);
+    const first = found[0];
     if (first === undefined) return [];
+    // A list whose choices share none with the first target's cannot take the same value: that key is left out.
+    const listed = (d: FieldDef, value: string) => d.type !== "select" || d.options?.some((x) => x.value === value) === true;
+    const defs = first.type === "select" ? found.filter((d) => d === first || (first.options ?? []).some((o) => listed(d, o.value))) : found;
     for (const d of defs) claimed.add(claimKey(d));
     const field: FieldDef = { ...first, required: true };
+    // The email line is an address whatever data type the partner gave its key, on both sides.
+    if (role === "email") Object.assign(field, { type: "email", autocomplete: "email", label: KNOWN_FIELDS.email?.label ?? field.label });
     const limits = defs.map((d) => d.maxLength).filter((n): n is number => n !== undefined);
+    if (role === "email") limits.push(EMAIL_MAX);
     if (limits.length > 0) field.maxLength = Math.min(...limits);
-    if (first.type === "select" && first.options) {
-      const everywhere = first.options.filter((o) => defs.every((d) => d.type !== "select" || d.options?.some((x) => x.value === o.value)));
-      if (everywhere.length > 0) field.options = everywhere;
-    }
+    if (first.type === "select" && first.options) field.options = first.options.filter((o) => defs.every((d) => listed(d, o.value)));
     return [{ role, field, targets: defs.map((d) => ({ scope: d.scope, key: d.key })) }];
   });
 }

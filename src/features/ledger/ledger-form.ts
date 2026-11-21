@@ -82,9 +82,17 @@ export function contactOf(form: Pick<LedgerForm, "inputs" | "values">): Contact 
   return { values: valuesFor(form, "contact") };
 }
 
+// JSON with object keys sorted at every level, so two payloads with the same content compare equal whatever order
+// their keys were written in.
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v !== null && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v,
+  );
+}
+
 /** A stable fingerprint of what a section would send, for "changed since saved". In memory only. */
 export function sectionDigest(form: Pick<LedgerForm, "inputs" | "values" | "envelopes" | "lead">, section: Section): string {
-  return JSON.stringify(section === "travelers" ? travelersOf(form) : contactOf(form));
+  return canonical(section === "travelers" ? travelersOf(form) : contactOf(form));
 }
 
 export function isDirty(form: LedgerForm, section: Section): boolean {
@@ -134,9 +142,11 @@ export function createLedgerForm(
     }
     values[input.key] = value;
   }
-  const base = { inputs, values, envelopes, lead };
+  // The saved fingerprints are of what the Worker holds, not of the lines rebuilt from it: a saved contact whose
+  // names differ from the lead traveler's, or a key the ledger no longer writes, counts as changed and is resent.
   const travelersSaved = travelers !== null && (view.state === "travelers_saved" || view.state === "contact_saved");
   const contactSaved = view.contact !== null && view.state === "contact_saved";
+  const savedTravelersPayload = travelers === null ? null : envelopes.map((e, i) => ({ ...e, values: travelers[i]?.values ?? {} }));
   return {
     inputs,
     envelopes,
@@ -147,8 +157,8 @@ export function createLedgerForm(
     formError: null,
     rejected: {},
     saved: {
-      travelers: travelersSaved ? sectionDigest(base, "travelers") : null,
-      contact: contactSaved ? sectionDigest(base, "contact") : null,
+      travelers: travelersSaved ? canonical(savedTravelersPayload) : null,
+      contact: contactSaved ? canonical({ values: view.contact?.values ?? {} }) : null,
     },
   };
 }
@@ -255,7 +265,18 @@ export function ledgerReducer(form: LedgerForm, event: LedgerEvent): LedgerForm 
       const touched = { ...form.touched };
       for (const input of form.inputs) touched[input.key] = true;
       const checked = validateForm(form, event.ctx, event.party);
-      return { ...form, touched, errors: checked.lines, formError: checked.form, rejected: {} };
+      if (Object.keys(checked.lines).length === 0 && checked.form === null) return { ...form, touched, errors: {}, formError: null, rejected: {} };
+      // Nothing will be sent: a Worker refusal of a line still holding the refused value keeps its message.
+      const kept: Record<string, string> = {};
+      const keptErrors: Record<string, string> = {};
+      for (const [key, value] of Object.entries(form.rejected)) {
+        const message = form.errors[key];
+        if (checked.lines[key] === undefined && message !== undefined && sameValue(value, form.values[key] ?? "")) {
+          kept[key] = value;
+          keptErrors[key] = message;
+        }
+      }
+      return { ...form, touched, errors: { ...keptErrors, ...checked.lines }, formError: checked.form, rejected: kept };
     }
     case "serverErrors": {
       const lines: Record<string, string> = {};

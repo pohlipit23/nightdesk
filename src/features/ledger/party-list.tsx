@@ -21,7 +21,8 @@ export function PartyList({ rooms }: { rooms: readonly PartyRoom[] }) {
       {rooms.map(({ name, members }, r) => (
         <div key={r} data-part="party-room">
           <h3 data-part="room-name">{ledgerCopy.room(r + 1, name)}</h3>
-          <ul data-part="members">
+          {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari and VoiceOver drop list semantics from a list with list-style: none unless the role is explicit. */}
+          <ul data-part="members" role="list">
             {members.map(({ index, heading }) => (
               <li key={index}>{heading}</li>
             ))}

@@ -66,6 +66,19 @@ describe("createLedgerForm", () => {
     expect(isDirty(type(form, { "lead.email": "c@d.test" }), "contact")).toBe(true);
     expect(isDirty(type(form, { "lead.email": "c@d.test" }), "travelers")).toBe(false);
   });
+
+  it("counts a saved contact that differs from what the lines would send as changed, so Continue resends it", () => {
+    const travelers = expectedTravelers(view.search, view.offer.rooms).map((t, i) =>
+      i === 0 ? { ...t, values: { title: "Ms", first_name: "Ada", last_name: "Lantern" } } : t,
+    );
+    const form = fresh({ state: "contact_saved", travelers, contact: { values: { first_name: "Grace", last_name: "Hopper", email: "a@b.test" } } });
+    expect(form.values["lead.given"]).toBe("Ada");
+    expect(isDirty(form, "travelers")).toBe(false);
+    expect(isDirty(form, "contact")).toBe(true);
+    // A key the ledger no longer writes, saved earlier on another guest, also counts as changed.
+    const legacy = travelers.map((t, i) => (i === 1 ? { ...t, values: { first_name: "Bram" } } : t));
+    expect(isDirty(fresh({ state: "travelers_saved", travelers: legacy }), "travelers")).toBe(true);
+  });
 });
 
 describe("ledgerReducer", () => {
@@ -124,6 +137,16 @@ describe("ledgerReducer", () => {
     expect(form.errors["lead.email"]).toBe("Enter a valid email address");
     form = type(form, { "lead.email": "bram@example.test" });
     expect(form.errors["lead.email"]).toBeUndefined();
+  });
+
+  it("keeps an unchanged Worker refusal when the ledger's own check stops the send, and drops it when a send goes", () => {
+    let form = type(fresh(), FILLED);
+    form = ledgerReducer(form, { type: "serverErrors", fields: { "t0.first_name": "The booking system did not accept this detail." }, fallback: "r", unasked: "u" });
+    form = ledgerReducer(type(form, { "lead.email": "" }), { type: "submit", ctx, party });
+    expect(form.errors).toEqual({ "lead.given": "The booking system did not accept this detail.", "lead.email": "Email address - enter this detail." });
+    form = ledgerReducer(type(form, { "lead.email": "ada@example.test" }), { type: "submit", ctx, party });
+    expect(form.errors).toEqual({});
+    expect(hasErrors(form)).toBe(false);
   });
 
   it("records a saved section and clears the block's message", () => {
@@ -188,6 +211,28 @@ describe("lines", () => {
     expect(title?.field.required).toBe(true);
     expect(title?.field.options?.map((o) => o.value)).toEqual(["Ms", "Dr"]);
     expect(given?.field.maxLength).toBe(40);
+  });
+
+  it("leaves out a title key whose choices share none with the traveler's", () => {
+    const titles = (...v: string[]) => v.map((x) => ({ value: x, label: x }));
+    const form = fresh({}, [
+      f("title", "traveler", { type: "select", options: titles("Mr", "Ms") }),
+      f("title", "contact", { type: "select", options: titles("Herr", "Frau") }),
+    ]);
+    expect(form.inputs[0]?.targets).toEqual([{ scope: "traveler", key: "title" }]);
+    expect(form.inputs[0]?.field.options?.map((o) => o.value)).toEqual(["Mr", "Ms"]);
+    expect(validateContact([f("title", "traveler", { type: "select", options: titles("Mr") }), f("title", "contact", { type: "select", options: titles("Frau") })], { values: { title: "Mr" } })).toEqual({
+      "c.title": "This detail is not asked for on this booking.",
+    });
+  });
+
+  it("checks the email line as an address whatever type the partner gave its key, and prefers the contact's own key", () => {
+    const form = fresh({}, [f("email_address", "contact"), f("alternate_email", "contact", { type: "email" }), f("email", "contact", { type: "email" })]);
+    const email = form.inputs.find((i) => i.role === "email");
+    expect(email?.targets).toEqual([{ scope: "contact", key: "email" }]);
+    const text = fresh({}, [f("email_address", "contact")]).inputs[0];
+    expect(text?.field).toMatchObject({ type: "email", autocomplete: "email", label: "Email address", maxLength: 254 });
+    expect(validateContact([f("email_address", "contact")], { values: { email_address: "not-an-email" } })).toEqual({ "c.email_address": "Enter a valid email address" });
   });
 });
 
