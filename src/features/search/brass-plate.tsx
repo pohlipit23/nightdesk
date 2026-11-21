@@ -53,7 +53,7 @@ export function BrassPlate({ state, count, onOpen, ref }: BrassPlateProps) {
           return (
             <Fragment key={index}>
               {index > 0 ? space : null}
-              {index === 0 ? text : <span data-part="keep">{text}</span>}
+              {index === 0 ? <span data-part="place">{text}</span> : <span data-part="keep">{text}</span>}
             </Fragment>
           );
         })}

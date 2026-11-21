@@ -118,7 +118,27 @@
   inset-block-start: var(--nd-space-3);
   inset-inline-start: var(--nd-space-4);
   z-index: var(--nd-z-bar);
-  max-inline-size: min(100% - var(--nd-space-6), 30ch);
+  max-inline-size: min(100% - var(--nd-space-6), 36ch);
+  /* The plate's height is reserved: the place on one line, the dates and party on the next, then the action
+     line. A long place name is cut short on its own line (the whole summary is the Button's description, and
+     the door in place shows every value), so the dates always show and the plate never grows down onto the
+     first door's blade sign at mid widths. Only a party too long for one line adds a line. */
+  min-block-size: calc(var(--nd-text-2) * var(--nd-leading-snug) * 2 + var(--nd-text-1) * var(--nd-leading-snug) + var(--nd-space-2) * 2);
+  box-sizing: border-box;
+  align-content: start;
+}
+
+[data-presentation="hall"] [data-slot="brass-plate"] > [data-part="summary"] {
+  justify-self: stretch;
+  min-inline-size: 0;
+}
+
+[data-presentation="hall"] [data-slot="brass-plate"] [data-part="place"] {
+  display: block;
+  max-inline-size: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* The notices (mock .d-notice): parchment, ink, a nailed-on shadow. */
@@ -390,7 +410,7 @@
   }
 
   /* Plain inline text again, so the ellipsis can cut into the last part. */
-  [data-presentation="hall"] [data-slot="brass-plate"] [data-part="keep"] {
+  [data-presentation="hall"] [data-slot="brass-plate"] :is([data-part="keep"], [data-part="place"]) {
     display: inline;
   }
 
