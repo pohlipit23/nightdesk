@@ -49,7 +49,9 @@
   content: "";
   position: absolute;
   inset-inline-start: 50%;
-  inset-block-start: calc(var(--nd-space-5) / 2 - 0.33em - 0.11em - var(--lamp-top));
+  /* Anchored to the letter, not to the fixed-size hit area: the dot centre is 0.27em below the top of the letter box
+     at every text size (the 24 px button only has to contain it). */
+  inset-block-start: calc(0.27em - 0.11em - var(--lamp-top));
   translate: -50% 0;
   inline-size: 0.22em;
   block-size: 0.22em;
@@ -60,7 +62,7 @@
   transition-timing-function: var(--nd-ease-out);
 }
 
-[data-slot="brand-lamp"][aria-pressed="true"]::before {
+[data-slot="brand-lamp"][data-on]::before {
   background: var(--nd-lamp-core);
   box-shadow:
     0 0 0.25em 0.08em color-mix(in srgb, var(--nd-lamp) 80%, transparent),
@@ -82,7 +84,7 @@
     background: Canvas;
   }
 
-  [data-slot="brand-lamp"][aria-pressed="true"]::before {
+  [data-slot="brand-lamp"][data-on]::before {
     background: Highlight;
     border-color: Highlight;
   }

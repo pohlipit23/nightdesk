@@ -35,13 +35,21 @@ describe("BrandLamp", () => {
     expect(lamp().closest('[aria-hidden="true"]')).toBeNull();
   });
 
-  it("is named for what it does and is pressed only while the lights are on", () => {
+  it("is named for what it does and the dot is lit only while the lights are on", () => {
     render(<BrandLamp />);
-    expect(screen.getByRole("button", { name: LAMP_NAME_LIGHTS_ON })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: LAMP_NAME_LIGHTS_ON })).not.toHaveAttribute("data-on");
     expect(LAMP_NAME_LIGHTS_ON).toBe("Lights on, plain list");
     act(() => setFrightLevel("lights-on"));
-    expect(screen.getByRole("button", { name: LAMP_NAME_LIGHTS_OFF })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: LAMP_NAME_LIGHTS_OFF })).toHaveAttribute("data-on");
     expect(LAMP_NAME_LIGHTS_OFF).toBe("Lights off, the hall");
+  });
+
+  // The name already says the next action, so a pressed state would make a reader say "Lights off, the hall, pressed".
+  it("carries no pressed state at either level", () => {
+    render(<BrandLamp />);
+    expect(lamp()).not.toHaveAttribute("aria-pressed");
+    act(() => setFrightLevel("lights-on"));
+    expect(lamp()).not.toHaveAttribute("aria-pressed");
   });
 
   it("toggles the level, the root attribute and the stored level on click", async () => {
@@ -50,18 +58,18 @@ describe("BrandLamp", () => {
     expect(getFrightLevel()).toBe("lights-on");
     expect(document.documentElement.getAttribute("data-fright")).toBe("lights-on");
     expect(memory.get("nd-fright")).toBe("lights-on");
-    expect(lamp()).toHaveAttribute("aria-pressed", "true");
+    expect(lamp()).toHaveAttribute("data-on");
     await userEvent.click(lamp());
     expect(getFrightLevel()).toBe("witching-hour");
     expect(document.documentElement.getAttribute("data-fright")).toBe("witching-hour");
     expect(memory.get("nd-fright")).toBe("witching-hour");
-    expect(lamp()).toHaveAttribute("aria-pressed", "false");
+    expect(lamp()).not.toHaveAttribute("data-on");
   });
 
   it("follows a level set elsewhere", () => {
     render(<BrandLamp />);
     act(() => setFrightLevel("lights-on"));
-    expect(lamp()).toHaveAttribute("aria-pressed", "true");
+    expect(lamp()).toHaveAttribute("data-on");
   });
 
   it.each(["{Enter}", " "])("works with the keyboard (%j)", async (key) => {
@@ -88,7 +96,7 @@ describe("BrandLamp", () => {
   });
 
   // jsdom applies no stylesheet, so the visual contract is read from the CSS: a visible ring on keyboard focus,
-  // the 24 px hit area (the documented exception to the 44 px rule) and a brightening dot when pressed.
+  // the 24 px hit area (the documented exception to the 44 px rule) and a brightening dot while the lights are on.
   describe("stylesheet", () => {
     const css = readFileSync(join(process.cwd(), "src/components/brand-lamp.css"), "utf8");
     const rule = (selector: string) => {
@@ -108,8 +116,14 @@ describe("BrandLamp", () => {
       expect(base).toMatch(/block-size:\s*var\(--nd-space-5\)/);
     });
 
+    it("anchors the dot to the letter in em, not to the fixed-size hit area (it must not drift at 200% text)", () => {
+      const dot = rule('[data-slot="brand-lamp"]::before');
+      expect(dot).toMatch(/inset-block-start:\s*calc\(0\.27em - 0\.11em - var\(--lamp-top\)\)/);
+      expect(dot).not.toMatch(/--nd-space-5\) \/ 2/);
+    });
+
     it("brightens the dot while the lights are on", () => {
-      expect(rule('[data-slot="brand-lamp"][aria-pressed="true"]::before')).toMatch(/background:\s*var\(--nd-lamp-core\)/);
+      expect(rule('[data-slot="brand-lamp"][data-on]::before')).toMatch(/background:\s*var\(--nd-lamp-core\)/);
     });
   });
 });

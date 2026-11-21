@@ -16,10 +16,10 @@ export async function lampTo(level: FrightLevel): Promise<void> {
   const { container, unmount } = render(<BrandLamp />);
   try {
     const lamp = () => within(container).getByRole("button", { name: /^Lights o/ });
-    const lightsOn = lamp().getAttribute("aria-pressed") === "true";
+    const lightsOn = lamp().hasAttribute("data-on");
     if (lightsOn !== (level === "lights-on")) await userEvent.click(lamp());
     // The lamp says what the level is: stop here if the click did not land the guest where the test claims.
-    expect(lamp().getAttribute("aria-pressed")).toBe(String(level === "lights-on"));
+    expect(lamp().hasAttribute("data-on")).toBe(level === "lights-on");
   } finally {
     unmount();
   }

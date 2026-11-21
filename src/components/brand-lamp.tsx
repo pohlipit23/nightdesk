@@ -9,9 +9,11 @@ export const LAMP_NAME_LIGHTS_OFF = "Lights off, the hall";
  *
  * The i is a dotless i (U+0131) and a real button sits over where its dot goes, so the control hides in plain
  * sight and stays first-class for the keyboard and for a screen reader. The button's name says what it will
- * do: "Lights on, plain list" while the hall is showing, "Lights off, the hall" while the list is. aria-pressed
- * is true while the lights are on. The plain letters are aria-hidden and a visually hidden "Night Desk" stands
- * in for them, because a reader would otherwise say "N, dotless i, ght".
+ * do: "Lights on, plain list" while the hall is showing, "Lights off, the hall" while the list is. The name
+ * already says the next action, so there is no aria-pressed: a toggle state beside it would make a reader say
+ * "Lights off, the hall, pressed". The dot is lit by data-on, a styling hook only. The plain letters are
+ * aria-hidden and a visually hidden "Night Desk" stands in for them, because a reader would otherwise say
+ * "N, dotless i, ght".
  */
 export default function BrandLamp() {
   const lightsOn = useFrightLevel() === "lights-on";
@@ -24,7 +26,7 @@ export default function BrandLamp() {
         <button
           type="button"
           data-slot="brand-lamp"
-          aria-pressed={lightsOn}
+          data-on={lightsOn ? "" : undefined}
           aria-label={lightsOn ? LAMP_NAME_LIGHTS_OFF : LAMP_NAME_LIGHTS_ON}
           onClick={() => setFrightLevel(lightsOn ? "witching-hour" : "lights-on")}
         />

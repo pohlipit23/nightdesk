@@ -60,6 +60,8 @@ describe("shell", () => {
     // The lamp is a real button on the dot of the i, inside the brand, and the only fright control.
     const lamp = header?.querySelector('[data-part="brand"] button');
     expect(lamp).toBe(screen.getByRole("button", { name: "Lights on, plain list" }));
+    // Its name says the next action, so it carries no pressed state a reader would add to it.
+    expect(lamp).not.toHaveAttribute("aria-pressed");
     expect(header?.querySelector('[role="radiogroup"]')).toBeNull();
     expect(header?.querySelector('[data-slot="sound-control"]')).not.toBeNull();
     (document.activeElement as HTMLElement).blur();
