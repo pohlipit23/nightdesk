@@ -51,6 +51,7 @@ All calls go through `PartnerClient` in `worker/partner/`. Nothing else builds p
 Rules for these routes:
 
 - Every route except `POST /api/session`, `GET /api/health` and `GET /api/openapi.json` requires a valid session cookie.
+- `GET /api/places` returns destinations only, one row per city (country, city and administrative-area types; airports fold into their city; points of interest, stations, neighborhoods and regions are dropped), at most 8 (amended 2026-11-22, autocomplete dedupe). The partner has no `types` parameter, so `worker/partner/place-filter.ts` filters on the row's `type`.
 - Validate the request with a schema from `shared/` before any partner call.
 - The browser never sees `shoppingId`, the partner key, supplier identifiers or raw partner error text. It sees a stay id and the shapes in `shared/`.
 - Stay routes go through the `StaySession` Durable Object, which decides whether the transition is allowed before the partner call is made.
@@ -91,7 +92,7 @@ Use the Cache API. Key on the normalized request plus currency and language. Nev
 
 | Data | Cache | Notes |
 |---|---|---|
-| Places autocomplete | 1 hour | Normalize `q` to lower case and trimmed |
+| Places autocomplete | 1 hour | Normalize `q` to lower case and trimmed. The key also carries `PLACES_CACHE_VERSION` (raise it when `normalizePlaces` changes its answer for the same text) and `source` (`live` or `fixture`), so an old or live answer is never served to the new code or to tests (amended 2026-11-22, autocomplete dedupe) |
 | Property content | 24 hours | Revalidate with the upstream `ETag` and `If-None-Match` |
 | Property images page | 24 hours | Keyed on page and page size |
 | Search results | Not cached | `SEARCH_CACHE_SECONDS` (default 0) may allow a short cache of completed, identical searches if rate limits require it. Never cache a response with `progress < 1`. |

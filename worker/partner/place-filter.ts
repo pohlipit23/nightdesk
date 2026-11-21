@@ -1,12 +1,28 @@
 import type { Place } from "../../shared/schemas/place";
 
 // The destination list the guest picks from. The partner's /hotels/places returns every place whose name or
-// parents match the text: a city, its airport, its region and its neighbours, so "Kuala Lumpur" lists the
-// same city three times. This pure function narrows the rows to one per city, the way the owner's
-// easygds-demo-site does (its autocomplete keeps only places whose own name matches the text, lists
-// destinations apart from airports, and merges rows by id). Night Desk has one list, so the airport
-// of a city is dropped when the city itself is listed. See .kiro/specs/front-desk-search (amended
-// 2026-11-22, autocomplete dedupe).
+// parents match the text: a city, its airport, its districts, its parent region, and every golf club,
+// hospital and station called after it. The partner has no `types` parameter (checked against its
+// OpenAPI document and the live API 2026-11-22), so this pure function narrows the rows itself, the way the
+// owner's easygds-demo-site does (it keeps only country, airport and administrative areas, and only places
+// whose own name matches the text):
+//  - only a destination type survives (`isDestinationType`);
+//  - a row whose own name does not match the text is dropped;
+//  - one row per city: a city, its vicinity and its airport are one destination.
+// See .kiro/specs/front-desk-search (amended 2026-11-22, autocomplete dedupe).
+
+/** A normalized place with the partner fields the filter needs and the display shape does not carry. */
+export interface PlaceRow {
+  place: Place;
+  /** The partner `type`: "administrative_area_level_4", "airport", "point_of_interest", ... */
+  type: string;
+  /** The partner `code`: a city code on a city row, an airport code on an airport row. */
+  code: string | null;
+  /** `location.city_code`: the code of the city an airport serves ("LON" for LCY). */
+  cityCode: string | null;
+  /** `location.country_code`. */
+  countryCode: string | null;
+}
 
 export interface PlaceFilterOptions {
   /** The text the guest typed. When given, rows whose own name does not match it are dropped. */
@@ -15,9 +31,20 @@ export interface PlaceFilterOptions {
   limit?: number;
 }
 
+/**
+ * The partner types a search can use and a guest means by a destination: countries, cities (most come back
+ * as `administrative_area_level_4`, big ones as `_3` or `_5`) and airports (which fold into their city).
+ * Everything else is dropped: `point_of_interest`, stations, `property`, and also `neighborhood` and
+ * `high_level_region`, because a live hotel search on those found no hotels for "Bangkok Noi", "Bangkok Old
+ * Town", "Shibuya" or "Manhattan" (the neighborhood), so choosing one would end in an empty hall.
+ */
+export function isDestinationType(type: string): boolean {
+  return type === "country" || type === "city" || type === "multi_city_vicinity" || type === "airport" || /^administrative_area_level_[1-5]$/.test(type);
+}
+
 /** Lower case, accents removed, spaces closed up: "Zürich  " and "zurich" read the same. */
 export function foldPlaceText(text: string): string {
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  return text.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 /** The comma-separated parts of a display name without a trailing "(KUL-Kuala Lumpur Intl.)" code. */
@@ -29,75 +56,111 @@ function segmentsOf(name: string): string[] {
 }
 
 const withoutArticle = (s: string): string => s.replace(/^the /, "");
+const ownName = (row: PlaceRow): string => segmentsOf(row.place.name)[0] ?? foldPlaceText(row.place.name);
+const isAirport = (row: PlaceRow): boolean => row.place.locationType === "airport_code" || row.type === "airport";
+const clean = (s: string | null): string => (s ?? "").trim().toUpperCase();
 
 /**
  * True when the row's own name (the part before the first comma) starts with the text, the text starts
  * with it ("kuala lumpur malaysia" finds "Kuala Lumpur"), or the whole display name starts with the text.
  * A parent region that merely contains the text ("Federal Territory of Kuala Lumpur") does not match.
  */
-function matchesQuery(candidate: Place, q: string): boolean {
-  const own = segmentsOf(candidate.name)[0] ?? "";
-  const full = foldPlaceText(candidate.name);
+function matchesQuery(row: PlaceRow, q: string): boolean {
+  const own = ownName(row);
   if (own.startsWith(q) || withoutArticle(own).startsWith(q)) return true;
   if (own.length >= 2 && q.startsWith(own)) return true;
-  return full.startsWith(q);
+  return foldPlaceText(row.place.name).startsWith(q);
 }
-
-/** Lower is better: a city beats an airport, which is only a way into the city. */
-const rankOf = (c: Place): number => (c.locationType === "airport_code" ? 1 : 0);
-
-/** Both known and different means two countries; a missing country can belong to either. */
-const sameCountry = (a: string, b: string): boolean => a === "" || b === "" || a === b;
 
 interface Group {
-  cityName: string;
-  country: string;
-  best: Place;
+  /** Where the group first appeared in the partner's list; groups come out in this order. */
+  first: number;
+  /** The earliest city row: what the group stands for. */
+  best: PlaceRow;
+  cities: PlaceRow[];
+  codes: Set<string>;
+  /** The full name path and country, which tells "London, Ohio" from "London, Kentucky". */
+  identity: string;
 }
 
+const identityOf = (row: PlaceRow): string => `${segmentsOf(row.place.name).join(",")}|${clean(row.countryCode)}`;
+
+const sameCountry = (a: string | null, b: string | null): boolean => clean(a) === "" || clean(b) === "" || clean(a) === clean(b);
+
 /**
- * One row per city, in the order the partner ranked them:
+ * The destinations for `rows`, one per city, in the order the partner ranked them:
  * - a row with a blank id or name, and a repeat of an earlier place id and type, is dropped;
+ * - a row whose type is not a destination type (see `isDestinationType`) is dropped;
  * - with `q`, a row whose own name does not match the text is dropped, unless that would drop every row
  *   (the partner may know the text under another spelling, "Munich" for "Munchen");
- * - rows with the same city name in the same country are one city. The group keeps one row: a city beats an
- *   airport, then the partner's earlier row wins. It stands where the group's first row stood;
- * - the same name in different countries stays apart ("London, England" and "London, Ontario").
+ * - one city is one row. City rows with the same code, or with the same full name and country, are one city
+ *   ("Kuala Lumpur" and its vicinity). An airport joins the city whose code is the airport's city code (LCY
+ *   joins LON), or else the one city of the same name in the same country. A city beats an airport, then the
+ *   partner's earlier row wins, and the group stands where it first appeared. An airport that joins no city
+ *   is dropped, unless nothing else is left;
+ * - "London, Ohio" and "London, Kentucky", or the same name in two countries, stay apart;
+ * - at most `limit` are returned, after the merge.
  * The kept row's id and locationType are untouched, so choosing it searches the same destination.
  */
-export function filterPlaces(candidates: readonly Place[], options: PlaceFilterOptions = {}): Place[] {
+export function filterPlaces(candidates: readonly PlaceRow[], options: PlaceFilterOptions = {}): Place[] {
   const seenKeys = new Set<string>();
-  let rows: Place[] = [];
-  for (const c of candidates) {
-    const key = `${c.locationType}:${c.id}`;
-    if (c.id.trim() === "" || c.name.trim() === "" || seenKeys.has(key)) continue;
+  let rows: PlaceRow[] = [];
+  for (const row of candidates) {
+    const key = `${row.place.locationType}:${row.place.id}`;
+    if (row.place.id.trim() === "" || row.place.name.trim() === "" || seenKeys.has(key)) continue;
     seenKeys.add(key);
-    rows.push(c);
+    if (isDestinationType(row.type)) rows.push(row);
   }
 
   const q = options.q === undefined ? "" : foldPlaceText(options.q);
   if (q !== "") {
-    const relevant = rows.filter((c) => matchesQuery(c, q));
+    const relevant = rows.filter((row) => matchesQuery(row, q));
     if (relevant.length > 0) rows = relevant;
   }
 
+  const index = new Map(rows.map((row, i) => [row, i] as const));
   const groups: Group[] = [];
-  const slots: Group[] = [];
-  for (const c of rows) {
-    const segs = segmentsOf(c.name);
-    const cityName = segs[0] ?? foldPlaceText(c.name);
-    const country = segs.length > 1 ? (segs[segs.length - 1] ?? "") : "";
-    const group = groups.find((g) => g.cityName === cityName && sameCountry(g.country, country));
+  for (const row of rows) {
+    if (isAirport(row)) continue;
+    const code = clean(row.code);
+    const identity = identityOf(row);
+    const group = groups.find((g) => (code !== "" && g.codes.has(code)) || g.identity === identity);
     if (group === undefined) {
-      const created: Group = { cityName, country, best: c };
-      groups.push(created);
-      slots.push(created);
-      continue;
+      groups.push({ first: index.get(row) ?? 0, best: row, cities: [row], codes: new Set(code === "" ? [] : [code]), identity });
+    } else {
+      group.cities.push(row);
+      if (code !== "") group.codes.add(code);
     }
-    if (group.country === "") group.country = country;
-    if (rankOf(c) < rankOf(group.best)) group.best = c;
   }
 
+  const orphans: PlaceRow[] = [];
+  for (const row of rows) {
+    if (!isAirport(row)) continue;
+    const wanted = [clean(row.cityCode), clean(row.code)].filter((c) => c !== "");
+    let group = groups.find((g) => wanted.some((c) => g.codes.has(c)));
+    if (group === undefined) {
+      // No shared code: the one city of the same name in the same country.
+      const named = groups.filter((g) => g.cities.some((c) => ownName(c) === ownName(row) && sameCountry(c.countryCode, row.countryCode)));
+      if (named.length === 1) group = named[0];
+    }
+    if (group === undefined) orphans.push(row);
+    else {
+      group.first = Math.min(group.first, index.get(row) ?? group.first);
+    }
+  }
+
+  const slots: { first: number; best: PlaceRow }[] = groups.map((g) => ({ first: g.first, best: g.best }));
+  if (groups.length === 0) {
+    // Only airports matched: one per city code (or, without codes, per name).
+    const seen = new Map<string, { first: number; best: PlaceRow }>();
+    for (const row of orphans) {
+      const key = clean(row.cityCode) || clean(row.code) || identityOf(row);
+      if (!seen.has(key)) seen.set(key, { first: index.get(row) ?? 0, best: row });
+    }
+    slots.push(...seen.values());
+  }
+
+  slots.sort((a, b) => a.first - b.first);
   const limit = options.limit ?? Number.POSITIVE_INFINITY;
-  return slots.slice(0, limit).map(({ best }) => ({ id: best.id, name: best.name, locationType: best.locationType }));
+  return slots.slice(0, limit).map(({ best }) => ({ id: best.place.id, name: best.place.name, locationType: best.place.locationType }));
 }

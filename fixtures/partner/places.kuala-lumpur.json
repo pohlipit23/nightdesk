@@ -1,11 +1,149 @@
 {
   "data": {
     "places": [
-      { "id": "nd-place-kl", "code": null, "type": "administrative_area_level_4", "name": "Kuala Lumpur", "long_name": "Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia" },
-      { "id": "nd-airport-kul", "code": "KUL", "type": "airport", "name": "Kuala Lumpur (KUL-Kuala Lumpur Intl.)", "long_name": "Kuala Lumpur, Malaysia (KUL-Kuala Lumpur Intl.)" },
-      { "id": "nd-place-kl-territory", "code": null, "type": "administrative_area_level_3", "name": "Federal Territory of Kuala Lumpur", "long_name": "Federal Territory of Kuala Lumpur, Malaysia" },
-      { "id": "nd-vicinity-kul", "code": "KUL", "type": "multi_city_vicinity", "name": "Kuala Lumpur", "long_name": "Kuala Lumpur, Malaysia" },
-      { "id": "nd-airport-szb", "code": "SZB", "type": "airport", "name": "Subang (SZB-Sultan Abdul Aziz Shah)", "long_name": "Subang, Selangor, Malaysia (SZB-Sultan Abdul Aziz Shah)" }
+      {
+        "id": "180008",
+        "code": "KUL",
+        "type": "administrative_area_level_4",
+        "name": "Kuala Lumpur",
+        "long_name": "Kuala Lumpur , Federal Territory of Kuala Lumpur, Malaysia",
+        "property_count": 2581,
+        "popular_score": 1,
+        "location": {
+          "country_code": "MY",
+          "city_code": null
+        }
+      },
+      {
+        "id": "5002571",
+        "code": "KUL",
+        "type": "airport",
+        "name": "Kuala Lumpur (KUL-Kuala Lumpur Intl.)",
+        "long_name": "Kuala Lumpur, Malaysia (KUL-Kuala Lumpur Intl.)",
+        "property_count": 2581,
+        "popular_score": 0,
+        "location": {
+          "country_code": "MY",
+          "city_code": "KUL"
+        }
+      },
+      {
+        "id": "553248635975177494",
+        "code": null,
+        "type": "administrative_area_level_3",
+        "name": "Federal Territory of Kuala Lumpur",
+        "long_name": "Federal Territory of Kuala Lumpur, Malaysia",
+        "property_count": null,
+        "popular_score": 1,
+        "location": {
+          "country_code": "MY",
+          "city_code": null
+        }
+      },
+      {
+        "id": "501427",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Kuala Lumpur Bird Park",
+        "long_name": "Kuala Lumpur Bird Park, Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "MY",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248621566661434",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Kuala Lumpur Sentral",
+        "long_name": "Kuala Lumpur Sentral, Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "MY",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248635975357448",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Kuala Lumpur Stadium",
+        "long_name": "Kuala Lumpur Stadium, Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "MY",
+          "city_code": null
+        }
+      },
+      {
+        "id": "6152241",
+        "code": null,
+        "type": "train_station",
+        "name": "Kuala Lumpur Station",
+        "long_name": "Kuala Lumpur Station, Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "MY",
+          "city_code": null
+        }
+      },
+      {
+        "id": "6169520",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Kuala Lumpur Deer Park",
+        "long_name": "Kuala Lumpur Deer Park, Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "MY",
+          "city_code": null
+        }
+      },
+      {
+        "id": "642297067817279488",
+        "code": null,
+        "type": "neighborhood",
+        "name": "Kuala Lumpur Sentral",
+        "long_name": "Kuala Lumpur Sentral, Kuala Lumpur, Lembah Pantai, Federal Territory of Kuala Lumpur, Malaysia",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "MY",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248635389802842",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Hospital Kuala Lumpur",
+        "long_name": "Hospital Kuala Lumpur, Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "MY",
+          "city_code": null
+        }
+      },
+      {
+        "id": "6152234",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Pavilion Kuala Lumpur",
+        "long_name": "Pavilion Kuala Lumpur, Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "MY",
+          "city_code": null
+        }
+      }
     ],
     "properties": []
   }

@@ -1,0 +1,137 @@
+{
+  "data": {
+    "places": [
+      {
+        "id": "178279",
+        "code": "LON",
+        "type": "administrative_area_level_4",
+        "name": "London",
+        "long_name": "London, England, United Kingdom",
+        "property_count": 10263,
+        "popular_score": 1,
+        "location": {
+          "country_code": "GB",
+          "city_code": null
+        }
+      },
+      {
+        "id": "3000425220",
+        "code": null,
+        "type": "administrative_area_level_4",
+        "name": "London",
+        "long_name": "London, Arkansas, United States of America",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "US",
+          "city_code": null
+        }
+      },
+      {
+        "id": "4127",
+        "code": "YXU",
+        "type": "administrative_area_level_4",
+        "name": "London",
+        "long_name": "London , Ontario, Canada",
+        "property_count": 76,
+        "popular_score": 0,
+        "location": {
+          "country_code": "CA",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248635975870407",
+        "code": null,
+        "type": "neighborhood",
+        "name": "London",
+        "long_name": "London, Cedar Grove, West Virginia, United States of America",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "US",
+          "city_code": null
+        }
+      },
+      {
+        "id": "55800",
+        "code": null,
+        "type": "administrative_area_level_4",
+        "name": "London",
+        "long_name": "London, Ohio, United States of America",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "US",
+          "city_code": null
+        }
+      },
+      {
+        "id": "8557",
+        "code": "LOZ",
+        "type": "administrative_area_level_4",
+        "name": "London",
+        "long_name": "London, Kentucky, United States of America",
+        "property_count": 18,
+        "popular_score": 0,
+        "location": {
+          "country_code": "US",
+          "city_code": null
+        }
+      },
+      {
+        "id": "5849932",
+        "code": "LCY",
+        "type": "airport",
+        "name": "London (LCY-London City)",
+        "long_name": "London, United Kingdom (LCY-London City)",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "GB",
+          "city_code": "LON"
+        }
+      },
+      {
+        "id": "5593177",
+        "code": "YXU",
+        "type": "airport",
+        "name": "London, ON (YXU-London Intl.)",
+        "long_name": "London, ON, Canada (YXU-London Intl.)",
+        "property_count": 76,
+        "popular_score": 0,
+        "location": {
+          "country_code": "CA",
+          "city_code": "YXU"
+        }
+      },
+      {
+        "id": "6029747",
+        "code": "LOZ",
+        "type": "airport",
+        "name": "London, KY (LOZ-London-Corbin)",
+        "long_name": "London, KY, United States of America (LOZ-London-Corbin)",
+        "property_count": 18,
+        "popular_score": 0,
+        "location": {
+          "country_code": "US",
+          "city_code": "LOZ"
+        }
+      },
+      {
+        "id": "1363",
+        "code": null,
+        "type": "administrative_area_level_4",
+        "name": "New London",
+        "long_name": "New London, Connecticut, United States of America",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "US",
+          "city_code": "GON"
+        }
+      }
+    ],
+    "properties": []
+  }
+}

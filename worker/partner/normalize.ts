@@ -1,9 +1,9 @@
 import { currencyExponent } from "../../shared/currency";
 import type { Offer, OfferRoom, RoomsResponse } from "../../shared/schemas/offer";
-import type { Place, PlacesResponse } from "../../shared/schemas/place";
+import type { PlacesResponse } from "../../shared/schemas/place";
 import type { ImagesResponse, PropertyContent, PropertyImage } from "../../shared/schemas/property";
 import type { HotelSummary, Money, SearchPage } from "../../shared/schemas/search";
-import { filterPlaces, type PlaceFilterOptions } from "./place-filter";
+import { filterPlaces, type PlaceFilterOptions, type PlaceRow } from "./place-filter";
 import { mapPlaceType } from "./place-type-map";
 import { CAPTION_CAP, TEXT_CAP, toPlainText, toPlainTextItems } from "./sanitize";
 import {
@@ -268,14 +268,20 @@ function placeName(name: string, longName: string | null | undefined): string {
  * The partner rows as places, in the partner's order. A row of a type Night
  * Desk cannot search by (a property, an airport without a code) is skipped.
  */
-function placeCandidates(data: PartnerPlacesData): Place[] {
-  const places: Place[] = [];
+function placeCandidates(data: PartnerPlacesData): PlaceRow[] {
+  const places: PlaceRow[] = [];
   for (const raw of data.places) {
     const parsed = PartnerPlaceSchema.safeParse(raw);
     if (!parsed.success) continue;
     const mapped = mapPlaceType(parsed.data.type, parsed.data.id, parsed.data.code);
     if (!mapped) continue;
-    places.push({ id: mapped.id, name: toPlainText(placeName(parsed.data.name, parsed.data.long_name), CAPTION_CAP), locationType: mapped.locationType });
+    places.push({
+      place: { id: mapped.id, name: toPlainText(placeName(parsed.data.name, parsed.data.long_name), CAPTION_CAP), locationType: mapped.locationType },
+      type: parsed.data.type,
+      code: parsed.data.code ?? null,
+      cityCode: parsed.data.location?.city_code ?? null,
+      countryCode: parsed.data.location?.country_code ?? null,
+    });
   }
   return places;
 }
@@ -289,5 +295,5 @@ export function normalizePlaces(data: PartnerPlacesData, options?: PlaceFilterOp
   const candidates = placeCandidates(data);
   // The partner `properties` list is single hotels, which Night Desk does not offer as a search target.
   if (options) return { places: filterPlaces(candidates, options) };
-  return { places: candidates };
+  return { places: candidates.map((row) => row.place) };
 }
