@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
 import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from "../../components/alert-dialog";
 import { Button } from "../../components/button";
 import { Carousel, CarouselContent, CarouselIndicator, CarouselIndicatorGroup, CarouselItem, CarouselNext, CarouselPrevious, CarouselViewport } from "../../components/carousel";
+import DeedOfStay from "../../components/deed/deed-of-stay";
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxLabel, ComboboxList } from "../../components/combobox";
 import CostumeHeading from "../../components/costume-heading";
 import { DatePicker, DatePickerContent, DatePickerHint, DatePickerInput, DatePickerTrigger } from "../../components/date-picker";
@@ -18,9 +19,11 @@ import SoundToggle from "../../components/sound-toggle";
 import Tally from "../../components/tally";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "../../components/tabs";
 import { toast } from "../../components/toast";
+import { deedEmail } from "../../../shared/email/deed-email";
 import { useSound } from "../../sound/use-sound";
 import type { SoundCue } from "../../sound/sound-state";
 import { useFrightView } from "../../theme/fright";
+import { BOOKED_DEMO, BOOKED_DEMO_URL } from "./booked-demo";
 import SessionStates from "./session-states";
 import "./gallery.css";
 
@@ -28,6 +31,8 @@ const CUES: ReadonlyArray<{ cue: SoundCue; plain: string }> = [
   { cue: "door-knock", plain: "Search complete" },
   { cue: "key-jingle", plain: "Room selected" },
   { cue: "pen-scratch", plain: "Ledger field valid" },
+  { cue: "hand-slap", plain: "Page turn" },
+  { cue: "thumb-press", plain: "Signed" },
 ];
 
 const PLACES = ["Lisbon", "Lima", "Lyon"];
@@ -509,6 +514,25 @@ function RakedSection() {
   );
 }
 
+/** The Deed of stay and its email from the booked demo's invented data: no request, no stay (R07.10.7, R07.10.8). */
+function DeedSection() {
+  const email = useMemo(() => deedEmail({ ...BOOKED_DEMO, bookingUrl: BOOKED_DEMO_URL }), []);
+  return (
+    <Section title="Deed of stay and email">
+      <p data-slot="gallery-note">Invented data, no request. The page and the email say the same things.</p>
+      <div data-slot="gallery-deed" id="deed">
+        <DeedOfStay {...BOOKED_DEMO} headingLevel={3} />
+      </div>
+      <div data-slot="gallery-email">
+        <p data-slot="gallery-caption">The confirmation email: {email.subject}</p>
+        {/* An empty sandbox keeps scripts, forms and the top window out; the srcdoc has no address of its own. It is out of
+            the Tab order: a focused frame draws no ring of the page's, and the preview has nothing to operate. */}
+        <iframe sandbox="" srcDoc={email.html} title="Confirmation email preview" tabIndex={-1} />
+      </div>
+    </Section>
+  );
+}
+
 function FlagReadout() {
   const { presentation, scenery, motion } = useFrightView();
   return (
@@ -539,6 +563,7 @@ export default function Gallery() {
       <PanelStates />
       <HeaderControls />
       <RakedSection />
+      <DeedSection />
       <Section title="Session and error states">
         <SessionStates />
       </Section>

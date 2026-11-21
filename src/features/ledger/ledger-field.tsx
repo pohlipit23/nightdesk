@@ -1,8 +1,11 @@
-import { useRef, useState, type CSSProperties, type FocusEvent, type ReactNode } from "react";
+import { useRef, useState, type FocusEvent, type ReactNode } from "react";
 import type { FieldDef } from "../../../shared/schemas/stay";
+import BloodEcho from "../../components/blood/blood-echo";
+import { BloodBlot, BloodUnderline } from "../../components/blood/blood-marks";
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/field";
 import { Input } from "../../components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/select";
+import { useFrightView } from "../../theme/fright";
 import type { LedgerInput } from "./ledger-form";
 import { ledgerCopy } from "./ledger-copy";
 import "./ledger.css";
@@ -11,7 +14,7 @@ export interface LedgerFieldProps {
   input: LedgerInput;
   value: string;
   error: string | undefined;
-  /** The line holds a value the rules accept: the box is inked and, at Witching Hour, penned. */
+  /** The line holds a value the rules accept: the box is inked and, at Witching Hour, underlined in blood. */
   good: boolean;
   disabled?: boolean;
   /** The autocomplete token, already scoped to its guest where needed. */
@@ -31,36 +34,15 @@ const INPUT_TYPE = { text: "text", email: "email", tel: "tel", date: "text", num
 // option value may be (64), so it can never be mistaken for one.
 const NONE = `nd-not-given:${"_".repeat(64)}`;
 
-/** A short pen stroke under an accepted line (decoration only), as long as the entry. */
-function PenStroke({ length }: { length: number }) {
-  // The mono face makes one character one ch, so the stroke underlines what was written.
-  const style = { "--nd-pen-length": `${Math.min(Math.max(length, 2), 40)}ch` } as CSSProperties;
-  return (
-    <svg data-part="pen" aria-hidden="true" focusable="false" viewBox="0 0 120 6" preserveAspectRatio="none" style={style}>
-      <path d="M2 4.2C18 2.6 31 3.4 46 3.1S78 1.9 93 2.8 111 3.9 118 2.2" />
-    </svg>
-  );
-}
-
-/** A small ink blot before an error (decoration only); the words carry the error. */
-function InkBlot() {
-  return (
-    <svg data-part="blot" aria-hidden="true" focusable="false" viewBox="0 0 16 16">
-      <path d="M8.3 1.6c1.4.2 1.7 1.9 2.9 2.4 1.4.6 3.4-.3 3.6 1.3.2 1.4-1.5 2-1.4 3.4.1 1.5 1.9 2.6 1 3.9-.9 1.2-2.6.3-3.9.9-1.2.6-1.6 2.4-3 2.2-1.4-.2-1.5-2-2.7-2.7-1.2-.7-3.1-.1-3.6-1.4-.5-1.4 1.1-2.3 1.1-3.7 0-1.4-1.6-2.5-.9-3.7.8-1.3 2.6-.4 3.9-1 1.3-.7 1.6-1.8 3-1.6Z" />
-      <circle cx="14.6" cy="2.4" r="0.9" />
-    </svg>
-  );
-}
-
 function lineState(invalid: boolean, good: boolean): "invalid" | "good" | "blank" {
   if (invalid) return "invalid";
   return good ? "good" : "blank";
 }
 
-/** How many characters the entry shows: the option's label for a list, the trimmed text otherwise. */
-function shownLength(field: FieldDef, value: string): number {
-  if (field.type !== "select") return value.trim().length;
-  return field.options?.find((o) => o.value === value)?.label.length ?? value.length;
+/** What the entry shows: the option's label for a list, the trimmed text otherwise. */
+function shownText(field: FieldDef, value: string): string {
+  if (field.type !== "select") return value.trim();
+  return field.options?.find((o) => o.value === value)?.label ?? value;
 }
 
 /** True when focus moved into the list the trigger opened, which does not mean the guest left the line. */
@@ -124,6 +106,8 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
   const { field } = input;
   const invalid = error !== undefined;
   const state = lineState(invalid, good);
+  const { motion } = useFrightView();
+  const entry = shownText(field, value);
   return (
     <Field data-part="line" data-key={input.key} data-type={field.type} data-state={state} invalid={invalid} disabled={disabled} name={input.key}>
       <FieldLabel data-part="label">
@@ -135,6 +119,8 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
           </>
         ) : null}
       </FieldLabel>
+      {/* What was written, written again in blood above the line: decoration, hidden from assistive technology (R07.8.2). */}
+      <BloodEcho value={entry} casing={field.type === "email" ? "none" : "upper"} />
       <span data-part="ink">
         {field.type === "select" ? (
           <ListControl field={field} value={value} {...(autoComplete ? { autoComplete } : {})} onChange={onChange} onCommit={onCommit} />
@@ -150,7 +136,7 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
             onBlur={(e) => onCommit(e.currentTarget.value)}
           />
         )}
-        {state === "good" ? <PenStroke length={shownLength(field, value)} /> : null}
+        {state === "good" ? <BloodUnderline length={entry.length} motion={motion} /> : null}
       </span>
       {field.description ? <FieldDescription data-part="help">{field.description}</FieldDescription> : null}
       {notice ? <FieldDescription data-part="help">{notice}</FieldDescription> : null}
@@ -161,7 +147,7 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
       ) : null}
       {invalid ? (
         <FieldError match data-part="error">
-          <InkBlot />
+          <BloodBlot />
           {error}
         </FieldError>
       ) : null}

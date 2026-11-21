@@ -3,8 +3,8 @@ import type { Page } from "@playwright/test";
 import { FRIGHT_LEVELS } from "../src/theme/tokens";
 import {
   axe,
-  button,
   call,
+  continueButton,
   CONTACT,
   createStay,
   knockForTrials,
@@ -318,7 +318,7 @@ test.describe("Whole flow", () => {
     await takeKey(page, "nd-fixture-offer-busy");
     await signAndContinue(page);
     await expect(page.getByText(/try again in \d+ seconds?/i).first()).toBeVisible();
-    await expect(button(page, "Continue to payment")).toHaveAttribute("aria-disabled", "true");
+    await expect(continueButton(page)).toHaveAttribute("aria-disabled", "true");
   });
 
   // The guest no longer writes a postcode, so a partner refusal naming one cannot be put right on the page: it is a
@@ -406,7 +406,7 @@ test.describe("Whole flow", () => {
     await enter("lead.given", v.first_name);
     await enter("lead.family", v.last_name);
     await enter("lead.email", v.email);
-    await tabTo(button(page, "Continue to payment"));
+    await tabTo(continueButton(page));
     await page.keyboard.press("Enter");
 
     // The payment page: Pay reached and announced, a press does nothing.

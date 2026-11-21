@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import type { FieldDef, StayView, Traveler } from "../../../shared/schemas/stay";
 import { expectedTravelers, leadIndex, offerFitsSearch } from "../../../shared/stay-rules";
 import { ApiErrorState } from "../../app/api-error-state";
+import { usePageTurn } from "../../components/blood/page-turn";
 import { classifyApiError, DEFAULT_RETRY_AFTER_SEC } from "../../app/api-error-kind";
 import { Button } from "../../components/button";
 import { useSecondsUntil } from "../../components/stay/price-actions";
@@ -11,7 +12,9 @@ import { StaySummary } from "../../components/stay/stay-summary";
 import { ApiClientError } from "../../lib/api/client";
 import * as staysApi from "../../lib/api/stays";
 import { hotelUrl } from "../../lib/stay/hotel-url";
+import { routeForState } from "../../lib/stay/route-for-state";
 import { useSound } from "../../sound/use-sound";
+import { useFrightView } from "../../theme/fright";
 import { LeadBlock, type LineState } from "./lead-block";
 import { ledgerCopy } from "./ledger-copy";
 import {
@@ -32,6 +35,7 @@ import {
 } from "./ledger-form";
 import { PartyList } from "./party-list";
 import { createPenGate } from "./pen-gate";
+import { SignButton } from "./sign-button";
 import "./ledger.css";
 
 // The focus request for the block's own message rather than a line.
@@ -50,6 +54,8 @@ export interface LedgerPageProps {
   api?: LedgerApi;
   /** Plays the pen-scratch cue; the sound engine applies mute, level and its own gap. Injected for tests. */
   playPen?: () => void;
+  /** Plays the thumb-press cue when the guest signs; injected for tests. */
+  playThumb?: () => void;
 }
 
 type FieldsLoad = { status: "loading" } | { status: "ready"; fields: FieldDef[] } | { status: "failed"; error: unknown };
@@ -81,7 +87,7 @@ function isStale(err: unknown): boolean {
  * block (also the booking contact), the party as searched, and Continue to payment; the stay summary beside it.
  * Fields come from the API (R06.3.2); the block shows only the lead guest's title, names and email.
  */
-export function LedgerPage({ view, gate, api = staysApi, playPen }: LedgerPageProps) {
+export function LedgerPage({ view, gate, api = staysApi, playPen, playThumb }: LedgerPageProps) {
   const sound = useSound();
   const play = playPen ?? (() => sound.play("pen-scratch"));
   const plate = useRef<HTMLHeadingElement>(null);
@@ -133,7 +139,11 @@ export function LedgerPage({ view, gate, api = staysApi, playPen }: LedgerPagePr
           <span data-slot="costume-plain">{ledgerCopy.plate.plain}</span>
         </h1>
         <div data-part="sheet">
-          <SheetBody load={load} view={view} gate={gate} api={api} playPen={play} onRetry={retryFields} />
+          {/* The sheet is the terms of residence (R07.8.1); the plain meaning stays beside the name. */}
+          <h2 data-part="sheet-title" data-slot="costume-heading">
+            <span data-slot="costume-name">{ledgerCopy.sheet.costume}</span> <span data-slot="costume-plain">{ledgerCopy.sheet.plain}</span>
+          </h2>
+          <SheetBody load={load} view={view} gate={gate} api={api} playPen={play} {...(playThumb ? { playThumb } : {})} onRetry={retryFields} />
         </div>
       </div>
       <StaySummary view={view} now={gate.now} />
@@ -187,7 +197,7 @@ export function guestGroups(view: Pick<StayView, "search" | "offer">, envelopes:
       if (t.room !== idx) return [];
       if (t.type === "adult") {
         adults += 1;
-        return [{ index, heading: index === lead ? ledgerCopy.leadGuest : ledgerCopy.adult(adults) }];
+        return [{ index, heading: index === lead ? ledgerCopy.leadGuest : ledgerCopy.adult(adults), lead: index === lead }];
       }
       children += 1;
       return [{ index, heading: ledgerCopy.child(children, t.age ?? 0) }];
@@ -202,9 +212,12 @@ interface SheetProps {
   api: LedgerApi;
   fields: FieldDef[];
   playPen: () => void;
+  playThumb?: () => void;
 }
 
-function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
+function LedgerSheet({ view, gate, api, fields, playPen, playThumb }: SheetProps) {
+  const { presentation, motion } = useFrightView();
+  const { turn } = usePageTurn();
   const [envelopes] = useState<Traveler[]>(() => expectedTravelers(view.search, view.offer.rooms));
   const [groups] = useState(() => guestGroups(view, envelopes));
   const [initial] = useState<LedgerForm>(() => createLedgerForm(fields, envelopes, view));
@@ -356,7 +369,10 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
         if (isDirty(formRef.current, "contact") && !(await saveSection("contact"))) return setSaid("");
         if (!alive.current) return;
         try {
-          gate.apply(await api.prebook(view.stayId));
+          const next = await api.prebook(view.stayId);
+          // On to payment under hands on the glass (R07.7.1); a stay that stays here (a changed price) has no cover.
+          if (routeForState(next.state) === "payment") turn(() => gate.apply(next));
+          else gate.apply(next);
         } catch (err) {
           setSaid("");
           await fail(err, null, ledgerCopy.quietPrice);
@@ -402,17 +418,29 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
         <PartyList rooms={groups} />
       </section>
       <div data-part="actions">
-        <Button
-          variant="primary"
-          data-part="continue"
-          disabled={held}
-          focusableWhenDisabled
-          aria-describedby={describedBy}
-          pendingAnnouncement={ledgerCopy.pending}
-          onClick={perform}
-        >
-          {ledgerCopy.continue}
-        </Button>
+        {presentation === "full" ? (
+          // At Witching Hour the step is a thumb held to sign; at reduced motion one press signs (R07.8.4, R07.8.8).
+          <SignButton
+            onSign={perform}
+            pending={running}
+            held={held}
+            heldNoteId={describedBy}
+            hold={motion === "full"}
+            {...(playThumb ? { playThumb } : {})}
+          />
+        ) : (
+          <Button
+            variant="primary"
+            data-part="continue"
+            disabled={held}
+            focusableWhenDisabled
+            aria-describedby={describedBy}
+            pendingAnnouncement={ledgerCopy.pending}
+            onClick={perform}
+          >
+            {ledgerCopy.continue}
+          </Button>
+        )}
       </div>
       <p role="status" data-part="said">
         {said}

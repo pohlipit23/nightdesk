@@ -1,0 +1,105 @@
+import { act, render } from "@testing-library/react";
+import * as fc from "fast-check";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FrightView } from "../../theme/fright";
+import BloodEcho, { echoLetters } from "./blood-echo";
+import { dripSources, MAX_DRIPS, MAX_ECHO_LETTERS } from "./drip-sources";
+
+const FULL: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
+const REDUCED: FrightView = { presentation: "full", scenery: "changing", motion: "reduced" };
+const PLAIN: FrightView = { presentation: "plain", scenery: "none", motion: "reduced" };
+const state = { view: FULL };
+vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
+
+beforeEach(() => {
+  state.view = FULL;
+  vi.stubGlobal("requestAnimationFrame", vi.fn(() => 1));
+  vi.stubGlobal("cancelAnimationFrame", vi.fn());
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("BloodEcho (R07.8.2)", () => {
+  it("writes what was typed, letter by letter, aria-hidden, as one decoration", () => {
+    const { container } = render(<BloodEcho value="Anna" />);
+    const echo = container.querySelector('[data-slot="blood-echo"]') as HTMLElement;
+    expect(echo).toHaveAttribute("aria-hidden", "true");
+    expect(echo.textContent).toBe("Anna");
+    expect([...echo.querySelectorAll("[data-ch]")].map((el) => el.textContent)).toEqual(["A", "n", "n", "a"]);
+    expect(echo).toHaveAttribute("data-casing", "upper");
+  });
+
+  it("holds a canvas of drips at full motion, wet until they have settled", () => {
+    const { container } = render(<BloodEcho value="Anna" />);
+    expect(container.querySelector("canvas")).not.toBeNull();
+    expect(container.querySelector('[data-slot="blood-echo"]')).not.toHaveAttribute("data-dry");
+  });
+
+  it("reserves its room when empty and draws no canvas for nothing", () => {
+    const { container } = render(<BloodEcho value="  " />);
+    const echo = container.querySelector('[data-slot="blood-echo"]') as HTMLElement;
+    expect(echo).toHaveAttribute("data-empty");
+    expect(container.querySelector("canvas")).toBeNull();
+  });
+
+  it("is dried and still at reduced motion: no canvas, no loop", () => {
+    state.view = REDUCED;
+    const { container } = render(<BloodEcho value="Anna" />);
+    expect(container.querySelector('[data-slot="blood-echo"]')).toHaveAttribute("data-dry");
+    expect(container.querySelector("canvas")).toBeNull();
+    expect(requestAnimationFrame).not.toHaveBeenCalled();
+  });
+
+  it("is absent at Lights On for a line, and plain text for a signature", () => {
+    state.view = PLAIN;
+    const line = render(<BloodEcho value="Anna" />);
+    expect(line.container.firstChild).toBeNull();
+    line.unmount();
+    const signed = render(<BloodEcho value="Ada Thornfield" variant="signature" />);
+    const echo = signed.container.querySelector('[data-slot="blood-echo"]') as HTMLElement;
+    expect(echo).toHaveAttribute("data-presentation", "plain");
+    expect(echo.textContent).toBe("Ada Thornfield");
+    expect(signed.container.querySelector("canvas")).toBeNull();
+  });
+
+  it("cuts a long entry where it draws it, never altering the value", () => {
+    const long = "x".repeat(80);
+    const { container } = render(<BloodEcho value={long} />);
+    expect(container.querySelector('[data-slot="blood-echo"]')?.textContent).toHaveLength(MAX_ECHO_LETTERS);
+    expect(echoLetters(long)).toHaveLength(MAX_ECHO_LETTERS);
+  });
+
+  it("follows the text as it changes", () => {
+    const { container, rerender } = render(<BloodEcho value="An" />);
+    act(() => rerender(<BloodEcho value="Anna" />));
+    expect(container.querySelector('[data-slot="blood-echo"]')?.textContent).toBe("Anna");
+  });
+});
+
+describe("dripSources (R07.8.2)", () => {
+  const letters = (text: string) => [...text].map((char, i) => ({ char, x: i * 10, y: 20 }));
+
+  it("is deterministic and starts drips from letters, not spaces", () => {
+    const a = dripSources(letters("Ada Thornfield"));
+    expect(a).toEqual(dripSources(letters("Ada Thornfield")));
+    for (const s of a) expect(s.key).not.toMatch(/^\d+: $/);
+  });
+
+  // Feature: ui-redesign, Property: a line drips from some letters and from at most a handful
+  it("never drips from more than MAX_DRIPS letters, each once, with a stable key", () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 60 }), fc.integer({ min: 1, max: 6 }), (text, every) => {
+        const out = dripSources(letters(text), every);
+        expect(out.length).toBeLessThanOrEqual(MAX_DRIPS);
+        for (const s of out) {
+          expect(s.drops).toBe(1);
+          expect(s.key).toMatch(/^\d+:/);
+        }
+        expect(new Set(out.map((s) => s.key)).size).toBe(out.length);
+      }),
+      { numRuns: 100 },
+    );
+  });
+});

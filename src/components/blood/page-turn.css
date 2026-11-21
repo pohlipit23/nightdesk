@@ -1,0 +1,100 @@
+/* Hands on the glass (R07.7): a whole-screen layer over the page while the route changes. It never takes a press or
+   focus, shows nothing at Lights On or reduced motion (the stage is not rendered there), and never goes to white.
+   Movement is transform and opacity; durations are tokens; the timeline is set in script by data-phase. */
+
+[data-slot="page-turn"] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--nd-z-toast);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+[data-slot="page-turn"][data-phase="fade"] {
+  animation: nd-turn-fade var(--nd-dur-2) var(--nd-ease-out) both;
+}
+
+[data-slot="page-turn"] [data-part="veil"] {
+  position: absolute;
+  inset: 0;
+  background: var(--nd-scrim);
+  animation: nd-turn-veil var(--nd-dur-2) var(--nd-ease-out) both;
+}
+
+/* The canvas of drips fills the layer; it sits over the veil and under the hands. */
+[data-slot="page-turn"] [data-slot="blood-canvas"] {
+  z-index: auto;
+}
+
+[data-slot="page-turn"] [data-part="hand"] {
+  position: absolute;
+  inset-inline-start: var(--x);
+  inset-block-start: var(--y);
+  inline-size: calc(var(--nd-space-8) * var(--size));
+  block-size: calc(var(--nd-space-8) * var(--size) * 190 / 70);
+  transform: translate(-50%, -50%) rotate(var(--r)) scaleX(var(--flip));
+  pointer-events: none;
+}
+
+[data-slot="page-turn"] [data-part="hand"] svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  animation: nd-turn-print var(--nd-dur-1) var(--nd-ease-out) both;
+}
+
+/* The print is wet at the edge and dry inside; the dragged fingers under it are the dry colour. */
+[data-slot="page-turn"] [data-part="print"] {
+  fill: var(--nd-blood);
+  stroke: var(--nd-blood-wet);
+  stroke-width: 1;
+}
+
+[data-slot="page-turn"] [data-part="smear"] {
+  fill: var(--nd-blood-dry);
+  opacity: 0.9;
+}
+
+/* The wipe: a sheet of dried blood with a torn leading edge crosses from the left and covers the screen. */
+[data-slot="page-turn"] > [data-part="wipe"] {
+  position: absolute;
+  inset: 0;
+  background: var(--nd-blood-dry);
+  clip-path: polygon(0 0, 96% 0, 100% 8%, 94% 17%, 99% 29%, 95% 41%, 100% 54%, 93% 66%, 98% 78%, 95% 90%, 100% 100%, 0 100%);
+  transform: translateX(-105%);
+  transition: transform var(--nd-dur-3) var(--nd-ease-out);
+}
+
+[data-slot="page-turn"]:is([data-phase="smear"], [data-phase="fade"]) > [data-part="wipe"] {
+  transform: translateX(0);
+}
+
+@keyframes nd-turn-veil {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes nd-turn-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* A print lands with a small settle: a little larger and clear, then its size. The movement scales by travel. */
+@keyframes nd-turn-print {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 + 0.3 * var(--nd-motion-travel)));
+  }
+  to {
+    opacity: 1;
+    transform: scale(calc(1 + 0 * var(--nd-motion-travel)));
+  }
+}

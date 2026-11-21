@@ -1,5 +1,6 @@
 import { Suspense, useLayoutEffect, useRef } from "react";
 import { Outlet } from "react-router";
+import { PageTurnLayer } from "../components/blood/page-turn";
 import BrandLamp from "../components/brand-lamp";
 import SoundToggle from "../components/sound-toggle";
 import { ToastOutlet } from "../components/toast";
@@ -57,6 +58,7 @@ export default function Shell() {
         </ErrorBoundary>
       </main>
       <ToastOutlet />
+      <PageTurnLayer />
     </>
   );
 }

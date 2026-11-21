@@ -11,6 +11,9 @@ const BLOOD_WET_EXEMPT = new Set([
   "src/components/tally.tsx",
   "src/components/raked-text.css",
 ]);
+// UI redesign (amended 2026-11-21): blood drawn as a mark (a running line, a print, a drip) may also use it, but only
+// in the blood engine's folder and the ledger, payment and confirmation features. Never body text, money or terms.
+const BLOOD_WET_EXEMPT_DIRS = ["src/components/blood/", "src/features/ledger/", "src/features/payment/", "src/features/confirmation/"];
 
 const NAMED_COLOURS = [
   "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige", "bisque", "black", "blanchedalmond", "blue",
@@ -61,7 +64,7 @@ export function scopeOf(path) {
     colours: inSrc && !p.startsWith("src/theme/"),
     sdkImport: inSrc && named && !p.startsWith("src/components/"),
     retired: inSrc && named && !RETIRED_EXEMPT.has(p),
-    bloodWet: inSrc && named && !BLOOD_WET_EXEMPT.has(p),
+    bloodWet: inSrc && named && !BLOOD_WET_EXEMPT.has(p) && !BLOOD_WET_EXEMPT_DIRS.some((dir) => p.startsWith(dir)),
   };
 }
 
@@ -112,7 +115,7 @@ export function checkLine(line, ctx) {
   if (scope.sdkImport && SDK_IMPORT.test(line)) messages.push("UI SDK imports belong in src/components/. Use a themed wrapper.");
   if (scope.retired && RETIRED.test(line)) messages.push("--nd-neon is retired and not defined. Do not use it.");
   if (scope.bloodWet && BLOOD_WET.test(line)) {
-    messages.push("--nd-blood-wet is for raked marks only. Use RakedText or Tally.");
+    messages.push("--nd-blood-wet is for raked marks and blood marks only (RakedText, Tally, src/components/blood/, the ledger, payment and confirmation features).");
   }
   return messages.map((message) => ({ line: ctx.lineNo, message }));
 }

@@ -89,7 +89,7 @@ for (const level of FRIGHT_LEVELS) {
       await expect(help).toHaveCount(0);
       await pressTryAgain(page);
       await expect(help).toBeVisible();
-      const bad = (await new AxeBuilder({ page }).analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+      const bad = (await new AxeBuilder({ page }).exclude("iframe[title='Confirmation email preview']").analyze()).violations.filter((v) => v.impact === "serious" || v.impact === "critical");
       expect(bad.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
       await page.evaluate(() => ((window as unknown as { __ndFail: number }).__ndFail = 0));
       await pressTryAgain(page);

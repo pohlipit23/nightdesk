@@ -1,0 +1,59 @@
+/* The hold-to-sign control (R07.8.4): Continue to payment as a thumbprint held until the fill reaches the end.
+   The fill is a transform (scaleX), never a width; the hold's length is set in script from SIGN_HOLD_MS. Wet blood
+   is allowed here (--nd-blood-wet, ledger feature). Typeset at every level. */
+
+[data-slot="ledger"] [data-slot="button"][data-sign] {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--nd-space-2);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* A thumb held to the glass must not scroll the page, select text or open the long-press menu. */
+[data-slot="ledger"] [data-slot="button"][data-sign][data-hold] {
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+[data-slot="ledger"] [data-part="sign-fill"] {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* Wet blood darkened toward the ground so the bone label keeps 4.5:1 over the fill. */
+  background: color-mix(in srgb, var(--nd-blood-wet) 70%, var(--nd-ground));
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform var(--nd-dur-2) var(--nd-ease-out);
+}
+
+/* While held it fills evenly over SIGN_HOLD_MS (the duration is set inline); released early it drains back. */
+[data-slot="ledger"] [data-slot="button"][data-holding] [data-part="sign-fill"] {
+  transform: scaleX(1);
+  transition-timing-function: linear;
+}
+
+[data-slot="ledger"] [data-part="sign-thumb"] {
+  flex: none;
+  inline-size: 1.4em;
+  block-size: 1.4em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+[data-slot="ledger"] [data-part="sign-label"] {
+  position: relative;
+}
+
+/* The hint under the control says how to sign, in plain type. */
+[data-slot="ledger"] [data-part="sign-hint"] {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+}
