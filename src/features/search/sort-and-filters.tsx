@@ -11,7 +11,7 @@ import { doorCopy, SORT_OPTIONS, starsOptionLabel } from "./copy";
 import { CostumeLabel } from "./costume-label";
 import { clearFilters, hasFilters } from "./form-draft";
 import type { FilterFields, FormDraft } from "./form-draft";
-import { useBoard } from "./use-board";
+import { useBoardStatus } from "./use-board";
 
 export interface SortAndFiltersProps {
   draft: FormDraft;
@@ -31,7 +31,7 @@ function starsParts(stars: number): [string, string] {
 
 export function SortAndFilters({ draft, onDraft, onApply, applied = false }: SortAndFiltersProps) {
   const sortCell = useRef<HTMLDivElement>(null);
-  const board = useBoard();
+  const { board, pending } = useBoardStatus();
 
   return (
     <>
@@ -97,7 +97,13 @@ export function SortAndFilters({ draft, onDraft, onApply, applied = false }: Sor
             ))}
           </SelectContent>
         </Select>
-        {board && <board.CornerWords words={SORT_OPTIONS.find((o) => o.value === draft.sort)?.label.toLowerCase() ?? ""} />}
+        {/* The corner words' line is held from the first Witching Hour paint (search-door.css), so the row does not
+            change height when the chunk arrives. */}
+        {(board || pending) && (
+          <div data-part="corner-room">
+            {board && <board.CornerWords words={SORT_OPTIONS.find((o) => o.value === draft.sort)?.label.toLowerCase() ?? ""} />}
+          </div>
+        )}
       </div>
 
       {(hasFilters(draft) || applied) && (

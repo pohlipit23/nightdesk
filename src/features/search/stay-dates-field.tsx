@@ -46,12 +46,20 @@ export interface StayDatesFieldProps {
  * arrive while the popup is open, and swapping the calendar then would unmount the day the guest has focus on. So
  * the variant is fixed for as long as the popup stays open: it follows the costume while closed, and a popup that
  * opened plain stays plain until it closes (the moons are there the next time it opens).
+ *
+ * Only an addition is held back. When the costume goes away while the popup is open (the theme turned to Lights On),
+ * the moons must not stay: the same calendar parts keep rendering, so the focused day is not unmounted, but drawn
+ * plain (`plain`), and the next open is the SDK's own calendar.
  */
 function StayCalendar({ open, board, months, range }: { open: boolean; board: Board | null; months: number; range: [string, string] | null }) {
   const [shown, setShown] = useState(board);
   if (!open && shown !== board) setShown(board);
   const costume = open ? shown : board;
-  return <DatePickerContent anchor={PICKER_ANCHOR}>{costume ? <costume.MoonCalendar months={months} range={range} /> : undefined}</DatePickerContent>;
+  return (
+    <DatePickerContent anchor={PICKER_ANCHOR}>
+      {costume ? <costume.MoonCalendar months={months} range={range} plain={board === null} /> : undefined}
+    </DatePickerContent>
+  );
 }
 
 /** Reports the picker's own `invalid` state upward after render. */

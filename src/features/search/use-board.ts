@@ -69,14 +69,17 @@ function useLoad(): { full: boolean; load: Load } {
   return { full, load: useSyncExternalStore(subscribe, snapshot, server) };
 }
 
-/** The costume once it has loaded, else null: always null at Lights On. */
-export function useBoard(): Board | null {
+/**
+ * The costume once it has loaded (null until then, and always null at Lights On), and whether it may still arrive
+ * (Witching Hour, not loaded, not failed: a field reserves its room). One hook, so a field that needs both subscribes
+ * and schedules its idle load once.
+ */
+export function useBoardStatus(): { board: Board | null; pending: boolean } {
   const { full, load } = useLoad();
-  return full ? load.board : null;
+  return { board: full ? load.board : null, pending: full && load.board === null && !load.failed };
 }
 
-/** True while the costume may still arrive (Witching Hour, not loaded, not failed): a field reserves its room. */
-export function useBoardPending(): boolean {
-  const { full, load } = useLoad();
-  return full && load.board === null && !load.failed;
+/** The costume once it has loaded, else null: always null at Lights On. */
+export function useBoard(): Board | null {
+  return useBoardStatus().board;
 }

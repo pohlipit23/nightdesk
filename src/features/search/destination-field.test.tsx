@@ -23,8 +23,11 @@ vi.mock("./use-board", async () => {
     return () => costume.listeners.delete(listener);
   };
   return {
-    useBoard: () => useSyncExternalStore(subscribe, () => costume.board),
-    useBoardPending: () => useSyncExternalStore(subscribe, () => costume.pending && costume.board === null),
+    useBoardStatus: () => {
+      const board = useSyncExternalStore(subscribe, () => costume.board);
+      const pending = useSyncExternalStore(subscribe, () => costume.pending && costume.board === null);
+      return { board, pending };
+    },
   };
 });
 

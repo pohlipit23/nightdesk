@@ -218,4 +218,52 @@ describe("TalkingBoard", () => {
     for (let i = 0; i < 4; i++) advance(LETTER_STEP_MS);
     expect(lit()).toBe("D");
   });
+
+  it("draws the planchette's teardrop to PLANCHETTE_REACH, so the clearance above is about what is rendered", () => {
+    board();
+    const body = root().querySelector('[data-part="planchette-shape"] path') as SVGPathElement;
+    // The first subpath is the teardrop: every coordinate pair in it (curve controls included) stays within the reach.
+    const teardrop = (body.getAttribute("d") ?? "").split("Z")[0] ?? "";
+    const numbers = teardrop.replace(/[A-Za-z]/g, " ").trim().split(/\s+/).map(Number);
+    const ys = numbers.filter((_, i) => i % 2 === 1);
+    expect(Math.min(...ys)).toBe(-PLANCHETTE_REACH.up);
+    expect(Math.max(...ys)).toBe(PLANCHETTE_REACH.down);
+  });
+
+  it("keeps a replaced word to the step interval: B is replaced by A before the step has passed, A waits the rest of it", () => {
+    const { again } = board();
+    again({ text: "Bx" });
+    advance(0);
+    expect(lit()).toBe("B");
+    advance(60);
+    // The word now starts with another letter: nothing is shared, but the planchette moved 60 ms ago.
+    again({ text: "Ax" });
+    expect(lit()).toBeNull();
+    advance(0);
+    expect(lit()).toBeNull();
+    advance(LETTER_STEP_MS - 60 - 1);
+    expect(lit()).toBeNull();
+    advance(1);
+    expect(lit()).toBe("A");
+  });
+
+  it("does not stall when the text changes in the same render as a step: Bri becomes Bath as the step fires", () => {
+    const { again } = board();
+    again({ text: "Bri" });
+    advance(0);
+    expect(lit()).toBe("B");
+    // The step to R fires with the old path and the new text renders together, so the planchette trims back to B
+    // with `reached` unchanged: a fresh step must still be armed.
+    act(() => {
+      again({ text: "Bath" });
+      vi.advanceTimersByTime(LETTER_STEP_MS);
+    });
+    expect(lit()).toBe("B");
+    advance(LETTER_STEP_MS);
+    expect(lit()).toBe("A");
+    advance(LETTER_STEP_MS);
+    expect(lit()).toBe("T");
+    advance(LETTER_STEP_MS);
+    expect(lit()).toBe("H");
+  });
 });

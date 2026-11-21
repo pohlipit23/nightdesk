@@ -12,7 +12,7 @@ import { CostumeLabel } from "./costume-label";
 import { guestCount, partySummary, setAdults, setAge, setChildren, setRoomCount } from "./form-draft";
 import type { FormDraft } from "./form-draft";
 import { SearchEcho } from "./search-echo";
-import { useBoard } from "./use-board";
+import { useBoardStatus } from "./use-board";
 
 const copy = doorCopy.guests;
 // The mock draws these at about 40 px inside a 68 px value well; --nd-mark-2 would overflow the well.
@@ -105,7 +105,7 @@ function GuestsCell({ draft }: Pick<GuestsFieldProps, "draft">) {
 
 /** The room inputs: Rooms, then per room Adults, Children and one Age per child (R04.3.1, R04.3.2). */
 function RoomInputs({ draft, onDraft }: GuestsFieldProps) {
-  const board = useBoard();
+  const { board, pending } = useBoardStatus();
   return (
     <FieldSet data-part="rooms" aria-describedby="party-summary">
       <FieldLegend className="sr-only">{copy.legend}</FieldLegend>
@@ -119,10 +119,11 @@ function RoomInputs({ draft, onDraft }: GuestsFieldProps) {
       {draft.rooms.map((room, r) => (
         <FieldSet key={r} data-part="room">
           <FieldLegend>{roomLegend(r + 1)}</FieldLegend>
-          {/* The room's candelabra (decoration): a tall candle per adult, a taper per child. */}
-          {board && (
+          {/* The room's candelabra (decoration): a tall candle per adult, a taper per child. Its row is held from the
+              first Witching Hour paint (search-door.css), so the inputs below do not move when the chunk arrives. */}
+          {(board || pending) && (
             <div data-part="candles">
-              <board.Candelabra room={r + 1} adults={room.adults ?? 0} children={room.children ?? 0} />
+              {board && <board.Candelabra room={r + 1} adults={room.adults ?? 0} children={room.children ?? 0} />}
             </div>
           )}
           <CountInput

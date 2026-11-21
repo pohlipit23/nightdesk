@@ -56,6 +56,20 @@ describe("the moon calendar's layout", () => {
     expect(selected).toMatch(/color:\s*HighlightText;/);
     expect(forced).toMatch(/:is\(\[data-range-start\], \[data-range-end\]\)[^{]*\{[^}]*border:/);
   });
+
+  it("does not keep the bone number of a dark, waxing or waning moon in forced-colours mode, where the day sets the colour", () => {
+    const forced = board.slice(board.indexOf("@media (forced-colors: active)"));
+    const phases = '[data-part="moon-day"]:has([data-phase="dark"], [data-phase="waxing"], [data-phase="waning"]) [data-part="moon-number"]';
+    const base = rule(board, `[data-slot="calendar-day"] ${phases}`);
+    expect(base).toMatch(/color:\s*var\(--nd-bone\)/);
+    const override = rule(forced, `[data-slot="search-door"] [data-slot="calendar-day"] ${phases}`);
+    expect(override).toMatch(/color:\s*inherit;/);
+    // It comes after the base rule and is at least as specific (one more attribute selector on the day), so it wins.
+    expect(board.indexOf(phases, board.indexOf("@media (forced-colors: active)"))).toBeGreaterThan(board.indexOf(`[data-slot="calendar-day"] ${phases} {`));
+    // The day it inherits from is a system colour in every state (selected, unavailable, or neither).
+    expect(forced).toMatch(/\[data-selected\]:has\(> \[data-part="moon-day"\]\) \{[^}]*color:\s*HighlightText/);
+    expect(forced).toMatch(/\[data-slot="calendar-day"\]:has\(> \[data-part="moon-day"\]\) \{[^}]*color:\s*ButtonText/);
+  });
 });
 
 describe("the board's room", () => {
@@ -68,5 +82,18 @@ describe("the board's room", () => {
     expect(room).toMatch(/row-gap:\s*var\(--nd-space-1\)/);
     expect(rule(door, '[data-slot="search-door"] [data-part="board-room"]::after')).toMatch(/min-block-size:\s*calc\(var\(--nd-text-1\) \* var\(--nd-leading-snug\)\)/);
     expect(rule(board, '[data-slot="talking-board"] [data-part="matches"]')).toMatch(/min-block-size:\s*calc\(var\(--nd-text-1\) \* var\(--nd-leading-snug\)\)/);
+  });
+
+  it("holds the candelabra row and the corner words line in the door's own stylesheet, at the size the costume draws them", () => {
+    const row = rule(door, '[data-slot="search-door"] [data-part="room"] > [data-part="candles"]');
+    const candelabra = rule(board, '[data-slot="candelabra"]');
+    const height = /block-size:\s*(calc\([^;]+\));/.exec(candelabra)?.[1];
+    expect(height).toBe("calc(var(--nd-space-7) + var(--nd-space-4))");
+    expect(row).toContain(`min-block-size: ${height}`);
+    expect(row).toMatch(/grid-column:\s*1 \/ -1;/);
+    const line = rule(door, '[data-slot="search-door"] [data-part="corner-room"]');
+    expect(line).toMatch(/min-block-size:\s*calc\(var\(--nd-text-1\) \* var\(--nd-leading-snug\)\)/);
+    // The corner words fill one such line: their own size is the same token pair.
+    expect(rule(board, '[data-slot="search-door"] [data-slot="corner-words"]')).toMatch(/font-size:\s*var\(--nd-text-1\);[^}]*line-height:\s*var\(--nd-leading-snug\)/);
   });
 });

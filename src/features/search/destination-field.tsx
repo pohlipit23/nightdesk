@@ -24,7 +24,7 @@ import { CostumeLabel } from "./costume-label";
 import type { FormDraft } from "./form-draft";
 import { SearchEcho } from "./search-echo";
 import { BOARD_VIEW } from "./board/board-path";
-import { useBoard, useBoardPending } from "./use-board";
+import { useBoardStatus } from "./use-board";
 import { canLookUp, usePlaces } from "./use-places";
 import type { PlacesDeps, PlacesStatus } from "./use-places";
 import { useWide } from "./use-wide";
@@ -50,8 +50,7 @@ const STATUS_TEXT: Readonly<Record<PlacesStatus, string>> = { idle: "", loading:
 
 export function DestinationField({ text, location, onChange, placesDeps }: DestinationFieldProps) {
   const { presentation, motion } = useFrightView();
-  const board = useBoard();
-  const boardComing = useBoardPending();
+  const { board, pending: boardComing } = useBoardStatus();
   const wide = useWide();
   // The text the lookup runs on: only what the guest typed, never the label written in by a selection.
   const [lookup, setLookup] = useState(location ? "" : text);

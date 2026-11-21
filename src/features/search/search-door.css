@@ -171,6 +171,22 @@
   grid-area: 1 / 1 / 3 / 2;
 }
 
+/* The same holds for the rest of the costume that adds a line to the form: the candelabra row of each room and the
+   corner words under Sort by. Their rows are held here, in the door's own stylesheet, from the first Witching Hour
+   paint at the size the costume will be (board.css), so nothing under them moves when the chunk lands, and a door that
+   is centred on a tall screen does not shift as its height would otherwise change. */
+[data-slot="search-door"] [data-part="room"] > [data-part="candles"] {
+  grid-column: 1 / -1;
+  min-block-size: calc(var(--nd-space-7) + var(--nd-space-4));
+  min-inline-size: 0;
+}
+
+[data-slot="search-door"] [data-part="corner-room"] {
+  display: grid;
+  min-block-size: calc(var(--nd-text-1) * var(--nd-leading-snug));
+  min-inline-size: 0;
+}
+
 [data-slot="search-door"] [data-part="word"] {
   display: flex;
   align-items: center;

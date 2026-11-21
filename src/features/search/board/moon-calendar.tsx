@@ -25,9 +25,14 @@ export interface MoonCalendarProps {
   months: number;
   /** The draft range, for the nights count; null until a stay is chosen. */
   range: [string, string] | null;
+  /**
+   * Draws the days as the SDK's plain numbers, with no moons and no nights line, on the same parts: the costume is
+   * gone (Lights On) while the calendar is open, and the day the guest has focus on must stay mounted.
+   */
+  plain?: boolean;
 }
 
-export function MoonCalendar({ months, range }: MoonCalendarProps) {
+export function MoonCalendar({ months, range, plain = false }: MoonCalendarProps) {
   const nights = range ? nightsBetween(range[0], range[1]) : Number.NaN;
   return (
     <>
@@ -42,18 +47,20 @@ export function MoonCalendar({ months, range }: MoonCalendarProps) {
           <CalendarWeeks>
             {(cell) => (
               <CalendarDay value={cell.date}>
-                {(day) => (
-                  <span data-part="moon-day">
-                    <Moon phase={phaseOf(day)} />
-                    <span data-part="moon-number">{day.label}</span>
-                  </span>
-                )}
+                {plain
+                  ? undefined
+                  : (day) => (
+                      <span data-part="moon-day">
+                        <Moon phase={phaseOf(day)} />
+                        <span data-part="moon-number">{day.label}</span>
+                      </span>
+                    )}
               </CalendarDay>
             )}
           </CalendarWeeks>
         </CalendarGrid>
       ))}
-      {Number.isFinite(nights) && nights > 0 && <p data-part="moon-nights">{boardCopy.stay(nights)}</p>}
+      {!plain && Number.isFinite(nights) && nights > 0 && <p data-part="moon-nights">{boardCopy.stay(nights)}</p>}
     </>
   );
 }

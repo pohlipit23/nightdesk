@@ -288,4 +288,10 @@
   [data-slot="search-door"] [data-slot="calendar-day"]:is([data-range-start], [data-range-end]):has(> [data-part="moon-day"]) {
     border: var(--nd-focus-width) solid ButtonText;
   }
+
+  /* Hiding the moon does not stop the phase `:has` rule above matching, and `forced-color-adjust: none` on a selected
+     day keeps the browser from correcting a bone number: the number takes the day's own system colour instead. */
+  [data-slot="search-door"] [data-slot="calendar-day"] [data-part="moon-day"]:has([data-phase="dark"], [data-phase="waxing"], [data-phase="waning"]) [data-part="moon-number"] {
+    color: inherit;
+  }
 }

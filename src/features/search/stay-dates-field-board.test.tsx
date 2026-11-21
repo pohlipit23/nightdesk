@@ -24,7 +24,6 @@ vi.mock("./use-board", async () => {
         },
         () => costume.board,
       ),
-    useBoardPending: () => false,
   };
 });
 
@@ -41,6 +40,13 @@ function Harness() {
 async function arrive() {
   const loaded = await import("./board");
   costume.board = loaded;
+  act(() => {
+    for (const listener of [...costume.listeners]) listener();
+  });
+}
+
+async function leave() {
+  costume.board = null;
   act(() => {
     for (const listener of [...costume.listeners]) listener();
   });
@@ -87,5 +93,42 @@ describe("StayDatesField when the costume arrives with the calendar open", () =>
     const again = screen.getByRole("dialog", { name: "Choose dates" });
     await waitFor(() => expect(moons(again)).toBeGreaterThan(27));
     expect(within(again).getByRole("gridcell", { name: "Monday, 23 November 2026" })).toBeInTheDocument();
+  });
+
+  it("drops the moons when the costume goes while the popup is open, on the same focused day, and opens plain next time", async () => {
+    costume.board = await import("./board");
+    const user = userEvent.setup();
+    render(<Harness />);
+    await user.click(screen.getByRole("textbox", { name: doorCopy.stayDates.checkIn }));
+    await waitFor(() => expect(isOpen()).toBe(true));
+    const dialog = screen.getByRole("dialog", { name: "Choose dates" });
+    await waitFor(() => expect(moons(dialog)).toBeGreaterThan(27));
+
+    await user.keyboard("{Alt>}{ArrowDown}{/Alt}");
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    await user.keyboard("{ArrowRight}{ArrowRight}{Enter}");
+    const focused = document.activeElement as HTMLElement;
+    expect(focused).toHaveAttribute("data-value", "2026-11-23");
+
+    // Lights On arrives with the popup open: no moon stays, and the guest is still on the very same day button.
+    await leave();
+    expect(moons(dialog)).toBe(0);
+    expect(dialog.querySelector('[data-part="moon-nights"]')).toBeNull();
+    expect(document.activeElement).toBe(focused);
+    expect(focused.isConnected).toBe(true);
+    expect(focused).toHaveTextContent("23");
+    expect(isOpen()).toBe(true);
+
+    // The range goes on from where it was started.
+    await user.keyboard("{ArrowRight}{ArrowRight}{Enter}");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: doorCopy.stayDates.checkOut })).toHaveValue("25/11/2026"));
+    await waitFor(() => expect(isOpen()).toBe(false));
+
+    // Closed and plain: the SDK's own calendar, with none of the costume's parts.
+    await user.click(screen.getByRole("textbox", { name: doorCopy.stayDates.checkIn }));
+    await waitFor(() => expect(isOpen()).toBe(true));
+    const again = screen.getByRole("dialog", { name: "Choose dates" });
+    expect(again.querySelector('[data-part="moon-head"]')).toBeNull();
+    expect(moons(again)).toBe(0);
   });
 });

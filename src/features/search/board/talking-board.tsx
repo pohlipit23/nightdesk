@@ -3,9 +3,9 @@
 // the bottom edge. Decoration only: `aria-hidden`, never focusable, and the Combobox under it keeps its own text,
 // role and keyboard behaviour. The glide is a `transform` transition set in board.css; under reduced motion the
 // planchette jumps to the last letter at once and the transition is off.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { BOARD_HOME, BOARD_LETTERS, BOARD_VIEW, boardPath, LETTER_SIZE } from "./board-path";
+import { BOARD_HOME, BOARD_LETTERS, BOARD_VIEW, boardPath, LETTER_SIZE, PLANCHETTE_REACH } from "./board-path";
 
 /** At most one letter per this many ms (R07.3.2). */
 export const LETTER_STEP_MS = 120;
@@ -34,9 +34,13 @@ const CRESCENT = "M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z";
 
 /** The window to read a letter through, in the planchette's own units. */
 const WINDOW = { cx: 0, cy: -2, r: 5.5 } as const;
-/** The teardrop with the window cut out of it (even-odd), so the letter beneath shows through a real opening. */
+/**
+ * The teardrop with the window cut out of it (even-odd), so the letter beneath shows through a real opening. Its
+ * top and bottom points are `PLANCHETTE_REACH`, the extent the board's home and clearance are worked out from.
+ */
 const PLANCHETTE_BODY =
-  "M0 -15 C9 -15 14 -7 12 1 C10 9 4 14 0 17 C-4 14 -10 9 -12 1 C-14 -7 -9 -15 0 -15 Z " +
+  `M0 ${-PLANCHETTE_REACH.up} C9 ${-PLANCHETTE_REACH.up} 14 -7 12 1 C10 9 4 14 0 ${PLANCHETTE_REACH.down} ` +
+  `C-4 14 -10 9 -12 1 C-14 -7 -9 ${-PLANCHETTE_REACH.up} 0 ${-PLANCHETTE_REACH.up} Z ` +
   `M${WINDOW.cx - WINDOW.r} ${WINDOW.cy} a${WINDOW.r} ${WINDOW.r} 0 1 0 ${WINDOW.r * 2} 0 a${WINDOW.r} ${WINDOW.r} 0 1 0 ${-WINDOW.r * 2} 0 Z`;
 
 /** The planchette: a rounded teardrop with a window to read a letter through, drawn about its own origin. */
@@ -70,26 +74,35 @@ export function TalkingBoard({ text, matches, motion, stepMs = LETTER_STEP_MS }:
   if (synced !== visited) setVisited(synced);
   const shown = motion === "reduced" ? path.length : reached;
 
-  // The path as it stands when a queued step fires, so typing on does not restart a step already waiting.
+  // The path as it stands when a queued step fires, so typing on does not restart a step already waiting. Set in
+  // the commit itself (a layout effect), so no timer can run between a new path rendering and the ref following it.
   const latest = useRef(chars);
-  useEffect(() => {
+  useLayoutEffect(() => {
     latest.current = chars;
   }, [chars]);
+  // When the planchette last took a step, apart from how much of the path it shares: a word replaced before a step
+  // has gone by (`B` becomes `A`) still waits out the rest of that step. Null until the first step, which is at once.
+  const lastStep = useRef<number | null>(null);
+  // Counts the steps taken. A step and a new path can land in one render (the text changed as the timer fired), and
+  // then `reached` and `hasNext` are what they were; a step taken is a reason to look again, so it is a dependency.
+  const [steps, setSteps] = useState(0);
 
   const hasNext = reached < path.length;
   useEffect(() => {
     if (motion === "reduced" || !hasNext) return;
-    // The first letter moves at once; each letter after it waits one step, so a fast typist is never outrun.
-    const timer = setTimeout(
-      () =>
-        setVisited((seen) => {
-          const behind = sharedPrefix(seen, latest.current);
-          return behind < latest.current.length ? latest.current.slice(0, behind + 1) : seen.slice(0, behind);
-        }),
-      reached === 0 ? 0 : stepMs,
-    );
+    const wait = lastStep.current === null ? 0 : Math.max(0, stepMs - (Date.now() - lastStep.current));
+    const timer = setTimeout(() => {
+      lastStep.current = Date.now();
+      // Read the path here, not inside the updater: the updater is a pure function of the stops seen and this path.
+      const target = latest.current;
+      setVisited((seen) => {
+        const behind = sharedPrefix(seen, target);
+        return behind < target.length ? target.slice(0, behind + 1) : seen.slice(0, behind);
+      });
+      setSteps((n) => n + 1);
+    }, wait);
     return () => clearTimeout(timer);
-  }, [motion, reached, hasNext, stepMs]);
+  }, [motion, reached, hasNext, stepMs, steps]);
 
   const stop = shown === 0 ? BOARD_HOME : (path[shown - 1] ?? BOARD_HOME);
   const lit = shown === 0 ? null : (path[shown - 1]?.char ?? null);
