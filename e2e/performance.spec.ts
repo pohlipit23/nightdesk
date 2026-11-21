@@ -196,7 +196,7 @@ test.describe("performance budgets (spec 04 task 5.3)", () => {
       await hotels(page).first().focus();
       await page.keyboard.press("Enter");
       await page.waitForURL(/\/hotel\//);
-      await expect(page.locator('[data-slot="walk-in"]')).toHaveCount(0, { timeout: 3000 });
+      await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 3000 });
       const searches: string[] = [];
       const onRequest = (r: { url(): string }) => {
         if (/\/api\/search(\/stream)?(\?|$)/.test(r.url())) searches.push(r.url());

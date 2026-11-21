@@ -5,6 +5,7 @@ import NotFound from "./NotFound";
 import Shell from "./Shell";
 
 const SearchPage = lazy(() => import("../features/search"));
+const HallStage = lazy(() => import("../features/search/hall-stage"));
 const ResultsPage = lazy(() => import("../features/search/results-page"));
 const PropertyPage = lazy(() => import("../features/property"));
 const LedgerPage = lazy(() => import("../features/ledger"));
@@ -22,8 +23,14 @@ export const routeObjects: RouteObject[] = [
     errorElement: <ErrorPage standalone />,
     children: [
       { path: "/", element: <SearchPage /> },
-      { path: "/results", element: <ResultsPage /> },
-      { path: "/hotel/:id", element: <PropertyPage /> },
+      {
+        // The Hall_Stage keeps a frozen hall over the room for the length of the camera move (R07.5.1).
+        element: <HallStage />,
+        children: [
+          { path: "/results", element: <ResultsPage /> },
+          { path: "/hotel/:id", element: <PropertyPage /> },
+        ],
+      },
       { path: "/ledger/:stayId", element: <LedgerPage /> },
       { path: "/payment/:stayId", element: <PaymentPage /> },
       { path: "/gallery", element: <GalleryPage /> },

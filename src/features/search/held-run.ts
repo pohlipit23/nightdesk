@@ -69,5 +69,17 @@ export function takeHeldRun(store: HeldStore, key: string, now: number): TakeRes
   return { kind: "fresh", held: copy(held), extra: copyExtra(extra) };
 }
 
+/**
+ * The newest run held, as `takeHeldRun` would give it: the run the guest has just opened a door of (insertion
+ * order is age order, and `hold` replaces its own key, so the last entry is the latest). `none` when nothing is
+ * held, `expired` (and the entry removed) when it is past its lifetime. The Hall_Stage reads it to draw the hall
+ * for the camera move without keeping a live results scene (R07.5.9).
+ */
+export function latestHeldRun(store: HeldStore, now: number): TakeResult {
+  let key: string | null = null;
+  for (const k of store.entries.keys()) key = k;
+  return key === null ? { kind: "none" } : takeHeldRun(store, key, now);
+}
+
 /** The app's one store. */
 export const heldRuns: HeldStore = createHeldStore();

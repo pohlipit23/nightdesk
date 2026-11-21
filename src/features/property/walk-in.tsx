@@ -1,12 +1,17 @@
-// The Walk_In and Walk_Out (R05.9). The hall has unmounted by the time the room door renders, so the walk
-// draws its own copy of the door over the page: the view turns to face the door, then the door swings in
-// and the view pushes through while the page grows into place. Transforms and opacity only, on the Web
-// Animations API, timed from `--nd-dur-walk`; a cap timer ends it at 1.6 s whatever happens. The page
-// under the overlay renders from the first frame and is `inert` until the walk ends; then the `h1` takes
-// focus. Mounted only per `shouldWalkIn` (walk-timing.ts); reduced motion and Lights On are cuts.
+// The Walk_In and Walk_Out (R05.9), as amended by the UI redesign (R07.5). The guest's hall plays the camera
+// move itself: the Hall_Stage (features/search/hall-stage.tsx) keeps a frozen hall over the room for the length
+// of the move, and this file holds the room's side of it (`CameraRise`, `useCameraGate`) and the way back
+// (`walkOut`, which plays the move in reverse over the stage's hall).
+// When there is no held hall (a PUSH from a hall that has already unmounted) the walk draws its own copy of
+// the door over the page, as before, and `WalkIn` below stays as that fallback: the view turns to face the
+// door, then the door swings in and the view pushes through while the page grows into place. Transforms and
+// opacity only, on the Web Animations API, timed from `--nd-dur-walk`; a cap timer ends it at 1.6 s whatever
+// happens. The page under the overlay renders from the first frame and is `inert` until the walk ends; then
+// the `h1` takes focus. Mounted only per `shouldWalkIn` (walk-timing.ts); reduced motion and Lights On are cuts.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigationType } from "react-router";
+import type { HallStageApi } from "../../app/hall-stage-context";
 import { doorSideOf } from "../../lib/handoff/door-signal";
 import { useFrightView } from "../../theme/fright";
 import type { WalkInProps } from "./types";
@@ -187,17 +192,104 @@ export function WalkIn({ hotelName, doorIndex, onDone }: WalkInProps) {
 }
 
 /**
- * Whether this history entry walks in, and the callback that ends it. Decided once per entry: a PUSH from
- * the hall with full motion walks; everything else is a cut (R05.9.4, R05.9.5). If the route component is
- * reused for another entry, the decision is made again for that entry. The page keys `WalkIn` by
- * `location.key`, so a walk never carries over to another entry.
+ * The room's side of the camera walk-in (R07.5.1, R07.5.4): the hall's frozen copy plays the move over the
+ * page, and the page, which renders from its first frame, stays `inert` while that move runs, rises out of
+ * the lamplight with the push, and gives the `h1` focus when the move ends (the stage's `moving` goes false)
+ * or at the same cap. It draws nothing of its own. Mounted only where the stage plays the move
+ * (`useCameraGate`); a PUSH with no held hall draws the `WalkIn` overlay instead.
  */
-export function useWalkInGate(navState: unknown): { walking: boolean; finish: () => void } {
+export function CameraRise({ moving, onDone }: { moving: boolean; onDone: () => void }) {
+  const anchor = useRef<HTMLSpanElement>(null);
+  const done = useRef(onDone);
+  const stop = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    done.current = onDone;
+  }, [onDone]);
+
+  useLayoutEffect(() => {
+    const page = pageOf(anchor.current);
+    let running: Animation | null = null;
+    let finished = false;
+    let disposed = false;
+    if (page) {
+      page.inert = true;
+      page.setAttribute("data-walk", "in");
+      pivotOnViewport(page);
+    }
+    const release = () => {
+      running?.cancel();
+      if (page) {
+        page.inert = false;
+        page.setAttribute("data-walk", "idle");
+        page.style.transformOrigin = "";
+      }
+    };
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(cap);
+      release();
+      // Without preventScroll: the router keeps the hall's scroll offset, so the heading is brought into view.
+      page?.querySelector<HTMLElement>("h1")?.focus();
+      done.current();
+    };
+    stop.current = finish;
+    const cap = window.setTimeout(finish, WALK_IN_MAX_MS);
+    const { turnMs, pushMs } = walkPhases(readDurationMs("--nd-dur-walk"));
+    try {
+      if (canAnimate(page) && pushMs > 0) {
+        // The page waits, small and clear, under the lamplight until the push starts, then rises out of it.
+        running = page.animate(
+          [
+            { transform: pageScale(travel()), opacity: 0 },
+            { transform: "none", opacity: 1 },
+          ],
+          { duration: pushMs, delay: turnMs, easing: readCustomProperty("--nd-ease-swing") || "ease-out", fill: "backwards" },
+        );
+      } else {
+        queueMicrotask(() => {
+          if (!disposed) finish();
+        });
+      }
+    } catch {
+      queueMicrotask(() => {
+        if (!disposed) finish();
+      });
+    }
+    return () => {
+      // An unmount mid-move (or StrictMode's replay) leaves the page as it should be, without reporting done.
+      disposed = true;
+      finished = true;
+      window.clearTimeout(cap);
+      release();
+    };
+  }, []);
+
+  // The stage's move is over: the page is the room, the focus is the heading.
+  useEffect(() => {
+    if (!moving) stop.current();
+  }, [moving]);
+
+  return <span ref={anchor} data-part="walk-anchor" hidden />;
+}
+
+/**
+ * Whether this history entry plays the entry move, and the callback that ends it. Decided once per entry: a
+ * PUSH from the hall with full motion walks; everything else is a cut (R05.9.4, R05.9.5). If the route
+ * component is reused for another entry, the decision is made again for that entry. `byHall` says who plays
+ * it: the stage's frozen hall when it holds one (`CameraRise` on the page), else the `WalkIn` overlay (a PUSH
+ * from a hall that has already unmounted). The page keys both by `location.key`, so a walk never carries over
+ * to another entry.
+ */
+export function useCameraGate(navState: unknown, hallPlays: boolean): { walking: boolean; byHall: boolean; finish: () => void } {
   const navigationType = useNavigationType();
   const location = useLocation();
   const { motion } = useFrightView();
   const key = location.key;
-  const decide = () => ({ key, walking: shouldWalkIn({ navigationType, navState, locationKey: key, motion }) });
+  const decide = () => {
+    const walking = shouldWalkIn({ navigationType, navState, locationKey: key, motion });
+    return { key, walking, byHall: walking && hallPlays };
+  };
   const [gate, setGate] = useState(decide);
   let current = gate;
   if (gate.key !== key) {
@@ -206,9 +298,9 @@ export function useWalkInGate(navState: unknown): { walking: boolean; finish: ()
   }
   const finish = useCallback(() => {
     markWalked(key);
-    setGate((g) => (g.key === key ? { key, walking: false } : g));
+    setGate((g) => (g.key === key ? { ...g, walking: false } : g));
   }, [key]);
-  return { walking: current.walking, finish };
+  return { walking: current.walking, byHall: current.byHall, finish };
 }
 
 /**
@@ -218,7 +310,11 @@ export function useWalkInGate(navState: unknown): { walking: boolean; finish: ()
  * there a while after `go` (the navigation did not happen), it is restored. Returns the Promise for the
  * Button's `onClick`.
  */
-export function walkOut(page: HTMLElement | null, go: () => void | Promise<void>): Promise<void> {
+export function walkOut(
+  page: HTMLElement | null,
+  go: () => void | Promise<void>,
+  stage?: Pick<HallStageApi, "reverse">,
+): Promise<void> {
   const { pushMs } = walkPhases(readDurationMs("--nd-dur-walk"));
   if (pushMs <= 0 || !canAnimate(page)) {
     try {
@@ -227,6 +323,10 @@ export function walkOut(page: HTMLElement | null, go: () => void | Promise<void>
       return Promise.resolve();
     }
   }
+  // With a held hall the move plays in reverse over the page (R07.5.5): the page shrinks into the light as
+  // the hall's camera backs out, and the step back is taken when that ends. The page's own fade is the
+  // reversed push (the first pushMs of the reversed move). Without a held hall the page's fade stands alone.
+  const camera = stage?.reverse() ?? null;
   // Making the page inert drops focus from Back; it goes back there if the page stays.
   const from = document.activeElement instanceof HTMLElement && page.contains(document.activeElement) ? document.activeElement : null;
   page.inert = true;
@@ -238,6 +338,7 @@ export function walkOut(page: HTMLElement | null, go: () => void | Promise<void>
     let settled = false;
     const restore = () => {
       out?.cancel();
+      camera?.cancel();
       page.inert = false;
       page.setAttribute("data-walk", "idle");
       page.style.transformOrigin = "";
@@ -251,6 +352,7 @@ export function walkOut(page: HTMLElement | null, go: () => void | Promise<void>
       if (!page.isConnected) {
         // The guest already left (browser back): going back again would skip the hall.
         out?.cancel();
+        camera?.cancel();
         resolve();
         return;
       }
@@ -277,7 +379,12 @@ export function walkOut(page: HTMLElement | null, go: () => void | Promise<void>
         ],
         { duration: pushMs, easing: readCustomProperty("--nd-ease-swing") || "ease-in", fill: "forwards" },
       );
-      out.finished.then(leave, leave);
+      // The step back waits for the camera too, when there is one: it ends at the same cap.
+      const pageDone = out.finished.then(
+        () => undefined,
+        () => undefined,
+      );
+      void Promise.all([pageDone, camera?.done]).then(leave, leave);
     } catch {
       leave();
     }
