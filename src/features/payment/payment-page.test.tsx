@@ -304,7 +304,7 @@ describe("countersigned (R07.9)", () => {
     expect(signed).toHaveAttribute("aria-hidden", "true");
     expect(signed.querySelector('[data-slot="blood-echo"]')?.textContent).toBe("Ada Thornfield");
     expect(within(foot).getByText("Countersigned by the night desk")).toBeVisible();
-    expect(foot.querySelector('[data-part="desk-mark"]')).toHaveAttribute("aria-hidden", "true");
+    expect(foot.querySelector('[data-slot="desk-mark"]')).toHaveAttribute("aria-hidden", "true");
   });
 
   it("draws it once and still at reduced motion: dried, no canvas", () => {
@@ -312,7 +312,7 @@ describe("countersigned (R07.9)", () => {
     show();
     expect(document.querySelector('[data-part="countersign"] [data-slot="blood-echo"]')).toHaveAttribute("data-dry");
     expect(document.querySelector('[data-part="countersign"] canvas')).toBeNull();
-    expect(document.querySelector('[data-part="desk-mark"]')).not.toHaveAttribute("data-wet");
+    expect(document.querySelector('[data-slot="desk-mark"]')).not.toHaveAttribute("data-wet");
   });
 
   it("is absent at Lights On", () => {
@@ -329,7 +329,7 @@ describe("countersigned (R07.9)", () => {
     expect(pay).toHaveAttribute("aria-disabled", "true");
     expect(pay).toHaveAccessibleDescription(/Card payment opens in the next release/);
     // The only blood on the page is the countersign block; the totals, the dates and the terms are outside it.
-    const echoes = [...document.querySelectorAll('[data-slot="blood-echo"], [data-slot="blood-canvas"], [data-part="desk-mark"]')];
+    const echoes = [...document.querySelectorAll('[data-slot="blood-echo"], [data-slot="blood-canvas"], [data-slot="desk-mark"]')];
     expect(echoes.length).toBeGreaterThan(0);
     for (const el of echoes) expect(el.closest('[data-part="countersign"]')).not.toBeNull();
     for (const total of document.querySelectorAll('[data-part="tot"] b')) {

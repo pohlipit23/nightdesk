@@ -1,0 +1,70 @@
+// The Deed of stay's data and words (R07.10.1, R07.10.5): what the confirmation page, the gallery and the confirmation
+// email all say. Pure and free of React, the DOM and any stay or API type, so the page maps its stay to DeedProps and
+// the email builder takes the same object. Voice: .kiro/steering/copy-voice.md. Money, dates and terms are typeset
+// plain, never themed; a count the data lacks is never shown.
+import { formatMoney } from "./money";
+import type { Money } from "./money";
+
+export interface DeedProps {
+  hotelName: string;
+  /** Calendar dates as "2026-12-10". */
+  checkIn: string;
+  checkOut: string;
+  nights: number;
+  party: { adults: number; children: number; rooms: number };
+  /** The lead guest's name, as the ledger held it. */
+  leadGuest: string;
+  total: Money;
+  bookingCode: string;
+  /** Already typeset text from the data; never composed here. */
+  cancellation: string;
+  /** The desk has countersigned. */
+  countersigned: boolean;
+}
+
+export const deedWords = {
+  /** The heading: the costume line, then its plain meaning (copy-voice Rule 1). */
+  heading: { costume: "Deed of stay", plain: "Booking confirmation" },
+  pageName: "Booking confirmation",
+  intro: "Your stay is set down in writing and signed in the usual way. It has dried.",
+  hotel: "Hotel",
+  guest: "Lead guest",
+  dates: "Dates",
+  party: "Guests",
+  total: "Total charged",
+  code: "Booking code",
+  terms: "Cancellation",
+  signedBy: "Signed by the lead guest",
+  countersign: "Countersigned by the night desk",
+  /** The link in the email to the booking on the site. */
+  openBooking: "Open your booking",
+} as const;
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** "10 Dec 2026" for "2026-12-10"; a calendar date, read in UTC so no time zone moves it a day. */
+export function deedDate(iso: string): string {
+  const at = Date.parse(`${iso}T00:00:00Z`);
+  return Number.isFinite(at) ? dateFormat.format(at) : iso;
+}
+
+/** "10 Dec 2026 to 12 Dec 2026, 2 nights" */
+export function deedDates(props: Pick<DeedProps, "checkIn" | "checkOut" | "nights">): string {
+  return `${deedDate(props.checkIn)} to ${deedDate(props.checkOut)}, ${plural(props.nights, "night", "nights")}`;
+}
+
+/** "1 room, 2 adults", "2 rooms, 3 adults, 1 child": a count that is zero is left out. */
+export function deedParty({ rooms, adults, children }: DeedProps["party"]): string {
+  return [
+    ...(rooms > 0 ? [plural(rooms, "room", "rooms")] : []),
+    ...(adults > 0 ? [plural(adults, "adult", "adults")] : []),
+    ...(children > 0 ? [plural(children, "child", "children")] : []),
+  ].join(", ");
+}
+
+/** "USD 486" */
+export function deedTotal(total: Money): string {
+  return formatMoney(total);
+}

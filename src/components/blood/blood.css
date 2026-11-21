@@ -100,3 +100,32 @@
   stroke: var(--nd-ember);
   stroke-width: 1;
 }
+
+/* The desk's countersignature mark: drawn from the left as the page opens; with no travel it is simply there. */
+[data-slot="desk-mark"] {
+  inline-size: calc(var(--nd-space-8) * 1.5);
+  block-size: var(--nd-space-6);
+  overflow: visible;
+  pointer-events: none;
+  transform-origin: 0 50%;
+  animation: nd-desk-mark var(--nd-dur-3) var(--nd-ease-out) both;
+}
+
+[data-slot="desk-mark"] path {
+  fill: none;
+  stroke: var(--nd-blood);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+[data-slot="desk-mark"][data-wet] path {
+  stroke: var(--nd-blood-wet);
+}
+
+@keyframes nd-desk-mark {
+  from {
+    transform: scaleX(calc(1 - var(--nd-motion-travel)));
+  }
+}

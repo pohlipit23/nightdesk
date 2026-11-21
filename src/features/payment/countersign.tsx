@@ -1,4 +1,5 @@
 import BloodEcho from "../../components/blood/blood-echo";
+import { DeskMark } from "../../components/blood/blood-marks";
 import { useFrightView } from "../../theme/fright";
 import { paymentCopy } from "./copy";
 import "./payment.css";
@@ -24,10 +25,7 @@ export default function Countersign({ leadName }: CountersignProps) {
         <span data-part="signing-rule" />
       </div>
       <p data-part="countersign-line">{paymentCopy.countersign.line}</p>
-      <svg data-part="desk-mark" data-wet={motion === "full" ? "" : undefined} aria-hidden="true" focusable="false" viewBox="0 0 120 40" preserveAspectRatio="xMinYMid meet">
-        <path d="M6 28C14 8 22 8 24 22S34 36 40 18 52 6 58 22s10 12 18-6 18-4 22 6" />
-        <path d="M10 34c22-4 60-3 98-8" />
-      </svg>
+      <DeskMark motion={motion} />
     </section>
   );
 }
