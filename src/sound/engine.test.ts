@@ -39,6 +39,7 @@ interface FakeContext extends AudioContextLike {
   suspended: number;
   resumed: number;
   clock: { t: number };
+  stopped: number;
 }
 
 function fakeContext(opts: { rejectResume?: boolean } = {}): FakeContext {
@@ -54,6 +55,7 @@ function fakeContext(opts: { rejectResume?: boolean } = {}): FakeContext {
     clock,
     suspended: 0,
     resumed: 0,
+    stopped: 0,
     get currentTime() {
       return clock.t;
     },
@@ -65,7 +67,7 @@ function fakeContext(opts: { rejectResume?: boolean } = {}): FakeContext {
       return { ...node("gain"), gain };
     },
     createOscillator() {
-      return { ...node("osc"), type: "sine", frequency: param(), detune: param(), start() {}, stop() {}, onended: null };
+      return { ...node("osc"), type: "sine", frequency: param(), detune: param(), start() {}, stop() { ctx.stopped++; }, onended: null };
     },
     createBiquadFilter() {
       return { ...node("filter"), type: "lowpass", frequency: param(), Q: param() };
@@ -75,7 +77,7 @@ function fakeContext(opts: { rejectResume?: boolean } = {}): FakeContext {
       return { getChannelData: () => new Float32Array(length) };
     },
     createBufferSource() {
-      return { ...node("source"), buffer: null, loop: false, start() {}, stop() {}, onended: null };
+      return { ...node("source"), buffer: null, loop: false, start() {}, stop() { ctx.stopped++; }, onended: null };
     },
     resume() {
       ctx.resumed++;
@@ -274,6 +276,21 @@ describe("engine", () => {
     expect(bedBuses).toBeGreaterThanOrEqual(3);
   });
 
+  it("stops all four bed sources on mute and on Lights On, and restarts them when sound resumes", () => {
+    const { engine, ctx } = build();
+    engine.unlock();
+    engine.setLevel("witching-hour");
+    engine.setMuted(false);
+    engine.setAmbient(true);
+    const started = ctx?.created.filter((k) => k === "osc" || k === "source").length;
+    expect(started).toBe(4);
+    engine.setMuted(true);
+    expect(ctx?.stopped).toBe(4);
+    engine.setMuted(false);
+    expect(ctx?.created.filter((k) => k === "osc" || k === "source")).toHaveLength(8);
+    engine.setLevel("lights-on");
+    expect(ctx?.stopped).toBe(8);
+  });
   it("starts no bed at Lights On", () => {
     const { engine, ctx } = build();
     engine.unlock();

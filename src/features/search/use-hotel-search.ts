@@ -47,6 +47,8 @@ export interface EngineSearch extends HotelSearch {
    * run's own. Each page request is its own search, bound to the session (status.md).
    */
   searchIdOf(hotelId: string): string | null;
+  /** When the search `searchIdOf` names began: the page request for a Show more hotel, else the run's start. */
+  searchStartOf(hotelId: string): number | null;
 }
 
 export interface BeginOptions {
@@ -66,6 +68,8 @@ interface Snapshot {
   lastPage: number;
   /** Search ids of hotels that arrived on a "Show more hotels" page with an id other than the run's. */
   pageSearchIds: ReadonlyMap<string, string>;
+  /** Start of the Show more request behind each hotel in `pageSearchIds`, so its offers expire from their own search. */
+  pageStartedAt: ReadonlyMap<string, number>;
 }
 
 interface Flight {
@@ -114,6 +118,7 @@ function outcomeOf(run: SearchRun): SearchOutcome | null {
 }
 
 const NO_IDS: ReadonlyMap<string, string> = new Map();
+const NO_STARTS: ReadonlyMap<string, number> = new Map();
 
 export type SearchEngine = ReturnType<typeof createSearchEngine>;
 
@@ -128,6 +133,7 @@ export function createSearchEngine(deps: HotelSearchDeps) {
     moreError: false,
     lastPage: 0,
     pageSearchIds: NO_IDS,
+    pageStartedAt: NO_STARTS,
   };
   const listeners = new Set<() => void>();
   let state: SearchState | null = null;
@@ -151,18 +157,23 @@ export function createSearchEngine(deps: HotelSearchDeps) {
    * Applies a page and, in the same snapshot, records the search id of each hotel it adds: every page is
    * its own search request, bound to the session, so a hotel keeps the id of the page it came from.
    */
-  const applyPage = (page: SearchPage, more: boolean, extra: Partial<Snapshot> = {}) => {
+  const applyPage = (page: SearchPage, more: boolean, extra: Partial<Snapshot> = {}, requestedAt: number | null = null) => {
     const before = snap.run;
     const run = reduceRun(before, more ? { type: "page", page, more: true } : { type: "page", page });
     const known = new Set(before.hotels.map((h) => h.id));
     let ids: Map<string, string> | null = null;
+    let starts: Map<string, number> | null = null;
     for (const hotel of page.results) {
       if (known.has(hotel.id) || snap.pageSearchIds.has(hotel.id)) continue;
       ids ??= new Map(snap.pageSearchIds);
       ids.set(hotel.id, page.searchId);
+      if (requestedAt !== null) {
+        starts ??= new Map(snap.pageStartedAt);
+        starts.set(hotel.id, requestedAt);
+      }
       known.add(hotel.id);
     }
-    set({ run, ...(ids ? { pageSearchIds: ids } : {}), ...extra });
+    set({ run, ...(ids ? { pageSearchIds: ids } : {}), ...(starts ? { pageStartedAt: starts } : {}), ...extra });
   };
 
   function addTimer(f: Flight, fn: () => void, ms: number): void {
@@ -247,6 +258,7 @@ export function createSearchEngine(deps: HotelSearchDeps) {
       moreError: false,
       lastPage: 0,
       pageSearchIds: NO_IDS,
+      pageStartedAt: NO_STARTS,
     });
     addTimer(
       f,
@@ -332,6 +344,7 @@ export function createSearchEngine(deps: HotelSearchDeps) {
           moreError: false,
           lastPage: taken.extra.lastPage,
           pageSearchIds: taken.extra.searchIds,
+          pageStartedAt: taken.extra.pageStartedAt ?? NO_STARTS,
         });
         // A Knock that lands on a held run settles with what is shown, with no request.
         const outcome = outcomeOf(snap.run);
@@ -385,17 +398,23 @@ export function createSearchEngine(deps: HotelSearchDeps) {
       // last page returned, not from the count of unique hotels.
       // The count seeds the first request after a stream; from then on the page cursor leads.
       const page = lastPage > 0 ? lastPage + 1 : Math.floor(run.hotels.length / PAGE_SIZE) + 1;
+      const requestedAt = deps.now();
       try {
         const result = await deps.fetchSearchPage(toSearchRequest(state, page, PAGE_SIZE), ctrl.signal);
         if (more !== ctrl) return;
         more = null;
         const grown = reduceRun(snap.run, { type: "page", page: result, more: true }).hotels.length;
-        applyPage(result, true, {
+        applyPage(
+          result,
+          true,
+          {
           shown: Math.max(shown, Math.ceil(grown / PAGE_SIZE) * PAGE_SIZE),
           moreError: false,
           // A page still filling (progress below 1) is asked for again next time.
           lastPage: result.progress >= 1 ? Math.max(page, result.page) : Math.max(lastPage, page - 1),
-        });
+          },
+          requestedAt,
+        );
       } catch {
         if (more !== ctrl) return;
         more = null;
@@ -407,6 +426,9 @@ export function createSearchEngine(deps: HotelSearchDeps) {
       return snap.pageSearchIds.get(hotelId) ?? snap.run.searchId;
     },
 
+    searchStartOf(hotelId: string): number | null {
+      return snap.pageStartedAt.get(hotelId) ?? snap.run.startedAt;
+    },
     /** Called by useOpenDoor: stops a running search (status stopped), then holds the run (R04.12.4). */
     hold(currentDoor: number): void {
       if (snap.run.status === "searching") dispatch({ type: "stop" });
@@ -415,7 +437,7 @@ export function createSearchEngine(deps: HotelSearchDeps) {
       holdRun(
         deps.held,
         { key: snap.key, run: snap.run, currentDoor, shown: snap.shown },
-        { searchIds: snap.pageSearchIds, lastPage: snap.lastPage },
+        { searchIds: snap.pageSearchIds, pageStartedAt: snap.pageStartedAt, lastPage: snap.lastPage },
       );
     },
   };
@@ -464,6 +486,7 @@ export function useHotelSearch(
       showMore: engine.showMore,
       hold: engine.hold,
       searchIdOf: engine.searchIdOf,
+      searchStartOf: engine.searchStartOf,
     }),
     [snap, engine],
   );

@@ -361,6 +361,20 @@ describe("search engine", () => {
     expect(t.engine.searchIdOf("h35")).toBe("s-1");
   });
 
+  it("dates a Show more hotel from its own page request, not the run's start", async () => {
+    const t = setup();
+    t.engine.begin(STATE);
+    t.stream.emit({ type: "meta", searchId: "s-1" });
+    t.stream.emit({ type: "results", hotels: ids(20) });
+    t.stream.emit({ type: "done", totalCount: 60 });
+    const runStart = t.engine.searchStartOf("h5");
+    t.clock.advance(16 * 60_000);
+    const pending = t.engine.showMore();
+    t.pages.last().resolve(page({ results: ids(10, 21), page: 2, progress: 1, hasMore: true, totalCount: 60, searchId: "s-2" }));
+    await pending;
+    expect(t.engine.searchStartOf("h5")).toBe(runStart);
+    expect(t.engine.searchStartOf("h25")).toBe(t.clock.now());
+  });
   it("settles a waiting Knock from a restored held run, with no request", async () => {
     const t = setup();
     holdRun(t.held, {

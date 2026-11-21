@@ -506,6 +506,10 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   const imagesKind: ApiErrorKind | null =
     data.images.error?.code === "rate_limited" ? { kind: "rate_limited", retryAfter: normalizeRetryAfter(data.images.error.retryAfter) } : null;
 
+  // Any other failed page keeps the loaded photographs and offers its own retry; the shared states above
+  // (rate limit, session) are shown by the page.
+  const failedCode = data.images.error?.code;
+  const imagesMoreFailed = failedCode !== undefined && failedCode !== "rate_limited" && failedCode !== "session_rejected" && failedCode !== "session_required";
   const houseView = (
     <section data-area="view" aria-label="Photographs">
       {imagesKind !== null && imagesKind.kind === "rate_limited" ? (
@@ -520,6 +524,8 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
           hasMore={data.images.hasMore}
           onNeedMore={data.images.loadNext}
           onFailed={data.images.markFailed}
+          moreFailed={imagesMoreFailed}
+          onRetryMore={data.images.retry}
           onFullSize={openFullSize}
         />
       )}

@@ -10,6 +10,8 @@ import type { HeldRun } from "./types";
  */
 export interface HeldExtra {
   searchIds: ReadonlyMap<string, string>;
+  /** When the Show more request that brought a hotel began; a hotel without an entry uses the run's start. */
+  pageStartedAt?: ReadonlyMap<string, number>;
   lastPage: number;
 }
 
@@ -27,6 +29,9 @@ export function createHeldStore(limit = 3): HeldStore {
   return { limit: Math.max(1, Math.floor(limit)), entries: new Map() };
 }
 
+function copyExtra(extra: HeldExtra): HeldExtra {
+  return { searchIds: new Map(extra.searchIds), pageStartedAt: new Map(extra.pageStartedAt), lastPage: extra.lastPage };
+}
 function copy(held: HeldRun): HeldRun {
   return {
     key: held.key,
@@ -39,7 +44,7 @@ function copy(held: HeldRun): HeldRun {
 /** Holds a run under its key, replacing any run held under the same key; the oldest goes past the limit. */
 export function holdRun(store: HeldStore, held: HeldRun, extra: HeldExtra = NO_EXTRA): void {
   store.entries.delete(held.key);
-  store.entries.set(held.key, { held: copy(held), extra: { searchIds: new Map(extra.searchIds), lastPage: extra.lastPage } });
+  store.entries.set(held.key, { held: copy(held), extra: copyExtra(extra) });
   while (store.entries.size > store.limit) {
     const oldest = store.entries.keys().next();
     if (oldest.done) break;
@@ -61,7 +66,7 @@ export function takeHeldRun(store: HeldStore, key: string, now: number): TakeRes
     store.entries.delete(key);
     return { kind: "expired" };
   }
-  return { kind: "fresh", held: copy(held), extra: { searchIds: new Map(extra.searchIds), lastPage: extra.lastPage } };
+  return { kind: "fresh", held: copy(held), extra: copyExtra(extra) };
 }
 
 /** The app's one store. */

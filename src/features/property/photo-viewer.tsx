@@ -68,7 +68,7 @@ function Thumb({ photo }: { photo: Photo }) {
   );
 }
 
-export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, onNeedMore, onFailed, onFullSize }: PhotoViewerProps) {
+export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, onNeedMore, onFailed, moreFailed = false, onRetryMore, onFullSize }: PhotoViewerProps) {
   const { presentation } = useFrightView();
   const framed = presentation === "full";
   const rawId = useId();
@@ -131,12 +131,22 @@ export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, o
   }, [current, count, framed, galleryKey]);
 
   const frameKind = framed ? "gashes" : "plain";
+  const retryNotice =
+    moreFailed && onRetryMore ? (
+      <div data-part="more-failed">
+        <p role="status">{photoCopy.moreFailed}</p>
+        <Button data-part="retry" onClick={() => onRetryMore()}>
+          {photoCopy.retryMore}
+        </Button>
+      </div>
+    ) : null;
   if (count === 0) {
     return (
       <div data-slot="photo-viewer" data-frame={frameKind} data-gallery={galleryKey}>
         <div data-slot="photo-frame">
           <div data-part="placeholder" aria-hidden="true" />
         </div>
+        {retryNotice}
       </div>
     );
   }
@@ -221,6 +231,7 @@ export function PhotoViewer({ galleryKey, name, photos, page, onPage, hasMore, o
           </CarouselNext>
         </div>
       </Carousel>
+      {retryNotice}
     </div>
   );
 }

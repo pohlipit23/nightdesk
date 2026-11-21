@@ -152,6 +152,27 @@ describe("stream proxy behaviour", () => {
     expect(out.state.closed).toBe(true);
   });
 
+  it("ends with a done frame when the upstream closes cleanly at full progress", async () => {
+    const { up, out } = setup();
+    up.push(sse("meta", { search_id: "nd-s-1" }));
+    up.push(sse("results", { progress: 1, results: [validHotel] }));
+    await flushMicrotasks();
+    up.close();
+    await flushMicrotasks();
+    const frames = framesOf(out.chunks);
+    expect(frames.map((f) => f.type)).toEqual(["meta", "results", "done"]);
+    expect(frames[2]).toMatchObject({ totalCount: 1 });
+    expect(out.state.closed).toBe(true);
+  });
+  it("still reports an error when the upstream closes cleanly before full progress", async () => {
+    const { up, out } = setup();
+    up.push(sse("meta", { search_id: "nd-s-1" }));
+    up.push(sse("results", { progress: 0.5, results: [validHotel] }));
+    await flushMicrotasks();
+    up.close();
+    await flushMicrotasks();
+    expect(framesOf(out.chunks).map((f) => f.type)).toEqual(["meta", "results", "error"]);
+  });
   it("maps a partner error frame without leaking its text", async () => {
     const { up, out } = setup();
     up.push(sse("error", { errorId: "x", httpStatus: 429, message: "secret upstream wording" }));

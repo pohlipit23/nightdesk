@@ -44,6 +44,8 @@ const DAY_MS = 24 * HOUR;
 /** The hold when the cart sends no usable expire_at (R06.10.2), and the provisional expiry while the cart is open. */
 export const HOLD_DEFAULT_MS = 30 * MINUTE;
 export const HOLD_MIN_MS = MINUTE;
+/** The hotel name and fees are optional on a stay, so the lookup never holds up the supplier hold longer than this. */
+export const HOTEL_LOOKUP_DEADLINE_MS = 2_500;
 export const HOLD_MAX_MS = DAY_MS;
 /** Guest details are kept at most this long after creation (R06.1.7). */
 export const PURGE_AFTER_MS = DAY_MS;
@@ -75,6 +77,15 @@ export interface StayRegistryPort {
   close(stayId: string, ownerDigest: string, now: number): Promise<void>;
 }
 
+function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("deadline")), ms);
+  });
+  // A lookup that fails after the deadline has already been read as unknown.
+  work.catch(() => undefined);
+  return Promise.race([work, deadline]).finally(() => clearTimeout(timer));
+}
 export interface HotelFacts {
   name: string | null;
   dueAtHotel: string[] | null;
@@ -95,6 +106,8 @@ export interface StayDeps {
   registry?: StayRegistryPort;
   /** Hotel name and due-at-hotel lines on create. Any failure is read as unknown (R06.10.6). */
   readHotel?: (propertyId: string, ctx: PartnerCallContext) => Promise<HotelFacts>;
+  /** Longest create waits for `readHotel` before reading the hotel as unknown. Defaults to HOTEL_LOOKUP_DEADLINE_MS. */
+  hotelLookupDeadlineMs?: number;
   /** Where partner failure mapping logs contract failures and rejected keys; console when absent. */
   partnerLog?: (entry: LogEntry) => void;
 }
@@ -404,7 +417,7 @@ export function createStayService(deps: StayDeps): StayService {
   async function readHotel(propertyId: string, ctx: PartnerCallContext): Promise<HotelFacts> {
     if (!deps.readHotel) return { name: null, dueAtHotel: null };
     try {
-      const facts = await deps.readHotel(propertyId, ctx);
+      const facts = await withDeadline(deps.readHotel(propertyId, ctx), deps.hotelLookupDeadlineMs ?? HOTEL_LOOKUP_DEADLINE_MS);
       const name = typeof facts.name === "string" && facts.name.trim().length > 0 ? facts.name.trim() : null;
       return { name, dueAtHotel: Array.isArray(facts.dueAtHotel) ? [...facts.dueAtHotel] : null };
     } catch {

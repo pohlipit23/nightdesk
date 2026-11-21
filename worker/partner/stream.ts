@@ -188,6 +188,7 @@ export function createStreamProxy(options: StreamProxyOptions): ReadableStream<U
   let idle: unknown;
   let finished = false;
   let progress = 0;
+  let hotelCount = 0;
   let currency: string | undefined;
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
 
@@ -263,6 +264,7 @@ export function createStreamProxy(options: StreamProxyOptions): ReadableStream<U
           const hotel = normalizeHotel(item, currency);
           if (hotel) hotels.push(hotel);
         }
+        hotelCount += hotels.length;
         if (p.data.progress === undefined) {
           send({ type: "results", hotels });
         } else {
@@ -312,8 +314,14 @@ export function createStreamProxy(options: StreamProxyOptions): ReadableStream<U
         const tail = parseBlock(buffer + decoder.decode());
         if (tail) await handle(tail);
       }
-      // Upstream closed without a done frame.
-      if (!finished) fail({ kind: "network" });
+      // A clean close at full progress is a finished search that omitted its done frame.
+      if (!finished && progress >= 1) {
+        send({ type: "done", totalCount: hotelCount });
+        stopUpstream();
+        finish();
+      } else if (!finished) {
+        fail({ kind: "network" });
+      }
     } catch {
       if (!finished) fail({ kind: "network" });
     }

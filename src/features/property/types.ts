@@ -263,6 +263,10 @@ export interface PhotoViewerProps {
   hasMore: boolean;
   onNeedMore(): void;
   onFailed(id: string): void;
+  /** The last image page request failed for a reason the shared states do not show: the loaded photographs stay. */
+  moreFailed?: boolean;
+  /** Requests the page that failed again. */
+  onRetryMore?(): void;
   /** `opener` gets focus back when the dialog closes. */
   onFullSize(photo: Photo, opener: HTMLElement): void;
 }

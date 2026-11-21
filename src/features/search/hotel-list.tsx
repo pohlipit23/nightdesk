@@ -2,7 +2,7 @@
 // activation, so arrow keys only move the highlight and never open a hotel, and they stop at the ends
 // (R04.7.4; the SDK wraps by default, so loop is off). Enter, Space or a press opens it through
 // onActivate. The value stays null so no selection ever sticks.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "../../components/button";
 import { Listbox, ListboxItem } from "../../components/listbox";
 import { resultsCopy } from "./copy";
@@ -33,6 +33,17 @@ export function HotelList({
   const [mounted] = useState(() => Date.now());
   const when = at ?? mounted;
   const visible = presentation === "visible";
+  // The same element objects across a highlight change, so React skips every row and label: only a new
+  // page, clock reading or presentation rebuilds them.
+  const items = useMemo(
+    () =>
+      hotels.map((hotel) => (
+        <ListboxItem key={hotel.id} value={hotel.id} aria-label={optionLabel(hotel, when)}>
+          <HotelRow hotel={hotel} now={when} visual={visible} />
+        </ListboxItem>
+      )),
+    [hotels, when, visible],
+  );
   const indexOf = (value: unknown) => hotels.findIndex((h) => h.id === value);
   const skeletons = visible && arriving ? Math.max(0, Math.min(MAX_SKELETONS, PAGE_SIZE - hotels.length)) : 0;
 
@@ -73,11 +84,7 @@ export function HotelList({
             if (index >= 0) onHighlight(index);
           }}
         >
-          {hotels.map((hotel) => (
-            <ListboxItem key={hotel.id} value={hotel.id} aria-label={optionLabel(hotel, when)}>
-              <HotelRow hotel={hotel} now={when} visual={visible} />
-            </ListboxItem>
-          ))}
+          {items}
         </Listbox>
       ) : null}
       {skeletons > 0 ? (

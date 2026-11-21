@@ -177,6 +177,9 @@ export const photoCopy = {
   close: "Close",
   /** The thumbnail strip's group name. */
   thumbs: "Photographs",
+  /** Fact, then the next step (the later photographs, not the ones already shown). */
+  moreFailed: "More photographs did not load.",
+  retryMore: "Try again",
 } as const;
 
 /** The Carousel name: "Photos of Alder Quay Hotel", "Photos of Garden Twin". */

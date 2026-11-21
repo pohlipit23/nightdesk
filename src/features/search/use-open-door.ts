@@ -25,7 +25,10 @@ export function useOpenDoor({
 }: {
   state: SearchState;
   /** `searchIdOf` gives the id of the page a hotel came from (Show more pages are their own searches). */
-  search: Pick<HotelSearch, "run" | "hold"> & { searchIdOf?(hotelId: string): string | null };
+  search: Pick<HotelSearch, "run" | "hold"> & {
+    searchIdOf?(hotelId: string): string | null;
+    searchStartOf?(hotelId: string): number | null;
+  };
   hotels: readonly HotelSummary[];
 }): OpenDoor {
   const navigate = useNavigate();
@@ -44,7 +47,7 @@ export function useOpenDoor({
       openedRef.current = index;
       setOpened(index);
       // Read before hold: the search id and start time of the run being held.
-      const { startedAt } = search.run;
+      const startedAt = search.searchStartOf ? search.searchStartOf(hotel.id) : search.run.startedAt;
       const searchId = search.searchIdOf ? search.searchIdOf(hotel.id) : search.run.searchId;
       search.hold(index);
       const href = hotelHref(hotel.id, state);

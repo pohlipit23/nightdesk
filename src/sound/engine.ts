@@ -121,8 +121,10 @@ export function createSoundEngine(deps: EngineDeps): SoundEngine {
 
   const syncBed = () => {
     if (!graph) return;
-    if (ambient && !hidden && !muted && level !== "lights-on") startBed();
-    if (!ambient) stopBed();
+    // Gain alone leaves the four sources running: muted, Lights On and ambient off stop them.
+    const silent = !ambient || muted || level === "lights-on";
+    if (!silent && !hidden) startBed();
+    if (silent) stopBed();
     const now = graph.ctx.currentTime;
     graph.bedBus.gain.cancelScheduledValues(now);
     graph.bedBus.gain.setValueAtTime(graph.bedBus.gain.value, now);

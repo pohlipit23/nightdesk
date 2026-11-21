@@ -50,6 +50,18 @@ beforeEach(() => {
 });
 
 describe("PhotoViewer", () => {
+  it("keeps the loaded photographs and offers a retry when the next page failed", async () => {
+    const onRetryMore = vi.fn();
+    render(<Gallery hasMore moreFailed onRetryMore={onRetryMore} />);
+    expect(screen.getByRole("status")).toHaveTextContent(photoCopy.moreFailed);
+    expect(within(screen.getByRole("group", { name: photoCopy.thumbs })).getAllByRole("button")).toHaveLength(3);
+    await userEvent.click(screen.getByRole("button", { name: photoCopy.retryMore }));
+    expect(onRetryMore).toHaveBeenCalledTimes(1);
+  });
+  it("shows no retry when no page failed", () => {
+    render(<Gallery hasMore onRetryMore={() => undefined} />);
+    expect(screen.queryByRole("button", { name: photoCopy.retryMore })).toBeNull();
+  });
   it("names the gallery, its controls and every thumbnail", () => {
     render(<Gallery />);
     expect(screen.getByRole("region", { name: "Photos of Alder Quay Hotel" })).toBeInTheDocument();

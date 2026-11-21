@@ -217,6 +217,12 @@ describe("happy path", () => {
   });
 });
 
+describe("hotel lookup deadline", () => {
+  it("places the hold without the hotel details when the lookup outlasts its deadline", async () => {
+    const h = setup({ deps: { readHotel: () => new Promise<never>(() => undefined), hotelLookupDeadlineMs: 20 } });
+    expect(view(await h.service.create(command()))).toMatchObject({ hotel: { name: null }, dueAtHotel: null, state: "held" });
+  });
+});
 describe("fixture scenarios", () => {
   it("cart price change: price_changed resuming to held; forward steps refused until acknowledged", async () => {
     const h = setup();
