@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApiClientError } from "../../lib/api/client";
 import type { StayTimers } from "../../lib/stay/use-stay";
-import { dialTo, FRIGHT, seriousViolations } from "../../components/stay/stay-test-utils";
+import { lampTo, FRIGHT, seriousViolations } from "../../components/stay/stay-test-utils";
 import { sampleStayView, SAMPLE_STAY_ID } from "../../../shared/testing/stay-view";
 import type { Money } from "../../../shared/money";
 import type { StayState, StayView } from "../../../shared/schemas/stay";
@@ -89,7 +89,7 @@ const apiError = (status: number, code: string, retryAfter?: number) =>
   new ApiClientError({ code, message: "x", correlationId: "c", ...(retryAfter === undefined ? {} : { retryAfter }) } as never, status);
 
 afterEach(async () => {
-  await dialTo("dusk");
+  await lampTo("witching-hour");
 });
 
 describe("PaymentRoute inside StayGate (task 8.4)", () => {
@@ -286,7 +286,7 @@ describe("PaymentRoute inside StayGate (task 8.4)", () => {
   );
 
   it.each(FRIGHT)("has no serious or critical axe violations at %s",async (level) => {
-    await dialTo(level);
+    await lampTo(level);
     open(() => Promise.resolve(ready()));
     await screen.findByRole("button", { name: PAY_NAME });
     expect(await seriousViolations()).toEqual([]);

@@ -3,13 +3,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FrightView } from "../../theme/fright";
 import DoorScenery from "./door-scenery";
 
-const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "still", motion: "full" } as FrightView }));
+const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => fright.view }));
 
 const LIGHTS_ON: FrightView = { presentation: "plain", scenery: "none", motion: "reduced" };
 
 afterEach(() => {
-  fright.view = { presentation: "full", scenery: "still", motion: "full" };
+  fright.view = { presentation: "full", scenery: "changing", motion: "full" };
 });
 
 describe("DoorScenery", () => {
@@ -19,8 +19,8 @@ describe("DoorScenery", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it.each(["still", "changing"] as const)("with %s scenery is a hidden, unfocusable drawing with no text", (scenery) => {
-    fright.view = { presentation: "full", scenery, motion: "full" };
+  it("with scenery is a hidden, unfocusable drawing with no text", () => {
+    fright.view = { presentation: "full", scenery: "changing", motion: "full" };
     const { container } = render(<DoorScenery anchor="selected-key" />);
     const print = container.querySelector('[data-slot="door-scenery"]');
     expect(print).not.toBeNull();

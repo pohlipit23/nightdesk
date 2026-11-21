@@ -123,14 +123,14 @@ describe("figureDepth", () => {
     expect(witchingHeadStart({ doorCount: 3, current: 2 })).toBe(0);
   });
 
-  it("keeps the Dusk hall as it was when nothing has crept", () => {
+  it("keeps the plain hall as it was when nothing has crept", () => {
     for (let doors = 0; doors <= 30; doors++) {
       for (let current = doors === 0 ? -1 : 0; current < Math.max(doors, 0); current++) {
         const lastDrawnDoor = Math.min(doors - 1, current + DOORS_AHEAD);
         const far = Math.min(current + FIGURE_FAR, Math.max(0, doors) + TAIL_SEGMENTS - FIGURE_CLEAR);
-        const dusk = Math.max(current + FIGURE_NEAR, lastDrawnDoor + 1 + FIGURE_CLEAR, far);
+        const plain = Math.max(current + FIGURE_NEAR, lastDrawnDoor + 1 + FIGURE_CLEAR, far);
         const layout = hallLayout({ doorCount: doors, current, creep: 0 });
-        expect(layout.figure).toBe(dusk);
+        expect(layout.figure).toBe(plain);
         expect(Math.min(doors - 1, current + layout.ahead)).toBe(lastDrawnDoor);
         expect(layout.fog).toBe(fogSegment(doors, current));
       }
@@ -146,13 +146,13 @@ describe("figureDepth", () => {
 
 describe("hallLayout", () => {
   it("draws only the doors in front of a nearer figure and closes the fog in just behind it", () => {
-    const dusk = hallLayout({ doorCount: 12, current: 0, creep: 0 });
+    const plain = hallLayout({ doorCount: 12, current: 0, creep: 0 });
     const witching = hallLayout({ doorCount: 12, current: 0, creep: CREEP_HEAD_START });
-    expect(dusk.ahead).toBe(DOORS_AHEAD);
+    expect(plain.ahead).toBe(DOORS_AHEAD);
     expect(witching.ahead).toBeLessThan(DOORS_AHEAD);
     expect(witching.ahead).toBeGreaterThanOrEqual(1);
     expect(witching.fog).toBeGreaterThan(witching.figure);
-    expect(witching.fog).toBeLessThan(dusk.fog);
+    expect(witching.fog).toBeLessThan(plain.fog);
     const nearest = hallLayout({ doorCount: 12, current: 4, creep: 1000 });
     expect(nearest.figure).toBe(4 + FIGURE_NEAREST);
     expect(nearest.ahead).toBe(2);

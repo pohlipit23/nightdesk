@@ -5,19 +5,18 @@ import axe from "axe-core";
 import type { FieldDef } from "../../../shared/schemas/stay";
 import { KNOWN_FIELDS } from "../../../shared/stay-rules";
 import type { FrightLevel } from "../../theme/tokens";
-import FrightDial from "../fright-dial";
+import BrandLamp from "../brand-lamp";
 
-export const FRIGHT: readonly FrightLevel[] = ["lights-on", "dusk", "witching-hour"];
+export const FRIGHT: readonly FrightLevel[] = ["lights-on", "witching-hour"];
 
-const DIAL: Readonly<Record<FrightLevel, string>> = { "lights-on": "Lights On", dusk: "Dusk", "witching-hour": "Witching Hour" };
-
-/** Turns the fright dial the way a guest does (the level API itself stays with the dial and the sound bridge). */
-export async function dialTo(level: FrightLevel): Promise<void> {
-  const { unmount } = render(<FrightDial />);
-  await userEvent.click(screen.getByRole("radio", { name: DIAL[level] }));
+/** Moves the fright level the way a guest does, with the brand lamp (the level API itself stays with the lamp and the sound bridge). */
+export async function lampTo(level: FrightLevel): Promise<void> {
+  const { unmount } = render(<BrandLamp />);
+  const lamp = screen.getByRole("button", { name: /^Lights o/ });
+  const lightsOn = lamp.getAttribute("aria-pressed") === "true";
+  if (lightsOn !== (level === "lights-on")) await userEvent.click(lamp);
   unmount();
 }
-
 /** A clock fixed half an hour before the sample stay's hold lapses (shared/testing/stay-view.ts). */
 export const SAMPLE_NOW = Date.parse("2026-11-20T12:00:00.000Z");
 

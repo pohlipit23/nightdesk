@@ -6,7 +6,7 @@ import type { Offer, RoomsResponse } from "../../../shared/schemas/offer";
 import { ApiClientError } from "../../lib/api/client";
 // The dial as the page sees it, through useFrightView only (the level API belongs to the dial).
 const dial = vi.hoisted(() => {
-  const views = { plain: { presentation: "plain", scenery: "none", motion: "reduced" }, full: { presentation: "full", scenery: "still", motion: "full" } } as const;
+  const views = { plain: { presentation: "plain", scenery: "none", motion: "reduced" }, full: { presentation: "full", scenery: "changing", motion: "full" } } as const;
   let view: (typeof views)[keyof typeof views] = views.full;
   const listeners = new Set<() => void>();
   return {

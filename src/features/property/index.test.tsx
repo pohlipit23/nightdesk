@@ -11,7 +11,7 @@ import type { FrightView } from "../../theme/fright";
 import { DoorRoute, RoomDoor } from "./index";
 import type { DoorPorts } from "./index";
 
-const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "still", motion: "full" } as FrightView }));
+const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => fright.view }));
 const sound = vi.hoisted(() => ({ play: vi.fn() }));
 vi.mock("../../sound/use-sound", () => ({
@@ -131,7 +131,7 @@ function renderDoor(ports: DoorPorts, entry: { search?: string; state?: unknown 
 const keyOf = (name: RegExp) => screen.getByRole("option", { name });
 
 beforeEach(() => {
-  fright.view = { presentation: "full", scenery: "still", motion: "full" };
+  fright.view = { presentation: "full", scenery: "changing", motion: "full" };
   sound.play.mockClear();
 });
 afterEach(() => cleanup());

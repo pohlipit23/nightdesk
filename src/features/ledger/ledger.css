@@ -46,7 +46,7 @@
   font-family: var(--nd-font-ui);
 }
 
-/* A ledger's margin rule at Dusk and Witching Hour: decoration only, absent at Lights On. */
+/* A ledger's margin rule at Witching Hour: decoration only, absent at Lights On. */
 [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-part="sheet"]::before {
   content: "";
   position: absolute;
@@ -284,7 +284,7 @@
   cursor: not-allowed;
 }
 
-/* The pen stroke under an accepted line: drawn at Dusk and Witching Hour, simply there under reduced motion. */
+/* The pen stroke under an accepted line: drawn at Witching Hour, simply there under reduced motion. */
 [data-slot="ledger"] [data-part="pen"] {
   position: absolute;
   inset-inline-start: var(--nd-space-3);
@@ -330,7 +330,7 @@
   font: var(--nd-weight-semibold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
 }
 
-/* An ink blot carries the error at Dusk and Witching Hour beside the words, so colour is never alone. */
+/* An ink blot carries the error at Witching Hour beside the words, so colour is never alone. */
 [data-slot="ledger"] [data-part="blot"] {
   flex: none;
   inline-size: 0.9em;

@@ -185,7 +185,7 @@ export function Hall({
     };
   }, []);
 
-  // At Witching Hour the figure starts CREEP_HEAD_START steps nearer than at Dusk, with the fog closed in
+  // At Witching Hour the figure starts CREEP_HEAD_START steps nearer than the plain hall, with the fog closed in
   // behind it, also under reduced motion (a placement, not a movement). Only the creep itself moves.
   // Capped per hall so a short one still leaves the figure room to creep (witchingHeadStart).
   const headStart = view.scenery === "changing" ? witchingHeadStart({ doorCount: doors.length, current: at }) : 0;
@@ -200,14 +200,14 @@ export function Hall({
     rootRef,
     nearerFrom: (steps) => figureAt(steps + 1) < figureAt(steps),
   });
-  // Back at Dusk the hall is the Dusk hall again, whatever this search crept at Witching Hour.
+  // With no head start the hall is the plain hall, whatever this search crept.
   const layout = hallLayout({ doorCount: doors.length, current: at, creep: headStart === 0 ? 0 : headStart + creep });
 
   // A jump of more than one door is a cut: the drawn window moves at once, so a walk past doors that are
   // no longer drawn would show gaps in the corridor.
   // A step taken while the last one is still under way is a cut too: the segment the eye is still in may
   // already be gone. The cut lasts until the walk would have ended, then later changes animate again.
-  // A change of scenery (the dial between Dusk and Witching Hour) is a cut too: the figure and the fog take
+  // A change of scenery (the lamp between Lights On and Witching Hour) is a cut too: the figure and the fog take
   // their new places together, so the fog never stands in front of the figure on the way.
   const [walk, setWalk] = useState({ at, scenery: view.scenery, cut: false, moving: false });
   if (walk.at !== at || walk.scenery !== view.scenery) {

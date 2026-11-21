@@ -3,13 +3,13 @@
 
 /* ---------- Header ---------- */
 
-/* One row of 68 px: the dial's 44 px items in a 4 px well, with 8 px above and below. --shell-header is
-   that height for the first paint; the Shell then keeps it equal to the header's rendered height, for the
-   scenes that fill the rest of the viewport. The sound control's note (at Lights On, or without sound) sits
-   just before Sound. Below 48rem the name and Sound share the first row
-   and the dial runs across the width under them, so nothing wraps at 320 px. */
+/* One row of 60 px: Sound's 44 px target with 8 px above and below. --shell-header is that height for the
+   first paint; the Shell then keeps it equal to the header's rendered height, for the scenes that fill the
+   rest of the viewport. The sound control's note (at Lights On, or without sound) sits just before Sound on a
+   wide screen and in a second row under the name below 48rem, so nothing wraps at 320 px. The fright level
+   has no control of its own here: it is the lamp on the dot of the i in the name (components/brand-lamp.tsx). */
 :root {
-  --shell-header: calc(var(--nd-target-min) + var(--nd-space-1) * 2 + var(--nd-space-2) * 2);
+  --shell-header: calc(var(--nd-target-min) + var(--nd-space-2) * 2);
 }
 
 [data-shell="header"] {
@@ -17,8 +17,8 @@
   z-index: var(--nd-z-bar);
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-areas: "brand note sound dial";
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "brand note sound";
   align-items: center;
   gap: var(--nd-space-2) var(--nd-space-4);
   padding: var(--nd-space-2) var(--nd-space-4);
@@ -26,21 +26,17 @@
   box-shadow: var(--nd-shadow-keyline);
 }
 
+/* Mixed case, not capitals: the i is a dotless i with the lamp over its dot. */
 [data-shell="header"] > [data-part="brand"] {
+  position: relative;
   grid-area: brand;
   color: var(--nd-brass-bright);
   font-family: var(--nd-font-display);
-  font-size: var(--nd-text-3);
+  font-size: var(--nd-text-4);
   font-weight: var(--nd-weight-bold);
   line-height: var(--nd-leading-snug);
-  letter-spacing: var(--nd-tracking-caps);
-  text-transform: uppercase;
+  letter-spacing: var(--nd-tracking-label);
   white-space: nowrap;
-}
-
-[data-shell="header"] > [data-slot="fright-dial"] {
-  grid-area: dial;
-  min-inline-size: 0;
 }
 
 /* The toggle and its note are placed on the header grid directly. */
@@ -62,14 +58,12 @@
 
 @media (width < 48rem) {
   :root {
-    --shell-header: calc(var(--nd-target-min) * 2 + var(--nd-space-1) * 2 + var(--nd-space-2) * 3);
+    --shell-header: calc(var(--nd-target-min) + var(--nd-space-2) * 2);
   }
 
   [data-shell="header"] {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "brand sound"
-      "dial dial";
+    grid-template-areas: "brand sound";
     padding-inline: var(--nd-space-3);
   }
 
@@ -78,33 +72,16 @@
     white-space: normal;
   }
 
-  /* Only at Lights On, or without sound: a third row, under the dial. */
+  /* Only at Lights On, or without sound: a second row, under the name and Sound. */
   [data-shell="header"] [data-slot="sound-note"] {
     grid-area: auto;
-    grid-row: 3;
+    grid-row: 2;
     grid-column: 1 / -1;
     justify-self: start;
     max-inline-size: none;
     text-align: start;
   }
-
-  [data-shell="header"] [data-slot="segmented-control"] {
-    box-sizing: border-box;
-    display: flex;
-    inline-size: 100%;
-  }
-
-  /* Three items across 296 px at 320 px wide: each takes its share, with less padding and no added tracking.
-     At a larger text size a label wraps inside its item rather than pushing the dial past the screen. */
-  [data-shell="header"] [data-slot="segmented-control-item"] {
-    flex: 1 1 auto;
-    padding-inline: var(--nd-space-2);
-    letter-spacing: normal;
-    line-height: var(--nd-leading-snug);
-    text-align: center;
-  }
 }
-
 /* ---------- Shell scenes and notices ---------- */
 
 /* The same wood under a lamp as the stay pages (components/stay/stay.css, stay-scene), edge to edge under the

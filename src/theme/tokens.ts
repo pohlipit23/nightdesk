@@ -4,7 +4,7 @@
  *
  * Mirrors src/theme/tokens.css name for name and value for value. Every group is
  * keyed by the CSS custom property name, so `var(${name})` always resolves.
- * Values are the :root values (the Dusk level). Per-level motion values are in
+ * Values are the :root values (the Witching Hour level). Per-level motion values are in
  * `motionByLevel`. Prefer `cssVar(name)` in styles; read raw values only where
  * CSS cannot be used (contrast tests, canvas or SVG drawing, timers).
  */
@@ -164,7 +164,7 @@ export const opacity = {
   '--nd-opacity-struck': '0.55',
 } as const satisfies TokenGroup;
 
-/** Dusk values. See `motionByLevel` for every level. */
+/** Witching Hour values. See `motionByLevel` for every level. */
 export const duration = {
   '--nd-dur-1': '120ms',
   '--nd-dur-2': '240ms',
@@ -180,13 +180,13 @@ export const ease = {
   '--nd-ease-swing': 'cubic-bezier(0.3, 0.1, 0.2, 1)',
 } as const satisfies TokenGroup;
 
-/** Dusk values. Change per level; see `motionByLevel`. */
+/** Witching Hour values. Change per level; see `motionByLevel`. */
 export const motion = {
   '--nd-ambient-state': 'running',
   '--nd-motion-travel': '1',
 } as const satisfies TokenGroup;
 
-/** Dusk value. `none` at Lights On. */
+/** Witching Hour value. `none` at Lights On. */
 export const filter = {
   '--nd-photo-grade': 'sepia(0.42) saturate(0.75) brightness(0.8) contrast(1.08)',
 } as const satisfies TokenGroup;
@@ -217,10 +217,10 @@ export type TokenName = keyof typeof tokens;
 /** `cssVar('--nd-bone')` returns `'var(--nd-bone)'`. */
 export const cssVar = <N extends TokenName>(name: N): `var(${N})` => `var(${name})`;
 
-/** Values of `data-fright` on <html>. No attribute means `dusk`. */
-export const FRIGHT_LEVELS = ['lights-on', 'dusk', 'witching-hour'] as const;
+/** Values of `data-fright` on <html>. No attribute means `witching-hour`. */
+export const FRIGHT_LEVELS = ['lights-on', 'witching-hour'] as const;
 export type FrightLevel = (typeof FRIGHT_LEVELS)[number];
-export const DEFAULT_FRIGHT_LEVEL: FrightLevel = 'dusk';
+export const DEFAULT_FRIGHT_LEVEL: FrightLevel = 'witching-hour';
 
 export type MotionProfile = Readonly<{
   /** Effective durations in milliseconds, for timers. 0 means a cut. */
@@ -230,7 +230,7 @@ export type MotionProfile = Readonly<{
   photoGrade: string;
 }>;
 
-const dusk: MotionProfile = {
+const witchingHour: MotionProfile = {
   durMs: { dur1: 120, dur2: 240, dur3: 480, walk: 1000, ambient: 6000 },
   ambientState: 'running',
   travel: 1,
@@ -251,8 +251,7 @@ const lightsOn: MotionProfile = {
  */
 export const motionByLevel: Readonly<Record<FrightLevel, MotionProfile>> = {
   'lights-on': lightsOn,
-  dusk,
-  'witching-hour': dusk,
+  'witching-hour': witchingHour,
 };
 
 export const reducedMotion: Readonly<Pick<MotionProfile, 'durMs' | 'ambientState' | 'travel'>> = {

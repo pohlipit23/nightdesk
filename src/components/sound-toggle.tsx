@@ -3,7 +3,7 @@ import { useId } from "react";
 import { useSound } from "../sound/use-sound";
 import "./header-controls.css";
 
-export const SILENT_AT_LIGHTS_ON = "Silent at Lights On. Choose Dusk or Witching Hour for sound.";
+export const SILENT_AT_LIGHTS_ON = "Silent at Lights On. Turn the lights off for sound.";
 export const SOUND_UNAVAILABLE = "Sound unavailable";
 
 export default function SoundToggle() {

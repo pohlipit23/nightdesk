@@ -27,7 +27,7 @@ import {
 
 test.describe("Ledger scenarios", () => {
   test("title list: only the partner's titles, and an empty save marks the lines", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await toLedger(page, TRIALS.happy);
     await expect(ledgerHeading(page)).toBeFocused();
     await line(page, "lead.title").locator('[data-slot="select-trigger"]').click();
@@ -41,7 +41,7 @@ test.describe("Ledger scenarios", () => {
   });
 
   test("happy path: the ledger saves, prebooks and opens the payment page", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     const stayId = await toLedger(page, TRIALS.happy);
     // The lead guest's four lines, the rest of the party as read-only lines (amended 2026-11-21, owner UAT).
     await expect(page.locator('[data-slot="ledger"] [data-part="line"]')).toHaveCount(4);
@@ -59,7 +59,7 @@ test.describe("Ledger scenarios", () => {
   });
 
   test("cart-price: the dialog, Escape to the banner with every forward action held, then accept", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await toLedger(page, "nd-fixture-offer-cart-price");
     const dialog = page.getByRole("alertdialog", { name: "The price has shifted" });
     await expect(dialog).toBeVisible();
@@ -77,7 +77,7 @@ test.describe("Ledger scenarios", () => {
   });
 
   test("cart-price: choose another room goes back to the hotel with no call", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await toLedger(page, "nd-fixture-offer-cart-price");
     const calls: string[] = [];
     page.on("request", (r) => {
@@ -93,7 +93,7 @@ test.describe("Ledger scenarios", () => {
     ["nd-fixture-offer-prebook-down", /^Down USD.+, a saving$/],
   ] as const) {
     test(`${offer.replace("nd-fixture-offer-", "")}: the ledger hands the price check to the payment page`, async ({ page }) => {
-      await open(page, "dusk");
+      await open(page, "witching-hour");
       const stayId = await toLedger(page, offer);
       await signAndContinue(page);
       await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
@@ -105,7 +105,7 @@ test.describe("Ledger scenarios", () => {
   }
 
   test("slips: the room slipped away, focus on the heading, no guest details", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await toLedger(page, "nd-fixture-offer-slips");
     await signAndContinue(page);
     await expect(page.getByRole("heading", { level: 1, name: "This room slipped away The room is no longer available" })).toBeFocused();
@@ -114,14 +114,14 @@ test.describe("Ledger scenarios", () => {
   });
 
   test("gone: the cart vanished, the hold has lapsed", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await toLedger(page, "nd-fixture-offer-gone");
     await expect(page.getByRole("heading", { level: 1, name: /^(The hold has lapsed|This room slipped away)/ })).toBeVisible();
     await expect(page.getByRole("link", { name: "Search again" })).toBeVisible();
   });
 
   test("quiet: the price check went quiet, try again", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await toLedger(page, "nd-fixture-offer-quiet");
     await signAndContinue(page);
     const quiet = page.getByText("The line went quiet. The price check did not finish - try again.");
@@ -131,7 +131,7 @@ test.describe("Ledger scenarios", () => {
   });
 
   test("busy: a 429 countdown holds every action", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await toLedger(page, "nd-fixture-offer-busy");
     await signAndContinue(page);
     await expect(page.getByText(/try again in \d+ seconds?/i).first()).toBeVisible();
@@ -139,7 +139,7 @@ test.describe("Ledger scenarios", () => {
   });
 
   test("rejected: the partner refuses a postcode the ledger never asks for, a focused note on the block", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await toLedger(page, "nd-fixture-offer-rejected");
     await signAndContinue(page);
     const note = page.locator('[data-section="guests"]').getByRole("alert");
@@ -149,13 +149,13 @@ test.describe("Ledger scenarios", () => {
   });
 
   test("cart-fails: no stay is made", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     const created = await createStay(page, "nd-fixture-offer-cart-fails");
     expect(created.status).toBeGreaterThanOrEqual(400);
   });
 
   test("lapse by clock: the hold badge counts the last minutes, then the ledger lapses", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     await page.clock.install();
     const stayId = await toLedger(page, TRIALS.happy);
     await expect(line(page, "lead.given")).toBeVisible();
@@ -174,7 +174,7 @@ test.describe("Ledger scenarios", () => {
   });
 
   test("one mutation at a time: a second press while saving starts nothing", async ({ page }) => {
-    await open(page, "dusk");
+    await open(page, "witching-hour");
     const stayId = await toLedger(page, TRIALS.happy);
     await fillLead(page);
     const writes: string[] = [];

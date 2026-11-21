@@ -3,24 +3,23 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FrightView } from "../../theme/fright";
 
 const state = vi.hoisted(() => ({
-  view: { presentation: "full", scenery: "still", motion: "full" } as FrightView,
+  view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView,
 }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
 
 import { DoorScenery } from "./door-scenery";
 
-const DUSK: FrightView = { presentation: "full", scenery: "still", motion: "full" };
 const WITCHING: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
 const LIGHTS_ON: FrightView = { presentation: "plain", scenery: "none", motion: "reduced" };
 const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex], [contenteditable]";
 
 afterEach(() => {
-  state.view = DUSK;
+  state.view = WITCHING;
 });
 
 describe("DoorScenery", () => {
-  it("draws two handprints and the raked COME IN inside one aria-hidden root at Dusk and Witching Hour", () => {
-    for (const view of [DUSK, WITCHING]) {
+  it("draws two handprints and the raked COME IN inside one aria-hidden root at Witching Hour", () => {
+    for (const view of [WITCHING]) {
       state.view = view;
       const { container, unmount } = render(<DoorScenery />);
       const root = container.firstElementChild as HTMLElement;

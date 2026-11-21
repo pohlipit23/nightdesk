@@ -22,7 +22,6 @@ const play = vi.fn();
 const setAmbient = vi.fn();
 
 // The presentation flag as a small store, so a dial change re-renders the page as the real one does.
-const DUSK: FrightView = { presentation: "full", scenery: "still", motion: "full" };
 const WITCHING: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
 const LIGHTS_ON: FrightView = { presentation: "plain", scenery: "none", motion: "reduced" };
 const dial = vi.hoisted(() => {
@@ -117,9 +116,9 @@ function setup(path = resultsHref(STATE), held = createHeldStore()) {
 
 beforeEach(() => {
   play.mockClear();
-  setView(DUSK);
+  setView(WITCHING);
 });
-afterEach(() => setView(DUSK));
+afterEach(() => setView(WITCHING));
 
 describe("ResultsPage", () => {
   it("has exactly one progressbar named Search progress, with round(progress * 100)", () => {

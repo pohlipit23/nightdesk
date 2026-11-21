@@ -11,7 +11,7 @@ export interface LedgerFieldProps {
   input: LedgerInput;
   value: string;
   error: string | undefined;
-  /** The line holds a value the rules accept: the box is inked and, at Dusk and Witching Hour, penned. */
+  /** The line holds a value the rules accept: the box is inked and, at Witching Hour, penned. */
   good: boolean;
   disabled?: boolean;
   /** The autocomplete token, already scoped to its guest where needed. */

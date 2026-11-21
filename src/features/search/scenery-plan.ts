@@ -94,7 +94,7 @@ export function sceneryFor(segment: number, doorCount: number, nights: number): 
 }
 
 /**
- * How deep the figure stands, in segments from the mouth. With no creep (Dusk) it stands far down the hall,
+ * How deep the figure stands, in segments from the mouth. With no creep it stands far down the hall,
  * inside the end of the hall, never nearer than FIGURE_NEAR to the eye and behind the last of the
  * DOORS_AHEAD doors. Each creep step (Witching Hour, which starts CREEP_HEAD_START steps in) brings it
  * CREEP_STEP nearer from there, down to FIGURE_NEAREST ahead of the current door, also at the first door
@@ -127,7 +127,7 @@ export function witchingHeadStart({ doorCount, current }: { doorCount: number; c
  * within FIGURE_CLEAR of the figure, so the figure is always beyond the last drawn door (P04.18).
  */
 export function doorsAheadOf({ current, figure }: { current: number; figure: number }): number {
-  // The small epsilon keeps an exact fit (the Dusk figure behind door current + 8) from flooring one short.
+  // The small epsilon keeps an exact fit (the plain figure behind door current + 8) from flooring one short.
   const room = Math.floor(figure - current - 1 - FIGURE_CLEAR + 1e-9);
   return Math.max(0, Math.min(DOORS_AHEAD, Number.isFinite(room) ? room : 0));
 }
@@ -142,7 +142,7 @@ export interface HallLayout {
 }
 
 /**
- * Where the figure, the last drawn door and the fog stand for a creep count. With no creep this is the Dusk
+ * Where the figure, the last drawn door and the fog stand for a creep count. With no creep this is the plain
  * hall unchanged; once the figure has come nearer the fog closes in just behind it.
  */
 export function hallLayout({ doorCount, current, creep }: { doorCount: number; current: number; creep: number }): HallLayout {

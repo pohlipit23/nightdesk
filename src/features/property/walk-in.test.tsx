@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-rou
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FrightView } from "../../theme/fright";
 
-const state = vi.hoisted(() => ({ view: { presentation: "full", scenery: "still", motion: "full" } as FrightView }));
+const state = vi.hoisted(() => ({ view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
 
 import { useWalkInGate, WalkIn, walkOut } from "./walk-in";
@@ -39,7 +39,7 @@ const partOf = (a: FakeAnimation) => a.target.getAttribute("data-part") ?? a.tar
 
 beforeEach(() => {
   animations = [];
-  state.view = { presentation: "full", scenery: "still", motion: "full" };
+  state.view = { presentation: "full", scenery: "changing", motion: "full" };
   Element.prototype.animate = function (this: Element, keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: number | KeyframeAnimationOptions) {
     const a = new FakeAnimation(this, keyframes as Keyframe[], options as KeyframeAnimationOptions);
     animations.push(a);
@@ -209,7 +209,7 @@ describe("useWalkInGate", () => {
   });
 
   it("cuts under reduced motion", async () => {
-    state.view = { presentation: "full", scenery: "still", motion: "reduced" };
+    state.view = { presentation: "full", scenery: "changing", motion: "reduced" };
     render(app({ pathname: "/results" }));
     await userEvent.click(screen.getByRole("button", { name: "Open the door" }));
     expect(screen.getByText("cut")).toBeInTheDocument();

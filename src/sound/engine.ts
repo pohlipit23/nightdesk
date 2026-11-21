@@ -38,7 +38,7 @@ export function createSoundEngine(deps: EngineDeps): SoundEngine {
   let status: EngineStatus = deps.isSupported && !deps.isSupported() ? "unavailable" : "locked";
   let graph: Graph | null = null;
   let muted = true;
-  let level: FrightLevel = "dusk";
+  let level: FrightLevel = "witching-hour";
   let ambient = false;
   let hidden = false;
 

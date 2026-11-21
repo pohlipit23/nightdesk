@@ -6,7 +6,7 @@ export type Presentation = "plain" | "full";
 
 export interface FrightView {
   presentation: Presentation;
-  scenery: "none" | "still" | "changing";
+  scenery: "none" | "changing";
   motion: "reduced" | "full";
 }
 
@@ -24,22 +24,33 @@ export function isFrightLevel(value: unknown): value is FrightLevel {
   return typeof value === "string" && (FRIGHT_LEVELS as readonly string[]).includes(value);
 }
 
-export function resolveLevel(stored: string | null, reduced: boolean): FrightLevel {
+/** A level name from an earlier release: `dusk` was removed in the November 2026 redesign. */
+const RETIRED_LEVELS: Readonly<Record<string, FrightLevel>> = { dusk: "witching-hour" };
+
+/** The stored value as a current level, or null when it is not one. A retired `dusk` becomes Witching Hour. */
+export function migrateStoredLevel(stored: string | null): FrightLevel | null {
   if (isFrightLevel(stored)) return stored;
+  if (isFrightLevel(stored)) return stored;
+  if (stored !== null && Object.hasOwn(RETIRED_LEVELS, stored)) return RETIRED_LEVELS[stored] ?? null;
+  return null;
+}
+
+export function resolveLevel(stored: string | null, reduced: boolean): FrightLevel {
+  const migrated = migrateStoredLevel(stored);
+  if (migrated) return migrated;
   return reduced ? "lights-on" : DEFAULT_FRIGHT_LEVEL;
 }
 
 export function viewOf(level: FrightLevel, reduced: boolean): FrightView {
   return {
     presentation: level === "lights-on" ? "plain" : "full",
-    scenery: level === "lights-on" ? "none" : level === "dusk" ? "still" : "changing",
+    scenery: level === "lights-on" ? "none" : "changing",
     motion: level === "lights-on" || reduced ? "reduced" : "full",
   };
 }
 
 const GAINS: Readonly<Record<FrightLevel, { cueGain: number; bedGain: number }>> = {
   "lights-on": { cueGain: 0, bedGain: 0 },
-  dusk: { cueGain: 0.7, bedGain: 0.2 },
   "witching-hour": { cueGain: 1, bedGain: 0.4 },
 };
 
@@ -78,7 +89,7 @@ export function createFrightStore(env: FrightEnv): FrightStore {
     }
   }
 
-  let hasStored = isFrightLevel(env.readStored());
+  let hasStored = migrateStoredLevel(env.readStored()) !== null;
   let reduced = env.reducedQuery?.matches ?? false;
   let level = resolveLevel(env.readStored(), reduced);
   const listeners = new Set<() => void>();

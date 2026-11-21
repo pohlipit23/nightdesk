@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FrightView } from "../theme/fright";
 
 const state = vi.hoisted(() => ({
-  view: { presentation: "full", scenery: "still", motion: "full" } as FrightView,
+  view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView,
 }));
 
 vi.mock("../theme/fright", () => ({ useFrightView: () => state.view }));
@@ -13,10 +13,10 @@ import { CELL_H } from "./raked-strokes";
 import RakedText from "./raked-text";
 import Tally from "./tally";
 
-const FULL_MOTION: FrightView = { presentation: "full", scenery: "still", motion: "full" };
+const FULL_MOTION: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
 const viewArb = fc.record({
   presentation: fc.constantFrom("plain", "full"),
-  scenery: fc.constantFrom("none", "still", "changing"),
+  scenery: fc.constantFrom("none", "changing"),
   motion: fc.constantFrom("reduced", "full"),
 }) as fc.Arbitrary<FrightView>;
 
@@ -119,7 +119,7 @@ describe("RakedText", () => {
 
   it("runs a chosen mark only at changing scenery with full motion", () => {
     const cases: Array<[FrightView, boolean]> = [
-      [{ presentation: "full", scenery: "still", motion: "full" }, false],
+      [{ presentation: "full", scenery: "none", motion: "full" }, false],
       [{ presentation: "full", scenery: "changing", motion: "full" }, true],
       [{ presentation: "full", scenery: "changing", motion: "reduced" }, false],
     ];

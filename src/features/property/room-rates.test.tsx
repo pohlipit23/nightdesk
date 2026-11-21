@@ -9,12 +9,11 @@ import type { OfferView, RoomGroup } from "./types";
 import type { FrightView } from "../../theme/fright";
 import type { FrightLevel } from "../../theme/tokens";
 
-const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "still", motion: "full" } as FrightView }));
+const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => fright.view }));
 
 const VIEWS: Record<FrightLevel, FrightView> = {
   "lights-on": { presentation: "plain", scenery: "none", motion: "reduced" },
-  dusk: { presentation: "full", scenery: "still", motion: "full" },
   "witching-hour": { presentation: "full", scenery: "changing", motion: "full" },
 };
 const sound = vi.hoisted(() => ({ play: vi.fn() }));
@@ -86,7 +85,7 @@ const options = () => screen.queryAllByRole("option");
 
 beforeEach(() => sound.play.mockClear());
 afterEach(() => {
-  fright.view = VIEWS.dusk;
+  fright.view = VIEWS["witching-hour"];
 });
 
 describe("RoomRates", () => {
@@ -200,7 +199,7 @@ describe("RoomRates", () => {
         .array(fc.record({ amount: fc.integer({ min: 0, max: 1_000_000 }), selectable: fc.boolean() }), { minLength: 1, maxLength: 14 })
         .map((rows) => groupOf(rows.map((r, i) => viewOf(`o${i}`, r.amount, r.selectable))));
       await fc.assert(
-        fc.asyncProperty(groups, fc.boolean(), fc.constantFrom<FrightLevel>("dusk", "lights-on"), async (group, press, level) => {
+        fc.asyncProperty(groups, fc.boolean(), fc.constantFrom<FrightLevel>("witching-hour", "lights-on"), async (group, press, level) => {
           fright.view = VIEWS[level];
           render(<Rates group={group} />);
           try {

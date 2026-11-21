@@ -118,12 +118,12 @@ function build(opts: { ctx?: FakeContext | null; throwOnCreate?: boolean; suppor
   return { engine, ctx, doc, time };
 }
 
-type Op = ["play", SoundCue] | ["ambient", boolean] | ["mute", boolean] | ["level", "lights-on" | "dusk" | "witching-hour"] | ["hide", boolean];
+type Op = ["play", SoundCue] | ["ambient", boolean] | ["mute", boolean] | ["level", "lights-on" | "witching-hour"] | ["hide", boolean];
 const opArb: fc.Arbitrary<Op> = fc.oneof(
   fc.tuple(fc.constant("play" as const), fc.constantFrom<SoundCue>("door-knock", "key-jingle", "pen-scratch")),
   fc.tuple(fc.constant("ambient" as const), fc.boolean()),
   fc.tuple(fc.constant("mute" as const), fc.boolean()),
-  fc.tuple(fc.constant("level" as const), fc.constantFrom("lights-on" as const, "dusk" as const, "witching-hour" as const)),
+  fc.tuple(fc.constant("level" as const), fc.constantFrom("lights-on" as const, "witching-hour" as const)),
   fc.tuple(fc.constant("hide" as const), fc.boolean()),
 );
 

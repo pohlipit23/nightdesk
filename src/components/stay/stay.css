@@ -22,7 +22,7 @@
   line-height: var(--nd-leading-body);
 }
 
-/* ---- The page plate (mock `.s-plate`): brass, one nail, hung a little crooked at Dusk and Witching Hour. ---- */
+/* ---- The page plate (mock `.s-plate`): brass, one nail, hung a little crooked at Witching Hour. ---- */
 [data-slot="stay-scene"] [data-part="plate"] {
   justify-self: start;
   display: grid;

@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-// Spec 04 task 5.3: the performance budgets in a real browser, fixture mode, at Dusk with full motion.
+// Spec 04 task 5.3: the performance budgets in a real browser, fixture mode, at Witching Hour with full motion.
 // - Results append: each hotel is in the list within 500 ms of the stream frame that brought it.
 // - Walking starts within 100 ms of "Walk on" (the track's transform transition runs).
 // - Restore: back from a room door, the hall is shown again within 300 ms, with no new search.
@@ -104,7 +104,7 @@ async function open(page: Page, instrument?: () => void) {
   await page.setExtraHTTPHeaders({ "CF-Connecting-IP": `10.${a}.${b}.${c}` });
   await page.route("https://challenges.cloudflare.com/turnstile/v0/api.js*", (route) => route.fulfill({ contentType: "text/javascript", body: WIDGET_STUB }));
   await page.route("https://img.example.test/**", (route) => route.fulfill({ status: 404, body: "" }));
-  await page.addInitScript(() => window.localStorage.setItem("nd-fright", "dusk"));
+  await page.addInitScript(() => window.localStorage.setItem("nd-fright", "witching-hour"));
   if (instrument) await page.addInitScript(instrument);
 }
 
@@ -178,7 +178,7 @@ test.describe("performance budgets (spec 04 task 5.3)", () => {
         commits.push(Math.round(lag.commit));
         runs.push(Math.round(lag.run));
       }
-      // Let the step finish (--nd-dur-walk is 1 s at Dusk) before the next one.
+      // Let the step finish (--nd-dur-walk is 1 s at Witching Hour) before the next one.
       await page.waitForTimeout(1200);
     }
     const line = `walk commit (ms): ${commits.join(", ")}; transition running (ms): ${runs.join(", ")}`;

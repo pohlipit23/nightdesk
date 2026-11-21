@@ -6,7 +6,6 @@ import type { FrightLevel } from "../src/theme/tokens";
 
 const FLAGS: Record<FrightLevel, { presentation: string; scenery: string; motion: string }> = {
   "lights-on": { presentation: "plain", scenery: "none", motion: "reduced" },
-  dusk: { presentation: "full", scenery: "still", motion: "full" },
   "witching-hour": { presentation: "full", scenery: "changing", motion: "full" },
 };
 
@@ -198,20 +197,20 @@ test("runs no ambient or stroke animation under reduced motion", async ({ page }
   expect(running).toEqual([]);
 });
 
-test("animates the strokes at Dusk when motion is allowed", async ({ page }) => {
-  await openGallery(page, "dusk");
+test("animates the strokes at Witching Hour when motion is allowed", async ({ page }) => {
+  await openGallery(page, "witching-hour");
   await expect(page.locator('[data-slot="raked"][data-arrive]').first()).toBeVisible();
 });
 
 test("shows no trails until the scenery changes", async ({ page }) => {
-  await openGallery(page, "dusk");
+  await openGallery(page, "lights-on");
   expect(await page.locator('[data-part="runnel"]').count()).toBe(0);
   await openGallery(page, "witching-hour");
   expect(await page.locator('[data-part="runnel"]').count()).toBeGreaterThan(0);
 });
 
 test("reaches and operates every control by keyboard, with the focus ring and halo visible", async ({ page }) => {
-  await openGallery(page, "dusk");
+  await openGallery(page, "witching-hour");
   await page.locator("body").click({ position: { x: 0, y: 0 } });
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
@@ -256,7 +255,7 @@ test("reaches and operates every control by keyboard, with the focus ring and ha
 
   const slots = new Set([...seen].map((k) => k.split(":")[0]));
   for (const slot of [
-    "segmented-control-item",
+    "brand-lamp",
     "toggle",
     "button",
     "input",
@@ -272,10 +271,18 @@ test("reaches and operates every control by keyboard, with the focus ring and ha
   }
 });
 
-test("operates the dial and a button from the keyboard", async ({ page }) => {
-  await openGallery(page, "dusk");
-  await header(page).getByRole("radio", { name: "Dusk" }).focus();
-  await page.keyboard.press("ArrowRight");
+test("operates the lamp and a button from the keyboard", async ({ page }) => {
+  await openGallery(page, "witching-hour");
+  const lamp = header(page).locator('[data-slot="brand-lamp"]');
+  await expect(lamp).toHaveAttribute("aria-pressed", "false");
+  await lamp.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-fright", "lights-on");
+  await expect(header(page).getByRole("button", { name: "Lights off, the hall" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("flags").locator('[data-flag="scenery"]')).toHaveText("none");
+  // The same button keeps the focus and takes Space as well: back to Witching Hour.
+  await expect(lamp).toBeFocused();
+  await page.keyboard.press("Space");
   await expect(page.locator("html")).toHaveAttribute("data-fright", "witching-hour");
   await expect(page.getByTestId("flags").locator('[data-flag="scenery"]')).toHaveText("changing");
 
@@ -287,19 +294,18 @@ test("operates the dial and a button from the keyboard", async ({ page }) => {
 
 test("keeps the stored sound choice through Lights On", async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem("nd-sound", "on"));
-  await openGallery(page, "dusk");
+  await openGallery(page, "witching-hour");
   const sound = header(page).getByRole("button", { name: "Sound" });
   await expect(sound).toHaveAttribute("aria-pressed", "true");
-  await header(page).getByRole("radio", { name: "Lights On" }).click();
+  await header(page).getByRole("button", { name: "Lights on, plain list" }).click();
   await expect(sound).toHaveAttribute("aria-pressed", "false");
   await expect(sound).toHaveAttribute("aria-disabled", "true");
   expect(await page.evaluate(() => window.localStorage.getItem("nd-sound"))).toBe("on");
-  await header(page).getByRole("radio", { name: "Dusk" }).click();
+  await header(page).getByRole("button", { name: "Lights off, the hall" }).click();
   await expect(sound).toHaveAttribute("aria-pressed", "true");
 });
-
 test("is marked noindex", async ({ page }) => {
-  await openGallery(page, "dusk");
+  await openGallery(page, "witching-hour");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
 });
 

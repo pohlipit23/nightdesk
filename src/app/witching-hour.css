@@ -2,10 +2,10 @@
  * Witching Hour on the pages (amended 2026-11-21, owner UAT: D11, R02.3.11, R02.3.12).
  *
  * The Shell's <main> carries the scenery flag of useFrightView as data-scenery: "changing" at Witching Hour,
- * "still" at Dusk, "none" at Lights On. This file is the one place the pages branch on it; the hall's own
+ * "none" at Lights On. This file is the one place the pages branch on it; the hall's own
  * Witching Hour changes (the figure, its eyes, the lamp that dies) live in the hall. Everything here is
  * scenery: behind the content or in a margin, never over text or a control, nothing on a hotel's photograph
- * but its grade, and none of it at Dusk or at Lights On.
+ * but its grade, and none of it at Lights On.
  *
  * R02.3.6: every change of light here is regional and slow. The darker edges and the glow fade in and out
  * over a quarter of --nd-dur-ambient (1.5 s at the token's 6 s); the guttering takes a whole --nd-dur-ambient
@@ -26,7 +26,7 @@
   z-index: var(--nd-z-below);
   background: radial-gradient(ellipse 80% 70% at 50% 35%, transparent 45%, color-mix(in srgb, var(--nd-shade) 62%, transparent));
   opacity: 0;
-  /* Hidden, not just clear, while it is not shown, so Dusk paints nothing more; visibility stays visible for
+  /* Hidden, not just clear, while it is not shown, so Lights On paints nothing more; visibility stays visible for
      the whole fade out. */
   visibility: hidden;
   pointer-events: none;
@@ -39,7 +39,7 @@
   opacity: 1;
   visibility: visible;
 }
-/* The room door at Witching Hour (owner UAT 2, "looks identical to Dusk"): the dark closes in further, and
+/* The room door at Witching Hour (owner UAT 2): the dark closes in further, and
    old blood has dried into the wood at the foot of the door and down its far edge. Under the content, as the
    edge above; never on a photograph, a plate or a key. */
 [data-shell="main"][data-scenery="changing"] [data-slot="room-door"]::before {
@@ -61,7 +61,7 @@
   inset: 0;
   z-index: var(--nd-z-below);
   opacity: 0;
-  /* Hidden, not just clear, while it is not shown, so Dusk paints nothing more; visibility stays visible for
+  /* Hidden, not just clear, while it is not shown, so Lights On paints nothing more; visibility stays visible for
      the whole fade out. */
   visibility: hidden;
   pointer-events: none;
@@ -107,13 +107,13 @@
 
 /* ---- The room door's photographs: a deeper grade. The full-size dialog stays whole and ungraded. ---- */
 
-/* The fade both ways is in photos.css, beside the Dusk grade, on the same travel-scaled timing as here. */
+/* The fade both ways is in photos.css, beside the photo grade, on the same travel-scaled timing as here. */
 [data-shell="main"][data-scenery="changing"] [data-slot="photo-viewer"] :is([data-part="photo"], [data-part="thumb"]) img {
   filter: var(--nd-photo-grade) saturate(0.7) brightness(0.82);
 }
 
 /* The room plates have worked loose on their nails. The chosen plate still stands straight, so the selected
-   state reads as it does at Dusk. */
+   state reads as it does at Lights On. */
 [data-shell="main"][data-scenery="changing"] [data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"]:not([data-selected]) {
   rotate: -3.5deg;
 }
@@ -122,7 +122,7 @@
 }
 /* ---- The ledger and the payment page: typeset as ever, the paper aged ---- */
 
-/* The plate has slipped on its one nail (Dusk hangs it at -2.4deg; its far end still clears the scene's top
+/* The plate has slipped on its one nail (Lights On hangs it at -2.4deg; its far end still clears the scene's top
    padding at a phone's width). */
 [data-shell="main"][data-scenery="changing"] [data-slot="stay-scene"][data-presentation="full"] [data-part="plate"] {
   rotate: -4deg;
@@ -185,7 +185,7 @@
     color-mix(in srgb, var(--nd-shade) 70%, transparent)
   );
   opacity: 0;
-  /* Hidden, not just clear, while it is not shown, so Dusk paints nothing more; visibility stays visible for
+  /* Hidden, not just clear, while it is not shown, so Lights On paints nothing more; visibility stays visible for
      the whole fade out. */
   visibility: hidden;
   pointer-events: none;

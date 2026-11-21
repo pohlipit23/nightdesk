@@ -16,8 +16,8 @@ const sound = vi.hoisted(() => ({ play: () => undefined, setAmbient: () => undef
 vi.mock("../../sound/use-sound", () => ({ useSound: () => sound }));
 vi.mock("../../theme/fright", async (importOriginal) => {
   const real = await importOriginal<typeof import("../../theme/fright")>();
-  const dusk: FrightView = { presentation: "full", scenery: "still", motion: "reduced" };
-  return { ...real, useFrightView: () => dusk };
+  const witching: FrightView = { presentation: "full", scenery: "changing", motion: "reduced" };
+  return { ...real, useFrightView: () => witching };
 });
 
 const iso = (days: number) => {

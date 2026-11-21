@@ -4,8 +4,14 @@ import type { Page } from "@playwright/test";
 import { FRIGHT_LEVELS } from "../src/theme/tokens";
 import type { FrightLevel } from "../src/theme/tokens";
 
-// The shell on its own: the header at every width (it never wraps the dial, and at 320 px it is two rows),
-// the in-world route loading notice, and the 404 page, at every fright level and with axe.
+// The shell on its own: the header at every width (one row of 60 px, the brand with its lamp and Sound; below
+// 48rem the Lights On note takes a second row), the in-world route loading notice, and the 404 page, at every
+// fright level and with axe.
+
+/** The header is one row of this many pixels: Sound's 44 px target with 8 px above and below. */
+const ONE_ROW = 60;
+/** The Lights On note under the brand and Sound below 48rem: a second row, never a third at 320 px. */
+const TWO_ROWS_MAX = 124;
 
 const SIZES = [
   { width: 1440, height: 900 },
@@ -52,7 +58,7 @@ async function holdRouteCode(page: Page, path: string): Promise<() => void> {
 
 for (const level of FRIGHT_LEVELS) {
   for (const size of SIZES) {
-    test(`${level} at ${size.width}: the header keeps its rows and the 404 page is a notice`, async ({ page }) => {
+    test(`${level} at ${size.width}: the header keeps its one row and the 404 page is a notice`, async ({ page }) => {
       await page.setViewportSize(size);
       await open(page, level);
       await page.goto("/no-such-page");
@@ -61,23 +67,39 @@ for (const level of FRIGHT_LEVELS) {
       await expect(page).toHaveTitle("Page not found - Night Desk");
       await expect(page.getByRole("link", { name: "Back to the front desk" })).toHaveAttribute("href", "/");
 
-      // The dial: three items on one line each, all on one row, inside the viewport.
-      const items = header(page).getByRole("radio");
-      await expect(items).toHaveCount(3);
-      const boxes = await Promise.all((await items.all()).map((item) => item.boundingBox()));
-      const tops = new Set(boxes.map((b) => Math.round(b?.y ?? -1)));
-      expect(tops.size, "the dial items share one row").toBe(1);
-      for (const box of boxes) {
-        expect(box?.height ?? 0).toBeLessThanOrEqual(48);
-        expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(size.width);
-      }
-      // One row on a wide screen, two below 48rem (three only with the Lights On note under the dial).
-      const height = (await header(page).boundingBox())?.height ?? 0;
+      // The lamp on the dot of the i: visible, at least 24 by 24, inside the header and on the brand's letters.
+      const lamp = header(page).locator('[data-slot="brand-lamp"]');
+      await expect(header(page).getByRole("button", { name: level === "lights-on" ? "Lights off, the hall" : "Lights on, plain list" })).toBeVisible();
+      await expect(lamp).toBeVisible();
+      const lampBox = await lamp.boundingBox();
+      const headerBox = await header(page).boundingBox();
+      const brandBox = await header(page).locator('[data-part="brand"]').boundingBox();
+      expect(lampBox?.width ?? 0).toBeGreaterThanOrEqual(24);
+      expect(lampBox?.height ?? 0).toBeGreaterThanOrEqual(24);
+      expect(lampBox?.x ?? -1).toBeGreaterThanOrEqual((headerBox?.x ?? 0) - 0.5);
+      expect(lampBox?.y ?? -1).toBeGreaterThanOrEqual((headerBox?.y ?? 0) - 0.5);
+      expect((lampBox?.x ?? 0) + (lampBox?.width ?? 0)).toBeLessThanOrEqual((headerBox?.x ?? 0) + (headerBox?.width ?? 0) + 0.5);
+      expect((lampBox?.y ?? 0) + (lampBox?.height ?? 0)).toBeLessThanOrEqual((headerBox?.y ?? 0) + (headerBox?.height ?? 0) + 0.5);
+      const lampCentre = { x: (lampBox?.x ?? 0) + (lampBox?.width ?? 0) / 2, y: (lampBox?.y ?? 0) + (lampBox?.height ?? 0) / 2 };
+      expect(lampCentre.x).toBeGreaterThanOrEqual(brandBox?.x ?? Number.POSITIVE_INFINITY);
+      expect(lampCentre.x).toBeLessThanOrEqual((brandBox?.x ?? 0) + (brandBox?.width ?? 0));
+      expect(lampCentre.y).toBeGreaterThanOrEqual(brandBox?.y ?? Number.POSITIVE_INFINITY);
+      expect(lampCentre.y).toBeLessThanOrEqual((brandBox?.y ?? 0) + (brandBox?.height ?? 0));
+      // One row everywhere; below 48rem the Lights On note sits in a second row under the brand and Sound.
+      const height = headerBox?.height ?? 0;
       const wide = size.width >= 768;
-      const rows = wide ? 1 : level === "lights-on" ? 3 : 2;
-      expect(height).toBeLessThanOrEqual(wide ? 76 : rows === 2 ? 124 : 180);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(size.width);
-      expect(await axe(page)).toEqual([]);
+      if (level === "lights-on" && !wide) {
+        expect(height).toBeGreaterThan(ONE_ROW + 8);
+        expect(height).toBeLessThanOrEqual(TWO_ROWS_MAX);
+      } else {
+        expect(height).toBeGreaterThanOrEqual(ONE_ROW - 1);
+        expect(height).toBeLessThanOrEqual(ONE_ROW + 1);
+      }
+      // The scenes that fill the rest of the viewport follow the header's height.
+      await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--shell-header"))).toBe(`${Math.round(height)}px`);
+      // Nothing overflows sideways: neither the header nor the page.
+      expect(await header(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(size.width);      expect(await axe(page)).toEqual([]);
     });
   }
 
@@ -104,16 +126,21 @@ test("320 px: the header shrinks again when the Lights On note goes, and the sce
   await page.goto("/no-such-page");
   const measured = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--shell-header"));
   const tall = (await header(page).boundingBox())?.height ?? 0;
-  expect(tall).toBeGreaterThan(124);
-  expect(await measured()).toBe(`${Math.round(tall)}px`);
-  await header(page).getByRole("radio", { name: "Dusk" }).click();
-  await expect.poll(async () => (await header(page).boundingBox())?.height ?? 0).toBeLessThanOrEqual(124);
+  expect(tall).toBeGreaterThan(ONE_ROW + 8);
+  expect(tall).toBeLessThanOrEqual(TWO_ROWS_MAX);
+  await expect.poll(measured).toBe(`${Math.round(tall)}px`);
+  // The lamp leaves Lights On: Sound has its sound back and the note goes.
+  await header(page).getByRole("button", { name: "Lights off, the hall" }).click();
+  await expect(header(page).getByRole("button", { name: "Lights on, plain list" })).toBeVisible();
+  await expect(header(page).locator('[data-slot="sound-note"]')).toHaveCount(0);
+  await expect.poll(async () => (await header(page).boundingBox())?.height ?? 0).toBeLessThanOrEqual(ONE_ROW + 1);
   const short = (await header(page).boundingBox())?.height ?? 0;
+  expect(short).toBeLessThan(tall);
   await expect.poll(measured).toBe(`${Math.round(short)}px`);
+  expect(await header(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   // The 404 scene fills the rest of the viewport exactly: no scroll.
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(640);
 });
-
 test("reduced motion: the loading notice is simply there, with no movement", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "witching-hour");

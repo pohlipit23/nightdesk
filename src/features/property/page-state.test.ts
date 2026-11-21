@@ -7,9 +7,9 @@ import type { FrightView } from "../../theme/fright";
 // The dial as the page sees it: only through useFrightView. The level API stays with the dial itself
 // (src/theme/fright-boundary.test.ts), so the test drives the view the hook returns.
 const dial = vi.hoisted(() => {
-  let view: { presentation: "plain" | "full"; scenery: "none" | "still" | "changing"; motion: "reduced" | "full" } = {
+  let view: { presentation: "plain" | "full"; scenery: "none" | "changing"; motion: "reduced" | "full" } = {
     presentation: "full",
-    scenery: "still",
+    scenery: "changing",
     motion: "full",
   };
   const listeners = new Set<() => void>();
@@ -147,15 +147,13 @@ const guestEventArb: fc.Arbitrary<PageEvent> = fc.oneof(
 
 const eventsArb = fc.array(fc.oneof(systemEventArb, guestEventArb), { maxLength: 40 });
 
-// The views of Lights On, Dusk and Witching Hour (src/theme/fright.ts viewOf), with and without reduced motion.
+// The views of Lights On and Witching Hour (src/theme/fright.ts viewOf), with and without reduced motion.
 const VIEWS: readonly FrightView[] = [
   { presentation: "plain", scenery: "none", motion: "reduced" },
-  { presentation: "full", scenery: "still", motion: "full" },
   { presentation: "full", scenery: "changing", motion: "full" },
-  { presentation: "full", scenery: "still", motion: "reduced" },
   { presentation: "full", scenery: "changing", motion: "reduced" },
 ];
-const DUSK = VIEWS[1] as FrightView;
+const WITCHING = VIEWS[1] as FrightView;
 
 /** Holds the page state with the real reducer and reads the dial, as the page does. */
 function Harness({ onState }: { onState: (state: PageState, dispatch: (event: PageEvent) => void) => void }) {
@@ -167,7 +165,7 @@ function Harness({ onState }: { onState: (state: PageState, dispatch: (event: Pa
 
 describe("properties", () => {
   afterEach(() => {
-    act(() => dial.set(DUSK));
+    act(() => dial.set(WITCHING));
   });
 
   // Feature: property-and-key-rack, Property 16: Dial changes never touch page state

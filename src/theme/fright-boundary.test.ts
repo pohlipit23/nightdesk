@@ -6,7 +6,7 @@ const SRC = join(process.cwd(), "src");
 const SCANNED = /\.(ts|tsx|css|html)$/;
 const ATTRIBUTE_NAMES = ["data-fright", "data-motion", "nd-fright", "prefers-reduced-motion"];
 const LEVEL_API = ["useFrightLevel", "setFrightLevel", "getFrightLevel", "subscribeFright"];
-const LEVEL_API_ALLOWED = new Set(["src/components/fright-dial.tsx", "src/sound/use-sound.ts"]);
+const LEVEL_API_ALLOWED = new Set(["src/components/brand-lamp.tsx", "src/sound/use-sound.ts"]);
 
 interface Source {
   path: string;
@@ -41,7 +41,7 @@ describe("fright boundary", () => {
     expect(attributeViolations(sourcesOutsideTheme())).toEqual([]);
   });
 
-  it("limits the level API to the dial and the sound bridge", () => {
+  it("limits the level API to the brand lamp and the sound bridge", () => {
     expect(levelApiViolations(sourcesOutsideTheme())).toEqual([]);
   });
 

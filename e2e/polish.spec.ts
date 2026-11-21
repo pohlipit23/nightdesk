@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-// Layout guards from the whole-journey polish pass, fixture mode at Dusk: the brass plate over the hall keeps
+// Layout guards from the whole-journey polish pass, fixture mode at Witching Hour: the brass plate over the hall keeps
 // clear of the first door's blade sign with a long destination at mid widths, and on a 320 px phone every key's
 // total has the first row to itself, so the words under it never break inside a word.
 
@@ -28,7 +28,7 @@ async function open(page: Page) {
   await page.setExtraHTTPHeaders({ "CF-Connecting-IP": `10.${a}.${b}.${c}` });
   await page.route("https://challenges.cloudflare.com/turnstile/v0/api.js*", (route) => route.fulfill({ contentType: "text/javascript", body: WIDGET_STUB }));
   await page.route("https://img.example.test/**", (route) => route.fulfill({ status: 404, body: "" }));
-  await page.addInitScript(() => window.localStorage.setItem("nd-fright", "dusk"));
+  await page.addInitScript(() => window.localStorage.setItem("nd-fright", "witching-hour"));
 }
 
 const LONG = "Saint-Remy-de-Provence, Bouches-du-Rhone, France";
