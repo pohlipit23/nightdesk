@@ -11,7 +11,7 @@
   align-content: start;
   gap: var(--nd-space-4);
   margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
-  min-block-size: calc(100svh - var(--nd-shell-header));
+  min-block-size: calc(100svh - var(--shell-header));
   padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-7);
   background:
     radial-gradient(ellipse 60% 40% at 30% 12%, color-mix(in srgb, var(--nd-lamp) 16%, transparent), transparent 70%),

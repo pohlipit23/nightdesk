@@ -3,13 +3,13 @@
 
 /* ---------- Header ---------- */
 
-/* One row of 68 px: the dial's 44 px items in a 4 px well, with 8 px above and below. --nd-shell-header is
+/* One row of 68 px: the dial's 44 px items in a 4 px well, with 8 px above and below. --shell-header is
    that height for the first paint; the Shell then keeps it equal to the header's rendered height, for the
    scenes that fill the rest of the viewport. The sound control's note (at Lights On, or without sound) sits
    just before Sound. Below 48rem the name and Sound share the first row
    and the dial runs across the width under them, so nothing wraps at 320 px. */
 :root {
-  --nd-shell-header: calc(var(--nd-target-min) + var(--nd-space-1) * 2 + var(--nd-space-2) * 2);
+  --shell-header: calc(var(--nd-target-min) + var(--nd-space-1) * 2 + var(--nd-space-2) * 2);
 }
 
 [data-shell="header"] {
@@ -21,7 +21,7 @@
   grid-template-areas: "brand note sound dial";
   align-items: center;
   gap: var(--nd-space-2) var(--nd-space-4);
-  min-block-size: var(--nd-shell-header);
+  min-block-size: var(--shell-header);
   padding: var(--nd-space-2) var(--nd-space-4);
   background: var(--nd-ground-raised);
   box-shadow: var(--nd-shadow-keyline);
@@ -63,7 +63,7 @@
 
 @media (width < 48rem) {
   :root {
-    --nd-shell-header: calc(var(--nd-target-min) * 2 + var(--nd-space-1) * 2 + var(--nd-space-2) * 3);
+    --shell-header: calc(var(--nd-target-min) * 2 + var(--nd-space-1) * 2 + var(--nd-space-2) * 3);
   }
 
   [data-shell="header"] {
@@ -110,7 +110,7 @@
   display: grid;
   align-content: start;
   margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
-  min-block-size: calc(100svh - var(--nd-shell-header));
+  min-block-size: calc(100svh - var(--shell-header));
   padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-7);
   background:
     radial-gradient(ellipse 60% 40% at 30% 12%, color-mix(in srgb, var(--nd-lamp) 16%, transparent), transparent 70%),

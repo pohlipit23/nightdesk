@@ -8,7 +8,7 @@ import { RouteLoading } from "./route-loading";
 import "./shell.css";
 
 /**
- * Keeps --nd-shell-header equal to the header's rendered height, so every scene that fills the rest of the
+ * Keeps --shell-header equal to the header's rendered height, so every scene that fills the rest of the
  * viewport takes off exactly what the header uses (a third row for the Lights On note on a phone, a larger
  * text size). shell.css gives the same value for the first paint.
  */
@@ -18,13 +18,13 @@ function useHeaderHeight() {
     const el = header.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const root = document.documentElement;
-    const set = () => root.style.setProperty("--nd-shell-header", `${el.offsetHeight}px`);
+    const set = () => root.style.setProperty("--shell-header", `${el.offsetHeight}px`);
     set();
     const observer = new ResizeObserver(set);
     observer.observe(el);
     return () => {
       observer.disconnect();
-      root.style.removeProperty("--nd-shell-header");
+      root.style.removeProperty("--shell-header");
     };
   }, []);
   return header;

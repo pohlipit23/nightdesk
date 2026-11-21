@@ -14,8 +14,8 @@
   display: flex;
   flex-direction: column;
   min-inline-size: 0;
-  /* The viewport under the shell header (--nd-shell-header, src/app/shell.css). */
-  min-block-size: calc(100dvh - var(--nd-shell-header));
+  /* The viewport under the shell header (--shell-header, src/app/shell.css). */
+  min-block-size: calc(100dvh - var(--shell-header));
   margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
   background:
     radial-gradient(ellipse 60% 50% at 28% 46%, color-mix(in srgb, var(--nd-lamp) 16%, transparent), transparent 70%),
