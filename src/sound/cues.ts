@@ -104,8 +104,52 @@ const penScratch: CueDefinition = {
   },
 };
 
+// A hand laid flat on glass (page turn): the damp thud with a short slap of noise over it.
+const handSlap: CueDefinition = {
+  durationSec: 0.3,
+  start(ctx, destination, when) {
+    thud(ctx, destination, when);
+    const slap = ctx.createBufferSource();
+    const band = ctx.createBiquadFilter();
+    const slapGain = ctx.createGain();
+    slap.buffer = noiseBuffer(ctx, 0.12);
+    band.type = "bandpass";
+    band.frequency.setValueAtTime(900, when);
+    band.Q.setValueAtTime(0.8, when);
+    slapGain.gain.setValueAtTime(0.45, when);
+    slapGain.gain.exponentialRampToValueAtTime(0.001, when + 0.1);
+    slap.connect(band);
+    band.connect(slapGain);
+    slapGain.connect(destination);
+    releaseWith(slap, band, slapGain);
+    slap.start(when);
+    slap.stop(when + 0.12);
+  },
+};
+
+// The signing press (hold to sign): one low, soft thumb, quieter and rounder than the thud.
+const thumbPress: CueDefinition = {
+  durationSec: 0.25,
+  start(ctx, destination, when) {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(95, when);
+    osc.frequency.exponentialRampToValueAtTime(52, when + 0.2);
+    gain.gain.setValueAtTime(0.55, when);
+    gain.gain.exponentialRampToValueAtTime(0.001, when + 0.23);
+    osc.connect(gain);
+    gain.connect(destination);
+    releaseWith(osc, gain);
+    osc.start(when);
+    osc.stop(when + 0.25);
+  },
+};
+
 export const CUES: Readonly<Record<SoundCue, CueDefinition>> = {
   "door-knock": doorKnock,
   "key-jingle": keyJingle,
   "pen-scratch": penScratch,
+  "hand-slap": handSlap,
+  "thumb-press": thumbPress,
 };

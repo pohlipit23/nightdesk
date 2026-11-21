@@ -33,7 +33,7 @@ function tallyHeight(nights: number, x: number): number {
   return Math.min(TALLY_HEIGHT, (room * CELL_H) / box.width);
 }
 
-function handprint(): ReactNode {
+export function handprint(): ReactNode {
   return (
     <svg viewBox="0 0 70 190" preserveAspectRatio="none" focusable="false">
       <g data-part="print">

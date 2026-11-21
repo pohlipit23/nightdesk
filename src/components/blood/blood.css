@@ -1,0 +1,18 @@
+/* The blood canvas (R07.6.6): a decoration over a box the caller positions. It never takes a press, sits below
+   content and never over a control. Colours are read from the --nd-blood tokens in script; none appear here. */
+
+[data-slot="blood-defs"] {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+}
+
+[data-slot="blood-canvas"] {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  pointer-events: none;
+  z-index: var(--nd-z-scenery);
+}
