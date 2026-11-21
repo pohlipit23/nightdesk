@@ -1,22 +1,35 @@
+import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
+import { duration } from "../theme/tokens";
 import { shellCopy } from "./shell-copy";
 import "./shell.css";
 
+/** A load shorter than this shows and announces nothing. */
+export const ROUTE_LOADING_AFTER_MS = Number.parseFloat(duration["--nd-dur-3"]);
+
 /**
  * The Suspense fallback while a route's code loads: the same parchment notice as the stay pages' "Finding your
- * stay", naming what is loading. It fades in only after a short wait, so a fast load shows nothing at all
- * rather than a flash; the fade is opacity only and its length comes from the motion tokens.
+ * stay", naming what is loading. The status region is in the page from the start and empty; the words go into
+ * it only once the load has lasted ROUTE_LOADING_AFTER_MS, so screen readers announce a slow load and a fast
+ * one shows and says nothing. The notice then fades in (opacity only, from the motion tokens).
  */
 export function RouteLoading() {
   const { pathname } = useLocation();
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setSlow(true), ROUTE_LOADING_AFTER_MS);
+    return () => window.clearTimeout(id);
+  }, []);
   return (
     <div data-slot="shell-scene" data-kind="loading">
-      <div data-slot="shell-notice" data-kind="loading" role="status">
-        <span data-slot="costume-name">{shellCopy.loading.costume}</span>{" "}
-        <span data-slot="costume-plain">{shellCopy.loading.plain(pathname)}</span>
+      <div role="status" data-part="loading-status">
+        {slow ? (
+          <p data-slot="shell-notice" data-kind="loading">
+            <span data-slot="costume-name">{shellCopy.loading.costume}</span>{" "}
+            <span data-slot="costume-plain">{shellCopy.loading.plain(pathname)}</span>
+          </p>
+        ) : null}
       </div>
     </div>
   );
 }
-
-export default RouteLoading;

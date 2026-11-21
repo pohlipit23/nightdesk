@@ -2,17 +2,25 @@
 // keeps its plain meaning beside it (copy-voice.md, rule 1); the way out has the same wording as the stay
 // pages' notices ("Back to the front desk").
 
+const LOADING_BY_ROUTE: readonly (readonly [RegExp, string])[] = [
+  [/^\/?$/, "Loading the search"],
+  [/^\/results\/?$/i, "Loading the results"],
+  [/^\/hotel\/[^/]+\/?$/i, "Loading the hotel"],
+  [/^\/ledger\/[^/]+\/?$/i, "Loading the guest details"],
+  [/^\/payment\/[^/]+\/?$/i, "Loading the payment page"],
+  [/^\/gallery\/?$/i, "Loading the gallery"],
+];
+
 export const shellCopy = {
   home: "Back to the front desk",
   loading: {
     costume: "One moment.",
-    /** What is loading, by route (copy-voice.md, rule 3: loading text states what is loading). */
+    /**
+     * What is loading, by route (copy-voice.md, rule 3: loading text states what is loading). The patterns are
+     * routes.tsx's paths, matched as the router matches them: case-insensitive, an optional trailing slash.
+     */
     plain: (pathname: string): string => {
-      if (pathname === "/") return "Loading the search";
-      if (pathname.startsWith("/results")) return "Loading the results";
-      if (pathname.startsWith("/hotel/")) return "Loading the hotel";
-      if (pathname.startsWith("/ledger/")) return "Loading the guest details";
-      if (pathname.startsWith("/payment/")) return "Loading the payment page";
+      for (const [pattern, text] of LOADING_BY_ROUTE) if (pattern.test(pathname)) return text;
       return "Loading the page";
     },
   },

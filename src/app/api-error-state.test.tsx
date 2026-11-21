@@ -119,7 +119,10 @@ describe("ErrorBoundary with API errors", () => {
         <Child />
       </ErrorBoundary>,
     );
-    expect(screen.getByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
+    // The whole page changed: the state's heading is the h1, has focus and names the page.
+    const h1 = screen.getByRole("heading", { level: 1, name: "The spirits are restless" });
+    expect(h1).toHaveFocus();
+    expect(document.title).toBe("The spirits are restless - Night Desk");
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(screen.getByText("Rooms are in.")).toBeInTheDocument();

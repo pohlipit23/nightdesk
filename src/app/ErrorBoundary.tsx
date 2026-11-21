@@ -1,6 +1,7 @@
 import { Component, type ReactNode } from "react";
 import { classifyApiError } from "./api-error-kind";
-import { ApiErrorState } from "./api-error-state";
+import type { ApiErrorKind } from "./api-error-kind";
+import { API_ERROR_HEADINGS, ApiErrorState } from "./api-error-state";
 import { shellCopy } from "./shell-copy";
 import { useRouteAnnouncer } from "./use-route-announcer";
 import "./shell.css";
@@ -12,6 +13,8 @@ interface Props {
 }
 
 const copy = shellCopy.error;
+
+type ApiErrorStateKind = Exclude<ApiErrorKind, { kind: "other" }>;
 
 export function ErrorPage({ standalone = false }: { standalone?: boolean }) {
   useRouteAnnouncer(copy.plain);
@@ -34,6 +37,19 @@ export function ErrorPage({ standalone = false }: { standalone?: boolean }) {
   );
 }
 
+/** An API error that took the whole page: a scene change, so its heading is the h1, takes focus and the title. */
+function BoundaryApiError({ kind, onRetry, standalone }: { kind: ApiErrorStateKind; onRetry: () => void; standalone: boolean }) {
+  useRouteAnnouncer(API_ERROR_HEADINGS[kind.kind]);
+  const Wrapper = standalone ? "main" : "div";
+  return (
+    <Wrapper data-slot="shell-scene" data-standalone={standalone ? "" : undefined}>
+      <div data-slot="shell-notice" data-kind="api-error">
+        <ApiErrorState kind={kind} onRetry={onRetry} headingLevel={1} />
+      </div>
+    </Wrapper>
+  );
+}
+
 export class ErrorBoundary extends Component<Props, { failed: boolean; error: unknown }> {
   state = { failed: false, error: null as unknown };
   static getDerivedStateFromError(error: unknown) {
@@ -48,14 +64,7 @@ export class ErrorBoundary extends Component<Props, { failed: boolean; error: un
     if (!this.state.failed) return this.props.children;
     const kind = classifyApiError(this.state.error);
     if (kind.kind !== "other") {
-      const Wrapper = this.props.standalone ? "main" : "div";
-      return (
-        <Wrapper data-slot="shell-scene" data-standalone={this.props.standalone ? "" : undefined}>
-          <div data-slot="shell-notice" data-kind="api-error">
-            <ApiErrorState kind={kind} onRetry={this.retry} />
-          </div>
-        </Wrapper>
-      );
+      return <BoundaryApiError kind={kind} onRetry={this.retry} standalone={this.props.standalone ?? false} />;
     }
     return <ErrorPage standalone={this.props.standalone ?? false} />;
   }

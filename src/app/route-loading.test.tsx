@@ -1,13 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { describe, expect, it } from "vitest";
-import { RouteLoading } from "./route-loading";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ROUTE_LOADING_AFTER_MS, RouteLoading } from "./route-loading";
 import { shellCopy } from "./shell-copy";
 
 function at(path: string) {
   const router = createMemoryRouter([{ path: "*", element: <RouteLoading /> }], { initialEntries: [path] });
   render(<RouterProvider router={router} />);
 }
+
+afterEach(() => vi.useRealTimers());
 
 describe("route loading", () => {
   it.each([
@@ -16,16 +18,23 @@ describe("route loading", () => {
     ["/hotel/h1", "Loading the hotel"],
     ["/ledger/s1", "Loading the guest details"],
     ["/payment/s1", "Loading the payment page"],
+    ["/gallery", "Loading the gallery"],
     ["/elsewhere", "Loading the page"],
-  ])("%s says what is loading, in a status region", (path, plain) => {
+  ])("%s: an empty status region, then what is loading once the load is slow", (path, plain) => {
+    vi.useFakeTimers();
     at(path);
     const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    act(() => vi.advanceTimersByTime(ROUTE_LOADING_AFTER_MS - 1));
+    expect(status).toBeEmptyDOMElement();
+    act(() => vi.advanceTimersByTime(1));
     expect(status).toHaveTextContent(`${shellCopy.loading.costume} ${plain}`);
   });
 
-  it("never names a loading thing in costume only", () => {
-    for (const path of ["/", "/results", "/hotel/x", "/ledger/x", "/payment/x", "/x"]) {
-      expect(shellCopy.loading.plain(path)).toMatch(/^Loading the /);
-    }
+  it("matches the routes as the router does", () => {
+    expect(shellCopy.loading.plain("/RESULTS")).toBe("Loading the results");
+    expect(shellCopy.loading.plain("/hotel/x/")).toBe("Loading the hotel");
+    expect(shellCopy.loading.plain("/results-preview")).toBe("Loading the page");
+    expect(shellCopy.loading.plain("/hotel/x/y")).toBe("Loading the page");
   });
 });

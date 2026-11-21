@@ -3,9 +3,10 @@
 
 /* ---------- Header ---------- */
 
-/* One row of 68 px: the dial's 44 px items in a 4 px well, with 8 px above and below. That is the height
-   --nd-shell-header gives the scenes that fill the rest of the viewport. The sound control's note (at Lights
-   On, or without sound) sits beside the dial it points to. Below 48rem the name and Sound share the first row
+/* One row of 68 px: the dial's 44 px items in a 4 px well, with 8 px above and below. --nd-shell-header is
+   that height for the first paint; the Shell then keeps it equal to the header's rendered height, for the
+   scenes that fill the rest of the viewport. The sound control's note (at Lights On, or without sound) sits
+   just before Sound. Below 48rem the name and Sound share the first row
    and the dial runs across the width under them, so nothing wraps at 320 px. */
 :root {
   --nd-shell-header: calc(var(--nd-target-min) + var(--nd-space-1) * 2 + var(--nd-space-2) * 2);
@@ -17,7 +18,7 @@
   box-sizing: border-box;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
-  grid-template-areas: "brand note dial sound";
+  grid-template-areas: "brand note sound dial";
   align-items: center;
   gap: var(--nd-space-2) var(--nd-space-4);
   min-block-size: var(--nd-shell-header);
@@ -89,12 +90,14 @@
     inline-size: 100%;
   }
 
-  /* Three items across 296 px at 320 px wide: each takes its share, with less padding and no added tracking. */
+  /* Three items across 296 px at 320 px wide: each takes its share, with less padding and no added tracking.
+     At a larger text size a label wraps inside its item rather than pushing the dial past the screen. */
   [data-shell="header"] [data-slot="segmented-control-item"] {
     flex: 1 1 auto;
     padding-inline: var(--nd-space-2);
     letter-spacing: normal;
-    white-space: nowrap;
+    line-height: var(--nd-leading-snug);
+    text-align: center;
   }
 }
 
@@ -121,11 +124,18 @@
   min-block-size: 100svh;
 }
 
-/* While a route's code loads: the dark ground of every scene, and the notice fades in only after a short wait,
-   so a fast load shows nothing. Opacity only; both lengths come from the motion tokens. */
+/* While a route's code loads: the dark ground of every scene. The notice appears only once the load is slow
+   (route-loading.tsx) and fades in, opacity only, over a motion token. */
 [data-slot="shell-scene"][data-kind="loading"] {
   background: none;
-  animation: nd-shell-arrive var(--nd-dur-2) var(--nd-ease-out) var(--nd-dur-3) both;
+}
+
+[data-slot="shell-scene"] > [data-part="loading-status"] {
+  display: grid;
+}
+
+[data-slot="shell-notice"][data-kind="loading"] {
+  animation: nd-shell-arrive var(--nd-dur-2) var(--nd-ease-out) both;
 }
 
 @keyframes nd-shell-arrive {
@@ -169,6 +179,7 @@
 
 [data-slot="shell-notice"] [data-slot="costume-name"] {
   font: var(--nd-weight-bold) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-display);
+  overflow-wrap: break-word;
 }
 
 [data-slot="shell-notice"] [data-slot="costume-plain"],
@@ -196,8 +207,15 @@
   padding: 0;
 }
 
-[data-slot="shell-notice"] [data-slot="api-error"] > h2 {
+[data-slot="shell-notice"] [data-slot="api-error"] > :is(h1, h2) {
   font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+  overflow-wrap: break-word;
+}
+
+/* The h1 takes focus from script only (the page changed); it is not operable, so it shows no ring. */
+[data-slot="shell-notice"] [data-slot="api-error"] > h1:focus {
+  outline: none;
+  box-shadow: none;
 }
 
 /* The way out of a notice: a link styled as the primary button (mock `.h-btn.pri`), as on the stay pages. */
