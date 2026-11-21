@@ -34,7 +34,7 @@ Order: W0, then W1, then W2 to W4 in parallel worktrees (disjoint files), then W
 
 ### W1. Two fright levels and the hidden lamp (foundation)
 - `src/theme/fright.ts`: levels `lights-on | witching-hour`; stored `dusk` migrates to `witching-hour`; default `witching-hour`, reduced motion still starts at `lights-on`. `tokens.css` / `tokens.ts`: drop the dusk block.
-- Replace `fright-dial.tsx` in `Shell.tsx` with `brand-lamp.tsx`: the brand renders "N" + dotless i + a real `<button>` over the tittle (accessible name "Lights on, plain list" / "Lights off, the hall"), `aria-pressed`, visible focus ring, 24 px hit area; the dot brightens when lights are on. Reuse `setFrightLevel` (move the boundary allowance from the dial to the lamp).
+- Replace `fright-dial.tsx` in `Shell.tsx` with `brand-lamp.tsx`: the brand renders "N" + dotless i + a real `<button>` over the tittle (accessible name "Lights on, plain list" / "Lights off, the hall"; no `aria-pressed`, the name says the next action), visible focus ring, 24 px hit area; the dot brightens when lights are on. Reuse `setFrightLevel` (move the boundary allowance from the dial to the lamp).
 - Sound: `sound-state.ts` / `engine.ts` drop dusk gain.
 - Tests: every `FRIGHT_LEVELS` loop (unit and e2e) shrinks to two; `fright.test.ts`, `fright-dial.test.tsx` become `brand-lamp.test.tsx`; header tests in `shell.test.tsx`.
 

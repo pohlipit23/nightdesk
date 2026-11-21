@@ -65,7 +65,7 @@ export default function BrandLamp() {
     <span data-part="brand">
       <span aria-hidden="true">N<span data-part="i">ı<i data-part="tittle" data-on={on ? "" : undefined} /></span>ght Desk</span>
       <span data-part="plain-name">Night Desk</span>
-      <button type="button" data-part="lamp" aria-pressed={on}
+      <button type="button" data-part="lamp" data-on={on ? "" : undefined}
         aria-label={on ? "Lights off, the hall" : "Lights on, plain list"}
         onClick={() => setFrightLevel(on ? "witching-hour" : "lights-on")} />
     </span>
@@ -140,7 +140,7 @@ export function warmStrips(answered: number): number { return Math.min(Math.max(
 - `HallProps` gains `progress: number`. `ResultsScene` passes `search.run.progress`. `HallProps.statusLine` already exists; `copy.ts` gains `waitingStatus(n)`: "Checking the rooms. No hotels have answered." / "Checking the rooms. 1 hotel has answered." / "Checking the rooms. N hotels have answered." It replaces the statusLine only while `searching`; the live region (`use-live-region.ts`) announces it politely and not on every progress tick (only when N changes).
 - Handover: `Hall` keeps one `doors` list. While searching and `hotels.length < WAITING_DOORS`, the door slots without a hotel render as waiting doors in the same `HallDoor` positions (same keys `i`), so when a hotel lands, the slot's blade sign, number plate and `lampLit` appear on the same element. No unmount, no cut. When `hotels.length >= WAITING_DOORS` the waiting doors are gone. After `complete`, slots beyond `hotels.length` follow today's rules (tail, mouth).
 - The creep: `useCreep({ enabled })` is passed `enabled = status !== "searching"` (it already stays off before the first hotel; this holds it off until complete, R04.11 and R07.4.6).
-- Sound: `use-hotel-search` or `ResultsScene` plays `door-tap` once per newly arrived hotel up to the sixth, through `sound.play("door-tap")`, never at Lights On (the engine already drops it). One effect keyed on `hotels.length`.
+- Sound: `use-hotel-search` or `ResultsScene` plays `door-tap` once per newly arrived hotel (paced at one per 300 ms by `arrival-taps.ts`; the strips, not the cue, stop at six), through `sound.play("door-tap")`, never at Lights On (the engine already drops it). One effect keyed on `hotels.length`.
 
 ### Camera walk-in
 
@@ -216,7 +216,7 @@ Allowance and guard: `requestAnimationFrame` and canvas `getContext("2d")` are a
 Sequence at full motion, total about 1.4 s (`PAGE_TURN_MS`, a named constant read against `--nd-dur-walk` in the same way `walkPhases` is):
 
 1. 0 ms: `navigate` is requested (the route changes), the layer mounts covering nothing.
-2. 0 to 600 ms: up to four prints (`handprint.tsx`) are placed one after another on a whole-screen glass layer, each with a `hand-slap` cue, using `--nd-blood-dry` and a wet edge from the canvas.
+2. 0 to 600 ms: up to four prints (the plan lands three, at 0, 300 and 600 ms, so the sound engine's 300 ms cue gap voices every one; `handprint.tsx`) are placed one after another on a whole-screen glass layer, each with a `hand-slap` cue, using `--nd-blood-dry` and a wet edge from the canvas.
 3. 600 to 1000 ms: the smear wipe crosses the layer (a canvas run with the engine's sheet) and covers the screen.
 4. By 1000 ms the new page is rendered underneath; the layer fades by opacity to reveal it; the layer unmounts at 1400 ms or when the cap timer fires.
 
@@ -307,8 +307,12 @@ Merge W2, W3, W4 into main in that order (W3 before W4 if the `door-tap` cue is 
 
 ## Open for owner
 
-- The hidden lamp's 24 px hit area is the documented exception to 44 px; the keyboard path is first-class. Confirm the owner accepts that on touch.
-- `door-tap` is a third new cue beyond the plan's `hand-slap` and `thumb-press`, so the waiting hall's per-door sound is not three thuds each time. If the owner prefers the existing `door-knock` for it, W3 plays that and the new cue is dropped.
-- The camera move reads the held run rather than keeping a live `ResultsScene`, so the frozen hall runs no effects. If the owner wants the live scene kept, W3 mounts it with every effect disabled.
-- Whether the countersignature on the payment page counts as "the desk's" voice in words ("Countersigned by the night desk").
-- The Deed's email template uses a serif system font stack in place of the three house fonts, since email clients load none of them.
+Recorded at W5 (2026-11-21): what was built for each question. Items marked "still open" need the owner.
+
+- Built: `door-tap` is its own cue (a third new cue beyond `hand-slap` and `thumb-press`), played through the shared `thud` helper at `DOOR_TAP_LEVEL` (0.35) so it adds no node outside the helper's cleanup. The waiting hall plays it for each arrival (paced one per 300 ms, queue bounded at 12 in `arrival-taps.ts`, and the cooldown survives a reset or remount), not only up to the sixth door as first written; the separate completion knock is unchanged. The gallery lists it as "A hotel answered". The existing `door-knock` was not reused.
+- Built: the held hall is frozen. `HallStage` renders an inert, `aria-hidden` `Hall` from the held run (`findHeldRun`, a non-mutating lookup keyed on the room's own search, hotel and start time) with no effects, requests or cues. It also freezes the layout captured when the door opened (waiting slot count, creep, track offset, tilt in `hall-box.ts`) so nothing jumps at the start of the move, and it has no Walker. A live `ResultsScene` is not kept. A snapshot taken at another viewport size is stale and the move becomes a cut. The move has one lifecycle: the room signals ready (`useRoomReady`, `src/features/property/stage-signals.ts`) and later hands off (`StageReverse.handoff()`), and only a copy that ended and was handed off is kept over the restored hall. These signals live in `stage-signals.ts` and not in `HallStageApi`, so the shared `src/app` contract is unchanged.
+- Built: the Deed of stay email lives in `shared/email/deed-email.ts` (with `shared/deed.ts` for the copy and date format), so the Worker can import it in phase 2. It is not wired to any send path yet. The gallery shows it in `src/features/gallery/email-preview.tsx` as `<iframe sandbox="" srcDoc>` with no `src`, so `frame-src` does not apply; it renders under `public/_headers` (checked in `e2e/gallery.spec.ts` at both levels). The frame is in the Tab order with a visible focus ring so a keyboard guest can scroll it. The email uses a serif system font stack in place of the house fonts, since email clients load none of them.
+- Built: the page turn requests navigation at once, so the new page is already in place and paints under the cover. The cover is a veil that fades by opacity (`--nd-dur-2`) starting at 1080 ms, a smear wipe crosses from 600 ms, and a cap timer ends the whole turn at 1400 ms. Hands are printed at 0, 300 and 600 ms (three prints, spaced by the sound engine's 300 ms cue gate so each `hand-slap` is voiced; the spec's "up to four" is the ceiling). The turn is cut at reduced motion and at Lights On, ends on a Tab keydown, and a stage that mounts after the smear starts plays nothing.
+- Still open: the hidden lamp's 24 px hit area is the documented exception to 44 px; the keyboard path is first-class. Confirm the owner accepts that on touch. The lamp's name says the next action, so it has no `aria-pressed` (R07.2.2, R07.2.4 amended at W5).
+- Still open: whether the countersignature on the payment page counts as "the desk's" voice in words ("Countersigned by the night desk"). It is built that way.
+- Still open: payment to confirmation. The page turn is wired in `payment-page.tsx` behind `staysInApp(start)`, which is false for a hosted checkout (a full-page redirect cannot carry the turn), so in phase 1 the turn there is unreachable until phase 2 wires the provider return and the confirmation route.

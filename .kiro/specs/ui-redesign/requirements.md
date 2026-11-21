@@ -86,9 +86,9 @@ These amendments are made on purpose and are recorded in steering as "(amended 2
 #### Acceptance Criteria
 
 1. THE SYSTEM SHALL replace `FrightDial` in the Shell header with `BrandLamp`, which renders the name "Night Desk" as "N", a dotless i, then "ght Desk", with a real `<button>` positioned over the tittle of the i. The name stays one text string for assistive technology; the drawn letters are decoration. [R07.2.1]
-2. THE BrandLamp button SHALL have the accessible name "Lights on, plain list" while the level is `witching-hour` and "Lights off, the hall" while it is `lights-on`, `aria-pressed` true at `lights-on`, and a visible focus ring from the base `:focus-visible` rule. [R07.2.2]
+2. THE BrandLamp button SHALL have the accessible name "Lights on, plain list" while the level is `witching-hour` and "Lights off, the hall" while it is `lights-on`, no `aria-pressed` (the name already says the next action, so a pressed state would be read as "Lights off, the hall, pressed"), and a visible focus ring from the base `:focus-visible` rule. [R07.2.2]
 3. THE button SHALL be a real, focusable `<button>` in DOM order after the brand text and before the Sound control, activated by Enter, Space and pointer, with a hit area of at least 24 by 24 px. [R07.2.3]
-4. THE dot SHALL be dim at `witching-hour` and bright at `lights-on`; the state is also carried by `aria-pressed` and the accessible name, never by the dot alone. [R07.2.4]
+4. THE dot SHALL be dim at `witching-hour` and bright at `lights-on`; the state is also carried by the accessible name (and the `data-on` styling hook on the button), never by the dot alone. [R07.2.4]
 5. WHEN the button is activated THE SYSTEM SHALL call `setFrightLevel` with the other level and move no focus. The boundary allowance for writing `data-fright` moves from `fright-dial.tsx` to `brand-lamp.tsx` (`src/theme/fright-boundary.test.ts` updated). [R07.2.5]
 6. THE lamp SHALL be the one documented exception to the 44 px target rule (Rules changed 4); every other control keeps `--nd-target-min`. The axe run at both levels SHALL report no target-size or name violation for it. [R07.2.6]
 7. THE SYSTEM SHALL delete `fright-dial.tsx` and its header styles that no other control uses; the sound toggle copy "Silent at Lights On. Choose Dusk or Witching Hour for sound." is reworded to name the lamp instead. [R07.2.7]
@@ -203,7 +203,7 @@ These amendments are made on purpose and are recorded in steering as "(amended 2
 3. THE total, the price lines, the dates, the deadlines and the cancellation terms SHALL stay typeset in ink, never in blood (R07.8.10). [R07.9.3]
 4. THE page SHALL keep every behaviour of `payment-page.tsx`: the hold badge, the price-shift handling through `StayGate`, `ChangeDetails`, the judge notice and the `PaymentProvider` seam. [R07.9.4]
 5. WHERE the Motion_Flag is `reduced` or at Lights On, the countersignature SHALL be drawn once, still (Witching Hour) or absent (Lights On). [R07.9.5]
-6. THE Page_Turn from payment to confirmation SHALL be wired where the phase 2 provider will navigate, and not reachable in phase 1 except through the Booked_Demo. [R07.9.6]
+6. THE step from payment to confirmation SHALL be a cut in phase 1: no navigation inside the app leads from payment to the confirmation, and a hosted checkout leaves and returns by full page loads that end any in-memory Page_Turn. The payment page SHALL therefore cover only a hand-off that stays in the app (`staysInApp`, false for every phase 1 provider), under the motion preference as it is when the provider's start arrives. The Page_Turn into the confirmation SHALL be played by the confirmation route itself on a verified return from the provider in phase 2, and is not reachable in phase 1 except through the Booked_Demo. [R07.9.6]
 
 ### Requirement 10: The Deed of stay, page and email [W4]
 
@@ -252,7 +252,7 @@ These amendments are made on purpose and are recorded in steering as "(amended 2
 ## Properties
 
 - **P07.1** (R07.1.2, R07.1.3): for any stored string and reduced-motion flag, `resolveLevel` returns one of the two levels; `dusk` and `witching-hour` give `witching-hour`; no stored value gives `lights-on` iff reduced.
-- **P07.2** (R07.2.2, R07.2.4): for each level the lamp's accessible name, `aria-pressed` and dot state agree.
+- **P07.2** (R07.2.2, R07.2.4): for each level the lamp's accessible name and dot state (`data-on`) agree, and the lamp never carries `aria-pressed`.
 - **P07.3** (R07.3.2, R07.3.3): the planchette path for any destination string visits only board letters, in order, at most 12.
 - **P07.4** (R07.3.6): the candle count for any rooms, adults and children equals the sum of the values, within the limits.
 - **P07.5** (R07.4.3): warm strips equal `min(hotels.length, 6)` and never decrease within a run.

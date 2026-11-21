@@ -5,7 +5,7 @@ inclusion: always
 # Night Desk - current status
 
 This is the single place for current project status. Keep it accurate after every spec task. Plain hyphens only.
-Last updated: 2026-11-21 (UI redesign spec written; specs 04 to 06 built outside Kiro). Hooks 1 to 5 plus a status-update hook exist in `.kiro/hooks/`; steering reconciled with the code.
+Last updated: 2026-11-21 (UI redesign built and integrated; specs 04 to 06 built outside Kiro). Hooks 1 to 5 plus a status-update hook exist in `.kiro/hooks/`; steering reconciled with the code.
 
 ## Phase 1
 
@@ -20,8 +20,8 @@ Last updated: 2026-11-21 (UI redesign spec written; specs 04 to 06 built outside
 - Local dev runs against real staging: `.dev.vars` has `FIXTURE_MODE=false`. Tests and e2e stay in fixture mode.
 - Search door: price ceiling and hotel name filters removed; the calendar opens when a date input takes focus; boxed fields. `filter.name` stays in the API for the property page stopgap.
 - Ledger: only the lead guest's title, given name, family name and email. Other guests send `type`, `room`, `age` only; no phone, address, country or birthday is sent. Spec 06 records the partner evidence.
-- Witching Hour now differs from Dusk in the hall and on room door, ledger, payment and notices. The search door has no touch yet.
-- Back from the ledger shows the hall at Dusk and Witching Hour and the plain list at Lights On, as designed (e2e added).
+- Witching Hour now differs from Dusk in the hall and on room door, ledger, payment and notices. The search door has no touch yet. (Superseded by the UI redesign below: Dusk is removed and the door is the talking board.)
+- Back from the ledger shows the hall at Witching Hour and the plain list at Lights On, as designed (e2e added; Dusk was removed by the UI redesign).
 
 ## Owner UAT 2 (2026-11-21)
 
@@ -32,8 +32,10 @@ Last updated: 2026-11-21 (UI redesign spec written; specs 04 to 06 built outside
 ## UI redesign (2026-11-21)
 
 - Spec written: `.kiro/specs/ui-redesign/` (`requirements.md`, `design.md`, `tasks.md`, spec 07), from `docs/plans/2026-11-21-ui-redesign-plan.md`. Steering amended the same day (marked "(amended 2026-11-21, UI redesign)"): `night-desk-design.md`, `copy-voice.md`, `product.md`, `testing.md`, `structure.md` and the property-and-key-rack spec.
-- W1 to W5 are in progress (built outside Kiro in worktrees by Claude Code, `external` rows in `docs/kiro-log.md`): W1 two fright levels and the hidden brand lamp; W2 talking board search door; W3 light under the doors and the camera walk-in; W4 blood engine, hands on the glass, signed ledger, countersigned payment, Deed of stay page and email; W5 integration. Until W1 merges the code still has Dusk and the fright dial.
-- Rules changed: Dusk removed (two levels); `--nd-blood-wet` allowed in `src/components/blood/` and the ledger, payment and confirmation features; the gore ban narrowed to "no wounds on people, no faces, no threats to the guest"; a documented 44 px exception for the hidden lamp; canvas animation allowed in `src/components/blood/` only.
+- W1 to W5 are built and merged to local `main` (built outside Kiro by Claude Code in worktrees, `external` rows in `docs/kiro-log.md`): W1 two fright levels and the hidden brand lamp; W2 talking board search door; W3 light under the doors and the camera walk-in; W4 blood engine, hands on the glass, signed ledger, countersigned payment, Deed of stay component and email template; W5 integration, an ocr review of the whole redesign (two rounds, 156 findings triaged, every real one fixed) and the docs. Dusk and the fright dial are gone; the lamp (name "Lights on, plain list" / "Lights off, the hall", no `aria-pressed`) is the only fright control. Not pushed.
+- Left for the redesign: the Deed of stay page and the confirmation email are built but not wired. `/confirmation/:stayId` renders only the not-found or lapse state, `shared/email/deed-email.ts` has no send path, and the payment to confirmation page turn is unreachable until a provider returns in-app. All three are phase 2 (shown in `/gallery` from the fixture-only booked demo). Also left: task 5.5, the manual browser pass (a screenshot of each scene at both levels and at phone width), and the manual screen reader pass.
+- Rules changed: Dusk removed (two levels); `--nd-blood-wet` allowed in `src/components/blood/` and, for marks only (fill, stroke, background, border, shadow), in the ledger, payment and confirmation features (the token lint keeps it off money and body text, as built at W5); the gore ban narrowed to "no wounds on people, no faces, no threats to the guest"; a documented 44 px exception for the hidden lamp; canvas animation allowed in `src/components/blood/` only.
+- Owner review: the 24 px lamp on touch, and whether "Countersigned by the night desk" is the desk's voice (design.md "Open for owner").
 - Owner decisions: the Deed of stay page and the confirmation email are designed now and wired in phase 2 (shown in `/gallery` and a fixture-only booked demo); initial JS may rise from 200 KB to 215 KB gzip only if the board still overshoots after its costume loads as its own chunk.
 
 ## Changed outside Kiro on 2026-11-20
