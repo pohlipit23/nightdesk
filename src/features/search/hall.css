@@ -664,7 +664,7 @@
   inline-size: var(--hall-lamp-w);
   block-size: calc(var(--hall-lamp-cord) * 2 + var(--nd-space-5));
   /* Hung off to one side, so its glow never sits over the figure's face. */
-  transform: translate3d(calc(var(--hall-hw) * -0.45), 0, calc(var(--lamp-at) * var(--hall-seg) * -1));
+  transform: translate3d(calc(var(--hall-hw) * -0.8), 0, calc(var(--lamp-at) * var(--hall-seg) * -1));
   pointer-events: none;
   background: linear-gradient(var(--nd-ground), var(--nd-ground)) 50% 0 / var(--nd-focus-width) calc(var(--hall-lamp-cord) * 2) no-repeat;
 }

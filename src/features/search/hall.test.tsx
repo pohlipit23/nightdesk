@@ -593,8 +593,8 @@ describe("Hall", () => {
   it("starts no dip when the figure cannot come any nearer", () => {
     vi.useFakeTimers();
     state.view = WITCHING;
-    // A short hall: the Witching Hour start is already FIGURE_NEAREST ahead.
-    const { root } = renderHall({ hotels: hotels(3), current: 0 });
+    // The last door of a short hall: the end of the hall is already nearer than FIGURE_NEAREST ahead.
+    const { root } = renderHall({ hotels: hotels(3), current: 2 });
     act(() => vi.advanceTimersByTime(30000));
     expect(root.querySelector('[data-part="dip"]')).not.toHaveAttribute("data-dip");
   });

@@ -8,12 +8,12 @@ import { profileOf, useFrightView } from "../../theme/fright";
 import { nextDoor, previousDoor, segmentDarkness, toDoors, visibleDoors } from "./doors";
 import HallControls from "./hall-controls";
 import HallDoor from "./hall-door";
-import { CREEP_HEAD_START, hallStyle } from "./hall-geometry";
+import { hallStyle } from "./hall-geometry";
 
 /** The idle wait before each creep, as a share of the ambient cycle (4.5 s of the token's 6 s). */
 const CREEP_IDLE_SHARE = 0.75;
 import { HallScenery, useCreep } from "./hall-scenery";
-import { figureDepth, hallLayout, sceneryFor } from "./scenery-plan";
+import { figureDepth, hallLayout, sceneryFor, witchingHeadStart } from "./scenery-plan";
 import type { HallProps } from "./types";
 import "./hall.css";
 
@@ -187,7 +187,8 @@ export function Hall({
 
   // At Witching Hour the figure starts CREEP_HEAD_START steps nearer than at Dusk, with the fog closed in
   // behind it, also under reduced motion (a placement, not a movement). Only the creep itself moves.
-  const headStart = view.scenery === "changing" ? CREEP_HEAD_START : 0;
+  // Capped per hall so a short one still leaves the figure room to creep (witchingHeadStart).
+  const headStart = view.scenery === "changing" ? witchingHeadStart({ doorCount: doors.length, current: at }) : 0;
   const figureAt = (steps: number) => figureDepth({ doorCount: doors.length, current: at, creep: headStart + steps });
   const { creep, dip } = useCreep({
     enabled: view.scenery === "changing" && profile.travel > 0 && status === "complete" && !frozen && doors.length > 0,

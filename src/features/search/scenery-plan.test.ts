@@ -17,7 +17,7 @@ import {
   WALL_SLOTS,
   fogSegment,
 } from "./hall-geometry";
-import { MOUTH, doorsAheadOf, eyeOpacity, figureDepth, hallLayout, sceneryFor } from "./scenery-plan";
+import { MOUTH, doorsAheadOf, eyeOpacity, figureDepth, hallLayout, sceneryFor, witchingHeadStart } from "./scenery-plan";
 
 const segmentsOf = (doorCount: number) =>
   Array.from({ length: doorCount + TAIL_SEGMENTS + 1 }, (_, k) => k - 1).map((segment) => ({
@@ -106,6 +106,21 @@ describe("figureDepth", () => {
       expect(at(CREEP_HEAD_START + 1)).toBeCloseTo(Math.max(witching - CREEP_STEP, FIGURE_NEAREST), 9);
       expect(at(1000)).toBe(FIGURE_NEAREST);
     }
+  });
+
+  // Second owner UAT pass (2026-11-21): a larger head start must still leave the figure room to creep.
+  it("caps the Witching Hour head start so the figure can always creep at least half a step", () => {
+    for (const doors of [3, 4, 5, 8, 12, 30, 200]) {
+      const head = witchingHeadStart({ doorCount: doors, current: 0 });
+      expect(head).toBeLessThanOrEqual(CREEP_HEAD_START);
+      const start = figureDepth({ doorCount: doors, current: 0, creep: head });
+      expect(start - FIGURE_NEAREST).toBeGreaterThanOrEqual(CREEP_STEP / 2 - 1e-9);
+      expect(figureDepth({ doorCount: doors, current: 0, creep: head + 1 })).toBeLessThan(start);
+    }
+    // Five doors: the case the larger head start would have frozen at FIGURE_NEAREST.
+    expect(witchingHeadStart({ doorCount: 5, current: 0 })).toBe(6);
+    // The last door of a short hall cannot come nearer, so there is no head start.
+    expect(witchingHeadStart({ doorCount: 3, current: 2 })).toBe(0);
   });
 
   it("keeps the Dusk hall as it was when nothing has crept", () => {

@@ -207,7 +207,8 @@ export const SCONCE_Y = -150;
  * apart and larger again, and hall.css gives them a glow.
  */
 export const EYE_R = 4.5;
-export const EYE_GLINT_R = 13;
+/** Under half the gap between the eyes, so the two glints stay two halos and never merge into one patch. */
+export const EYE_GLINT_R = 7.5;
 /** Eye centres in the figure's 80 by 515 viewBox: left and right x, and y. */
 export const EYE_LEFT_X = 33;
 export const EYE_RIGHT_X = 49;

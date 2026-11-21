@@ -5,6 +5,7 @@ import { MAX_TALLY_MARKS } from "../../components/raked-strokes";
 import {
   CLAW_DOOR_1,
   CLAW_DOOR_6,
+  CREEP_HEAD_START,
   DOORS_AHEAD,
   EYE_FADE,
   EYE_MAX,
@@ -108,6 +109,17 @@ export function figureDepth({ doorCount, current, creep }: { doorCount: number; 
   if (!(creep > 0)) return still;
   // A figure already nearer than FIGURE_NEAREST (the last doors of a short hall) does not move back.
   return Math.max(Math.min(still, current + FIGURE_NEAREST), still - creep * CREEP_STEP);
+}
+
+/**
+ * The Witching Hour head start, in creep steps: up to CREEP_HEAD_START, but always leaving at least half a
+ * step before FIGURE_NEAREST, so the guest still sees the figure creep from where it starts (a short hall
+ * would otherwise start it at its nearest, and it would never move). Zero where it cannot come nearer.
+ */
+export function witchingHeadStart({ doorCount, current }: { doorCount: number; current: number }): number {
+  const still = figureDepth({ doorCount, current, creep: 0 });
+  const room = Math.floor((still - (current + FIGURE_NEAREST) - CREEP_STEP / 2) / CREEP_STEP + 1e-9);
+  return Math.max(0, Math.min(CREEP_HEAD_START, Number.isFinite(room) ? room : 0));
 }
 
 /**
