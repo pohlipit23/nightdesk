@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { FRIGHT_LEVELS } from "../src/theme/tokens";
 import type { FrightLevel } from "../src/theme/tokens";
+import { knockForTrials, open as openForStay, openTrialsDoor, takeKey, TRIALS } from "./stay-support";
 
 // Front desk search, fixture mode: the search door at /, Knock, the hall or list at /results, the door
 // opened with its handoff to /hotel/:id, and the way back. Most tests open /results with the URL Knock
@@ -217,6 +218,37 @@ for (const level of FRIGHT_LEVELS) {
     expect(streams.length).toBe(before);
   });
 }
+
+test.describe("back from the ledger", () => {
+  test.use({ locale: "en-GB" });
+
+  for (const level of ["dusk", "lights-on"] as const) {
+    test(`${level}: Back from the ledger to /results shows the presentation of the level (R04.12.8)`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await openForStay(page, level);
+      await knockForTrials(page);
+      await openTrialsDoor(page);
+      await takeKey(page, TRIALS.happy);
+      await expect(page).toHaveURL(/\/ledger\//);
+
+      for (let i = 0; i < 5 && !new URL(page.url()).pathname.startsWith("/results"); i++) {
+        await page.goBack();
+        await page.waitForLoadState();
+      }
+      await expect(page).toHaveURL(/\/results\?/);
+      const list = page.locator('[data-slot="hotel-list"]');
+      await expect(page.locator('[data-slot="brass-plate"]')).toContainText(/hotels? found/, { timeout: 20_000 });
+      if (level === "dusk") {
+        await expect(page.locator('[data-slot="hall"]')).toBeVisible();
+        await expect(list).toHaveClass(/sr-only/);
+      } else {
+        await expect(page.locator('[data-slot="hall"]')).toHaveCount(0);
+        await expect(list).not.toHaveClass(/sr-only/);
+        await expect(page.getByRole("listbox", { name: "Hotels" }).getByRole("option").first()).toBeVisible();
+      }
+    });
+  }
+});
 
 for (const level of ["dusk", "lights-on"] as const) {
   test(`${level}: keyboard only from the page to an open hotel`, async ({ page }) => {

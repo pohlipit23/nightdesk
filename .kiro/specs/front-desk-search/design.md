@@ -594,7 +594,7 @@ export interface FormDraft {
   text: string; location: SearchState["location"] | null;
   range: [string, string] | null; rangeInvalid: boolean;
   rooms: RoomDraft[];
-  sort: SortValue; stars: number[]; priceMax: number | null; name: string;
+  sort: SortValue; stars: number[];                  // priceMax, priceInvalid and name dropped (amended 2026-11-21, owner UAT)
   currency?: string;
 }
 export function draftFrom(partial: Partial<SearchState>): FormDraft;
