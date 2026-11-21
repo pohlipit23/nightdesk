@@ -369,10 +369,10 @@ describe("Hall", () => {
     expect(Number(lamp.style.getPropertyValue("--lamp-at"))).toBeGreaterThan(Math.max(...doors) + 1);
     expect(Number(lamp.style.getPropertyValue("--lamp-at"))).toBeLessThan(figure);
     expect(lamp).not.toHaveAttribute("data-still");
-    // The corridor runs on, dark and doorless, through the segments of the doors it hides, up to the fog.
+    // The corridor runs on, dark and doorless, through the segments of the doors it hides; the fog hides the rest.
     const gaps = [...witching.root.querySelectorAll('[data-kind="gap"]')].map((s) => Number((s as HTMLElement).style.getPropertyValue("--i")));
     expect(gaps[0]).toBe(Math.max(...doors) + 1);
-    expect(Math.max(...gaps)).toBeLessThan(depth(witching.root, "fog", "--fog"));
+    expect(gaps).toEqual(Array.from({ length: DOORS_AHEAD - Math.max(...doors) }, (_, k) => Math.max(...doors) + 1 + k));
     expect(Math.max(...gaps)).toBeLessThanOrEqual(DOORS_AHEAD);
     for (const gap of witching.root.querySelectorAll('[data-kind="gap"]')) {
       expect(gap.querySelector('[data-part="lamp"], [data-door-index]')).toBeNull();

@@ -601,7 +601,8 @@
 
 /* The figure moves smoothly only while the light is down; on a walk it takes its new place at once. The fog
    and the dying lamp, which stand by it at Witching Hour, move with it. */
-[data-slot="hall"][data-creeping] :is([data-part="figure"], [data-part="dying-lamp"]) {
+/* More specific than a cut (a restored search stays cut until the first walk), so a creep still glides. */
+[data-slot="hall"][data-creeping] [data-part="view"] :is([data-part="figure"], [data-part="dying-lamp"]) {
   transition: transform var(--nd-dur-walk) var(--nd-ease-walk);
 }
 
@@ -722,7 +723,7 @@
   transition: none;
 }
 
-[data-slot="hall"][data-creeping]:not([data-cut]) [data-scenery="changing"] [data-part="fog"] {
+[data-slot="hall"][data-creeping] [data-part="view"] [data-scenery="changing"] [data-part="fog"] {
   transition: transform var(--nd-dur-walk) var(--nd-ease-walk);
 }
 

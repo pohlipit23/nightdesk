@@ -218,7 +218,7 @@ export function Hall({
     if (!walk.moving) return;
     const id = window.setTimeout(() => setWalk((w) => ({ ...w, cut: false, moving: false })), walkMs);
     return () => window.clearTimeout(id);
-  }, [walk.moving, walk.at, walkMs]);
+  }, [walk.moving, walk.at, walk.scenery, walkMs]);
 
   return (
     <div

@@ -141,6 +141,9 @@
     [data-slot="search-notice"]:not([data-kind="session"]),
     [data-slot="door-notice"],
     [data-slot="house-panel"] [data-part="notice"],
+    [data-slot="house-panel"] [data-part="failed"]:has(p),
+    [data-slot="payment-page"] [data-part="judge-notice"],
+    [data-slot="price-shift-banner"],
     [data-slot="stay-notice"],
     [data-slot="shell-notice"]
   ) {
