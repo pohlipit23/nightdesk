@@ -13,7 +13,7 @@ import {
   type Traveler,
 } from "../../shared/schemas/stay";
 import { MAX_ROOMS } from "../../shared/search-request-rules";
-import { expectedTravelers, offerFitsSearch } from "../../shared/stay-rules";
+import { MESSAGES, expectedTravelers, leadIndex, offerFitsSearch } from "../../shared/stay-rules";
 import { createClock, createIdGenerator, createSleep, type TestClock } from "../../shared/testing/helpers";
 import { SAMPLE_STAY_ID, sampleOffer } from "../../shared/testing/stay-view";
 import type { LogEntry } from "../partner/errors";
@@ -127,9 +127,11 @@ function command(req: CreateStayRequest = request(), owner = OWNER): CreateStayC
   return { stayId: SAMPLE_STAY_ID, ownerDigest: owner, partnerSearchId: "nd-search-trials", request: req, correlationId: "cid-create" };
 }
 
+// Only the lead guest carries values, and only title and names; the contact takes title, names and email
+// (amended 2026-11-21, owner UAT).
 const TRAVELERS: Traveler[] = [
   { room: 1, type: "adult", values: { title: "Ms", first_name: "Ada", last_name: "Lantern" } },
-  { room: 1, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill", nationality: "GB" } },
+  { room: 1, type: "adult", values: {} },
 ];
 const CONTACT: Contact = {
   values: {
@@ -137,13 +139,11 @@ const CONTACT: Contact = {
     first_name: "Ada",
     last_name: "Lantern",
     email: "ada@example.test",
-    phone: "+44 20 7946 0000",
-    country_code: "GB",
-    address: "1 Lamp Street",
-    city: "Brindle Bay",
-    postcode: "BB1 1AA",
   },
 };
+// The same party with another lead family name: a different, still valid save.
+const leadNamed = (lastName: string): Traveler[] =>
+  TRAVELERS.map((t, i) => (i === 0 ? { ...t, values: { ...t.values, last_name: lastName } } : t));
 
 function view(result: StayResult): StayView {
   if (!result.ok) throw new Error(`expected success, got ${result.status} ${result.error.code}`);
@@ -184,7 +184,8 @@ describe("happy path", () => {
     if (!fields.ok) throw new Error("fields failed");
     expect(fields.data.filter((f) => f.scope === "traveler").map((f) => f.key)).toEqual(["title", "birthday", "first_name", "last_name", "nationality", "loyalty_ref"]);
     expect(fields.data.find((f) => f.key === "loyalty_ref")).toMatchObject({ label: "Lantern club number", type: "text" });
-    // As on staging: every contact detail but the phone is mandatory for hotels.
+    // As on staging: the partner flags every contact detail but the phone as mandatory for hotels. The flags are
+    // advisory and not enforced: Night Desk asks for title, names and email only (amended 2026-11-21, owner UAT).
     expect(fields.data.filter((f) => f.scope === "contact" && f.required).map((f) => f.key)).toEqual(["title", "first_name", "last_name", "email", "country_code", "address", "city", "postcode"]);
 
     expect(view(await h.service.saveTravelers(OWNER, { travelers: TRAVELERS }, "cid-t")).state).toBe("travelers_saved");
@@ -192,7 +193,12 @@ describe("happy path", () => {
     const ready = view(await h.service.prebook(OWNER, "cid-p"));
     expect(ready).toMatchObject({ state: "ready_for_payment", total: usd(30000), acknowledgedTotal: usd(30000) });
     expect(ready.travelers?.[0]?.values.first_name).toBe("Ada");
+    expect(ready.travelers?.[1]?.values).toEqual({});
     expect(ready.contact?.values.email).toBe("ada@example.test");
+    // The partner is sent nothing beyond title, names and email.
+    expect(Object.keys(ready.contact?.values ?? {}).sort()).toEqual(["email", "first_name", "last_name", "title"]);
+    expect(ready.contact?.values).not.toHaveProperty("phone");
+    expect(ready.contact?.values).not.toHaveProperty("postcode");
     expect(h.logs.map((l) => `${l.from}>${l.to}`)).toEqual([
       "created>held",
       "held>travelers_saved",
@@ -385,9 +391,26 @@ describe("later failures and guards", () => {
     await h.service.fields(OWNER, "c");
     const bad = failure(await h.service.saveTravelers(OWNER, { travelers: [{ room: 0, type: "adult", values: { first_name: "Ada" } }] }, "c"));
     expect(bad).toMatchObject({ status: 400, error: { code: "invalid_request", fields: { "t0.room": expect.any(String) } } });
+    // The lead guest misses title and family name; the other guest carries a value it is not asked for.
     const missing = failure(await h.service.saveTravelers(OWNER, { travelers: TRAVELERS.map((t) => ({ ...t, values: { first_name: "Ada" } })) }, "c"));
-    expect(Object.keys(missing.error.fields ?? {})).toEqual(["t0.title", "t0.last_name", "t1.title", "t1.last_name"]);
+    expect(Object.keys(missing.error.fields ?? {})).toEqual(["t0.title", "t0.last_name", "t1.first_name"]);
+    expect(missing.error.fields?.["t1.first_name"]).toBe(MESSAGES.unknownKey());
+    // A missing lead given name is refused whatever the partner's importance flag says.
+    const noGiven = failure(await h.service.saveTravelers(OWNER, { travelers: [{ room: 1, type: "adult", values: { title: "Ms", last_name: "Lantern" } }, { room: 1, type: "adult", values: {} }] }, "c"));
+    expect(noGiven).toMatchObject({ status: 400, error: { code: "invalid_request" } });
+    expect(Object.keys(noGiven.error.fields ?? {})).toEqual(["t0.first_name"]);
     expect(h.count("setTravelers")).toBe(0);
+  });
+
+  it("refuses a contact detail beyond title, names and email without a partner call", async () => {
+    const h = setup();
+    await walk(h, "nd-trials-offer-1", "travelers");
+    const before = h.count("setContact");
+    const r = failure(await h.service.saveContact(OWNER, { values: { ...CONTACT.values, phone: "+44 20 7946 0000" } }, "c"));
+    expect(r).toMatchObject({ status: 400, error: { code: "invalid_request", fields: { "c.phone": MESSAGES.unknownKey() } } });
+    expect(Object.keys(r.error.fields ?? {})).toEqual(["c.phone"]);
+    expect(h.count("setContact")).toBe(before);
+    expect(h.store.load()?.state).toBe("travelers_saved");
   });
 
   it("answers invalid_state with the state name and makes no partner call", async () => {
@@ -443,7 +466,8 @@ describe("properties", () => {
       fc.asyncProperty(name, name, fc.integer({ min: 1, max: 3 }), fc.constantFrom("fields", "travelers", "contact", "prebook", "acknowledge"), async (given, family, repeats, step) => {
         const h = setup();
         const offer = step === "acknowledge" ? "nd-fixture-offer-prebook-up" : "nd-trials-offer-1";
-        const travelers = TRAVELERS.map((t, i) => ({ ...t, values: { ...t.values, first_name: i === 0 ? given : family } }));
+        // Only the lead guest carries names; the other guest stays bare.
+        const travelers = TRAVELERS.map((t, i) => (i === 0 ? { ...t, values: { ...t.values, first_name: given, last_name: family } } : t));
         await h.service.create(command(request(offer)));
         const run = async (): Promise<StayResult<unknown>> => {
           switch (step) {
@@ -498,7 +522,10 @@ describe("properties", () => {
           const offer = sampleOffer({ rooms: idxs.map((idx) => ({ ...BASE_ROOM, idx })) });
           const search = { ...sampleRecord().search, rooms };
           const h = setup({ initial: sampleRecord({ offer, search, fields }), over: { setTravelers: async () => undefined } });
-          let travelers = expectedTravelers(search, offer.rooms);
+          // The lead guest must carry the given name the partner lists; every other guest stays bare.
+          const bare = expectedTravelers(search, offer.rooms);
+          const lead = leadIndex(bare, offer.rooms);
+          let travelers = bare.map((t, i) => (i === lead ? { ...t, values: { first_name: "Ada" } } : t));
           const at = seed % travelers.length;
           const target = travelers[at];
           if (mutation === "drop") travelers = travelers.filter((_, i) => i !== at);
@@ -621,7 +648,7 @@ describe("properties", () => {
         case "travelersA":
           return h.service.saveTravelers(OWNER, { travelers: TRAVELERS }, "c");
         case "travelersB":
-          return h.service.saveTravelers(OWNER, { travelers: TRAVELERS.map((t) => ({ ...t, values: { ...t.values, last_name: "Other" } })) }, "c");
+          return h.service.saveTravelers(OWNER, { travelers: leadNamed("Other") }, "c");
         case "contact":
           return h.service.saveContact(OWNER, CONTACT, "c");
         case "prebook":
@@ -688,15 +715,20 @@ describe("properties", () => {
           const results: StayResult<unknown>[] = [];
           results.push(await h.service.create(command(request(offer))));
           results.push(await h.service.fields(OWNER, "c"));
+          // Refused: an overlong lead name, a key nobody asks for, and a value on a guest who carries none.
           const bad: Traveler[] = [
             { room: 1, type: "adult", values: { title: "Ms", first_name: v.long, last_name: v.last, zz_unknown: v.extra } },
-            { room: 1, type: "adult", values: { title: "Ms", first_name: v.first, last_name: v.last } },
+            { room: 1, type: "adult", values: { first_name: v.first } },
           ];
           results.push(await h.service.saveTravelers(OWNER, { travelers: bad }, "c"));
-          const good: Traveler[] = bad.map((t) => ({ ...t, values: { title: "Ms", first_name: v.first, last_name: v.last } }));
+          const good: Traveler[] = [
+            { room: 1, type: "adult", values: { title: "Ms", first_name: v.first, last_name: v.last } },
+            { room: 1, type: "adult", values: {} },
+          ];
           results.push(await h.service.saveTravelers(OWNER, { travelers: good }, "c"));
+          // Refused: a malformed email and a contact detail nobody asks for.
           results.push(await h.service.saveContact(OWNER, { values: { ...CONTACT.values, email: v.email, postcode: v.postcode } }, "c"));
-          results.push(await h.service.saveContact(OWNER, { values: { ...CONTACT.values, first_name: v.first, postcode: v.postcode } }, "c"));
+          results.push(await h.service.saveContact(OWNER, { values: { ...CONTACT.values, first_name: v.first } }, "c"));
           results.push(await h.service.prebook(OWNER, "c"));
           const submitted = Object.values(v);
           const texts = [
@@ -778,7 +810,7 @@ describe("review round 1 guards", () => {
       },
     });
     await walk(h, "nd-trials-offer-1", "contact");
-    const other = TRAVELERS.map((t) => ({ ...t, values: { ...t.values, last_name: "Other" } }));
+    const other = leadNamed("Other");
     timeOut = true;
     expect(failure(await h.service.saveTravelers(OWNER, { travelers: other }, "c")).status).toBe(504);
     expect(failure(await h.service.prebook(OWNER, "c"))).toMatchObject({ status: 409, error: { message: "Save the guest details again before continuing." } });
@@ -866,7 +898,8 @@ describe("review round 2 guards", () => {
     });
     await walk(h, "nd-trials-offer-1", "contact");
     refuse = true;
-    expect(failure(await h.service.saveContact(OWNER, { values: { ...CONTACT.values, postcode: "XX1 1XX" } }, "c")).status).toBe(400);
+    // A different, valid replacement reaches the partner, which refuses it naming its own postcode field.
+    expect(failure(await h.service.saveContact(OWNER, { values: { ...CONTACT.values, last_name: "Quill" } }, "c")).status).toBe(400);
     const calls = h.count("setContact");
     // The original details replay without a partner call, and prebook goes ahead.
     expect(view(await h.service.saveContact(OWNER, CONTACT, "c")).state).toBe("contact_saved");

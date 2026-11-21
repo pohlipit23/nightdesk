@@ -1,6 +1,6 @@
 /* The guest ledger (not in the mock; designed in its language). A parchment sheet laid on the door wood under a
-   brass plate, with the stay summary beside it. Entries are typed in the mono face on the mock's `.s-where`
-   underline. Typeset at every level: nothing here is raked. See design.md "The ledger". */
+   brass plate, with the stay summary beside it. Entries are typed in the mono face in brass-ruled boxes on the
+   paper. Typeset at every level: nothing here is raked. See design.md "The ledger". */
 
 [data-slot="ledger"] {
   box-sizing: border-box;
@@ -73,7 +73,7 @@
   font-weight: var(--nd-weight-semibold);
 }
 
-/* ---- Sections and rooms (mock `.d-k`). ---- */
+/* ---- The guests: the lead guest's block, then the party (mock `.d-k`). ---- */
 [data-slot="ledger"] [data-part="section"] {
   display: grid;
   gap: var(--nd-space-6);
@@ -83,7 +83,7 @@
   border: 0;
 }
 
-[data-slot="ledger"] :is([data-part="room"], [data-part="guest"]) {
+[data-slot="ledger"] [data-part="guest"] {
   display: grid;
   gap: var(--nd-space-4);
   min-inline-size: 0;
@@ -92,11 +92,7 @@
   border: 0;
 }
 
-[data-slot="ledger"] [data-part="room"] {
-  gap: var(--nd-space-5);
-}
-
-[data-slot="ledger"] :is([data-part="room-legend"], [data-part="section-legend"]) {
+[data-slot="ledger"] [data-part="guest-heading"] {
   float: inline-start;
   inline-size: 100%;
   margin: 0;
@@ -106,16 +102,14 @@
   font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
   letter-spacing: var(--nd-tracking-caps);
   text-transform: uppercase;
-  /* Room names come from the partner with no length limit. */
-  overflow-wrap: anywhere;
 }
 
 /* A floated legend sits in the set's flow; the next part starts on its own row. */
-[data-slot="ledger"] :is([data-part="room-legend"], [data-part="section-legend"], [data-part="guest-heading"]) + * {
+[data-slot="ledger"] [data-part="guest-heading"] + * {
   clear: both;
 }
 
-[data-slot="ledger"] [data-part="section-legend"] [data-part="plain"] {
+[data-slot="ledger"] [data-part="guest-heading"] [data-part="plain"] {
   display: block;
   margin-block-start: var(--nd-space-1);
   font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
@@ -123,29 +117,52 @@
   text-transform: none;
 }
 
-[data-slot="ledger"] [data-part="guest-heading"] {
-  float: inline-start;
-  inline-size: 100%;
+/* The party as searched: read-only ledger entries, one per guest, room by room. */
+[data-slot="ledger"] [data-part="party"] {
+  display: grid;
+  gap: var(--nd-space-3);
+  min-inline-size: 0;
+}
+
+[data-slot="ledger"] [data-part="party-heading"] {
+  margin: 0;
+  padding: 0 0 var(--nd-space-2);
+  border-block-end: 1px solid var(--nd-brass-dim);
+  color: var(--nd-ink);
+  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="ledger"] [data-part="party-room"] {
+  display: grid;
+  gap: var(--nd-space-1);
+  min-inline-size: 0;
+}
+
+[data-slot="ledger"] [data-part="room-name"] {
+  margin: 0;
+  color: var(--nd-ink);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+  /* Room names come from the partner with no length limit. */
+  overflow-wrap: anywhere;
+}
+
+[data-slot="ledger"] [data-part="members"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-1) var(--nd-space-4);
   margin: 0;
   padding: 0;
+  list-style: none;
   color: var(--nd-ink);
-  font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
-  letter-spacing: 0;
+  font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-mono);
 }
 
-[data-slot="ledger"] [data-part="age"],
-[data-slot="ledger"] [data-part="locked"] {
+[data-slot="ledger"] [data-part="party-note"] {
   margin: 0;
   color: var(--nd-ink);
-  font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
-}
-
-[data-slot="ledger"] [data-part="age"] {
-  font-family: var(--nd-font-mono);
-}
-
-[data-slot="ledger"] [data-part="locked"] {
-  font-weight: var(--nd-weight-semibold);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
 }
 
 /* Lines flow like a ledger row: a short title, then the names side by side when there is room. */
@@ -198,19 +215,27 @@
   min-inline-size: 0;
 }
 
+/* Each entry is a box ruled in brass on the paper (owner UAT 2026-11-21: "keep the theme, clearer boxes"): a
+   faintly sunken well with a full border and a taller hit area than the target minimum; the heavier foot keeps the
+   ledger's underline. */
 [data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"]) {
   box-sizing: border-box;
   inline-size: 100%;
-  min-block-size: var(--nd-target-min);
-  padding: 0 var(--nd-space-2);
-  border: 0;
-  border-block-end: 2px solid var(--nd-brass-dim);
-  border-radius: 0;
-  background: transparent;
+  min-block-size: calc(var(--nd-target-min) + var(--nd-space-2));
+  padding: 0 var(--nd-space-3);
+  border: 1px solid var(--nd-brass-dim);
+  border-block-end-width: 2px;
+  border-radius: var(--nd-radius-1);
+  background: color-mix(in srgb, var(--nd-ink) 5%, var(--nd-parchment));
   color: var(--nd-ink);
   font: var(--nd-weight-regular) var(--nd-text-3) / 1 var(--nd-font-mono);
-  box-shadow: none;
+  box-shadow: inset 0 1px var(--nd-space-1) color-mix(in srgb, var(--nd-ink) 12%, transparent);
+  cursor: text;
   transition: border-color var(--nd-dur-1) var(--nd-ease-out);
+}
+
+[data-slot="ledger"] [data-part="line"] [data-slot="select-trigger"] {
+  cursor: pointer;
 }
 
 /* The example date is a hint in ink, lighter than an entry; the label says what the line is. */
@@ -235,30 +260,36 @@
   font-size: var(--nd-text-2);
 }
 
+[data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"]):hover {
+  border-color: var(--nd-ink);
+}
+
 [data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"]):focus-visible {
   box-shadow: var(--nd-shadow-focus);
 }
 
 [data-slot="ledger"] [data-part="line"][data-state="good"] :is([data-slot="input"], [data-slot="select-trigger"]) {
-  border-block-end-color: var(--nd-ink);
+  border-color: var(--nd-ink);
 }
 
 [data-slot="ledger"] [data-part="line"][data-state="invalid"] :is([data-slot="input"], [data-slot="select-trigger"]) {
-  border-block-end-color: var(--nd-blood);
-  background: transparent;
+  border-color: var(--nd-blood);
+  border-width: 2px;
 }
 
 [data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"])[data-disabled] {
+  border-color: var(--nd-brass-dim);
   color: var(--nd-ink);
   opacity: var(--nd-opacity-struck);
+  cursor: not-allowed;
 }
 
 /* The pen stroke under an accepted line: drawn at Dusk and Witching Hour, simply there under reduced motion. */
 [data-slot="ledger"] [data-part="pen"] {
   position: absolute;
-  inset-inline-start: var(--nd-space-2);
-  inset-block-end: var(--nd-space-1);
-  inline-size: min(calc(100% - var(--nd-space-5)), calc(var(--nd-pen-length, 6ch) + var(--nd-space-2)));
+  inset-inline-start: var(--nd-space-3);
+  inset-block-end: var(--nd-space-2);
+  inline-size: min(calc(100% - var(--nd-space-6)), calc(var(--nd-pen-length, 6ch) + var(--nd-space-2)));
   block-size: var(--nd-space-2);
   overflow: visible;
   pointer-events: none;

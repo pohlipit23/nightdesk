@@ -9,6 +9,7 @@ import {
   type Contact,
   type FieldDef,
   type FieldOption,
+  type FieldScope,
   type FieldType,
   type StayRoom,
   type Traveler,
@@ -257,10 +258,104 @@ function validateValues(
   }
 }
 
+// ---- The lead guest's lines (amended 2026-11-21, owner UAT) ----
+//
+// The owner: "Ensure only minimal fields for the hotel checkout. No billing fields. Title, name, email. No DOB
+// required." The ledger asks for one block of four lines: title, given name, family name and email. Title and the
+// names go to the lead traveler and to the booking contact, the email to the contact only, under the keys the
+// partner lists as enabled. Nothing else is asked for, accepted or sent: the other guests carry only their room,
+// type and age. The four lines are required by Night Desk; the partner's `importance` flags are advisory (its
+// engine validates no field importance for a hotel-only cart; spec 06 requirements, Requirement 4 reconciliation),
+// so they decide nothing here.
+
+export type LeadRole = "title" | "given" | "family" | "email";
+export const LEAD_ROLES: readonly LeadRole[] = ["title", "given", "family", "email"];
+
+// The partner keys each named role may arrive under, in preference order, and the scopes it writes to.
+const ROLE_KEYS: Readonly<Record<Exclude<LeadRole, "email">, readonly string[]>> = {
+  title: ["title"],
+  given: ["first_name", "given_name"],
+  family: ["last_name", "family_name"],
+};
+const ROLE_SCOPES: Readonly<Record<LeadRole, readonly FieldScope[]>> = {
+  title: ["traveler", "contact"],
+  given: ["traveler", "contact"],
+  family: ["traveler", "contact"],
+  email: ["contact"],
+};
+
+/** One partner field a lead line writes to. */
+export interface LeadTarget {
+  scope: FieldScope;
+  key: string;
+}
+
+/**
+ * One line of the lead guest block. `field` is what the ledger shows and checks: the first target's definition,
+ * always required, with the shortest limit and only the choices every target lists.
+ */
+export interface LeadLine {
+  role: LeadRole;
+  field: FieldDef;
+  targets: readonly LeadTarget[];
+}
+
+const claimKey = (f: Pick<FieldDef, "scope" | "key">) => `${f.scope}:${f.key}`;
+
+// The field a role writes in one scope; a field another line already writes is never taken twice.
+function roleField(fields: readonly FieldDef[], scope: FieldScope, role: LeadRole, claimed: ReadonlySet<string>): FieldDef | undefined {
+  const free = (f: FieldDef) => !claimed.has(claimKey(f));
+  if (role === "email") return contactEmailFields(fields).find(free);
+  for (const key of ROLE_KEYS[role]) {
+    const found = fields.find((f) => f.scope === scope && f.key === key);
+    if (found && free(found)) return found;
+  }
+  return undefined;
+}
+
+/**
+ * The lead guest's lines in writing order. A line writes only to keys the partner lists as enabled; a key it does
+ * not list is left out, and a line with no key at all is not shown.
+ */
+export function leadLines(fields: readonly FieldDef[]): LeadLine[] {
+  const claimed = new Set<string>();
+  return LEAD_ROLES.flatMap((role): LeadLine[] => {
+    const defs = ROLE_SCOPES[role].map((s) => roleField(fields, s, role, claimed)).filter((f): f is FieldDef => f !== undefined);
+    const first = defs[0];
+    if (first === undefined) return [];
+    for (const d of defs) claimed.add(claimKey(d));
+    const field: FieldDef = { ...first, required: true };
+    const limits = defs.map((d) => d.maxLength).filter((n): n is number => n !== undefined);
+    if (limits.length > 0) field.maxLength = Math.min(...limits);
+    if (first.type === "select" && first.options) {
+      const everywhere = first.options.filter((o) => defs.every((d) => d.type !== "select" || d.options?.some((x) => x.value === o.value)));
+      if (everywhere.length > 0) field.options = everywhere;
+    }
+    return [{ role, field, targets: defs.map((d) => ({ scope: d.scope, key: d.key })) }];
+  });
+}
+
+/** The lead guest: the first adult of the first booked room, else the first adult, else the first traveler. */
+export function leadIndex(travelers: readonly Pick<Traveler, "room" | "type">[], offerRooms: readonly OfferRoomRef[]): number {
+  const firstRoom = offerRooms[0]?.idx;
+  const inFirst = travelers.findIndex((t) => t.type === "adult" && t.room === firstRoom);
+  if (inFirst >= 0) return inFirst;
+  return Math.max(0, travelers.findIndex((t) => t.type === "adult"));
+}
+
+/**
+ * The definitions values of one scope are checked against: each lead line's own, under every key it writes, so the
+ * ledger and the Worker agree exactly (P06.9). Any other key is not asked for.
+ */
+export function leadFields(fields: readonly FieldDef[], scope: FieldScope): FieldDef[] {
+  return leadLines(fields).flatMap((l) => l.targets.filter((t) => t.scope === scope).map((t) => ({ ...l.field, key: t.key, scope: t.scope })));
+}
+
 /**
  * Server and submit-time check of the whole travelers list. Keys are "t<i>.<key>". A list that does not match the
  * search occupancy and the offer rooms answers one form-level message under PARTY_MISMATCH_KEY and nothing else.
- * Every traveler, adult or child, gets the same traveler fields (coordinator decision 2026-11-20).
+ * The lead guest carries the lead lines' traveler keys; every other guest carries no values at all (amended
+ * 2026-11-21, owner UAT).
  */
 export function validateTravelers(
   fields: readonly FieldDef[],
@@ -269,27 +364,28 @@ export function validateTravelers(
   offerRooms: readonly OfferRoomRef[],
   ctx: RuleContext = {},
 ): Record<string, string> {
-  if (!partyMatches(search, offerRooms, travelers)) return { [PARTY_MISMATCH_KEY]: MESSAGES.party() };
-  const wrongAge = new Set(childrenWithWrongAge(search, offerRooms, travelers));
-  const travelerFields = fields.filter((f) => f.scope === "traveler");
-  const out: Record<string, string> = {};
-  travelers.forEach((t, i) => {
-    if (wrongAge.has(i)) out[`t${i}.age`] = MESSAGES.childAge();
-    validateValues(travelerFields, t.values, `t${i}`, ctx, out);
-  });
+  const out = partyErrors(travelers, search, offerRooms);
+  if (out[PARTY_MISMATCH_KEY] !== undefined) return out;
+  const lead = leadIndex(travelers, offerRooms);
+  const asked = leadFields(fields, "traveler");
+  travelers.forEach((t, i) => validateValues(i === lead ? asked : [], t.values, `t${i}`, ctx, out));
   return out;
 }
 
-/** Server and submit-time check of the booking contact. Keys are "c.<key>". */
+/** The party half of `validateTravelers`: the form-level mismatch alone, else one "t<i>.age" per wrong child age. */
+export function partyErrors(
+  travelers: readonly Traveler[],
+  search: { rooms: readonly StayRoom[] },
+  offerRooms: readonly OfferRoomRef[],
+): Record<string, string> {
+  if (!partyMatches(search, offerRooms, travelers)) return { [PARTY_MISMATCH_KEY]: MESSAGES.party() };
+  return Object.fromEntries(childrenWithWrongAge(search, offerRooms, travelers).map((i) => [`t${i}.age`, MESSAGES.childAge()]));
+}
+
+/** Server and submit-time check of the booking contact. Keys are "c.<key>": the lead lines' contact keys only. */
 export function validateContact(fields: readonly FieldDef[], contact: Contact, ctx: RuleContext = {}): Record<string, string> {
   const out: Record<string, string> = {};
-  validateValues(
-    fields.filter((f) => f.scope === "contact"),
-    contact.values,
-    "c",
-    ctx,
-    out,
-  );
+  validateValues(leadFields(fields, "contact"), contact.values, "c", ctx, out);
   return out;
 }
 

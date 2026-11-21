@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { FieldDef, StayView, Traveler } from "../../../shared/schemas/stay";
-import { expectedTravelers, offerFitsSearch } from "../../../shared/stay-rules";
+import { expectedTravelers, leadIndex, offerFitsSearch } from "../../../shared/stay-rules";
 import { ApiErrorState } from "../../app/api-error-state";
 import { classifyApiError, DEFAULT_RETRY_AFTER_SEC } from "../../app/api-error-kind";
 import { Button } from "../../components/button";
-import { FieldLegend, FieldSet } from "../../components/field";
 import { useSecondsUntil } from "../../components/stay/price-actions";
 import { stayRetryAfter, type StayGateApi } from "../../components/stay/stay-gate";
 import { StaySummary } from "../../components/stay/stay-summary";
 import { ApiClientError } from "../../lib/api/client";
 import * as staysApi from "../../lib/api/stays";
 import { useSound } from "../../sound/use-sound";
-import { ContactBlock } from "./contact-block";
+import { LeadBlock, type LineState } from "./lead-block";
 import { ledgerCopy } from "./ledger-copy";
 import {
   contactOf,
@@ -29,9 +28,12 @@ import {
   type Party,
   type Section,
 } from "./ledger-form";
+import { PartyList } from "./party-list";
 import { createPenGate } from "./pen-gate";
-import { TravelerBlock, type LineState } from "./traveler-block";
 import "./ledger.css";
+
+// The focus request for the block's own message rather than a line.
+const FORM_ERROR = "form";
 
 export interface LedgerApi {
   getStayFields(id: string): Promise<FieldDef[]>;
@@ -73,8 +75,9 @@ function isStale(err: unknown): boolean {
 }
 
 /**
- * The guest ledger (R06.4): the plate, the parchment sheet with one group per room and one block per guest, the
- * booking contact, and the actions; the stay summary beside it. Fields come from the API (R06.3.2).
+ * The guest ledger (R06.4, amended 2026-11-21, owner UAT): the plate, the parchment sheet with the lead guest's
+ * block (also the booking contact), the party as searched, and Continue to payment; the stay summary beside it.
+ * Fields come from the API (R06.3.2); the block shows only the lead guest's title, names and email.
  */
 export function LedgerPage({ view, gate, api = staysApi, playPen }: LedgerPageProps) {
   const sound = useSound();
@@ -167,14 +170,12 @@ function LoadProblem({ error, onRetry, now }: { error: unknown; onRetry: () => v
   );
 }
 
-type Action = "travelers" | "contact" | "continue";
-const ACTION_PART: Readonly<Record<Action, string>> = { travelers: "save-guests", contact: "save-contact", continue: "continue" };
-
 /**
- * The guests room by room, in search order, with their headings (R06.4.1): "Lead guest" for the first adult of
- * room 1, then "Adult 2", and "Child 1, age 7", counted within each room.
+ * The guests room by room, in search order, with their lines (R06.4.1): "Lead guest" for the first adult of room 1,
+ * then "Adult 2", and "Child 1, age 7", counted within each room.
  */
 export function guestGroups(view: Pick<StayView, "search" | "offer">, envelopes: readonly Traveler[]) {
+  const lead = leadIndex(envelopes, view.offer.rooms);
   return view.search.rooms.map((_, r) => {
     const idx = view.offer.rooms[r]?.idx ?? r;
     const name = view.offer.rooms[r]?.name.trim() || "Room name not given";
@@ -184,7 +185,7 @@ export function guestGroups(view: Pick<StayView, "search" | "offer">, envelopes:
       if (t.room !== idx) return [];
       if (t.type === "adult") {
         adults += 1;
-        return [{ index, heading: r === 0 && adults === 1 ? ledgerCopy.leadGuest : ledgerCopy.adult(adults) }];
+        return [{ index, heading: index === lead ? ledgerCopy.leadGuest : ledgerCopy.adult(adults) }];
       }
       children += 1;
       return [{ index, heading: ledgerCopy.child(children, t.age ?? 0) }];
@@ -213,7 +214,7 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
   );
   const lastGood = useRef<Record<string, boolean>>(initialGood);
   const [pen] = useState(() => createPenGate());
-  const [running, setRunning] = useState<Action | null>(null);
+  const [running, setRunning] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [said, setSaid] = useState("");
   const [focusRequest, setFocusRequest] = useState<{ key: string; n: number } | null>(null);
@@ -227,12 +228,11 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
       alive.current = false;
     };
   }, []);
-  // A rate limit holds every action, not only Try again, until its wait is over (R06.10.12).
+  // A rate limit holds the action, not only Try again, until its wait is over (R06.10.12).
   const waitLeft = useSecondsUntil(problem?.kind === "rate_limited" ? problem.until : null, gate.now);
 
   const party: Party = { search: view.search, offerRooms: view.offer.rooms };
   const fits = offerFitsSearch(view.search, view.offer.rooms);
-  const contactLocked = view.state !== "travelers_saved" && view.state !== "contact_saved";
   const ctx = () => ({ todayIso: localTodayIso(gate.now()) });
 
   // Lines are disabled while a call is on its way, so focus waits until they are back.
@@ -242,8 +242,8 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
     focused.current = focusRequest.n;
     const root = sheet.current;
     const target = root?.querySelector<HTMLElement>(
-      focusRequest.key.startsWith("section:")
-        ? `[data-section="${focusRequest.key.slice(8)}"] [data-part="section-error"]`
+      focusRequest.key === FORM_ERROR
+        ? `[data-section="guests"] [data-part="section-error"]`
         : `[data-key="${focusRequest.key}"] :is(input, [data-slot="select-trigger"])`,
     );
     target?.focus();
@@ -255,9 +255,9 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
     return formRef.current;
   };
 
-  const focusFirst = (section: Section) => {
+  const focusFirst = () => {
     const f = formRef.current;
-    const key = firstInvalid(f, section) ?? (f.sectionErrors[section] !== null ? `section:${section}` : null);
+    const key = firstInvalid(f) ?? (f.formError !== null ? FORM_ERROR : null);
     if (key !== null) setFocusRequest((r) => ({ key, n: (r?.n ?? 0) + 1 }));
   };
 
@@ -288,11 +288,10 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
     judge(key, value);
   };
 
-  const lastRetry = useRef<Action>("continue");
-  const fail = async (err: unknown, section: Section | null, retry: Action, quietText: string): Promise<void> => {
+  const fail = async (err: unknown, section: Section | null, quietText: string): Promise<void> => {
     if (section !== null && err instanceof ApiClientError && err.status === 400 && err.body.code === "invalid_request") {
-      update({ type: "serverErrors", section, fields: err.body.fields ?? {}, fallback: ledgerCopy.rejected });
-      focusFirst(section);
+      update({ type: "serverErrors", fields: err.body.fields ?? {}, fallback: ledgerCopy.rejected, unasked: ledgerCopy.unasked });
+      focusFirst();
       return;
     }
     if (isStale(err)) {
@@ -301,15 +300,14 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
       // Still here after the read: the stay is still on the ledger, so the Worker wants these details again.
       if (!alive.current) return;
       update({ type: "unsaved" });
-      update({ type: "formError", section: section ?? "travelers", message: ledgerCopy.resave });
-      focusFirst(section ?? "travelers");
+      update({ type: "formError", message: ledgerCopy.resave });
+      focusFirst();
       return;
     }
     // A save that timed out may have reached the booking system; it counts as unsaved until one is confirmed.
     if (section !== null) update({ type: "unsaved", section });
     problems.current += 1;
     const id = problems.current;
-    lastRetry.current = retry;
     const kind = classifyApiError(err);
     if (kind.kind === "rate_limited") {
       const retryAfter = stayRetryAfter(err, DEFAULT_RETRY_AFTER_SEC);
@@ -319,60 +317,50 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
     else setProblem({ kind: "failed", id });
   };
 
-  // One section: check it with the shared rules, then send it. False when it did not go through.
-  const saveSection = async (section: Section, retry: Action): Promise<boolean> => {
-    const checked = update({ type: "submit", section, ctx: ctx(), party });
-    if (hasErrors(checked, section)) {
-      focusFirst(section);
-      return false;
-    }
+  // One section, already checked: send it. False when it did not go through.
+  const saveSection = async (section: Section): Promise<boolean> => {
+    const sent = formRef.current;
     try {
-      const next =
-        section === "travelers"
-          ? await api.saveTravelers(view.stayId, travelersOf(checked))
-          : await api.saveContact(view.stayId, contactOf(checked));
-      update({ type: "saved", section, digest: sectionDigest(checked, section) });
+      const next = section === "travelers" ? await api.saveTravelers(view.stayId, travelersOf(sent)) : await api.saveContact(view.stayId, contactOf(sent));
+      update({ type: "saved", section, digest: sectionDigest(sent, section) });
       gate.apply(next);
       return true;
     } catch (err) {
-      await fail(err, section, retry, ledgerCopy.quietSave);
+      await fail(err, section, ledgerCopy.quietSave);
       return false;
     }
   };
 
-  const perform = (action: Action): Promise<boolean> =>
+  // Continue to payment (R06.6.6): check the lead guest's lines, save what is unsaved (the travelers, then the
+  // contact, as the Worker takes them), then check the price and the room.
+  const perform = (): Promise<boolean> =>
     gate.run(async () => {
       // Try again sits in the note that is about to go; focus moves to the action it repeats first.
       const active = document.activeElement;
       if (active instanceof HTMLElement && active.closest('[data-part="problem"]') !== null) {
-        sheet.current?.querySelector<HTMLElement>(`[data-part="${ACTION_PART[action]}"]`)?.focus();
+        sheet.current?.querySelector<HTMLElement>('[data-part="continue"]')?.focus();
       }
-      setRunning(action);
+      setRunning(true);
       setProblem(null);
       setSaid("");
       try {
-        if (action === "travelers") {
-          if (await saveSection("travelers", action)) setSaid(ledgerCopy.savedGuests);
+        if (hasErrors(update({ type: "submit", ctx: ctx(), party }))) {
+          focusFirst();
           return;
         }
-        if (action === "contact") {
-          if (await saveSection("contact", action)) setSaid(ledgerCopy.savedContact);
-          return;
-        }
-        // Continue to payment (R06.6.6): save what is unsaved, then check the price and the room.
         setSaid(ledgerCopy.pending);
-        if (isDirty(formRef.current, "travelers") && !(await saveSection("travelers", action))) return setSaid("");
+        if (isDirty(formRef.current, "travelers") && !(await saveSection("travelers"))) return setSaid("");
         if (!alive.current) return;
-        if (isDirty(formRef.current, "contact") && !(await saveSection("contact", action))) return setSaid("");
+        if (isDirty(formRef.current, "contact") && !(await saveSection("contact"))) return setSaid("");
         if (!alive.current) return;
         try {
           gate.apply(await api.prebook(view.stayId));
         } catch (err) {
           setSaid("");
-          await fail(err, null, action, ledgerCopy.quietPrice);
+          await fail(err, null, ledgerCopy.quietPrice);
         }
       } finally {
-        setRunning(null);
+        setRunning(false);
       }
     });
 
@@ -382,10 +370,8 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
     return { value, error: form.errors[key], good: input !== undefined && isGood(input.field, value, ctx()) };
   };
 
-  const held = (action: Action) => gate.locked || waitLeft > 0 || (gate.busy && running !== action);
+  const held = gate.locked || waitLeft > 0 || (gate.busy && !running);
   const describedBy = gate.locked ? gate.lockNoteId : undefined;
-  const travelerInputs = (i: number) => form.inputs.filter((input) => input.traveler === i);
-  const contactInputs = form.inputs.filter((input) => input.section === "contact");
 
   if (!fits) {
     return (
@@ -398,71 +384,24 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
   return (
     <div ref={sheet} data-part="form">
       <p data-part="intro">{ledgerCopy.intro}</p>
-      <section data-part="section" data-section="travelers" aria-label="Guests">
-        {form.sectionErrors.travelers !== null ? (
+      <section data-part="section" data-section="guests" aria-label="Guests">
+        {form.formError !== null ? (
           <p role="alert" data-part="section-error" tabIndex={-1}>
-            {form.sectionErrors.travelers}
+            {form.formError}
           </p>
         ) : null}
-        {groups.map(({ name, members }, r) => (
-          <FieldSet key={r} data-part="room">
-            <FieldLegend data-part="room-legend">{ledgerCopy.room(r + 1, name)}</FieldLegend>
-            {members.map(({ index, heading }) => {
-              const t = envelopes[index];
-              if (t === undefined) return null;
-              return (
-                <TravelerBlock
-                  key={index}
-                  traveler={t}
-                  heading={heading}
-                  inputs={travelerInputs(index)}
-                  line={line}
-                  autofillSection={index === 0 ? null : `guest${index + 1}`}
-                  disabled={gate.busy}
-                  onChange={onChange}
-                  onCommit={onCommit}
-                />
-              );
-            })}
-          </FieldSet>
-        ))}
+        <LeadBlock inputs={form.inputs} line={line} disabled={gate.busy} onChange={onChange} onCommit={onCommit} />
+        <PartyList rooms={groups} />
       </section>
-      <ContactBlock
-        inputs={contactInputs}
-        line={line}
-        locked={contactLocked}
-        busy={gate.busy}
-        sectionError={form.sectionErrors.contact}
-        onChange={onChange}
-        onCommit={onCommit}
-      />
       <div data-part="actions">
-        <Button
-          data-part="save-guests"
-          disabled={held("travelers")}
-          focusableWhenDisabled
-          aria-describedby={describedBy}
-          onClick={() => perform("travelers")}
-        >
-          {ledgerCopy.saveGuests}
-        </Button>
-        <Button
-          data-part="save-contact"
-          disabled={held("contact") || contactLocked}
-          focusableWhenDisabled
-          aria-describedby={describedBy}
-          onClick={() => perform("contact")}
-        >
-          {ledgerCopy.saveContact}
-        </Button>
         <Button
           variant="primary"
           data-part="continue"
-          disabled={held("continue")}
+          disabled={held}
           focusableWhenDisabled
           aria-describedby={describedBy}
           pendingAnnouncement={ledgerCopy.pending}
-          onClick={() => perform("continue")}
+          onClick={perform}
         >
           {ledgerCopy.continue}
         </Button>
@@ -470,7 +409,7 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
       <p role="status" data-part="said">
         {said}
       </p>
-      {problem !== null ? <ActionProblem key={problem.id} problem={problem} onRetry={() => perform(lastRetry.current)} now={gate.now} /> : null}
+      {problem !== null ? <ActionProblem key={problem.id} problem={problem} onRetry={perform} now={gate.now} /> : null}
     </div>
   );
 }

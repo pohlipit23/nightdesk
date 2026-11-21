@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { expectedTravelers, PARTY_MISMATCH_KEY } from "../../../shared/stay-rules";
+import type { FieldDef } from "../../../shared/schemas/stay";
+import { expectedTravelers, PARTY_MISMATCH_KEY, validateContact, validateTravelers } from "../../../shared/stay-rules";
 import { sampleStayView } from "../../../shared/testing/stay-view";
 import { ledgerTestFields } from "../../components/stay/stay-test-utils";
 import {
@@ -7,12 +8,13 @@ import {
   createLedgerForm,
   firstInvalid,
   hasErrors,
-  inWritingOrder,
+  inputForErrorKey,
   isDirty,
   isGood,
   ledgerReducer,
   localTodayIso,
   travelersOf,
+  validateForm,
   type LedgerForm,
   type Party,
 } from "./ledger-form";
@@ -23,109 +25,175 @@ const view = sampleStayView();
 const party: Party = { search: view.search, offerRooms: view.offer.rooms };
 const ctx = { todayIso: "2026-11-20" };
 
-function fresh(over: Partial<Parameters<typeof createLedgerForm>[2]> = {}): LedgerForm {
-  return createLedgerForm(TEST_FIELDS, expectedTravelers(view.search, view.offer.rooms), { state: "held", travelers: null, contact: null, ...over });
+function fresh(over: Partial<Parameters<typeof createLedgerForm>[2]> = {}, fields: readonly FieldDef[] = TEST_FIELDS): LedgerForm {
+  return createLedgerForm(fields, expectedTravelers(view.search, view.offer.rooms), { state: "held", travelers: null, contact: null, offer: view.offer, ...over });
 }
 
 function type(form: LedgerForm, values: Record<string, string>): LedgerForm {
   return Object.entries(values).reduce((f, [key, value]) => ledgerReducer(f, { type: "change", key, value, ctx }), form);
 }
 
+const FILLED = { "lead.title": "Ms", "lead.given": "Ada", "lead.family": "Lantern", "lead.email": "ada@example.test" };
+
 describe("createLedgerForm", () => {
-  it("has one line per traveler field per guest, then the contact lines, in page order", () => {
+  it("has the lead guest's four lines only, whatever else the partner lists", () => {
     const form = fresh();
-    expect(form.inputs.map((i) => i.key)).toEqual([
-      "t0.title",
-      "t0.first_name",
-      "t0.last_name",
-      "t1.title",
-      "t1.first_name",
-      "t1.last_name",
-      "c.first_name",
-      "c.last_name",
-      "c.email",
-      "c.phone",
+    expect(form.inputs.map((i) => i.key)).toEqual(["lead.title", "lead.given", "lead.family", "lead.email"]);
+    expect(form.inputs.map((i) => i.targets)).toEqual([
+      [{ scope: "traveler", key: "title" }],
+      [
+        { scope: "traveler", key: "first_name" },
+        { scope: "contact", key: "first_name" },
+      ],
+      [
+        { scope: "traveler", key: "last_name" },
+        { scope: "contact", key: "last_name" },
+      ],
+      [{ scope: "contact", key: "email" }],
     ]);
+    expect(form.lead).toBe(0);
     expect(form.saved).toEqual({ travelers: null, contact: null });
   });
 
-  it("fills saved lines from the view and counts them as saved", () => {
-    const travelers = expectedTravelers(view.search, view.offer.rooms).map((t, i) => ({ ...t, values: { title: "Ms", first_name: `A${i}`, last_name: "B" } }));
-    const form = fresh({ state: "contact_saved", travelers, contact: { values: { first_name: "A", last_name: "B", email: "a@b.test" } } });
-    expect(form.values["t1.first_name"]).toBe("A1");
-    expect(form.values["c.email"]).toBe("a@b.test");
+  it("fills saved lines from the lead traveler and the contact, and counts them as saved", () => {
+    const travelers = expectedTravelers(view.search, view.offer.rooms).map((t, i) =>
+      i === 0 ? { ...t, values: { title: "Ms", first_name: "Ada", last_name: "Lantern" } } : t,
+    );
+    const form = fresh({ state: "contact_saved", travelers, contact: { values: { first_name: "Ada", last_name: "Lantern", email: "a@b.test" } } });
+    expect(form.values).toEqual({ "lead.title": "Ms", "lead.given": "Ada", "lead.family": "Lantern", "lead.email": "a@b.test" });
     expect(isDirty(form, "travelers")).toBe(false);
     expect(isDirty(form, "contact")).toBe(false);
-    expect(isDirty(type(form, { "c.email": "c@d.test" }), "contact")).toBe(true);
+    expect(isDirty(type(form, { "lead.email": "c@d.test" }), "contact")).toBe(true);
+    expect(isDirty(type(form, { "lead.email": "c@d.test" }), "travelers")).toBe(false);
   });
 });
 
 describe("ledgerReducer", () => {
   it("validates a line on blur, then keeps its message in step with typing", () => {
-    let form = ledgerReducer(fresh(), { type: "blur", key: "c.email", ctx });
-    expect(form.errors["c.email"]).toBe("Email address - enter this detail.");
-    form = type(form, { "c.email": "nope" });
-    expect(form.errors["c.email"]).toBe("Enter a valid email address");
-    form = type(form, { "c.email": "ada@example.test" });
-    expect(form.errors["c.email"]).toBeUndefined();
+    let form = ledgerReducer(fresh(), { type: "blur", key: "lead.email", ctx });
+    expect(form.errors["lead.email"]).toBe("Email address - enter this detail.");
+    form = type(form, { "lead.email": "nope" });
+    expect(form.errors["lead.email"]).toBe("Enter a valid email address");
+    form = type(form, { "lead.email": "ada@example.test" });
+    expect(form.errors["lead.email"]).toBeUndefined();
   });
 
   it("leaves an untouched line alone while it is typed", () => {
-    expect(type(fresh(), { "t0.first_name": "" }).errors).toEqual({});
+    expect(type(fresh(), { "lead.given": "" }).errors).toEqual({});
   });
 
-  it("on submit marks every line of the section and names the first invalid one", () => {
-    const form = ledgerReducer(type(fresh(), { "t0.title": "Ms", "t0.first_name": "Ada" }), { type: "submit", section: "travelers", ctx, party });
-    expect(firstInvalid(form, "travelers")).toBe("t0.last_name");
-    expect(form.errors["c.email"]).toBeUndefined();
-    expect(hasErrors(form, "travelers")).toBe(true);
+  it("on submit marks every line and names the first invalid one", () => {
+    const form = ledgerReducer(type(fresh(), { "lead.title": "Ms", "lead.given": "Ada" }), { type: "submit", ctx, party });
+    expect(firstInvalid(form)).toBe("lead.family");
+    expect(Object.keys(form.errors)).toEqual(["lead.family", "lead.email"]);
+    expect(hasErrors(form)).toBe(true);
+    expect(hasErrors(ledgerReducer(type(fresh(), FILLED), { type: "submit", ctx, party }))).toBe(false);
   });
 
-  it("puts a party mismatch at section level", () => {
+  it("puts a party mismatch on the whole block", () => {
     const bad: Party = { search: view.search, offerRooms: [] };
-    const form = ledgerReducer(fresh(), { type: "submit", section: "travelers", ctx, party: bad });
-    expect(form.sectionErrors.travelers).toBe("The guests do not match this booking. Reload the page.");
-    expect(firstInvalid(form, "travelers")).toBeNull();
+    const form = ledgerReducer(type(fresh(), FILLED), { type: "submit", ctx, party: bad });
+    expect(form.formError).toBe("The guests do not match this booking. Reload the page.");
+    expect(firstInvalid(form)).toBeNull();
   });
 
-  it("maps server field errors onto lines, and envelope or unknown keys to the section", () => {
-    let form = ledgerReducer(fresh(), {
+  it("maps server errors for the lead traveler and the contact onto the lines they came from", () => {
+    const form = ledgerReducer(fresh(), {
       type: "serverErrors",
-      section: "contact",
-      fields: { "c.email": "Enter a valid email address" },
+      fields: { "t0.first_name": "Given name - use 1 to 60 characters.", "c.email": "Enter a valid email address" },
       fallback: "rejected",
+      unasked: "unasked",
     });
-    expect(form.errors["c.email"]).toBe("Enter a valid email address");
-    expect(form.sectionErrors.contact).toBeNull();
-    form = ledgerReducer(form, { type: "serverErrors", section: "travelers", fields: { [PARTY_MISMATCH_KEY]: "mismatch" }, fallback: "rejected" });
-    expect(form.sectionErrors.travelers).toBe("mismatch");
-    form = ledgerReducer(form, { type: "serverErrors", section: "contact", fields: {}, fallback: "rejected" });
-    expect(form.sectionErrors.contact).toBe("rejected");
-    expect(form.errors["c.email"]).toBeUndefined();
+    expect(form.errors).toEqual({ "lead.given": "Given name - use 1 to 60 characters.", "lead.email": "Enter a valid email address" });
+    expect(form.formError).toBeNull();
   });
 
-  it("records a saved section and clears its messages", () => {
-    let form = ledgerReducer(fresh(), { type: "formError", section: "contact", message: "x" });
-    form = type(form, { "c.first_name": "Ada" });
+  it("puts envelope keys, details the ledger does not ask for and an empty refusal on the block", () => {
+    const base = fresh();
+    const said = (fields: Record<string, string>) => ledgerReducer(base, { type: "serverErrors", fields, fallback: "rejected", unasked: "unasked" }).formError;
+    expect(said({ [PARTY_MISMATCH_KEY]: "mismatch" })).toBe("mismatch");
+    expect(said({ "c.postcode": "Postcode - enter this detail." })).toBe("unasked");
+    expect(said({ "t1.first_name": "Given name - enter this detail." })).toBe("unasked");
+    expect(said({})).toBe("rejected");
+  });
+
+  it("keeps a rejected value's message until the value changes", () => {
+    let form = type(fresh(), { "lead.email": "ada@example.test" });
+    form = ledgerReducer(form, { type: "serverErrors", fields: { "c.email": "Enter a valid email address" }, fallback: "r", unasked: "u" });
+    form = ledgerReducer(form, { type: "blur", key: "lead.email", ctx });
+    expect(form.errors["lead.email"]).toBe("Enter a valid email address");
+    form = type(form, { "lead.email": "bram@example.test" });
+    expect(form.errors["lead.email"]).toBeUndefined();
+  });
+
+  it("records a saved section and clears the block's message", () => {
+    let form = ledgerReducer(fresh(), { type: "formError", message: "x" });
+    form = type(form, { "lead.given": "Ada" });
     form = ledgerReducer(form, { type: "saved", section: "contact" });
-    expect(form.sectionErrors.contact).toBeNull();
+    expect(form.formError).toBeNull();
     expect(isDirty(form, "contact")).toBe(false);
+    expect(isDirty(form, "travelers")).toBe(true);
   });
 });
 
 describe("payloads", () => {
-  it("sends trimmed, non-empty values on the right envelopes", () => {
-    const form = type(fresh(), { "t0.first_name": "  Ada ", "t0.last_name": "", "c.email": " a@b.test " });
+  it("writes the block to the lead traveler and the contact, trimmed, and sends the other guests bare", () => {
+    const form = type(fresh(), { "lead.title": "Ms", "lead.given": "  Ada ", "lead.family": "", "lead.email": " a@b.test " });
     const travelers = travelersOf(form);
-    expect(travelers[0]).toEqual({ room: 0, type: "adult", values: { first_name: "Ada" } });
-    expect(travelers[1]?.values).toEqual({});
-    expect(contactOf(form)).toEqual({ values: { email: "a@b.test" } });
+    expect(travelers[0]).toEqual({ room: 0, type: "adult", values: { title: "Ms", first_name: "Ada" } });
+    expect(travelers.slice(1).every((t) => Object.keys(t.values).length === 0)).toBe(true);
+    expect(contactOf(form)).toEqual({ values: { first_name: "Ada", email: "a@b.test" } });
+  });
+
+  it("agrees with the Worker's checks for the same values (P06.9)", () => {
+    for (const values of [{}, FILLED, { ...FILLED, "lead.email": "nope" }, { ...FILLED, "lead.given": "x".repeat(61) }]) {
+      const form = type(fresh(), values);
+      const client = validateForm(form, ctx, party).lines;
+      const server = {
+        ...validateTravelers(TEST_FIELDS, travelersOf(form), view.search, view.offer.rooms, ctx),
+        ...validateContact(TEST_FIELDS, contactOf(form), ctx),
+      };
+      const mapped = new Set(Object.keys(server).map((k) => inputForErrorKey(form, k)?.key));
+      expect(mapped).toEqual(new Set(Object.keys(client)));
+    }
+  });
+});
+
+describe("lines", () => {
+  const f = (key: string, scope: "traveler" | "contact", extra: Partial<FieldDef> = {}): FieldDef => ({ key, label: key, scope, required: false, type: "text", ...extra });
+
+  it("writes only keys the partner lists, requires every line whatever its importance, and never asks a traveler email", () => {
+    const form = fresh({}, [
+      f("given_name", "traveler"),
+      f("family_name", "contact"),
+      f("email", "traveler", { type: "email" }),
+      f("phone", "contact", { type: "tel", required: true }),
+      f("address", "contact", { required: true }),
+    ]);
+    expect(form.inputs.map((i) => [i.key, i.field.required, i.targets.map((t) => `${t.scope}:${t.key}`)])).toEqual([
+      ["lead.given", true, ["traveler:given_name"]],
+      ["lead.family", true, ["contact:family_name"]],
+    ]);
+  });
+
+  it("takes the shorter limit and only the titles both list", () => {
+    const titles = (...v: string[]) => v.map((x) => ({ value: x, label: x }));
+    const form = fresh({}, [
+      f("title", "traveler", { type: "select", options: titles("Mr", "Ms", "Dr") }),
+      f("title", "contact", { type: "select", required: true, options: titles("Ms", "Dr", "Mrs") }),
+      f("first_name", "traveler", { maxLength: 60 }),
+      f("first_name", "contact", { maxLength: 40 }),
+    ]);
+    const [title, given] = form.inputs;
+    expect(title?.field.required).toBe(true);
+    expect(title?.field.options?.map((o) => o.value)).toEqual(["Ms", "Dr"]);
+    expect(given?.field.maxLength).toBe(40);
   });
 });
 
 describe("helpers", () => {
   it("calls a line good only when it holds an accepted value", () => {
-    const email = TEST_FIELDS.find((f) => f.key === "email");
+    const email = TEST_FIELDS.find((x) => x.key === "email");
     if (!email) throw new Error("fixture");
     expect(isGood(email, "")).toBe(false);
     expect(isGood(email, "x")).toBe(false);
@@ -134,13 +202,5 @@ describe("helpers", () => {
 
   it("gives the local calendar date", () => {
     expect(localTodayIso(new Date(2026, 0, 5, 23, 30).getTime())).toBe("2026-01-05");
-  });
-});
-
-describe("inWritingOrder", () => {
-  it("puts title and name before birth and country, and keeps unknown keys in partner order after them", () => {
-    const f = (key: string) => ({ key, label: key, scope: "traveler" as const, required: false, type: "text" as const });
-    const order = inWritingOrder([f("zz_b"), f("birthday"), f("title"), f("zz_a"), f("last_name"), f("nationality"), f("first_name")]).map((x) => x.key);
-    expect(order).toEqual(["title", "first_name", "last_name", "birthday", "nationality", "zz_b", "zz_a"]);
   });
 });

@@ -53,24 +53,15 @@ export const typedDate = (days: number) => iso(days).split("-").reverse().join("
 
 export const SEARCH = { checkIn: iso(20), checkOut: iso(22), rooms: [{ adults: 2, children: [] as number[] }], currency: "USD" as const };
 
-// Offer rooms are numbered from 1, as on staging, and every title is one the partner lists (Mr, Ms, Mrs, Dr).
+// Offer rooms are numbered from 1, as on staging, and every title is one the partner lists (Mr, Ms, Mrs, Dr). Only the
+// lead guest writes anything (spec 06, amended 2026-11-21, owner UAT): the other guest carries no values, and the
+// contact is the lead guest's title and names plus the email.
+export const LEAD = { title: "Ms", first_name: "Ada", last_name: "Lantern", email: "ada@example.test" } as const;
 export const TRAVELERS = [
-  { room: 1, type: "adult", values: { title: "Ms", first_name: "Ada", last_name: "Lantern" } },
-  { room: 1, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill" } },
+  { room: 1, type: "adult", values: { title: LEAD.title, first_name: LEAD.first_name, last_name: LEAD.last_name } },
+  { room: 1, type: "adult", values: {} },
 ];
-export const CONTACT = {
-  values: {
-    title: "Ms",
-    first_name: "Ada",
-    last_name: "Lantern",
-    email: "ada@example.test",
-    phone: "+44 20 7946 0000",
-    country_code: "GB",
-    address: "1 Lamp Street",
-    city: "Brindle Bay",
-    postcode: "BB1 1AA",
-  },
-};
+export const CONTACT = { values: { ...LEAD } };
 
 export interface View {
   stayId: string;
@@ -165,7 +156,7 @@ export const payButton = (page: Page) => page.getByRole("button", { name: /^Pay 
 export const ledgerHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Sign the ledger Guest details" });
 export const paymentHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Pay the ferryman Payment" });
 
-/** One ledger line by its input key: `t<i>.<key>` for a traveler, `c.<key>` for the contact. */
+/** One ledger line by its input key: `lead.title`, `lead.given`, `lead.family` or `lead.email`. */
 export const line = (page: Page, key: string): Locator => page.locator(`[data-key="${key}"]`);
 
 export async function choose(page: Page, key: string, option: string) {
@@ -177,35 +168,18 @@ export async function type(page: Page, key: string, value: string) {
   await line(page, key).locator("input").fill(value);
 }
 
-/** Both guests of the trials room: a title from the partner's list and the two names. */
-export async function fillGuests(page: Page) {
-  await expect(line(page, "t0.first_name")).toBeVisible();
-  for (const [i, t] of TRAVELERS.entries()) {
-    await choose(page, `t${i}.title`, t.values.title);
-    await type(page, `t${i}.first_name`, t.values.first_name);
-    await type(page, `t${i}.last_name`, t.values.last_name);
-  }
+/** The lead guest's four lines: a title from the partner's list, the two names and the email. */
+export async function fillLead(page: Page) {
+  await expect(line(page, "lead.given")).toBeVisible();
+  await choose(page, "lead.title", LEAD.title);
+  await type(page, "lead.given", LEAD.first_name);
+  await type(page, "lead.family", LEAD.last_name);
+  await type(page, "lead.email", LEAD.email);
 }
 
-export async function fillContact(page: Page) {
-  const v = CONTACT.values;
-  await choose(page, "c.title", v.title);
-  await type(page, "c.first_name", v.first_name);
-  await type(page, "c.last_name", v.last_name);
-  await type(page, "c.email", v.email);
-  await type(page, "c.phone", v.phone);
-  await choose(page, "c.country_code", "United Kingdom");
-  await type(page, "c.address", v.address);
-  await type(page, "c.city", v.city);
-  await type(page, "c.postcode", v.postcode);
-}
-
-/** Fill the ledger, save the guests, fill the contact and press "Continue to payment". */
+/** Fill the lead guest's lines and press "Continue to payment". */
 export async function signAndContinue(page: Page) {
-  await fillGuests(page);
-  await button(page, "Save guests").click();
-  await expect(page.getByText("Guests entered in the ledger.")).toBeVisible();
-  await fillContact(page);
+  await fillLead(page);
   await button(page, "Continue to payment").click();
 }
 

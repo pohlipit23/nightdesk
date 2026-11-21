@@ -22,6 +22,9 @@ import {
   expectedTravelers,
   isEnvelopeErrorKey,
   latestTodayIso,
+  leadFields,
+  leadIndex,
+  leadLines,
   limitFieldErrors,
   validateContact,
   validateTravelers,
@@ -129,8 +132,14 @@ describe("travelers", () => {
   const offerRooms = [{ idx: 3 }, { idx: 5 }];
   const fields = [given, field({ key: "last_name", label: "Family name" }), email];
 
+  // The lead guest written, every other guest bare, as the Ledger sends them (amended 2026-11-21, owner UAT).
+  function signed(travelers: readonly Traveler[], rooms: readonly { idx: number }[] = offerRooms): Traveler[] {
+    const lead = leadIndex(travelers, rooms);
+    const named: Record<string, string> = { first_name: "Ada", last_name: "Byron" };
+    return travelers.map((t, i) => ({ ...t, values: i === lead ? named : {} }));
+  }
   function filled(): Traveler[] {
-    return expectedTravelers(search, offerRooms).map((t) => ({ ...t, values: { first_name: "Ada", last_name: "Byron" } }));
+    return signed(expectedTravelers(search, offerRooms));
   }
 
   it("builds one traveler per adult and child, room by offer idx, children with their ages", () => {
@@ -146,10 +155,30 @@ describe("travelers", () => {
     expect(validateTravelers(fields, filled(), search, offerRooms, ctx)).toEqual({});
   });
 
-  it("reports each invalid value as t<i>.<key>", () => {
+  it("reports each invalid value as t<i>.<key>: the lead guest's lines are required, other guests carry nothing", () => {
     const travelers = filled();
-    travelers[1] = { ...travelers[1]!, values: { first_name: "", last_name: "Byron" } };
-    expect(validateTravelers(fields, travelers, search, offerRooms)).toEqual({ "t1.first_name": "Given name - enter this detail." });
+    travelers[0] = { ...travelers[0]!, values: { last_name: "a".repeat(61) } };
+    travelers[3] = { ...travelers[3]!, values: { first_name: "Bram" } };
+    expect(validateTravelers(fields, travelers, search, offerRooms)).toEqual({
+      "t0.first_name": "Given name - enter this detail.",
+      "t0.last_name": "Family name - use 1 to 60 characters.",
+      "t3.first_name": MESSAGES.unknownKey(),
+    });
+  });
+
+  it("requires the lead lines whatever the partner's importance says, and asks for no other key", () => {
+    const advisory = [field({ key: "first_name", label: "Given name", required: false }), field({ key: "nationality", label: "Nationality" })];
+    const lead = expectedTravelers(search, offerRooms);
+    expect(validateTravelers(advisory, lead, search, offerRooms)).toEqual({ "t0.first_name": "Given name - enter this detail." });
+    lead[0] = { ...lead[0]!, values: { first_name: "Ada", nationality: "GB" } };
+    expect(validateTravelers(advisory, lead, search, offerRooms)).toEqual({ "t0.nationality": MESSAGES.unknownKey() });
+  });
+
+  it("names the first adult of the first booked room the lead guest", () => {
+    expect(leadIndex(expectedTravelers(search, offerRooms), offerRooms)).toBe(0);
+    const reordered = [...expectedTravelers(search, offerRooms)].reverse();
+    expect(leadIndex(reordered, offerRooms)).toBe(2);
+    expect(leadIndex([{ room: 1, type: "child" }, { room: 1, type: "adult" }], [])).toBe(1);
   });
 
   it("rejects a child age that differs from the search", () => {
@@ -182,12 +211,12 @@ describe("travelers", () => {
     const twins = { rooms: [{ adults: 1, children: [4, 9] }] };
     const offer = [{ idx: 2 }];
     const party: Traveler[] = [
-      { room: 2, type: "child", age: 9, values: { first_name: "Bo", last_name: "Byron" } },
+      { room: 2, type: "child", age: 9, values: {} },
       { room: 2, type: "adult", values: { first_name: "Ada", last_name: "Byron" } },
-      { room: 2, type: "child", age: 4, values: { first_name: "Cy", last_name: "Byron" } },
+      { room: 2, type: "child", age: 4, values: {} },
     ];
     expect(validateTravelers(fields, party, twins, offer)).toEqual({});
-    const reversed = [...filled()].reverse();
+    const reversed = signed([...expectedTravelers(search, offerRooms)].reverse());
     expect(validateTravelers(fields, reversed, search, offerRooms)).toEqual({});
     const wrong = party.map((t, i) => (i === 2 ? { ...t, age: 9 } : t));
     expect(validateTravelers(fields, wrong, twins, offer)).toEqual({ "t2.age": MESSAGES.childAge() });
@@ -235,13 +264,14 @@ describe("field list contract", () => {
 });
 
 describe("contact", () => {
-  it("validates contact fields only, keyed c.<key>", () => {
-    const fields = [given, email, phone];
-    expect(validateContact(fields, { values: { email: "ada@example.test", phone: "+44 7700 900123" } })).toEqual({});
-    expect(validateContact(fields, { values: { email: "nope", phone: "", first_name: "Ada" } })).toEqual({
+  it("validates the lead lines' contact keys only, keyed c.<key>", () => {
+    const fields = [given, email, phone, field({ key: "first_name", label: "Given name", scope: "contact", required: false })];
+    expect(validateContact(fields, { values: { email: "ada@example.test", first_name: "Ada" } })).toEqual({});
+    // The phone is listed by the partner but not asked for: it is never accepted or sent.
+    expect(validateContact(fields, { values: { email: "nope", phone: "+44 7700 900123" } })).toEqual({
       "c.email": "Enter a valid email address",
-      "c.phone": "Phone number - enter this detail.",
-      "c.first_name": MESSAGES.unknownKey(),
+      "c.first_name": "Given name - enter this detail.",
+      "c.phone": MESSAGES.unknownKey(),
     });
   });
 
@@ -341,25 +371,27 @@ describe("properties", () => {
           const next = () => pool[n++ % pool.length] ?? "";
           const search = { rooms };
           const offerRooms = idxs.slice(0, rooms.length).map((idx) => ({ idx }));
-          const travelers = expectedTravelers(search, offerRooms).map((t) => ({
-            ...t,
-            values: Object.fromEntries(travelerFields.map((f) => [f.key, next()])),
-          }));
-          const contact = { values: Object.fromEntries(contactFields.map((f) => [f.key, next()])) };
           const all = [...travelerFields, ...contactFields];
+          const lines = leadLines(all);
+          const party = expectedTravelers(search, offerRooms);
+          const lead = leadIndex(party, offerRooms);
+          // As the Ledger sends them (amended 2026-11-21, owner UAT): each lead line's value under every key it
+          // writes, and every other guest bare.
+          const lineValues = lines.map(() => next());
+          const written = (scope: FieldDef["scope"]) =>
+            Object.fromEntries(lines.flatMap((l, j) => l.targets.filter((t) => t.scope === scope).map((t) => [t.key, lineValues[j] ?? ""])));
+          const travelers = party.map((t, i) => ({ ...t, values: i === lead ? written("traveler") : {} }));
+          const contact = { values: written("contact") };
 
-          // Ledger path: one field at a time, as on blur.
+          // Ledger path: one line at a time, as on blur, its message under every key the line writes.
           const ledger: Record<string, string> = {};
-          travelers.forEach((t, i) => {
-            for (const f of travelerFields) {
-              const m = validateValue(f, t.values[f.key] ?? "", ctx);
-              if (m !== null) ledger[`t${i}.${f.key}`] = m;
-            }
+          lines.forEach((l, j) => {
+            const m = validateValue(l.field, lineValues[j] ?? "", ctx);
+            if (m !== null) for (const t of l.targets) ledger[t.scope === "traveler" ? `t${lead}.${t.key}` : `c.${t.key}`] = m;
           });
-          for (const f of contactFields) {
-            const m = validateValue(f, contact.values[f.key] ?? "", ctx);
-            if (m !== null) ledger[`c.${f.key}`] = m;
-          }
+          // Every line is required and writes only keys the partner lists, in at most four lines.
+          expect(lines.every((l) => l.field.required && l.targets.every((t) => all.some((f) => f.scope === t.scope && f.key === t.key)))).toBe(true);
+          expect(lines.length).toBeLessThanOrEqual(4);
 
           // Server path: the whole list, as before the partner call.
           const server = { ...validateTravelers(all, travelers, search, offerRooms, ctx), ...validateContact(all, contact, ctx) };
@@ -409,7 +441,9 @@ describe("properties", () => {
         expect(message).not.toBeNull();
         expect(possibleMessages(f)).toContain(message);
         for (let i = 0; i + 3 <= value.length; i += 1) expect(message).not.toContain(value.slice(i, i + 3));
-        const travelers = { [`t0.${f.key}`]: message };
+        // A key no lead line writes is not asked for (amended 2026-11-21): the Worker answers the fixed unknown-key line.
+        const asked = leadFields([f], "traveler").length > 0;
+        const travelers = { [`t0.${f.key}`]: asked ? message : MESSAGES.unknownKey() };
         const server = f.scope === "traveler" ? validateTravelers([f], [{ room: 0, type: "adult", values: { [f.key]: value } }], { rooms: [{ adults: 1, children: [] }] }, [{ idx: 0 }], ctx) : {};
         expect(server).toEqual(travelers);
         for (const m of Object.values(server)) for (let i = 0; i + 3 <= value.length; i += 1) expect(m).not.toContain(value.slice(i, i + 3));

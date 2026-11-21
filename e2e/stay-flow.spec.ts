@@ -230,19 +230,27 @@ test.describe("Whole flow", () => {
       const stayId = await takeKey(page, TRIALS.happy);
       await expect(ledgerHeading(page)).toBeFocused();
       // Titles are only the partner's (no Mx); the trials room is offer room 1.
-      await line(page, "t0.title").locator('[data-slot="select-trigger"]').click();
+      await line(page, "lead.title").locator('[data-slot="select-trigger"]').click();
       expect((await page.getByRole("option").allTextContents()).map((t) => t.trim())).toEqual(["Mr", "Ms", "Mrs", "Dr"]);
       await page.keyboard.press("Escape");
+      // Four lines and nothing else (spec 06, amended 2026-11-21, owner UAT).
+      await expect(page.locator('[data-slot="ledger"] [data-part="line"]')).toHaveCount(4);
       expect(await axe(page), "ledger").toEqual([]);
       await signAndContinue(page);
       await expectBill(page, stayId);
       expect(await axe(page), "payment").toEqual([]);
-      // Saved as the ledger sent them: rooms by the offer's idx (from 1), titles from the list.
-      const view = await call<{ travelers: { room: number; values: Record<string, string> }[] }>(page.request, "GET", `/api/stays/${stayId}`);
-      expect(view.travelers.map((t) => [t.room, t.values.title])).toEqual([
-        [1, "Ms"],
-        [1, "Dr"],
+      // Saved as the ledger sent them: rooms by the offer's idx (from 1), the lead guest written, the other bare,
+      // and the contact holding title, names and email only.
+      const view = await call<{ travelers: { room: number; values: Record<string, string> }[]; contact: { values: Record<string, string> } }>(
+        page.request,
+        "GET",
+        `/api/stays/${stayId}`,
+      );
+      expect(view.travelers).toEqual([
+        { room: 1, type: "adult", values: { title: "Ms", first_name: "Ada", last_name: "Lantern" } },
+        { room: 1, type: "adult", values: {} },
       ]);
+      expect(view.contact.values).toEqual(CONTACT.values);
     });
   }
 
@@ -313,15 +321,21 @@ test.describe("Whole flow", () => {
     await expect(button(page, "Continue to payment")).toHaveAttribute("aria-disabled", "true");
   });
 
-  test("contact rejected on the postcode", async ({ page }) => {
+  // The guest no longer writes a postcode, so a partner refusal naming one cannot be put right on the page: it is a
+  // focused note on the lead block, the lines stay as typed and unmarked, and nothing moves on.
+  test("contact refused on a detail the ledger does not ask for", async ({ page }) => {
     await open(page, "dusk");
     await knockForTrials(page);
     await openTrialsDoor(page);
-    await takeKey(page, "nd-fixture-offer-rejected");
+    const stayId = await takeKey(page, "nd-fixture-offer-rejected");
     await signAndContinue(page);
-    const postcode = line(page, "c.postcode").locator("input");
-    await expect(postcode).toHaveAttribute("aria-invalid", "true");
-    await expect(postcode).toBeFocused();
+    const note = page.locator('[data-section="guests"]').getByRole("alert");
+    await expect(note).toHaveText("The booking system did not accept this booking's details. Try again, or choose another room.");
+    await expect(note).toBeFocused();
+    await expect(page.locator('[data-slot="ledger"] [aria-invalid="true"]')).toHaveCount(0);
+    await expect(line(page, "lead.email").locator("input")).toHaveValue(CONTACT.values.email);
+    await expect(page).toHaveURL(new RegExp(`/ledger/${stayId}$`));
+    expect(await axe(page)).toEqual([]);
   });
 
   test("the whole flow by keyboard only", async ({ page }) => {
@@ -387,25 +401,11 @@ test.describe("Whole flow", () => {
       await tabTo(line(page, key).locator("input"));
       await page.keyboard.type(value);
     };
-    await pick("t0.title", "Ms");
-    await enter("t0.first_name", "Ada");
-    await enter("t0.last_name", "Lantern");
-    await pick("t1.title", "Dr");
-    await enter("t1.first_name", "Bram");
-    await enter("t1.last_name", "Quill");
-    await tabTo(button(page, "Save guests"));
-    await page.keyboard.press("Enter");
-    await expect(page.getByText("Guests entered in the ledger.")).toBeVisible();
     const v = CONTACT.values;
-    await pick("c.title", v.title);
-    await enter("c.first_name", v.first_name);
-    await enter("c.last_name", v.last_name);
-    await enter("c.email", v.email);
-    await enter("c.phone", v.phone);
-    await pick("c.country_code", "United Kingdom");
-    await enter("c.address", v.address);
-    await enter("c.city", v.city);
-    await enter("c.postcode", v.postcode);
+    await pick("lead.title", v.title);
+    await enter("lead.given", v.first_name);
+    await enter("lead.family", v.last_name);
+    await enter("lead.email", v.email);
     await tabTo(button(page, "Continue to payment"));
     await page.keyboard.press("Enter");
 

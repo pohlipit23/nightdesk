@@ -11,7 +11,7 @@ export interface LedgerFieldProps {
   input: LedgerInput;
   value: string;
   error: string | undefined;
-  /** The line holds a value the rules accept: the underline is inked and, at Dusk and Witching Hour, penned. */
+  /** The line holds a value the rules accept: the box is inked and, at Dusk and Witching Hour, penned. */
   good: boolean;
   disabled?: boolean;
   /** The autocomplete token, already scoped to its guest where needed. */
@@ -118,7 +118,7 @@ function ListControl({ field, value, autoComplete, onChange, onCommit }: ListPro
 /**
  * One ledger line (R06.4.2): the Field wrapper with a visible label, the word "required" where it applies, the
  * field's description, the plain error under the control linked by aria-describedby, and the autocomplete token.
- * The control is the mock's `.s-where` underline, set on paper; entries are typed in the mono face.
+ * The control is a box ruled in brass on the paper (owner UAT 2026-11-21); entries are typed in the mono face.
  */
 export function LedgerField({ input, value, error, good, disabled = false, autoComplete, notice, onChange, onCommit }: LedgerFieldProps) {
   const { field } = input;

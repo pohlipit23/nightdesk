@@ -4,10 +4,8 @@ import {
   axe,
   button,
   call,
-  choose,
   createStay,
-  fillContact,
-  fillGuests,
+  fillLead,
   ledgerHeading,
   line,
   open,
@@ -32,27 +30,31 @@ test.describe("Ledger scenarios", () => {
     await open(page, "dusk");
     await toLedger(page, TRIALS.happy);
     await expect(ledgerHeading(page)).toBeFocused();
-    await line(page, "t0.title").locator('[data-slot="select-trigger"]').click();
+    await line(page, "lead.title").locator('[data-slot="select-trigger"]').click();
     expect((await page.getByRole("option").allTextContents()).map((t) => t.trim())).toEqual(["Mr", "Ms", "Mrs", "Dr"]);
     await page.keyboard.press("Escape");
-    await button(page, "Save guests").click();
-    const first = line(page, "t0.first_name").locator("input");
+    await button(page, "Continue to payment").click();
+    const first = line(page, "lead.given").locator("input");
     await expect(first).toHaveAttribute("aria-invalid", "true");
-    await expect(line(page, "t0.title").locator('[data-slot="select-trigger"]')).toBeFocused();
+    await expect(line(page, "lead.email").locator("input")).toHaveAttribute("aria-invalid", "true");
+    await expect(line(page, "lead.title").locator('[data-slot="select-trigger"]')).toBeFocused();
   });
 
   test("happy path: the ledger saves, prebooks and opens the payment page", async ({ page }) => {
     await open(page, "dusk");
     const stayId = await toLedger(page, TRIALS.happy);
+    // The lead guest's four lines, the rest of the party as read-only lines (amended 2026-11-21, owner UAT).
+    await expect(page.locator('[data-slot="ledger"] [data-part="line"]')).toHaveCount(4);
+    await expect(page.getByRole("region", { name: "Your party" }).getByRole("listitem")).toHaveText(["Lead guest", "Adult 2"]);
     await signAndContinue(page);
     await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
     await expect(paymentHeading(page)).toBeFocused();
     const view = await call<View & { travelers: { room: number; values: Record<string, string> }[] }>(page.request, "GET", `/api/stays/${stayId}`);
     expect(view.state).toBe("ready_for_payment");
-    // Rooms by the offer's idx (numbered from 1), titles from the partner's list.
-    expect(view.travelers.map((t) => [t.room, t.values.title])).toEqual([
+    // Rooms by the offer's idx (numbered from 1); only the lead guest carries a title and names.
+    expect(view.travelers.map((t) => [t.room, t.values.title ?? null])).toEqual([
       [1, "Ms"],
-      [1, "Dr"],
+      [1, null],
     ]);
   });
 
@@ -69,7 +71,6 @@ test.describe("Ledger scenarios", () => {
     await expect(banner).toBeVisible();
     await expect(banner.getByRole("button", { name: "Accept new price" })).toBeFocused();
     await expect(button(page, "Continue to payment")).toHaveAttribute("aria-disabled", "true");
-    await expect(button(page, "Save guests")).toHaveAttribute("aria-disabled", "true");
     await banner.getByRole("button", { name: "Accept new price" }).click();
     await expect(banner).toHaveCount(0);
     await expect(button(page, "Continue to payment")).not.toHaveAttribute("aria-disabled", "true");
@@ -135,16 +136,16 @@ test.describe("Ledger scenarios", () => {
     await signAndContinue(page);
     await expect(page.getByText(/try again in \d+ seconds?/i).first()).toBeVisible();
     await expect(button(page, "Continue to payment")).toHaveAttribute("aria-disabled", "true");
-    await expect(button(page, "Save guests")).toHaveAttribute("aria-disabled", "true");
   });
 
-  test("rejected: the partner refuses the postcode, marked and focused", async ({ page }) => {
+  test("rejected: the partner refuses a postcode the ledger never asks for, a focused note on the block", async ({ page }) => {
     await open(page, "dusk");
     await toLedger(page, "nd-fixture-offer-rejected");
     await signAndContinue(page);
-    const postcode = line(page, "c.postcode").locator("input");
-    await expect(postcode).toHaveAttribute("aria-invalid", "true");
-    await expect(postcode).toBeFocused();
+    const note = page.locator('[data-section="guests"]').getByRole("alert");
+    await expect(note).toHaveText("The booking system did not accept this booking's details. Try again, or choose another room.");
+    await expect(note).toBeFocused();
+    await expect(page.locator('[data-slot="ledger"] [aria-invalid="true"]')).toHaveCount(0);
   });
 
   test("cart-fails: no stay is made", async ({ page }) => {
@@ -157,7 +158,7 @@ test.describe("Ledger scenarios", () => {
     await open(page, "dusk");
     await page.clock.install();
     const stayId = await toLedger(page, TRIALS.happy);
-    await expect(line(page, "t0.first_name")).toBeVisible();
+    await expect(line(page, "lead.given")).toBeVisible();
     const view = await call<View>(page.request, "GET", `/api/stays/${stayId}`);
     const left = Date.parse(view.expiresAt) - Date.now();
     // The fixture hold is about 20 minutes, as on staging.
@@ -175,20 +176,21 @@ test.describe("Ledger scenarios", () => {
   test("one mutation at a time: a second press while saving starts nothing", async ({ page }) => {
     await open(page, "dusk");
     const stayId = await toLedger(page, TRIALS.happy);
-    await fillGuests(page);
+    await fillLead(page);
     const writes: string[] = [];
     page.on("request", (r) => {
-      if (r.method() !== "GET" && r.url().includes(`/api/stays/${stayId}`)) writes.push(r.url());
+      if (r.method() !== "GET" && r.url().includes(`/api/stays/${stayId}`)) writes.push(new URL(r.url()).pathname.split("/").pop() ?? "");
     });
     await page.route(`**/api/stays/${stayId}/travelers`, async (route) => {
       await new Promise((r) => setTimeout(r, 800));
       await route.continue();
     });
-    await button(page, "Save guests").click();
+    await button(page, "Continue to payment").click();
     await button(page, "Continue to payment").click({ force: true });
-    await button(page, "Save guests").click({ force: true });
-    await expect(page.getByText("Guests entered in the ledger.")).toBeVisible();
-    expect(writes).toHaveLength(1);
+    await button(page, "Continue to payment").click({ force: true });
+    await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
+    // One run: the travelers, the contact and the price check, once each.
+    expect(writes).toEqual(["travelers", "contact", "prebook"]);
   });
 
   test("reduced motion: nothing runs on the ledger", async ({ page }) => {
@@ -196,12 +198,10 @@ test.describe("Ledger scenarios", () => {
     await open(page, "witching-hour");
     await toLedger(page, TRIALS.happy);
     // Valid entries draw the pen stroke and an empty save marks errors: neither may animate under reduced motion.
-    await fillGuests(page);
-    await button(page, "Save guests").click();
-    await expect(page.getByText("Guests entered in the ledger.")).toBeVisible();
-    await choose(page, "c.country_code", "United Kingdom");
-    await button(page, "Save contact").click();
-    await expect(line(page, "c.first_name").locator("input")).toHaveAttribute("aria-invalid", "true");
+    await fillLead(page);
+    await line(page, "lead.email").locator("input").fill("");
+    await button(page, "Continue to payment").click();
+    await expect(line(page, "lead.email").locator("input")).toHaveAttribute("aria-invalid", "true");
     await page.waitForTimeout(400);
     const running = await page.evaluate(
       () => document.getAnimations().filter((a) => a.playState === "running" && (a.effect?.getComputedTiming().duration ?? 0) !== 0).length,
@@ -221,15 +221,12 @@ test.describe("Stay pages with axe", () => {
         const check = async (state: string) => expect(await axe(page), state).toEqual([]);
 
         await toLedger(page, TRIALS.happy);
-        await expect(line(page, "t0.first_name")).toBeVisible();
+        await expect(line(page, "lead.given")).toBeVisible();
         await check("ledger");
-        await button(page, "Save guests").click();
-        await expect(line(page, "t0.first_name").locator("input")).toHaveAttribute("aria-invalid", "true");
+        await button(page, "Continue to payment").click();
+        await expect(line(page, "lead.given").locator("input")).toHaveAttribute("aria-invalid", "true");
         await check("ledger with errors");
-        await fillGuests(page);
-        await button(page, "Save guests").click();
-        await expect(page.getByText("Guests entered in the ledger.")).toBeVisible();
-        await fillContact(page);
+        await fillLead(page);
         await check("ledger filled");
         if (size === "narrow") {
           await button(page, "Stay details").click();
