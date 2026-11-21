@@ -17,9 +17,9 @@ export const PROPERTY_MAX_AGE_MS = 7 * 24 * HOUR;
 /**
  * The shape of a cached places answer. Raise it when `normalizePlaces` changes what it returns for the same
  * text, so an answer cached by the old code is never served after a deploy (1 = unfiltered partner rows,
- * 2 = destination types only, one row per city).
+ * 2 = destination types and one row per city, 3 = the easygds type list and order, a city-state is one row).
  */
-export const PLACES_CACHE_VERSION = 2;
+export const PLACES_CACHE_VERSION = 3;
 
 const MAX_AGE_SECONDS: Record<CacheKind, number> = {
   places: PLACES_FRESH_MS / SECOND,

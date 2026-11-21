@@ -156,6 +156,19 @@ test.describe("destination list", () => {
     await options.first().click();
     await expect(page.getByRole("combobox", { name: /destination/i })).toHaveValue("Bangkok, Bangkok Province, Thailand");
   });
+
+  test("typing Singapore lists the city-state once, not the country, the zoo or the river", async ({ page }) => {
+    await open(page, "witching-hour");
+    await page.goto("/");
+    await page.getByRole("combobox", { name: /destination/i }).click();
+    await page.keyboard.type("Singapore");
+    const options = page.getByRole("option");
+    await expect(options.first()).toContainText("Singapore");
+    await expect(options).toHaveCount(1);
+    await expect(options.first()).toContainText("Singapore, Singapore");
+    await options.first().click();
+    await expect(page.getByRole("combobox", { name: /destination/i })).toHaveValue("Singapore, Singapore");
+  });
 });
 
 test.describe("stay dates", () => {

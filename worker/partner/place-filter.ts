@@ -22,6 +22,8 @@ export interface PlaceRow {
   cityCode: string | null;
   /** `location.country_code`. */
   countryCode: string | null;
+  /** The partner's `popular_score`: 1 for the places it ranks as most popular. */
+  popularScore: number;
 }
 
 export interface PlaceFilterOptions {
@@ -31,15 +33,26 @@ export interface PlaceFilterOptions {
   limit?: number;
 }
 
+/** easygds orders ties by type: country, then administrative_area_level_3, then _4, then the rest. */
+const DESTINATION_TYPE_RANK: ReadonlyMap<string, number> = new Map([
+  ["country", 0],
+  ["administrative_area_level_3", 1],
+  ["administrative_area_level_4", 2],
+  ["city", 2],
+  ["multi_city_vicinity", 2],
+]);
+
 /**
  * The partner types a search can use and a guest means by a destination: countries, cities (most come back
- * as `administrative_area_level_4`, big ones as `_3` or `_5`) and airports (which fold into their city).
+ * as `administrative_area_level_4`, regions as `_3`) and airports (which fold into their city). This is the
+ * easygds-demo-site list (country, airport, administrative_area_level_3 and _4) plus the portal's own city
+ * types, `city` and `multi_city_vicinity`.
  * Everything else is dropped: `point_of_interest`, stations, `property`, and also `neighborhood` and
  * `high_level_region`, because a live hotel search on those found no hotels for "Bangkok Noi", "Bangkok Old
  * Town", "Shibuya" or "Manhattan" (the neighborhood), so choosing one would end in an empty hall.
  */
 export function isDestinationType(type: string): boolean {
-  return type === "country" || type === "city" || type === "multi_city_vicinity" || type === "airport" || /^administrative_area_level_[1-5]$/.test(type);
+  return DESTINATION_TYPE_RANK.has(type) || type === "airport";
 }
 
 /** Lower case, accents removed, spaces closed up: "Zürich  " and "zurich" read the same. */
@@ -119,18 +132,25 @@ export function filterPlaces(candidates: readonly PlaceRow[], options: PlaceFilt
   }
 
   const index = new Map(rows.map((row, i) => [row, i] as const));
+  const isCountry = (row: PlaceRow): boolean => row.type === "country";
   const groups: Group[] = [];
-  for (const row of rows) {
-    if (isAirport(row)) continue;
+  const addCity = (row: PlaceRow, extra?: (g: Group) => boolean): void => {
     const code = clean(row.code);
     const identity = identityOf(row);
-    const group = groups.find((g) => (code !== "" && g.codes.has(code)) || g.identity === identity);
+    const group = groups.find((g) => (code !== "" && g.codes.has(code)) || g.identity === identity || (extra?.(g) ?? false));
     if (group === undefined) {
       groups.push({ first: index.get(row) ?? 0, best: row, cities: [row], codes: new Set(code === "" ? [] : [code]), identity });
     } else {
       group.cities.push(row);
+      group.first = Math.min(group.first, index.get(row) ?? group.first);
       if (code !== "") group.codes.add(code);
     }
+  };
+  // Cities and areas first, then countries: a country that shares its name with a city of the same country
+  // ("Singapore", the city-state) is that city, so the city row stands for both.
+  for (const row of rows) if (!isAirport(row) && !isCountry(row)) addCity(row);
+  for (const row of rows) {
+    if (isCountry(row)) addCity(row, (g) => !isCountry(g.best) && ownName(g.best) === ownName(row) && sameCountry(g.best.countryCode, row.countryCode));
   }
 
   const orphans: PlaceRow[] = [];
@@ -144,9 +164,7 @@ export function filterPlaces(candidates: readonly PlaceRow[], options: PlaceFilt
       if (named.length === 1) group = named[0];
     }
     if (group === undefined) orphans.push(row);
-    else {
-      group.first = Math.min(group.first, index.get(row) ?? group.first);
-    }
+    else group.first = Math.min(group.first, index.get(row) ?? group.first);
   }
 
   const slots: { first: number; best: PlaceRow }[] = groups.map((g) => ({ first: g.first, best: g.best }));
@@ -160,7 +178,19 @@ export function filterPlaces(candidates: readonly PlaceRow[], options: PlaceFilt
     slots.push(...seen.values());
   }
 
-  slots.sort((a, b) => a.first - b.first);
+  // easygds order: the name equals the text, then starts with it, then the rest; then the partner's popularity
+  // (its `popular_score`, where easygds uses its own rank table); then type (country, level 3, level 4); and last
+  // the partner's own order (easygds ends alphabetically; the partner's order is already by relevance).
+  const tier = (row: PlaceRow): number => {
+    if (q === "") return 0;
+    const own = ownName(row);
+    if (own === q) return 0;
+    return own.startsWith(q) || withoutArticle(own).startsWith(q) ? 1 : 2;
+  };
+  const typeRank = (row: PlaceRow): number => DESTINATION_TYPE_RANK.get(row.type) ?? 3;
+  slots.sort(
+    (a, b) => tier(a.best) - tier(b.best) || b.best.popularScore - a.best.popularScore || typeRank(a.best) - typeRank(b.best) || a.first - b.first,
+  );
   const limit = options.limit ?? Number.POSITIVE_INFINITY;
   return slots.slice(0, limit).map(({ best }) => ({ id: best.place.id, name: best.place.name, locationType: best.place.locationType }));
 }

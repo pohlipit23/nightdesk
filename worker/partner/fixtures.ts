@@ -18,6 +18,7 @@ import placesDefault from "../../fixtures/partner/places.default.json";
 import placesBangkok from "../../fixtures/partner/places.bangkok.json";
 import placesKualaLumpur from "../../fixtures/partner/places.kuala-lumpur.json";
 import placesLondon from "../../fixtures/partner/places.london.json";
+import placesSingapore from "../../fixtures/partner/places.singapore.json";
 import propertyDefault from "../../fixtures/partner/property.default.json";
 import roomsRefundable from "../../fixtures/partner/rooms.refundable.json";
 import searchComplete from "../../fixtures/partner/search.complete.json";
@@ -166,6 +167,7 @@ const LIVE_PLACES: readonly [RegExp, string][] = [
   [/\bkuala\s+lumpur\b/i, "places.kuala-lumpur.json"],
   [/\bbangkok\b/i, "places.bangkok.json"],
   [/\blondon\b/i, "places.london.json"],
+  [/\bsingapore\b/i, "places.singapore.json"],
 ];
 
 export type FixtureLoader = (name: string) => unknown;
@@ -175,6 +177,7 @@ const BUNDLE: Record<string, unknown> = {
   "places.bangkok.json": placesBangkok,
   "places.kuala-lumpur.json": placesKualaLumpur,
   "places.london.json": placesLondon,
+  "places.singapore.json": placesSingapore,
   "search.complete.json": searchComplete,
   "search.empty.json": searchEmpty,
   "search-stream.script.json": searchStreamScript,
@@ -427,7 +430,7 @@ export function createFixtureClient(
     isFixture: true,
 
     async places(q) {
-      // Three queries answer with what the live partner returned for them (captured 2026-11-22): cities, airports,
+      // Four queries answer with what the live partner returned for them (captured 2026-11-22): cities, airports,
       // districts, parent regions and points of interest, so the Worker's filter has real rows to narrow.
       for (const [pattern, name] of LIVE_PLACES) if (pattern.test(q)) return parseWith(PartnerPlacesDataSchema, data(name));
       const places = parseWith(PartnerPlacesDataSchema, data("places.default.json"));

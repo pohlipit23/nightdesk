@@ -10,6 +10,7 @@ interface Spec {
   code?: string | null;
   cityCode?: string | null;
   country?: string | null;
+  popular?: number;
   locationType?: Place["locationType"];
 }
 
@@ -23,6 +24,7 @@ function row(s: Spec): PlaceRow {
     code: s.code ?? null,
     cityCode: s.cityCode ?? null,
     countryCode: s.country ?? null,
+    popularScore: s.popular ?? 0,
   };
 }
 
@@ -36,10 +38,10 @@ const KL_STATION = row({ id: "st", name: "Kuala Lumpur Station, Kuala Lumpur, Fe
 const KL_SENTRAL = row({ id: "sn", name: "Kuala Lumpur Sentral, Kuala Lumpur, Lembah Pantai, Federal Territory of Kuala Lumpur, Malaysia", type: "neighborhood", country: "MY" });
 
 describe("isDestinationType", () => {
-  it.each(["country", "city", "multi_city_vicinity", "airport", "administrative_area_level_3", "administrative_area_level_4", "administrative_area_level_5"])("keeps %s", (t) => {
+  it.each(["country", "city", "multi_city_vicinity", "airport", "administrative_area_level_3", "administrative_area_level_4"])("keeps %s", (t) => {
     expect(isDestinationType(t)).toBe(true);
   });
-  it.each(["point_of_interest", "train_station", "metro_station", "bus_station", "railway_station", "neighborhood", "high_level_region", "property", "region", ""])("drops %s", (t) => {
+  it.each(["point_of_interest", "train_station", "metro_station", "bus_station", "railway_station", "neighborhood", "high_level_region", "administrative_area_level_5", "administrative_area_level_2", "property", "region", ""])("drops %s", (t) => {
     expect(isDestinationType(t)).toBe(false);
   });
 });
@@ -50,12 +52,12 @@ describe("filterPlaces: types", () => {
     expect(ids(out)).toEqual(["kl"]);
   });
 
-  it("keeps a country, a province and a city of another type", () => {
+  it("keeps a country, a level 3 area and a city, and puts the country first on a tie (easygds order)", () => {
     const out = filterPlaces([
+      row({ id: "d", name: "Thai Town, Thai Province, Thailand", type: "administrative_area_level_4", country: "TH" }),
+      row({ id: "p", name: "Thai Province, Thailand", type: "administrative_area_level_3", country: "TH" }),
       row({ id: "c", name: "Thailand", type: "country", country: "TH" }),
-      row({ id: "p", name: "Phuket Province, Thailand", type: "administrative_area_level_3", country: "TH" }),
-      row({ id: "d", name: "Dubai, Dubai, United Arab Emirates", type: "administrative_area_level_5", country: "AE" }),
-    ]);
+    ], { q: "tha" });
     expect(ids(out)).toEqual(["c", "p", "d"]);
   });
 });
@@ -115,6 +117,44 @@ describe("filterPlaces: one row per city", () => {
   it("keeps the partner's order across cities", () => {
     const rows = ["1", "2", "3"].map((n) => row({ id: n, name: `City ${n}, Region, Land`, country: "LA" }));
     expect(ids(filterPlaces(rows))).toEqual(["1", "2", "3"]);
+  });
+});
+
+describe("filterPlaces: a city-state", () => {
+  const singapore = row({ id: "3168", name: "Singapore, Singapore", code: "SIN", country: "SG", popular: 1 });
+  const country = row({ id: "161", name: "Singapore", type: "country", code: "SG", country: "SG" });
+  const river = row({ id: "r", name: "Singapore River, Singapore, Singapore", type: "neighborhood", country: "SG" });
+  const zoo = row({ id: "z", name: "Singapore Zoo, Singapore, Singapore", type: "point_of_interest", country: "SG" });
+
+  it("is one row: the city, with the country of the same name folded into it", () => {
+    expect(filterPlaces([singapore, country, river, zoo], { q: "Singapore" })).toEqual([{ id: "3168", name: "Singapore, Singapore", locationType: "place_id" }]);
+    expect(ids(filterPlaces([country, singapore], { q: "Singapore" }))).toEqual(["3168"]);
+  });
+
+  it("keeps a country whose name no city of that country shares", () => {
+    const thailand = row({ id: "th", name: "Thailand", type: "country", country: "TH" });
+    const bangkok = row({ id: "bk", name: "Bangkok, Bangkok Province, Thailand", code: "BKK", country: "TH" });
+    expect(ids(filterPlaces([bangkok, thailand], { q: "Thailand" }))).toEqual(["th"]);
+  });
+});
+
+describe("filterPlaces: order (easygds)", () => {
+  it("puts a name equal to the text first, then names that start with it, whatever the partner order", () => {
+    const rows = [
+      row({ id: "b", name: "Bangkok Province, Thailand", type: "administrative_area_level_3", country: "TH" }),
+      row({ id: "a", name: "Bangkok, Bangkok Province, Thailand", code: "BKK", country: "TH" }),
+    ];
+    expect(ids(filterPlaces(rows, { q: "Bangkok" }))).toEqual(["a", "b"]);
+  });
+
+  it("then puts the partner's more popular place first, then level 3 before level 4, then the partner's order", () => {
+    const rows = [
+      row({ id: "r", name: "Rome, Georgia, United States", country: "US" }),
+      row({ id: "i", name: "Rome, Italy", type: "administrative_area_level_3", country: "IT" }),
+      row({ id: "l", name: "Rome, Lazio, Italy", country: "IT", popular: 1 }),
+      row({ id: "n", name: "Rome, New York, United States", country: "US" }),
+    ];
+    expect(ids(filterPlaces(rows, { q: "rome" }))).toEqual(["l", "i", "r", "n"]);
   });
 });
 

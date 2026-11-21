@@ -72,6 +72,10 @@ describe("GET /api/places", () => {
       expect((await placesFor("Bangkok")).map((p) => p.name)).toEqual(["Bangkok, Bangkok Province, Thailand", "Bangkok Province, Thailand"]);
     });
 
+    it("lists Singapore once: the city-state, with the country of the same name folded into it, and no zoo, expo or river", async () => {
+      expect(await placesFor("Singapore")).toEqual([{ id: "3168", name: "Singapore, Singapore", locationType: "place_id" }]);
+    });
+
     it("lists each London apart and folds the airports into their cities", async () => {
       const places = await placesFor("London");
       expect(places.map((p) => p.name)).toEqual([
@@ -84,7 +88,7 @@ describe("GET /api/places", () => {
       expect(places.some((p) => p.locationType === "airport_code")).toBe(false);
     });
 
-    it.each(["Kuala Lumpur", "Bangkok", "London"])("every place listed for %s can be searched by its own key", async (q) => {
+    it.each(["Kuala Lumpur", "Bangkok", "London", "Singapore"])("every place listed for %s can be searched by its own key", async (q) => {
       const h = harness();
       for (const place of await placesFor(q, h)) {
         const res = await h.post("/api/search", { ...searchBody(place.id), location: { id: place.id, type: place.locationType } });

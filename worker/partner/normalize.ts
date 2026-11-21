@@ -281,6 +281,7 @@ function placeCandidates(data: PartnerPlacesData): PlaceRow[] {
       code: parsed.data.code ?? null,
       cityCode: parsed.data.location?.city_code ?? null,
       countryCode: parsed.data.location?.country_code ?? null,
+      popularScore: parsed.data.popular_score ?? 0,
     });
   }
   return places;
