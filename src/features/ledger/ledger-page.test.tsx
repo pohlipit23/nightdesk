@@ -9,6 +9,7 @@ import { SAMPLE_STAY_ID, sampleOffer, sampleStayView } from "../../../shared/tes
 import { createRunGuard, StayGate, type StayGateApi } from "../../components/stay/stay-gate";
 import { dialTo, FRIGHT, ledgerTestFields, SAMPLE_NOW, seriousViolations } from "../../components/stay/stay-test-utils";
 import { ApiClientError } from "../../lib/api/client";
+import { hotelUrl } from "../../lib/stay/hotel-url";
 import { LedgerPage, type LedgerApi } from "./ledger-page";
 
 const apiError = (code: ApiClientError["body"]["code"], status: number, extra: Partial<ApiClientError["body"]> = {}) =>
@@ -200,6 +201,39 @@ describe("saving", () => {
     expect(note).toHaveTextContent("The booking system did not accept this booking's details. Try again, or choose another room.");
     await waitFor(() => expect(note).toHaveFocus());
     expect(api.prebook).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Choose another room" })).toHaveAttribute("href", hotelUrl(sampleStayView()));
+  });
+
+  it("keeps a traveler save through a contact save that went quiet: the retry sends the contact only, then prebooks", async () => {
+    let calls = 0;
+    const api = fakeApi({
+      saveContact: vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) throw apiError("partner_timeout", 504);
+        return sampleStayView({ state: "contact_saved" });
+      }),
+    });
+    await renderLedger(sampleStayView(), api);
+    await fillLead();
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    expect(await screen.findByText("The line went quiet. The desk could not confirm the save - try again.")).toBeInTheDocument();
+    expect(api.prebook).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(api.prebook).toHaveBeenCalledTimes(1));
+    expect(api.saveTravelers).toHaveBeenCalledTimes(1);
+    expect(api.saveContact).toHaveBeenCalledTimes(2);
+    expect(api.saveContact.mock.invocationCallOrder[1]).toBeLessThan(api.prebook.mock.invocationCallOrder[0]!);
+  });
+
+  it("resends a contact the Worker reports changed elsewhere when the guests are saved", async () => {
+    const elsewhere = { values: { first_name: "Ada", last_name: "Lovelace", email: "other@example.test" } };
+    const api = fakeApi({ saveTravelers: vi.fn(async () => sampleStayView({ state: "contact_saved", travelers: SAVED, contact: elsewhere })) });
+    await renderLedger(savedView(), api);
+    await userEvent.click(within(leadGroup()).getByRole("combobox", { name: /Title/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Dr" }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await waitFor(() => expect(api.prebook).toHaveBeenCalledTimes(1));
+    expect(api.saveContact).toHaveBeenCalledWith(SAMPLE_STAY_ID, { values: { first_name: "Ada", last_name: "Lovelace", email: "ada@example.test" } });
   });
 
   it("shows a refusal with no field as a note on the block", async () => {

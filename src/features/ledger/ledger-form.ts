@@ -185,8 +185,12 @@ export type LedgerEvent =
   | { type: "formError"; message: string | null }
   /** The Worker may not count these sections as saved (it asked for them again, or a save went unconfirmed). */
   | { type: "unsaved"; section?: Section }
-  /** `digest` is of what was sent, so lines typed while the save was on its way still count as unsaved. */
-  | { type: "saved"; section: Section; digest?: string };
+  /**
+   * `digest` is of what was sent, so lines typed while the save was on its way still count as unsaved. `contact` is
+   * the contact the Worker holds after a travelers save, so a contact changed elsewhere since the page opened is
+   * resent rather than prebooked unseen.
+   */
+  | { type: "saved"; section: Section; digest?: string; contact?: Contact | null };
 
 function inputFor(form: LedgerForm, key: string): LedgerInput | undefined {
   return form.inputs.find((i) => i.key === key);
@@ -303,7 +307,11 @@ export function ledgerReducer(form: LedgerForm, event: LedgerEvent): LedgerForm 
         rejected: withoutSection(form, form.rejected, event.section),
         errors: withoutSection(form, form.errors, event.section),
         formError: null,
-        saved: { ...form.saved, [event.section]: event.digest ?? sectionDigest(form, event.section) },
+        saved: {
+          ...form.saved,
+          ...(event.contact === undefined ? {} : { contact: event.contact === null ? null : canonical({ values: event.contact.values }) }),
+          [event.section]: event.digest ?? sectionDigest(form, event.section),
+        },
       };
   }
 }

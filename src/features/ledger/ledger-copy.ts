@@ -22,6 +22,7 @@ export const ledgerCopy = {
   pending: "Checking the price and the room",
   rejected: "The booking system did not accept these details. Check them and try again.",
   unasked: "The booking system did not accept this booking's details. Try again, or choose another room.",
+  anotherRoom: "Choose another room",
   quietPrice: "The line went quiet. The price check did not finish - try again.",
   quietSave: "The line went quiet. The desk could not confirm the save - try again.",
   quietFields: "The line went quiet. The ledger's lines did not arrive - try again.",

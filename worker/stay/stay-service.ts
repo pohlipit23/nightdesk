@@ -18,7 +18,7 @@ import {
 } from "../../shared/schemas/stay";
 import { freeWindowStatus } from "../../shared/cancellation-timeline";
 import { moneyEquals } from "../../shared/stay-money";
-import { latestTodayIso, limitFieldErrors, offerFitsSearch, validateContact, validateTravelers } from "../../shared/stay-rules";
+import { latestTodayIso, leadIndex, limitFieldErrors, offerFitsSearch, validateContact, validateTravelers } from "../../shared/stay-rules";
 import {
   GUEST_MESSAGES,
   contextFieldRef,
@@ -199,6 +199,11 @@ const TERMINAL: ReadonlySet<StayState> = new Set<StayState>(["expired", "failed"
 interface Rejection {
   scope: FieldScope;
   count: number;
+  /**
+   * The lead guest's index in the travelers sent. Only the lead carries values (spec 06, amended 2026-11-21, owner
+   * UAT), so a refused traveler key with no index can only be the lead's.
+   */
+  lead?: number;
   /** Restores the last confirmed save after a definite refusal. */
   undo?: () => void;
 }
@@ -368,7 +373,8 @@ export function createStayService(deps: StayDeps): StayService {
   function rejectionInputKey(rejection: Rejection, ref: ContextFieldRef): string | undefined {
     if (rejection.scope === "contact") return `c.${ref.key}`;
     if (ref.index !== undefined) return ref.index < rejection.count ? `t${ref.index}.${ref.key}` : undefined;
-    return rejection.count === 1 ? `t0.${ref.key}` : undefined;
+    if (rejection.count === 1) return `t0.${ref.key}`;
+    return rejection.lead === undefined ? undefined : `t${rejection.lead}.${ref.key}`;
   }
 
   // A failure of any call after the cart (R06.10.3, R06.10.12): the cart is gone -> expired; a rejected value on a
@@ -577,7 +583,7 @@ export function createStayService(deps: StayDeps): StayService {
       try {
         await deps.partner.setTravelers(travelers, fields, partnerCtx(r, cid));
       } catch (e) {
-        return laterFailure(r, e, "travelers", cid, { scope: "traveler", count: travelers.length, undo });
+        return laterFailure(r, e, "travelers", cid, { scope: "traveler", count: travelers.length, lead: leadIndex(travelers, r.offer.rooms), undo });
       }
       const late = await deadlinePassed(r, cid);
       if (late) return late;

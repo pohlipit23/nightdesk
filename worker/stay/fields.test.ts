@@ -59,6 +59,10 @@ describe("field helpers", () => {
     expect(contactEmail(two, { values: { email_address: "ada@example.test" } })).toBe("ada@example.test");
     expect(contactEmail(two, { values: { alternate_email: "bram@example.test", email_address: "ada@example.test" } })).toBe("ada@example.test");
     expect(contactEmail(two, { values: { alternate_email: "bram@example.test" } })).toBe("bram@example.test");
+    // Two typed keys: the contact's own first, and an earlier save that filled only the other still shows (2026-11-21).
+    const typedTwo: FieldDef[] = two.map((f) => ({ ...f, type: "email" }));
+    expect(contactEmail(typedTwo, { values: { alternate_email: "bram@example.test", email_address: "ada@example.test" } })).toBe("ada@example.test");
+    expect(contactEmail(typedTwo, { values: { alternate_email: "bram@example.test" } })).toBe("bram@example.test");
   });
 
   it("has no contact email before fields and contact exist, or when the value is missing", () => {

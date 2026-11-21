@@ -711,7 +711,7 @@ Components read `useFrightView().presentation` for the decorative pieces and the
 | Lead block legend (amended 2026-11-21) | "Lead guest" / "Also the booking contact" |
 | Party (amended 2026-11-21) | "Your party"; "The other guests need not write their names." |
 | Email notice | "Your booking confirmation will be sent to this address by the booking provider" |
-| Refusal of an unasked detail (amended 2026-11-21) | "The booking system did not accept this booking's details. Try again, or choose another room." |
+| Refusal of an unasked detail (amended 2026-11-21) | "The booking system did not accept this booking's details. Try again, or choose another room.", with the link "Choose another room" to `hotelUrl(view)` |
 | Contact legend, Save buttons, saved status | Removed (amended 2026-11-21, owner UAT) |
 | Continue | "Continue to payment"; pending "Checking the price and the room" |
 | Prebook 502/504 | "The line went quiet. The price check did not finish - try again." |

@@ -272,9 +272,9 @@
   border-color: var(--nd-ink);
 }
 
+/* Colour only, so the entry does not move; the error text and the ink blot carry the state as well. */
 [data-slot="ledger"] [data-part="line"][data-state="invalid"] :is([data-slot="input"], [data-slot="select-trigger"]) {
   border-color: var(--nd-blood);
-  border-width: 2px;
 }
 
 [data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"])[data-disabled] {
@@ -352,6 +352,24 @@
   border-inline-start: 3px solid var(--nd-blood);
   color: var(--nd-ink);
   font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-ui);
+}
+
+/* The way back to the rooms under a refusal the guest cannot put right: an underlined ink link, the target height. */
+[data-slot="ledger"] [data-part="another-room"] {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-block-size: var(--nd-target-min);
+  color: var(--nd-ink);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+  text-decoration: underline;
+  text-underline-offset: var(--nd-space-1);
+}
+
+[data-slot="ledger"] [data-part="another-room"]:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
 }
 
 [data-slot="ledger"] [data-part="actions"] {

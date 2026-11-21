@@ -786,12 +786,13 @@ describe("review round 1 guards", () => {
     expect(h.store.load()?.state).toBe("expired");
   });
 
-  it("points a traveler rejection at the traveler the partner names, or at the form when it names none", async () => {
+  it("points a traveler rejection at the traveler the partner names, at the lead guest when it names no index, or at the form", async () => {
     const reject = (field: string) => async () => fail({ kind: "http", status: 422, partnerError: { context: { field } } });
     const named = setup({ over: { setTravelers: reject("travelers.1.last_name") } });
     expect(failure(await walk(named, "nd-trials-offer-1", "travelers")).error.fields).toEqual({ "t1.last_name": expect.any(String) });
+    // Only the lead guest carries values (amended 2026-11-21, owner UAT), so an unindexed key is the lead's.
     const unnamed = setup({ over: { setTravelers: reject("last_name") } });
-    expect(failure(await walk(unnamed, "nd-trials-offer-1", "travelers")).error.fields).toBeUndefined();
+    expect(failure(await walk(unnamed, "nd-trials-offer-1", "travelers")).error.fields).toEqual({ "t0.last_name": expect.any(String) });
     const outOfRange = setup({ over: { setTravelers: reject("travelers.7.last_name") } });
     expect(failure(await walk(outOfRange, "nd-trials-offer-1", "travelers")).error.fields).toBeUndefined();
   });

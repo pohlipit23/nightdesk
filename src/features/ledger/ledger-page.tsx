@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router";
 import type { FieldDef, StayView, Traveler } from "../../../shared/schemas/stay";
 import { expectedTravelers, leadIndex, offerFitsSearch } from "../../../shared/stay-rules";
 import { ApiErrorState } from "../../app/api-error-state";
@@ -9,6 +10,7 @@ import { stayRetryAfter, type StayGateApi } from "../../components/stay/stay-gat
 import { StaySummary } from "../../components/stay/stay-summary";
 import { ApiClientError } from "../../lib/api/client";
 import * as staysApi from "../../lib/api/stays";
+import { hotelUrl } from "../../lib/stay/hotel-url";
 import { useSound } from "../../sound/use-sound";
 import { LeadBlock, type LineState } from "./lead-block";
 import { ledgerCopy } from "./ledger-copy";
@@ -322,7 +324,7 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
     const sent = formRef.current;
     try {
       const next = section === "travelers" ? await api.saveTravelers(view.stayId, travelersOf(sent)) : await api.saveContact(view.stayId, contactOf(sent));
-      update({ type: "saved", section, digest: sectionDigest(sent, section) });
+      update({ type: "saved", section, digest: sectionDigest(sent, section), ...(section === "travelers" ? { contact: next.contact } : {}) });
       gate.apply(next);
       return true;
     } catch (err) {
@@ -389,6 +391,12 @@ function LedgerSheet({ view, gate, api, fields, playPen }: SheetProps) {
           <p role="alert" data-part="section-error" tabIndex={-1}>
             {form.formError}
           </p>
+        ) : null}
+        {/* A refusal the guest cannot put right here: the way back to this hotel's rooms, same dates and party. */}
+        {form.formError === ledgerCopy.unasked ? (
+          <Link to={hotelUrl(view)} data-part="another-room">
+            {ledgerCopy.anotherRoom}
+          </Link>
         ) : null}
         <LeadBlock inputs={form.inputs} line={line} disabled={gate.busy} onChange={onChange} onCommit={onCommit} />
         <PartyList rooms={groups} />
