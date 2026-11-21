@@ -217,7 +217,7 @@ Constraints from workspace steering that apply to every requirement below:
 
 #### Acceptance Criteria
 
-1. WHEN a door is opened in the hall, THE Room_Door SHALL start the requests of R05.1.1 at once, before the route's code has loaded where the `DoorOpened` signal allows it, and SHALL play the Walk_In (the turn to the door, then the door swinging in and the view pushing through) before showing the page. [R05.9.1]
+1. WHEN a door is opened in the hall, THE Room_Door SHALL start the requests of R05.1.1 at once, before the route's code has loaded where the `DoorOpened` signal allows it, and SHALL play the Walk_In (the turn to the door, then the door swinging in and the view pushing through) before showing the page. [R05.9.1] (amended 2026-11-21, UI redesign): when a held hall exists the Walk_In is the hall's camera move (`.kiro/specs/ui-redesign/` R07.5); the overlay is the fallback.
 2. THE Walk_In SHALL take no longer than 1.6 s from start to finish, SHALL NOT wait for any response, and SHALL animate `transform` and `opacity` only. [R05.9.1]
 3. WHILE the Walk_In plays, THE Room_Door content under it SHALL be `inert`. [R05.9.1]
 4. WHEN the page is shown, after the Walk_In or at once, THE Room_Door SHALL move focus to the `h1`. [R05.9.2]
