@@ -99,6 +99,9 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
         data-signing={pending ? "" : undefined}
         disabled={held || pending}
         focusableWhenDisabled
+        // The visible word first, then what it does (WCAG 2.5.3). An aria-label, not hidden text: a browser puts a space
+        // before a block-level hidden span, which would read "Sign , continue".
+        aria-label={ledgerCopy.signName}
         aria-describedby={describedBy}
         pendingAnnouncement={ledgerCopy.pending}
         onPointerDown={onPointerDown}
@@ -118,7 +121,6 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
         <Thumbprint />
         <span data-part="sign-label">
           {ledgerCopy.sign}
-          <span className="sr-only">{ledgerCopy.signPlain}</span>
         </span>
       </Button>
       <p id={hintId} data-part="sign-hint">

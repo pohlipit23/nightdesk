@@ -26,7 +26,6 @@ export const ledgerCopy = {
   // The hold-to-sign control (R07.8.4 to R07.8.6): the visible word first, then the plain meaning (WCAG 2.5.3).
   sign: "Sign",
   signName: "Sign, continue to payment",
-  signPlain: ", continue to payment",
   signHint: "Hold to sign, or press Enter or Space",
   signHintTap: "Press to sign",
   pending: "Checking the price and the room",

@@ -45,7 +45,8 @@ for (const level of FRIGHT_LEVELS) {
   test.describe(`gallery at ${level}`, () => {
     test("has no serious or critical axe violations", async ({ page }) => {
       await openGallery(page, level);
-      const results = await new AxeBuilder({ page }).analyze();
+      // The email preview is a sandboxed frame with scripts off: axe cannot reach into it, and would wait for it.
+      const results = await new AxeBuilder({ page }).exclude("iframe[title='Confirmation email preview']").analyze();
       const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
       expect(bad.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join("; ")})`)).toEqual([]);
     });
@@ -86,7 +87,7 @@ for (const level of FRIGHT_LEVELS) {
       await page.goto("/gallery?open=alert-dialog");
       const alert = page.getByRole("alertdialog", { name: "Cancel this booking?" });
       await expect(alert).toBeVisible();
-      const results = await new AxeBuilder({ page }).analyze();
+      const results = await new AxeBuilder({ page }).exclude("iframe[title='Confirmation email preview']").analyze();
       const bad = results.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
       expect(bad.map((v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(" ")).join("; ")})`)).toEqual([]);
       await page.keyboard.press("Escape");
@@ -309,4 +310,40 @@ test("is marked noindex", async ({ page }) => {
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", "noindex");
 });
 
+// The Deed of stay and its email, from the booked demo's invented data (UI redesign R07.10.7). The email is a
+// sandboxed srcdoc frame: it must render under the page's CSP (public/_headers) and run nothing.
+for (const level of FRIGHT_LEVELS) {
+  test.describe(`gallery deed and email at ${level}`, () => {
+    test("shows the deed and the email", async ({ page }) => {
+      await openGallery(page, level);
+      const deed = page.locator('[data-slot="deed"]');
+      await deed.scrollIntoViewIfNeeded();
+      await expect(deed).toBeVisible();
+      await expect(deed.getByRole("heading", { name: "Deed of stay Booking confirmation" })).toBeVisible();
+      await expect(deed.getByText("The Hollow Lantern")).toBeVisible();
+      await expect(deed.getByText("Countersigned by the night desk")).toBeVisible();
+      const frame = page.locator('iframe[title="Confirmation email preview"]');
+      await expect(frame).toHaveAttribute("sandbox", "");
+      const inside = page.frameLocator('iframe[title="Confirmation email preview"]');
+      await expect(inside.getByText("Deed of stay", { exact: true })).toBeVisible();
+      await expect(inside.getByText("The Hollow Lantern").first()).toBeVisible();
+      await expect(inside.getByText("ND-DEMO-0001")).toBeVisible();
+      await expect(inside.getByRole("link", { name: "Open your booking" })).toBeVisible();
+    });
 
+    test("draws no blood on the facts, and none at all at Lights On", async ({ page }) => {
+      await openGallery(page, level);
+      const deed = page.locator('[data-slot="deed"]');
+      await deed.scrollIntoViewIfNeeded();
+      await expect(deed.locator('[data-part="facts"] canvas, [data-part="facts"] [data-slot="blood-echo"]')).toHaveCount(0);
+      if (level === "lights-on") await expect(deed.locator('canvas, [data-slot="desk-mark"]')).toHaveCount(0);
+      else await expect(deed.locator('[data-slot="desk-mark"]')).toHaveCount(1);
+    });
+
+    test("lists the page-turn and signing cues with their plain meanings", async ({ page }) => {
+      await openGallery(page, level);
+      await expect(page.getByRole("button", { name: "Play: Page turn" })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Play: Signed" })).toBeVisible();
+    });
+  });
+}

@@ -525,8 +525,9 @@ function DeedSection() {
       </div>
       <div data-slot="gallery-email">
         <p data-slot="gallery-caption">The confirmation email: {email.subject}</p>
-        {/* An empty sandbox keeps scripts, forms and the top window out; the srcdoc has no address of its own. */}
-        <iframe sandbox="" srcDoc={email.html} title="Confirmation email preview" />
+        {/* An empty sandbox keeps scripts, forms and the top window out; the srcdoc has no address of its own. It is out of
+            the Tab order: a focused frame draws no ring of the page's, and the preview has nothing to operate. */}
+        <iframe sandbox="" srcDoc={email.html} title="Confirmation email preview" tabIndex={-1} />
       </div>
     </Section>
   );
