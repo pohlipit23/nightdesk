@@ -275,11 +275,14 @@ test("reaches and operates every control by keyboard, with the focus ring and ha
 test("operates the lamp and a button from the keyboard", async ({ page }) => {
   await openGallery(page, "witching-hour");
   const lamp = header(page).locator('[data-slot="brand-lamp"]');
-  await expect(lamp).toHaveAttribute("aria-pressed", "false");
+  // The name says the next action, so the lamp has no pressed state; the dot's lit state is data-on.
+  await expect(lamp).not.toHaveAttribute("aria-pressed");
+  await expect(lamp).not.toHaveAttribute("data-on");
   await lamp.focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-fright", "lights-on");
-  await expect(header(page).getByRole("button", { name: "Lights off, the hall" })).toHaveAttribute("aria-pressed", "true");
+  await expect(header(page).getByRole("button", { name: "Lights off, the hall" })).toHaveAttribute("data-on", "");
+  await expect(lamp).not.toHaveAttribute("aria-pressed");
   await expect(page.getByTestId("flags").locator('[data-flag="scenery"]')).toHaveText("none");
   // The same button keeps the focus and takes Space as well: back to Witching Hour.
   await expect(lamp).toBeFocused();
@@ -338,6 +341,25 @@ for (const level of FRIGHT_LEVELS) {
       await expect(deed.locator('[data-part="facts"] canvas, [data-part="facts"] [data-slot="blood-echo"]')).toHaveCount(0);
       if (level === "lights-on") await expect(deed.locator('canvas, [data-slot="desk-mark"]')).toHaveCount(0);
       else await expect(deed.locator('[data-slot="desk-mark"]')).toHaveCount(1);
+    });
+
+    test("the email preview is reachable by keyboard and shows a focus ring (ocr: it was tabindex -1)", async ({ page }) => {
+      await openGallery(page, level);
+      await page.locator("body").click({ position: { x: 0, y: 0 } });
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      let reached = false;
+      for (let i = 0; i < 200 && !reached; i++) {
+        await page.keyboard.press("Tab");
+        // The open inline dialog keeps Tab inside, so a keyboard guest leaves it through its close control.
+        if (await page.evaluate(() => document.activeElement?.getAttribute("data-slot") === "dialog-close")) await page.keyboard.press("Enter");
+        reached = await page.evaluate(() => document.activeElement?.getAttribute("title") === "Confirmation email preview");
+      }
+      expect(reached, "the email frame was not reached by Tab").toBe(true);
+      const ring = await page.evaluate(() => {
+        const s = getComputedStyle(document.activeElement as HTMLElement);
+        return { style: s.outlineStyle, width: s.outlineWidth };
+      });
+      expect(ring).toEqual({ style: "solid", width: "2px" });
     });
 
     test("lists the page-turn and signing cues with their plain meanings", async ({ page }) => {

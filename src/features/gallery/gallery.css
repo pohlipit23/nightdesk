@@ -120,3 +120,10 @@
   border: 1px solid var(--nd-line);
   background: var(--nd-ground-sunken);
 }
+
+/* The frame scrolls, so a keyboard reaches it; the ring (the page's own focus style, in tokens) tells where it is. Chromium matches neither :focus nor :focus-visible on a frame the keyboard enters, so email-preview.tsx sets data-focused. */
+[data-slot="gallery-email"] iframe[data-focused] {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
+}

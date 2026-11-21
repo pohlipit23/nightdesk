@@ -113,6 +113,32 @@ describe("DeedOfStay signatures (R07.10.2, R07.10.9)", () => {
   });
 });
 
+describe("DeedOfStay with a long lead guest name (R07.10.2)", () => {
+  // 58 characters: a name the ledger accepts (60 per name field), past the 32 letters the drips are limited to.
+  const LONG = "Maximiliana Alexandrina Featherstonehaugh-Cholmondeley Jr";
+
+  it("signs the whole name in blood at full motion, drips from only the first letters", () => {
+    render(<DeedOfStay {...DEED} leadGuest={LONG} />);
+    const signed = document.querySelector('[data-part="signed"] [data-slot="blood-echo"]') as HTMLElement;
+    expect(signed.textContent).toBe(LONG);
+    expect(signed.querySelectorAll("[data-ch]")).toHaveLength(LONG.length);
+  });
+
+  it("signs the whole name at reduced motion", () => {
+    fright.view = viewOf("witching-hour", true);
+    render(<DeedOfStay {...DEED} leadGuest={LONG} />);
+    expect(document.querySelector('[data-part="signed"] [data-slot="blood-echo"]')?.textContent).toBe(LONG);
+  });
+
+  it("signs the whole name in plain ink at Lights On", () => {
+    fright.view = viewOf("lights-on", false);
+    render(<DeedOfStay {...DEED} leadGuest={LONG} />);
+    const echo = document.querySelector('[data-part="signed"] [data-slot="blood-echo"]') as HTMLElement;
+    expect(echo).toHaveAttribute("data-presentation", "plain");
+    expect(echo.textContent).toBe(LONG);
+  });
+});
+
 describe("DeedOfStay accessibility", () => {
   it.each(FRIGHT_LEVELS)("has no serious or critical axe violations at %s", async (level) => {
     fright.view = viewOf(level, false);

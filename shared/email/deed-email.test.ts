@@ -1,6 +1,6 @@
 import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { deedDates, deedParty, deedTotal } from "../deed";
+import { deedDate, deedDates, deedParty, deedTotal } from "../deed";
 import type { DeedProps } from "../deed";
 import { deedEmail, esc } from "./deed-email";
 import type { DeedEmailProps } from "./deed-email";
@@ -34,7 +34,13 @@ describe("deedEmail", () => {
     const mail = deedEmail(BASE);
     expect(mail.subject).toBe("Deed of stay - The Lantern Rooms");
     expect(mail.html.startsWith("<!doctype html>")).toBe(true);
-    expect(mail.text).toContain("DEED OF STAY - Booking confirmation");
+    expect(mail.text).toContain("Deed of stay - Booking confirmation");
+  });
+
+  it("sets the text heading in sentence case, never in capitals for emphasis (copy-voice)", () => {
+    const first = deedEmail(BASE).text.split("\n")[0] ?? "";
+    expect(first).toBe("Deed of stay - Booking confirmation");
+    expect(first).not.toBe(first.toUpperCase());
   });
 
   it("is a 600 px table layout with inline styles and literal colours", () => {
@@ -112,6 +118,50 @@ describe("deedEmail", () => {
       expect(html).not.toContain("<b>");
       expect(html).not.toMatch(/\son[a-z]+\s*=\s*["']?alert/i);
       expect(html).toContain(esc(hostile.replace(/[\r\n]+/g, " ")));
+      // The terms keep their lines: each is escaped on its own and the breaks between them are the builder's.
+      expect(html).toContain(termsHtml(hostile));
+    }
+  });
+
+  it("keeps the line breaks of the cancellation terms: in the text part as lines, in the html as escaped lines with breaks", () => {
+    const cancellation = "Free to cancel until 8 Dec 2026, 18:00 UTC\r\nAfter that, one night is kept\n\n<b>Nothing</b> after arrival";
+    const { html, text } = deedEmail({ ...BASE, cancellation });
+    expect(text).toContain("Cancellation: Free to cancel until 8 Dec 2026, 18:00 UTC\n  After that, one night is kept\n  <b>Nothing</b> after arrival");
+    expect(html).toContain("Free to cancel until 8 Dec 2026, 18:00 UTC<br>After that, one night is kept<br>&lt;b&gt;Nothing&lt;/b&gt; after arrival");
+    expect(html).not.toContain("<b>");
+  });
+
+  it("clips a long subject at a character, never between the halves of a surrogate pair", () => {
+    // The pair straddles the 120-unit cut: "Deed of stay - " is 15 units, so the emoji starts at unit 119.
+    const hotel = `${"x".repeat(104)}\u{1F600}tail`;
+    const { subject } = deedEmail({ ...BASE, hotelName: hotel });
+    expect(subject.length).toBeLessThanOrEqual(120);
+    expect(subject).not.toMatch(/[\ud800-\udbff]$/);
+    expect(subject).not.toMatch(/(?<![\ud800-\udbff])[\udc00-\udfff]/);
+    expect(subject.endsWith("x")).toBe(true);
+    const whole = deedEmail({ ...BASE, hotelName: `${"x".repeat(100)}\u{1F600}` }).subject;
+    expect(whole.endsWith("\u{1F600}")).toBe(true);
+  });
+
+  it("lets a long unbroken value wrap inside its cell instead of widening the table", () => {
+    const long = "W".repeat(120);
+    const { html } = deedEmail({ ...BASE, leadGuest: long, bookingCode: long, hotelName: long });
+    const cells = html.match(/<td align="right"[^>]*>/g) ?? [];
+    expect(cells.length).toBeGreaterThan(0);
+    for (const cell of cells) expect(cell).toMatch(/overflow-wrap:anywhere/);
+    expect(html).toMatch(/overflow-wrap:anywhere[^>]*>W{120}<\/div>/);
+  });
+});
+
+describe("deedDate", () => {
+  it("formats a real calendar date, leap day included", () => {
+    expect(deedDate("2026-12-10")).toBe("10 Dec 2026");
+    expect(deedDate("2028-02-29")).toBe("29 Feb 2028");
+  });
+
+  it("gives back a date that does not exist as it came, never another day", () => {
+    for (const impossible of ["2027-02-29", "2026-04-31", "2026-13-01", "2026-00-10", "not a date", "2026-12-10T00:00:00Z"]) {
+      expect(deedDate(impossible)).toBe(impossible);
     }
   });
 });
@@ -121,6 +171,16 @@ describe("esc", () => {
     expect(esc(`<a href="x" title='y'>&</a>`)).toBe("&lt;a href=&quot;x&quot; title=&#39;y&#39;&gt;&amp;&lt;/a&gt;");
   });
 });
+
+/** What the html cell for the terms holds for a value: its lines, each escaped, joined by breaks. */
+const oneLineOf = (s: string) => s.replace(/[\r\n\t\p{Zl}\p{Zp}]+/gu, " ").replace(/ {2,}/g, " ").trim();
+const termsHtml = (s: string) =>
+  s
+    .split(/\r\n|[\r\n\p{Zl}\p{Zp}]/u)
+    .map(oneLineOf)
+    .filter((line) => line !== "")
+    .map(esc)
+    .join("<br>");
 
 describe("properties", () => {
   const word = fc.string({ minLength: 1, maxLength: 24 });
@@ -167,10 +227,10 @@ describe("properties", () => {
     fc.assert(
       fc.property(props, (p) => {
         const { html } = deedEmail(p);
-        const one = (s: string) => s.replace(/[\r\n\t\p{Zl}\p{Zp}]+/gu, " ").replace(/ {2,}/g, " ").trim();
-        for (const value of [p.hotelName, p.leadGuest, p.cancellation]) expect(html).toContain(esc(one(value)));
+        for (const value of [p.hotelName, p.leadGuest]) expect(html).toContain(esc(oneLineOf(value)));
+        expect(html).toContain(termsHtml(p.cancellation));
         // Any "<" in the html opens a tag the builder wrote: the raw characters of a prop never appear as markup.
-        const stripped = html.replace(/<\/?(?:html|head|meta|title|body|table|tr|td|div|a)\b[^>]*>/g, "").replace(/<!doctype html>/g, "");
+        const stripped = html.replace(/<\/?(?:html|head|meta|title|body|table|tr|td|div|a|br)\b[^>]*>/g, "").replace(/<!doctype html>/g, "");
         expect(stripped).not.toContain("<");
       }),
       { numRuns: 200 },

@@ -170,6 +170,8 @@
 [data-slot="payment-page"] [data-part="signed"] {
   grid-column: 1 / -1;
   position: relative;
+  /* The echo's text and canvas carry positive layers: kept inside the signature, so they never paint over the sticky fare bar. */
+  isolation: isolate;
   min-inline-size: 0;
 }
 
