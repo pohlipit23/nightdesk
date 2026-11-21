@@ -1,12 +1,15 @@
-import { act, render, renderHook, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import * as fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FrightView } from "../../theme/fright";
-import { createPageTurnStore, PageTurnLayer, usePageTurn, PAGE_TURN_MS } from "./page-turn";
+import { space } from "../../theme/tokens";
+import { CUE_MIN_GAP_MS, createCueGate } from "../../sound/sound-state";
+import { createPageTurnStore, isTurnRoute, PageTurnLayer, usePageTurn, PAGE_TURN_MS } from "./page-turn";
 import type { PageTurnClock } from "./page-turn";
 import PageTurnStage from "./page-turn-stage";
-import { FADE_AT_MS, MAX_PRINTS, nextChangeAfter, phaseAt, PRINT_AT_MS, SMEAR_AT_MS } from "./page-turn-timing";
-import { printPlan } from "./print-plan";
+import { CUE_GAP_MS, FADE_AT_MS, MAX_PRINTS, nextChangeAfter, phaseAt, PRINT_AT_MS, SMEAR_AT_MS, stageOf } from "./page-turn-timing";
+import { dripOrigins, PRINT_ASPECT, printPlan } from "./print-plan";
+import type { PrintPlan } from "./print-plan";
 
 const FULL: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
 const REDUCED: FrightView = { presentation: "full", scenery: "changing", motion: "reduced" };
@@ -16,8 +19,14 @@ vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
 
 const play = vi.fn();
 vi.mock("../../sound/use-sound", () => ({ useSound: () => ({ play }) }));
-// The stage chunk is replaced where the layer's own behaviour is under test.
-vi.mock("./blood-canvas", () => ({ default: () => <canvas data-testid="blood" aria-hidden="true" /> }));
+// The stage chunk is replaced where the layer's own behaviour is under test; the last sources it was given are kept.
+const canvas = vi.hoisted(() => ({ sources: [] as { x: number; y: number }[] }));
+vi.mock("./blood-canvas", () => ({
+  default: (props: { sources: { x: number; y: number }[] }) => {
+    canvas.sources = props.sources;
+    return <canvas data-testid="blood" aria-hidden="true" />;
+  },
+}));
 
 /** A manual clock, so the cap timer can be run without waiting. */
 function manualClock() {
@@ -55,25 +64,91 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("the page turn's clock", () => {
-  it("lands up to four prints, then the smear, then the fade, inside about 1.4 s", () => {
-    expect(MAX_PRINTS).toBe(4);
-    expect(PRINT_AT_MS).toHaveLength(4);
+  it("lands its prints (never more than four), then the smear, then the fade, inside about 1.4 s", () => {
+    expect(MAX_PRINTS).toBeLessThanOrEqual(4);
+    expect(PRINT_AT_MS).toHaveLength(MAX_PRINTS);
+    expect(PRINT_AT_MS).toEqual([0, 300, 600]);
     expect(PAGE_TURN_MS).toBeLessThanOrEqual(1500);
     expect(phaseAt(0)).toEqual({ prints: 1, smear: false, fade: false, done: false });
-    expect(phaseAt(SMEAR_AT_MS)).toMatchObject({ prints: 4, smear: true, fade: false });
+    expect(phaseAt(SMEAR_AT_MS)).toMatchObject({ prints: MAX_PRINTS, smear: true, fade: false });
     expect(phaseAt(FADE_AT_MS)).toMatchObject({ fade: true, done: false });
     expect(phaseAt(PAGE_TURN_MS).done).toBe(true);
   });
 
+  it("spaces the prints by at least the sound engine's cue gap, so every print can be voiced (R07.7.4)", () => {
+    expect(CUE_GAP_MS).toBe(CUE_MIN_GAP_MS);
+    for (let i = 1; i < PRINT_AT_MS.length; i++) {
+      expect((PRINT_AT_MS[i] as number) - (PRINT_AT_MS[i - 1] as number)).toBeGreaterThanOrEqual(CUE_MIN_GAP_MS);
+    }
+    // Played through the real gate at the moment each print lands, none is dropped.
+    const gate = createCueGate(CUE_MIN_GAP_MS);
+    expect(PRINT_AT_MS.map((at) => gate.allow("hand-slap", at))).toEqual(PRINT_AT_MS.map(() => true));
+  });
+
   it("finds the next change, and none after the cap", () => {
-    expect(nextChangeAfter(0)).toBe(200);
+    expect(nextChangeAfter(0)).toBe(300);
     expect(nextChangeAfter(PAGE_TURN_MS)).toBeNull();
+  });
+
+  it("names the stage, the fade winning over the smear", () => {
+    expect(stageOf({ prints: 1, smear: false, fade: false, done: false })).toBe("cover");
+    expect(stageOf({ prints: 3, smear: true, fade: false, done: false })).toBe("smear");
+    expect(stageOf({ prints: 3, smear: true, fade: true, done: false })).toBe("fade");
+    expect(stageOf(phaseAt(FADE_AT_MS))).toBe("fade");
   });
 
   it("plans the same prints for the same turn and different ones for the next", () => {
     expect(printPlan(3)).toEqual(printPlan(3));
     expect(printPlan(3)).not.toEqual(printPlan(4));
-    expect(printPlan(1, 99)).toHaveLength(4);
+    expect(printPlan(1, 99)).toHaveLength(MAX_PRINTS);
+  });
+
+  // Feature: ui-redesign, Property: the drips start on the drawn palm, whatever the turn, the mirror and the screen
+  it("puts the drip origins on the palm of a turned or mirrored hand and moves them with the screen", () => {
+    const WIDTH = 64;
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 100000 }),
+        fc.integer({ min: 0, max: 3 }),
+        fc.integer({ min: 200, max: 3000 }),
+        fc.integer({ min: 200, max: 3000 }),
+        (turn, index, w, h) => {
+          const print = printPlan(turn)[index % printPlan(turn).length] as PrintPlan;
+          const origins = dripOrigins(print, { w, h }, WIDTH);
+          expect(origins).toHaveLength(2);
+          // The palm's foot is a fixed spot on the print, so its distance from the print's centre does not depend on the turn.
+          const cx = (print.x / 100) * w;
+          const cy = (print.y / 100) * h;
+          const height = WIDTH * print.size * PRINT_ASPECT;
+          const flat = dripOrigins({ ...print, rotate: 0, mirrored: false }, { w, h }, WIDTH);
+          origins.forEach((o, k) => {
+            const flatDistance = Math.hypot((flat[k] as { x: number }).x - cx, (flat[k] as { y: number }).y - cy);
+            expect(Math.hypot(o.x - cx, o.y - cy)).toBeCloseTo(flatDistance, 6);
+            // And it is always inside the print's box, so it never detaches from the drawn hand.
+            expect(Math.hypot(o.x - cx, o.y - cy)).toBeLessThan(Math.hypot(WIDTH * print.size, height) / 2);
+          });
+          // A different screen moves the origins with the print.
+          const bigger = dripOrigins(print, { w: w * 2, h: h * 2 }, WIDTH);
+          expect((bigger[0] as { x: number }).x - 2 * cx).toBeCloseTo((origins[0] as { x: number }).x - cx, 6);
+        },
+      ),
+      { numRuns: 100 },
+    );
+  });
+
+  it("rotates the foot of the palm about the print's centre, as the stylesheet does", () => {
+    // Centre of a 1000 by 1000 screen, no turn: the foot is below the centre by PALM_BOTTOM of the height.
+    const upright = { x: 50, y: 50, rotate: 0, size: 1, mirrored: false };
+    const [a0] = dripOrigins(upright, { w: 1000, h: 1000 }, 70);
+    expect(a0?.x).toBeCloseTo(500 - 9, 6);
+    expect(a0?.y).toBeCloseTo(500 + 190 * (59 / 190) - 95, 6);
+    // A quarter turn swings that offset from below-left to the left-below: the foot's y offset becomes an x offset.
+    const [turned] = dripOrigins({ ...upright, rotate: 90 }, { w: 1000, h: 1000 }, 70);
+    expect(turned?.x).toBeCloseTo(500 - (59 - 95), 6);
+    expect(turned?.y).toBeCloseTo(500 - 9, 6);
+    // Mirrored, the sideways offset flips.
+    const [mirrored] = dripOrigins({ ...upright, mirrored: true }, { w: 1000, h: 1000 }, 70);
+    expect(mirrored?.x).toBeCloseTo(500 + 9, 6);
   });
 
   // Feature: ui-redesign, Property: no turn shows more than four prints
@@ -202,38 +277,44 @@ describe("PageTurnLayer", () => {
 });
 
 describe("PageTurnStage", () => {
-  it("lands the prints one by one, up to four, with a hand-slap for each, then the smear and the fade", () => {
+  /** A stage on fake timers and a manual clock, with a way to move both together. */
+  function stageOnClock(startAt = 0, view: FrightView = FULL) {
     vi.useFakeTimers();
+    state.view = view;
     const time = manualClock();
+    time.advance(startAt);
     const store = createPageTurnStore(time.clock);
-    const turn = { id: 2, startedAt: 0 };
-    const sync = () => vi.advanceTimersByTime(0);
-    const { container } = render(<PageTurnStage turn={turn} store={store} />);
-    const layer = () => container.querySelector('[data-slot="page-turn"]') as HTMLElement;
-    const hands = () => container.querySelectorAll('[data-part="hand"]').length;
+    store.mount();
+    store.start();
+    const turn = store.getSnapshot() as { id: number; startedAt: number };
+    const utils = render(<PageTurnStage turn={{ ...turn, startedAt: 0 }} store={store} />);
+    const layer = () => utils.container.querySelector('[data-slot="page-turn"]') as HTMLElement | null;
+    const hands = () => utils.container.querySelectorAll('[data-part="hand"]').length;
     const step = (ms: number) => {
       act(() => {
         time.advance(ms);
         vi.advanceTimersByTime(ms);
-        sync();
       });
     };
+    return { ...utils, time, store, turn, layer, hands, step };
+  }
+
+  it("lands the prints one by one, with a hand-slap for each, then the smear and the fade", () => {
+    const { layer, hands, step } = stageOnClock();
     expect(hands()).toBe(1);
     expect(layer()).toHaveAttribute("data-phase", "cover");
     expect(play).toHaveBeenCalledTimes(1);
     expect(play).toHaveBeenCalledWith("hand-slap");
-    step(200);
+    step(CUE_GAP_MS);
     expect(hands()).toBe(2);
-    step(200);
-    step(200);
-    expect(hands()).toBe(4);
-    expect(play).toHaveBeenCalledTimes(4);
-    step(SMEAR_AT_MS - 600);
+    step(CUE_GAP_MS);
+    expect(hands()).toBe(MAX_PRINTS);
+    expect(play).toHaveBeenCalledTimes(MAX_PRINTS);
     expect(layer()).toHaveAttribute("data-phase", "smear");
     step(FADE_AT_MS - SMEAR_AT_MS);
     expect(layer()).toHaveAttribute("data-phase", "fade");
-    expect(hands()).toBe(4);
-    expect(play).toHaveBeenCalledTimes(4);
+    expect(hands()).toBe(MAX_PRINTS);
+    expect(play).toHaveBeenCalledTimes(MAX_PRINTS);
   });
 
   it("is aria-hidden, inert and has no control, and its hands are decoration", () => {
@@ -249,7 +330,7 @@ describe("PageTurnStage", () => {
     time.advance(450);
     const store = createPageTurnStore(time.clock);
     const { container } = render(<PageTurnStage turn={{ id: 1, startedAt: 0 }} store={store} />);
-    expect(container.querySelectorAll('[data-part="hand"]')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-part="hand"]')).toHaveLength(2);
     expect(play).toHaveBeenCalledTimes(1);
   });
 
@@ -257,5 +338,174 @@ describe("PageTurnStage", () => {
     state.view = REDUCED;
     const { container } = render(<PageTurnStage turn={{ id: 1, startedAt: 0 }} store={createPageTurnStore(manualClock().clock)} />);
     expect(container.firstChild).toBeNull();
+  });
+
+  it("is over, not paused, when a preference cuts it: the turn ends and does not come back on switching back before the cap", () => {
+    const { store, layer, rerender, turn, step } = stageOnClock();
+    expect(store.getSnapshot()).not.toBeNull();
+    state.view = REDUCED;
+    rerender(<PageTurnStage turn={{ ...turn, startedAt: 0 }} store={store} />);
+    expect(layer()).toBeNull();
+    expect(store.getSnapshot()).toBeNull();
+    state.view = FULL;
+    rerender(<PageTurnStage turn={{ ...turn, startedAt: 0 }} store={store} />);
+    step(100);
+    // The store has no turn, so a layer driven by it renders nothing; the stage itself must not resume a cover.
+    expect(store.getSnapshot()).toBeNull();
+  });
+
+  it("does not bring a cut turn back through the layer when the preference changes back before the cap", async () => {
+    state.view = FULL;
+    const time = manualClock();
+    const store = createPageTurnStore(time.clock);
+    const { rerender } = render(<PageTurnLayer store={store} />);
+    act(() => void store.start());
+    await screen.findByTestId("blood", undefined, { timeout: 3000 });
+    state.view = REDUCED;
+    rerender(<PageTurnLayer store={store} />);
+    expect(store.getSnapshot()).toBeNull();
+    state.view = FULL;
+    rerender(<PageTurnLayer store={store} />);
+    act(() => time.advance(PAGE_TURN_MS / 2));
+    expect(store.getSnapshot()).toBeNull();
+    expect(document.querySelector('[data-slot="page-turn"]')).toBeNull();
+  });
+  it("makes no hand-slap after reduced motion cuts the turn, even while sound stays on", () => {
+    const { rerender, turn, store, step } = stageOnClock();
+    expect(play).toHaveBeenCalledTimes(1);
+    state.view = REDUCED;
+    rerender(<PageTurnStage turn={{ ...turn, startedAt: 0 }} store={store} />);
+    step(PAGE_TURN_MS);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("makes no cue at Lights On or reduced motion from the start", () => {
+    for (const view of [REDUCED, PLAIN]) {
+      play.mockClear();
+      state.view = view;
+      render(<PageTurnStage turn={{ id: 1, startedAt: 0 }} store={createPageTurnStore(manualClock().clock)} />);
+      expect(play).not.toHaveBeenCalled();
+    }
+  });
+
+  it("catches up to a boundary the clock crossed between the render and its effect", () => {
+    vi.useFakeTimers();
+    const time = manualClock();
+    const store = createPageTurnStore(time.clock);
+    // The render reads 590 ms; by the time the effect looks at the clock it is 610 ms, past the 600 ms smear.
+    const readings = [590, 610];
+    const spy = vi.spyOn(store, "now").mockImplementation(() => readings.shift() ?? 610);
+    const { container } = render(<PageTurnStage turn={{ id: 1, startedAt: 0 }} store={store} />);
+    expect(container.querySelector('[data-slot="page-turn"]')).toHaveAttribute("data-phase", "cover");
+    act(() => void vi.advanceTimersByTime(0));
+    expect(container.querySelector('[data-slot="page-turn"]')).toHaveAttribute("data-phase", "smear");
+    spy.mockRestore();
+  });
+
+  it("plays nothing when it first mounts after the smear began: the page has cut already", () => {
+    const time = manualClock();
+    time.advance(SMEAR_AT_MS + 40);
+    const store = createPageTurnStore(time.clock);
+    store.mount();
+    store.start();
+    const turn = store.getSnapshot() as { id: number };
+    const { container } = render(<PageTurnStage turn={{ id: turn.id, startedAt: 0 }} store={store} />);
+    expect(container.firstChild).toBeNull();
+    expect(play).not.toHaveBeenCalled();
+    expect(store.getSnapshot()).toBeNull();
+  });
+
+  it("places the drips on the rendered palms and moves them when the screen is resized", () => {
+    const { step } = stageOnClock();
+    step(CUE_GAP_MS);
+    const before = canvas.sources.map((s) => ({ x: s.x, y: s.y }));
+    expect(before).toHaveLength(4);
+    const size = { w: window.innerWidth, h: window.innerHeight };
+    const turnPlan = printPlan(1);
+    const print = turnPlan[0] as PrintPlan;
+    const expected = dripOrigins(print, size, Number.parseFloat(space["--nd-space-8"]));
+    expect(before[0]?.x).toBeCloseTo(expected[0]?.x as number, 6);
+    expect(before[0]?.y).toBeCloseTo(expected[0]?.y as number, 6);
+    const oldW = window.innerWidth;
+    const oldH = window.innerHeight;
+    try {
+      window.innerWidth = oldW * 2;
+      window.innerHeight = oldH * 2;
+      act(() => void window.dispatchEvent(new Event("resize")));
+      const after = canvas.sources;
+      const moved = dripOrigins(print, { w: oldW * 2, h: oldH * 2 }, Number.parseFloat(space["--nd-space-8"]));
+      expect(after[0]?.x).toBeCloseTo(moved[0]?.x as number, 6);
+      expect(after[0]?.x).not.toBeCloseTo(before[0]?.x as number, 1);
+    } finally {
+      window.innerWidth = oldW;
+      window.innerHeight = oldH;
+    }
+  });
+});
+
+describe("PageTurnLayer preload and keyboard (R07.7.6)", () => {
+  const PRELOAD_MS = 3000;
+
+  it("fetches the stage in the idle on a booking route at full motion", () => {
+    vi.useFakeTimers();
+    const preload = vi.fn();
+    render(<PageTurnLayer store={createPageTurnStore(manualClock().clock)} preload preloadStage={preload} />);
+    act(() => void vi.advanceTimersByTime(PRELOAD_MS));
+    expect(preload).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["off a booking route", FULL, false],
+    ["at reduced motion", REDUCED, true],
+    ["at Lights On", PLAIN, true],
+  ])("does not fetch the stage %s", (_name, view, onRoute) => {
+    vi.useFakeTimers();
+    state.view = view;
+    const preload = vi.fn();
+    render(<PageTurnLayer store={createPageTurnStore(manualClock().clock)} preload={onRoute} preloadStage={preload} />);
+    act(() => void vi.advanceTimersByTime(PRELOAD_MS * 3));
+    expect(preload).not.toHaveBeenCalled();
+  });
+
+  it("starts the fetch when the guest reaches a booking route, and not before", () => {
+    vi.useFakeTimers();
+    const preload = vi.fn();
+    const store = createPageTurnStore(manualClock().clock);
+    const { rerender } = render(<PageTurnLayer store={store} preload={false} preloadStage={preload} />);
+    act(() => void vi.advanceTimersByTime(PRELOAD_MS * 2));
+    expect(preload).not.toHaveBeenCalled();
+    rerender(<PageTurnLayer store={store} preload preloadStage={preload} />);
+    act(() => void vi.advanceTimersByTime(PRELOAD_MS));
+    expect(preload).toHaveBeenCalledTimes(1);
+  });
+
+  it("knows the three routes a turn leaves from", () => {
+    expect(isTurnRoute("/hotel/h-1")).toBe(true);
+    expect(isTurnRoute("/ledger/stay-1")).toBe(true);
+    expect(isTurnRoute("/payment/stay-1")).toBe(true);
+    for (const path of ["/", "/results", "/confirmation/stay-1", "/gallery", "/nowhere", "/hotel", "/hotel/"]) {
+      expect(isTurnRoute(path)).toBe(false);
+    }
+  });
+
+  it("ends the decorative turn when the guest presses Tab, and not for other keys", () => {
+    const store = createPageTurnStore(manualClock().clock);
+    render(<PageTurnLayer store={store} preload={false} />);
+    act(() => void store.start());
+    expect(store.getSnapshot()).not.toBeNull();
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    expect(store.getSnapshot()).not.toBeNull();
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    expect(store.getSnapshot()).toBeNull();
+    expect(document.querySelector('[data-slot="page-turn"]')).toBeNull();
+  });
+
+  it("ends the turn on Shift+Tab as well", () => {
+    const store = createPageTurnStore(manualClock().clock);
+    render(<PageTurnLayer store={store} preload={false} />);
+    act(() => void store.start());
+    fireEvent.keyDown(document.body, { key: "Tab", shiftKey: true });
+    expect(store.getSnapshot()).toBeNull();
   });
 });

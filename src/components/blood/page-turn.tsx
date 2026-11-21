@@ -137,13 +137,43 @@ class StageBoundary extends Component<{ children: ReactNode }, { failed: boolean
 
 const PRELOAD_AFTER_MS = 3000;
 
-export function PageTurnLayer({ store = pageTurns }: { store?: PageTurnStore }) {
+/** The routes a turn leaves from: the room to the guests, the guests to payment, payment to the confirmation (R07.7.1). */
+const TURN_ROUTE = /^\/(?:hotel|ledger|payment)\/[^/]+/;
+
+export function isTurnRoute(pathname: string): boolean {
+  return TURN_ROUTE.test(pathname);
+}
+
+export interface PageTurnLayerProps {
+  store?: PageTurnStore;
+  /** True on a route a turn can start from. The stage chunk is fetched in the idle only there (and only at full motion), never for a guest who stays on search or a 404. */
+  preload?: boolean;
+  /** Starts the fetch; a test seam over preloadPageTurn. */
+  preloadStage?: () => void;
+}
+
+export function PageTurnLayer({ store = pageTurns, preload = true, preloadStage = preloadPageTurn }: PageTurnLayerProps) {
+  const { presentation, motion } = useFrightView();
   const turn = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   useEffect(() => store.mount(), [store]);
+  // A turn cannot play at Lights On or reduced motion, so the stage is not downloaded for those guests.
+  const preloads = preload && presentation === "full" && motion === "full";
   useEffect(() => {
-    const handle = setTimeout(preloadPageTurn, PRELOAD_AFTER_MS);
+    if (!preloads) return;
+    const handle = setTimeout(preloadStage, PRELOAD_AFTER_MS);
     return () => clearTimeout(handle);
-  }, []);
+  }, [preloads, preloadStage]);
+  // The cover is aria-hidden and inert, so a guest who presses Tab while it plays would have focus moving on a page
+  // they cannot see (the wipe is above the header). Resuming keyboard navigation ends the decoration.
+  const turnId = turn === null ? null : turn.id;
+  useEffect(() => {
+    if (turnId === null) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Tab") store.end(turnId);
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [store, turnId]);
   if (turn === null) return null;
   return (
     <StageBoundary key={turn.id}>

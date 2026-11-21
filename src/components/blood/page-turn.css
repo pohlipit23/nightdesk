@@ -55,12 +55,16 @@
   opacity: 0.9;
 }
 
-/* The wipe: a sheet of dried blood with a torn leading edge crosses from the left and covers the screen. */
+/* The wipe: a sheet of dried blood with a torn leading edge crosses from the left and covers the screen. The sheet is
+   108% as wide as the layer and its torn edge starts at 93% of that sheet, so at rest even the deepest bite of the edge
+   (93% of 108% is 100.4%) lies past the viewport and nothing of the page shows through on the right. */
 [data-slot="page-turn"] > [data-part="wipe"] {
   position: absolute;
-  inset: 0;
+  inset-block: 0;
+  inset-inline: 0 -8%;
   background: var(--nd-blood-dry);
   clip-path: polygon(0 0, 96% 0, 100% 8%, 94% 17%, 99% 29%, 95% 41%, 100% 54%, 93% 66%, 98% 78%, 95% 90%, 100% 100%, 0 100%);
+  /* 105% of the sheet is 113% of the layer: the whole sheet, torn edge included, starts clear of the screen on the left. */
   transform: translateX(-105%);
   transition: transform var(--nd-dur-3) var(--nd-ease-out);
 }

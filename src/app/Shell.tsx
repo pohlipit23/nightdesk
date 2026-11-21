@@ -1,6 +1,6 @@
 import { Suspense, useLayoutEffect, useRef } from "react";
-import { Outlet } from "react-router";
-import { PageTurnLayer } from "../components/blood/page-turn";
+import { Outlet, useLocation } from "react-router";
+import { isTurnRoute, PageTurnLayer } from "../components/blood/page-turn";
 import BrandLamp from "../components/brand-lamp";
 import SoundToggle from "../components/sound-toggle";
 import { ToastOutlet } from "../components/toast";
@@ -38,6 +38,8 @@ export default function Shell() {
   // The scenery flag, mirrored for the page stylesheets (witching-hour.css): they branch on it, never on the
   // level itself (R02.3.8, R02.3.11).
   const { scenery } = useFrightView();
+  // The layer is always there for transitions; its stage is fetched only where a turn can start.
+  const { pathname } = useLocation();
   return (
     <>
       {/* DOM order is the visual order at every width: the name, Sound, then the dial. */}
@@ -58,7 +60,7 @@ export default function Shell() {
         </ErrorBoundary>
       </main>
       <ToastOutlet />
-      <PageTurnLayer />
+      <PageTurnLayer preload={isTurnRoute(pathname)} />
     </>
   );
 }

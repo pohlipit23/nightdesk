@@ -24,19 +24,34 @@ function releaseWith(source: SourceNodeLike, ...nodes: AudioNodeLike[]): void {
   };
 }
 
-function thud(ctx: AudioContextLike, destination: AudioNodeLike, when: number): void {
+/** One falling sine with its own envelope: the body of a thud or a thumb. `peak` is the starting gain. */
+interface SineLayer {
+  fromHz: number;
+  toHz: number;
+  sweepSec: number;
+  peak: number;
+  fadeSec: number;
+  stopSec: number;
+}
+
+function sineLayer(ctx: AudioContextLike, destination: AudioNodeLike, when: number, layer: SineLayer): void {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   osc.type = "sine";
-  osc.frequency.setValueAtTime(130, when);
-  osc.frequency.exponentialRampToValueAtTime(45, when + 0.18);
-  gain.gain.setValueAtTime(0.9, when);
-  gain.gain.exponentialRampToValueAtTime(0.001, when + 0.24);
+  osc.frequency.setValueAtTime(layer.fromHz, when);
+  osc.frequency.exponentialRampToValueAtTime(layer.toHz, when + layer.sweepSec);
+  gain.gain.setValueAtTime(layer.peak, when);
+  gain.gain.exponentialRampToValueAtTime(0.001, when + layer.fadeSec);
   osc.connect(gain);
   gain.connect(destination);
   releaseWith(osc, gain);
   osc.start(when);
-  osc.stop(when + 0.26);
+  osc.stop(when + layer.stopSec);
+}
+
+/** The damp thud. `level` scales both of its envelopes (1 is a knock; less is quieter) with no node of its own. */
+function thud(ctx: AudioContextLike, destination: AudioNodeLike, when: number, level = 1): void {
+  sineLayer(ctx, destination, when, { fromHz: 130, toHz: 45, sweepSec: 0.18, peak: 0.9 * level, fadeSec: 0.24, stopSec: 0.26 });
 
   const click = ctx.createBufferSource();
   const lowpass = ctx.createBiquadFilter();
@@ -44,7 +59,7 @@ function thud(ctx: AudioContextLike, destination: AudioNodeLike, when: number): 
   click.buffer = noiseBuffer(ctx, 0.05);
   lowpass.type = "lowpass";
   lowpass.frequency.setValueAtTime(420, when);
-  clickGain.gain.setValueAtTime(0.4, when);
+  clickGain.gain.setValueAtTime(0.4 * level, when);
   clickGain.gain.exponentialRampToValueAtTime(0.001, when + 0.04);
   click.connect(lowpass);
   lowpass.connect(clickGain);
@@ -53,7 +68,6 @@ function thud(ctx: AudioContextLike, destination: AudioNodeLike, when: number): 
   click.start(when);
   click.stop(when + 0.05);
 }
-
 const doorKnock: CueDefinition = {
   durationSec: 0.9,
   start(ctx, destination, when) {
@@ -131,33 +145,19 @@ const handSlap: CueDefinition = {
 const thumbPress: CueDefinition = {
   durationSec: 0.25,
   start(ctx, destination, when) {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(95, when);
-    osc.frequency.exponentialRampToValueAtTime(52, when + 0.2);
-    gain.gain.setValueAtTime(0.55, when);
-    gain.gain.exponentialRampToValueAtTime(0.001, when + 0.23);
-    osc.connect(gain);
-    gain.connect(destination);
-    releaseWith(osc, gain);
-    osc.start(when);
-    osc.stop(when + 0.25);
+    sineLayer(ctx, destination, when, { fromHz: 95, toHz: 52, sweepSec: 0.2, peak: 0.55, fadeSec: 0.23, stopSec: 0.25 });
   },
 };
 
-// A hotel answered in the waiting hall (R07.4.7): one thud at a low level, far softer than a knock.
-const DOOR_TAP_LEVEL = 0.35;
+// A hotel answered in the waiting hall (R07.4.7): one thud at a low level, far softer than a knock. The level scales
+// the thud's own envelopes, so the cue adds no node outside the thud's cleanup.
+export const DOOR_TAP_LEVEL = 0.35;
 const doorTap: CueDefinition = {
   durationSec: 0.3,
   start(ctx, destination, when) {
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(DOOR_TAP_LEVEL, when);
-    gain.connect(destination);
-    thud(ctx, gain, when);
+    thud(ctx, destination, when, DOOR_TAP_LEVEL);
   },
 };
-
 export const CUES: Readonly<Record<SoundCue, CueDefinition>> = {
   "door-knock": doorKnock,
   "key-jingle": keyJingle,

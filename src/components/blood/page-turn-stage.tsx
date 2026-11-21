@@ -4,15 +4,15 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
-import { handprint } from "../../features/search/hall-scenery";
 import { useSound } from "../../sound/use-sound";
 import { useFrightView } from "../../theme/fright";
 import { space } from "../../theme/tokens";
 import BloodCanvas from "./blood-canvas";
 import type { Source } from "./blood-engine";
+import { handprint } from "./handprint";
 import type { PageTurnStore, TurnState } from "./page-turn";
-import { nextChangeAfter, phaseAt } from "./page-turn-timing";
-import { PALM_BOTTOM, PRINT_ASPECT, printPlan } from "./print-plan";
+import { nextChangeAfter, phaseAt, SMEAR_AT_MS, stageOf } from "./page-turn-timing";
+import { dripOrigins, printPlan } from "./print-plan";
 import "./page-turn.css";
 
 const PRINT_W = Number.parseFloat(space["--nd-space-8"]);
@@ -20,13 +20,25 @@ const PRINT_W = Number.parseFloat(space["--nd-space-8"]);
 function useElapsed(turn: TurnState, store: PageTurnStore): number {
   const [elapsed, setElapsed] = useState(() => store.now() - turn.startedAt);
   useEffect(() => {
-    const at = store.now() - turn.startedAt;
-    const next = nextChangeAfter(at);
+    // The next boundary after what was rendered, not after what the clock says now: a render at 590 ms whose effect
+    // runs at 610 ms must still come to the 600 ms boundary, at once (the delay clamps to zero), and not skip it.
+    const next = nextChangeAfter(elapsed);
     if (next === null) return;
-    const handle = setTimeout(() => setElapsed(store.now() - turn.startedAt), Math.max(0, next - at));
+    const handle = setTimeout(() => setElapsed(store.now() - turn.startedAt), Math.max(0, next - (store.now() - turn.startedAt)));
     return () => clearTimeout(handle);
   }, [elapsed, store, turn]);
   return elapsed;
+}
+
+/** The viewport, for placing the drips on the hands; it follows a resize while the turn plays. */
+function useScreen(): { w: number; h: number } {
+  const [screen, setScreen] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    const onResize = () => setScreen({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  return screen;
 }
 
 export interface PageTurnStageProps {
@@ -40,40 +52,41 @@ export default function PageTurnStage({ turn, store }: PageTurnStageProps) {
   const elapsed = useElapsed(turn, store);
   const phase = phaseAt(elapsed);
   const plan = useMemo(() => printPlan(turn.id), [turn.id]);
-  const [screen] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  const screen = useScreen();
+  // A stage that first mounts after the smear has begun (a cold load of its chunk) would show a cover with nothing
+  // to wipe from, so it plays nothing: the page has already cut.
+  const [late] = useState(() => elapsed >= SMEAR_AT_MS);
+  // A guest who switches to Lights On or reduced motion mid-turn gets a cut (R07.7.5): no cover, no prints, no cue.
+  const playing = presentation === "full" && motion === "full" && !late;
+
+  // A turn that is not playing is over, not paused: it must not come back if the preference changes back.
+  useEffect(() => {
+    if (!playing) store.end(turn.id);
+  }, [playing, store, turn.id]);
 
   // One hand-slap per print that has landed; a stage that arrives late voices what it can (the engine's own gap applies).
   const voiced = useRef(0);
   const { play } = sound;
   useEffect(() => {
-    if (phase.prints <= voiced.current) return;
+    if (!playing || phase.prints <= voiced.current) return;
     voiced.current = phase.prints;
     play("hand-slap");
-  }, [phase.prints, play]);
+  }, [playing, phase.prints, play]);
 
-  const landed = plan.slice(0, phase.prints);
+  const landedCount = Math.min(phase.prints, plan.length);
   const sources = useMemo<Source[]>(
     () =>
-      landed.flatMap((p, i) => {
-        const height = PRINT_W * p.size * PRINT_ASPECT;
-        const x = (p.x / 100) * screen.w;
-        const y = (p.y / 100) * screen.h - height / 2 + height * PALM_BOTTOM;
-        return [
-          { x: x - 9, y, rate: 7, drops: 2, key: `print-${i}-a` },
-          { x: x + 11, y: y - 4, rate: 6, drops: 2, key: `print-${i}-b` },
-        ];
-      }),
-    // `landed` is a prefix of the plan, so its length says when it changed.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [plan, landed.length, screen],
+      plan.slice(0, landedCount).flatMap((p, i) =>
+        dripOrigins(p, screen, PRINT_W).map((o, k) => ({ x: o.x, y: o.y, rate: k === 0 ? 7 : 6, drops: 2, key: `print-${i}-${k === 0 ? "a" : "b"}` })),
+      ),
+    [plan, landedCount, screen],
   );
 
-  // A guest who switches to Lights On or reduced motion mid-turn gets a cut.
-  if (presentation !== "full" || motion !== "full") return null;
+  if (!playing) return null;
 
-  const stage = phase.fade ? "fade" : phase.smear ? "smear" : "cover";
+  const landed = plan.slice(0, landedCount);
   return (
-    <div data-slot="page-turn" data-phase={stage} aria-hidden="true" inert>
+    <div data-slot="page-turn" data-phase={stageOf(phase)} aria-hidden="true" inert>
       <div data-part="veil" />
       <BloodCanvas sources={sources} seed={turn.id} shine={false} maxDpr={1} config={{ maxBeads: 12, stick: 500 }} />
       {landed.map((p, i) => (
