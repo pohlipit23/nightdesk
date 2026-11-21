@@ -11,6 +11,7 @@ import { doorCopy, SORT_OPTIONS, starsOptionLabel } from "./copy";
 import { CostumeLabel } from "./costume-label";
 import { clearFilters, hasFilters } from "./form-draft";
 import type { FilterFields, FormDraft } from "./form-draft";
+import { useBoard } from "./use-board";
 
 export interface SortAndFiltersProps {
   draft: FormDraft;
@@ -30,10 +31,13 @@ function starsParts(stars: number): [string, string] {
 
 export function SortAndFilters({ draft, onDraft, onApply, applied = false }: SortAndFiltersProps) {
   const sortCell = useRef<HTMLDivElement>(null);
+  const board = useBoard();
 
   return (
     <>
       <div data-part="cell" data-field="stars">
+        {/* Stars pricked into the corner of the door for the checked values (decoration). */}
+        {board && <board.Stars options={STAR_FILTER_VALUES} checked={draft.stars} />}
         <CostumeLabel
           costume={doorCopy.stars.costume}
           plain={doorCopy.stars.label}
@@ -93,6 +97,7 @@ export function SortAndFilters({ draft, onDraft, onApply, applied = false }: Sor
             ))}
           </SelectContent>
         </Select>
+        {board && <board.CornerWords words={SORT_OPTIONS.find((o) => o.value === draft.sort)?.label.toLowerCase() ?? ""} />}
       </div>
 
       {(hasFilters(draft) || applied) && (
