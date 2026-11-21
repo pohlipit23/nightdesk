@@ -8,6 +8,11 @@
   overflow: hidden;
 }
 
+/* The lighting colour of the specular filter: the lamp's own light. It is the same for every canvas. */
+[data-slot="blood-defs"] filter {
+  color: var(--nd-lamp-core);
+}
+
 [data-slot="blood-canvas"] {
   position: absolute;
   inset: 0;
@@ -21,6 +26,8 @@
 [data-slot="blood-echo"] {
   position: relative;
   display: block;
+  /* A field's echo is a direct child of the ledger grid: it must not widen the track for a long unbroken entry. */
+  min-inline-size: 0;
   min-block-size: var(--nd-space-7);
   pointer-events: none;
   user-select: none;
@@ -30,9 +37,10 @@
   display: inline;
   min-block-size: 0;
   color: var(--nd-ink);
+  overflow-wrap: anywhere;
 }
 
-/* The text sits over its own drips. It is one line: a longer entry is cut here and whole in the field. */
+/* The text sits over its own drips. A line's echo is one line: a longer entry is cut here and whole in the field. */
 [data-slot="blood-echo"] [data-part="text"] {
   position: relative;
   z-index: var(--nd-z-content);
@@ -54,18 +62,25 @@
   color: var(--nd-blood);
 }
 
-/* A name signed on a deed is larger and slanted, still in the display face. */
-[data-slot="blood-echo"][data-variant="signature"] {
+/* A name signed on a deed is larger and slanted, still in the display face. The plain signature is ink and takes
+   only the height of its text. */
+[data-slot="blood-echo"][data-variant="signature"]:not([data-presentation="plain"]) {
   min-block-size: calc(var(--nd-space-7) + var(--nd-space-4));
 }
 
 [data-slot="blood-echo"][data-variant="signature"] [data-part="text"] {
   font: var(--nd-weight-medium) italic var(--nd-text-7) / var(--nd-leading-tight) var(--nd-font-display);
   letter-spacing: 0;
+  /* A signature is the whole name, so it wraps inside the sheet instead of being cut at one line. */
+  overflow: visible;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* ---- Marks: the underline of an accepted line and the blot beside an error (R07.8.7). ---- */
 [data-slot="blood-underline"] {
+  /* Its length is in ch: the ch of the control it sits under (its mono face and size), not of the surrounding page. */
+  font: var(--nd-weight-regular) var(--nd-text-3) / 1 var(--nd-font-mono);
   overflow: visible;
   pointer-events: none;
   transform-origin: 0 50%;

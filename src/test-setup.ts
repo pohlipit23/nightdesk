@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 
 declare global {
   var __UI_SDK_STRICT__: boolean | undefined;
@@ -32,4 +32,16 @@ document.head.append(
   }),
 );
 
-afterEach(() => cleanup());
+// jsdom has no canvas (its getContext logs "not implemented" and returns undefined): for each test the blood canvas gets
+// a context of null and draws nothing. A spy, not a replaced prototype method, so each test restores it; the blood
+// tests give the canvas a recording context of their own on top of it.
+let noCanvas: { mockRestore(): void } | null = null;
+beforeEach(() => {
+  noCanvas = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+});
+
+afterEach(() => {
+  cleanup();
+  noCanvas?.mockRestore();
+  noCanvas = null;
+});

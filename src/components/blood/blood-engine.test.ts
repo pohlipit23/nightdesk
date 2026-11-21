@@ -90,6 +90,44 @@ describe("the blood engine", () => {
   });
 });
 
+describe("bounds and sources", () => {
+  it("bounds the work of one step by maxBeads, however fast a source is", () => {
+    const blood = createBlood({ ...CONFIG, maxBeads: 6 }, [source(30, 1_000_000), { x: 90, y: 4, rate: 1_000_000, key: "b" }], mulberry32(3));
+    blood.step(MAX_STEP_MS);
+    // A bead's volume is r squared with r at most 3.8, so more than maxBeads emissions would show in the total given.
+    expect(blood.volume().emitted).toBeLessThanOrEqual(6 * 3.8 ** 2);
+    expect(blood.step(MAX_STEP_MS).beads.length).toBeLessThanOrEqual(6);
+    // The overflow is let go, not saved up: a later step is no larger than the first.
+    const before = blood.volume().emitted;
+    blood.step(MAX_STEP_MS);
+    expect(blood.volume().emitted - before).toBeLessThanOrEqual(6 * 3.8 ** 2);
+  });
+
+  it("lets a letter that left and came back drip again, and keeps the one that stayed", () => {
+    const a: Source = { x: 20, y: 4, rate: 200, drops: 1, key: "0:a" };
+    const b: Source = { x: 60, y: 4, rate: 200, drops: 1, key: "1:b" };
+    const blood = createBlood(CONFIG, [a, b], mulberry32(4));
+    for (let i = 0; i < 20; i++) blood.step(16);
+    const both = blood.volume().emitted;
+    blood.setSources([b]);
+    for (let i = 0; i < 20; i++) blood.step(16);
+    expect(blood.volume().emitted).toBe(both);
+    blood.setSources([a, b]);
+    for (let i = 0; i < 20; i++) blood.step(16);
+    // a gave again; b, which stayed throughout, did not.
+    const again = blood.volume().emitted;
+    expect(again).toBeGreaterThan(both);
+    expect(again - both).toBeLessThan(15);
+  });
+
+  it("settles with no gravity: a bead hangs where it formed and dries", () => {
+    const frame = settle(createBlood({ ...CONFIG, gravity: 0 }, [source(30, 8, 2)], mulberry32(11)));
+    expect(frame.settled).toBe(true);
+    expect(frame.beads.length).toBeGreaterThan(0);
+    expect(frame.beads.every((b) => b.wet === 0 && b.y < 10)).toBe(true);
+  });
+});
+
 describe("properties", () => {
   // Feature: ui-redesign, Property 7: The engine is deterministic and capped
   it("P07.7 is deterministic for equal seed, config, sources and steps", () => {
@@ -144,6 +182,29 @@ describe("properties", () => {
           }
         }
       }),
+      { numRuns: 100 },
+    );
+  });
+
+  // Feature: ui-redesign, Property 7: The engine is deterministic and capped
+  it("P07.7 makes at most maxBeads beads in any one step, whatever the rates and the step", () => {
+    fc.assert(
+      fc.property(
+        fc.integer({ min: 0, max: 2 ** 31 }),
+        fc.integer({ min: 1, max: 12 }),
+        fc.array(fc.record({ x: fc.integer({ min: 0, max: 200 }), y: fc.constant(4), rate: fc.double({ min: 0, max: 1e6, noNaN: true }) }), { minLength: 1, maxLength: 6 }),
+        stepsArb,
+        (seed, maxBeads, sources, steps) => {
+          const blood = createBlood({ ...CONFIG, maxBeads }, sources, mulberry32(seed));
+          let before = 0;
+          for (const dt of steps) {
+            blood.step(dt);
+            const { emitted } = blood.volume();
+            expect(emitted - before).toBeLessThanOrEqual(maxBeads * 3.8 ** 2 + 1e-9);
+            before = emitted;
+          }
+        },
+      ),
       { numRuns: 100 },
     );
   });

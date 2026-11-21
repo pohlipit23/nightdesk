@@ -1,0 +1,145 @@
+import { act, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FrightView } from "../../theme/fright";
+import type { Source } from "./blood-engine";
+import BloodEcho from "./blood-echo";
+import { MAX_ECHO_LETTERS } from "./drip-sources";
+
+const FULL: FrightView = { presentation: "full", scenery: "changing", motion: "full" };
+const REDUCED: FrightView = { presentation: "full", scenery: "changing", motion: "reduced" };
+const PLAIN: FrightView = { presentation: "plain", scenery: "none", motion: "reduced" };
+const state = { view: FULL };
+vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
+
+// The canvas is not what is under test: it only reports the sources it was given.
+const canvas = vi.hoisted(() => ({ sources: [] as Source[][] }));
+vi.mock("./blood-canvas", () => ({
+  default: ({ sources }: { sources: Source[] }) => {
+    canvas.sources.push(sources);
+    return null;
+  },
+}));
+
+// A name the ledger accepts (up to 60 characters per name field) and one longer than the echo's cap of drip letters.
+const LONG_NAME = "Maximiliana Alexandrina Featherstonehaugh-Cholmondeley";
+const lastSources = () => canvas.sources[canvas.sources.length - 1] ?? [];
+
+beforeEach(() => {
+  state.view = FULL;
+  canvas.sources.length = 0;
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, "fonts");
+});
+
+describe("BloodEcho signature, long names (R07.10.2, R07.9.1)", () => {
+  it("is longer than the cap, so the test means something", () => {
+    expect([...LONG_NAME].length).toBeGreaterThan(MAX_ECHO_LETTERS);
+  });
+
+  it("writes the whole name at full motion, however long, and drips only from the first letters", () => {
+    const { container } = render(<BloodEcho value={LONG_NAME} variant="signature" casing="none" />);
+    const echo = container.querySelector('[data-slot="blood-echo"]') as HTMLElement;
+    expect(echo.textContent).toBe(LONG_NAME);
+    expect(echo.querySelectorAll("[data-ch]")).toHaveLength([...LONG_NAME].length);
+    const sources = lastSources();
+    expect(sources.length).toBeGreaterThan(0);
+    for (const s of sources) expect(Number(s.key?.split(":")[0])).toBeLessThan(MAX_ECHO_LETTERS);
+  });
+
+  it("writes the whole name at reduced motion", () => {
+    state.view = REDUCED;
+    const { container } = render(<BloodEcho value={LONG_NAME} variant="signature" casing="none" />);
+    expect(container.querySelector('[data-slot="blood-echo"]')?.textContent).toBe(LONG_NAME);
+  });
+
+  it("writes the whole name as plain ink at Lights On", () => {
+    state.view = PLAIN;
+    const { container } = render(<BloodEcho value={LONG_NAME} variant="signature" casing="none" />);
+    const echo = container.querySelector('[data-slot="blood-echo"]') as HTMLElement;
+    expect(echo).toHaveAttribute("data-presentation", "plain");
+    expect(echo.textContent).toBe(LONG_NAME);
+  });
+
+  it("still cuts a line's echo where it draws it", () => {
+    const { container } = render(<BloodEcho value={LONG_NAME} />);
+    expect(container.querySelector('[data-slot="blood-echo"]')?.textContent).toHaveLength(MAX_ECHO_LETTERS);
+  });
+});
+
+describe("BloodEcho measuring (R07.8.2)", () => {
+  /** Lays the letters out as the test says: each letter's offsetLeft is `step` times its index. */
+  const layout = (step: { value: number }) => {
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-ch") ? Number(this.getAttribute("data-ch")) * step.value : 0;
+    });
+  };
+  const fonts = () => {
+    const listeners = new Set<() => void>();
+    let ready!: () => void;
+    const target = {
+      ready: new Promise<void>((resolve) => (ready = resolve)),
+      addEventListener: vi.fn((_t: string, cb: () => void) => void listeners.add(cb)),
+      removeEventListener: vi.fn((_t: string, cb: () => void) => void listeners.delete(cb)),
+    };
+    Object.defineProperty(document, "fonts", { configurable: true, value: target });
+    return { target, ready, loaded: () => [...listeners].forEach((cb) => cb()) };
+  };
+
+  it("measures again when the display face finishes loading, keeping the keys", () => {
+    const step = { value: 10 };
+    layout(step);
+    const f = fonts();
+    render(<BloodEcho value="Anna Karenina" variant="signature" casing="none" />);
+    const before = lastSources();
+    expect(before.length).toBeGreaterThan(0);
+    step.value = 14;
+    act(() => f.loaded());
+    const after = lastSources();
+    expect(after.map((s) => s.key)).toEqual(before.map((s) => s.key));
+    expect(after.map((s) => s.x)).not.toEqual(before.map((s) => s.x));
+  });
+
+  it("measures again once the fonts are ready", async () => {
+    const step = { value: 10 };
+    layout(step);
+    const f = fonts();
+    render(<BloodEcho value="Anna Karenina" variant="signature" casing="none" />);
+    const before = lastSources();
+    step.value = 7;
+    await act(async () => {
+      f.ready();
+      await f.target.ready;
+    });
+    expect(lastSources().map((s) => s.x)).not.toEqual(before.map((s) => s.x));
+  });
+
+  it("does not wake the canvas for a measure that found nothing moved", () => {
+    layout({ value: 10 });
+    const f = fonts();
+    render(<BloodEcho value="Anna Karenina" variant="signature" casing="none" />);
+    const before = lastSources();
+    act(() => f.loaded());
+    expect(lastSources()).toBe(before);
+  });
+
+  it("measures again when the casing changes, since capitals are wider", () => {
+    const step = { value: 10 };
+    layout(step);
+    const { rerender } = render(<BloodEcho value="Anna Karenina" casing="none" />);
+    const before = lastSources();
+    step.value = 13;
+    act(() => rerender(<BloodEcho value="Anna Karenina" casing="upper" />));
+    expect(lastSources().map((s) => s.x)).not.toEqual(before.map((s) => s.x));
+  });
+
+  it("stops listening for fonts on unmount", () => {
+    const f = fonts();
+    const { unmount } = render(<BloodEcho value="Anna" />);
+    expect(f.target.addEventListener).toHaveBeenCalledWith("loadingdone", expect.any(Function));
+    unmount();
+    expect(f.target.removeEventListener).toHaveBeenCalledWith("loadingdone", expect.any(Function));
+  });
+});

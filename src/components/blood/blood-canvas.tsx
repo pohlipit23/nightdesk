@@ -25,7 +25,7 @@ export default function BloodCanvas({ className, shine = true, ...options }: Blo
   return (
     <>
       <svg data-slot="blood-defs" aria-hidden="true" focusable="false" width="0" height="0">
-        <filter id={filterId} colorInterpolationFilters="sRGB" x="-5%" y="-5%" width="110%" height="110%" style={{ color: "var(--nd-lamp-core)" }}>
+        <filter id={filterId} colorInterpolationFilters="sRGB" x="-5%" y="-5%" width="110%" height="110%">
           <feGaussianBlur in="SourceGraphic" stdDeviation="1.6" result="soft" />
           <feColorMatrix in="soft" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 16 -6" result="goo" />
           {shine ? (

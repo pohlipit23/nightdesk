@@ -220,6 +220,12 @@ export function createBlood(config: BloodConfig, initialSources: readonly Source
       b.stuck = false;
       b.vy = 0;
       b.run = runFor();
+      if (config.gravity <= 0) {
+        // With no gravity a bead has nowhere to run: it dries where it hangs, so the blood can still settle.
+        b.frozen = true;
+        b.stuck = true;
+        return;
+      }
     }
     const dt = dtMs / 1000;
     b.vy += config.gravity * dt;
@@ -270,6 +276,7 @@ export function createBlood(config: BloodConfig, initialSources: readonly Source
   return {
     step(dtMs) {
       const dt = Math.min(Math.max(dtMs, 0), MAX_STEP_MS);
+      let room = cap;
       sources.forEach((s, i) => {
         const key = keyOf(s, i);
         const tally = gave.get(key) ?? { gave: 0 };
@@ -277,12 +284,15 @@ export function createBlood(config: BloodConfig, initialSources: readonly Source
         const left = (s.drops ?? Number.POSITIVE_INFINITY) - tally.gave;
         if (s.rate <= 0 || left <= 0) return;
         const owed = (carry.get(key) ?? 0) + s.rate * (dt / 1000) * (0.5 + rng());
-        const whole = Math.min(Math.floor(owed), left);
-        carry.set(key, owed - whole);
+        // At most `cap` beads are made in one step, whatever the rate: more would only leave again at once. What a
+        // fast source is owed beyond that is let go, not saved up for later steps.
+        const whole = Math.min(Math.floor(owed), left, room);
+        carry.set(key, Math.min(owed - whole, 1));
         for (let n = 0; n < whole; n++) {
           emit(s);
           tally.gave += 1;
         }
+        room -= whole;
       });
 
       for (const b of beads) {
@@ -290,6 +300,11 @@ export function createBlood(config: BloodConfig, initialSources: readonly Source
         moveBead(b, dt);
       }
       for (const p of sheet) p.age += dt;
+      // The cap is kept before the pairwise merge, so that pass never sees more than `cap` beads.
+      while (beads.length > cap) {
+        const oldest = beads.shift();
+        if (oldest !== undefined) leave(oldest);
+      }
       mergeBeads();
 
       beads = beads.filter((b) => {
@@ -297,10 +312,6 @@ export function createBlood(config: BloodConfig, initialSources: readonly Source
         leave(b);
         return false;
       });
-      while (beads.length > cap) {
-        const oldest = beads.shift();
-        if (oldest !== undefined) leave(oldest);
-      }
       if (sheet.length > sheetCap) sheet = sheet.slice(sheet.length - sheetCap);
       return frame();
     },
@@ -315,6 +326,10 @@ export function createBlood(config: BloodConfig, initialSources: readonly Source
     },
     setSources(next) {
       sources = [...next];
+      // Only a source that is still there keeps what it has given: a letter that left and came back drips again.
+      const kept = new Set(sources.map(keyOf));
+      for (const key of [...gave.keys()]) if (!kept.has(key)) gave.delete(key);
+      for (const key of [...carry.keys()]) if (!kept.has(key)) carry.delete(key);
     },
     volume() {
       const live = beads.reduce((sum, b) => sum + volumeOf(b.r), 0);

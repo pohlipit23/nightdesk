@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrightView } from "../../theme/fright";
 import BloodCanvas from "./blood-canvas";
 import type { Source } from "./blood-engine";
@@ -15,37 +15,66 @@ export interface BloodEchoProps {
   seed?: number;
 }
 
-/** The letters an echo draws: at most MAX_ECHO_LETTERS code points. */
-export function echoLetters(value: string): string[] {
-  return [...value.trim()].slice(0, MAX_ECHO_LETTERS);
+/** The letters an echo draws: at most `limit` code points (MAX_ECHO_LETTERS unless the caller lifts it). */
+export function echoLetters(value: string, limit: number = MAX_ECHO_LETTERS): string[] {
+  return [...value.trim()].slice(0, limit);
 }
+
+const sameSources = (a: readonly Source[], b: readonly Source[]): boolean =>
+  a.length === b.length && a.every((s, i) => s.key === b[i]?.key && s.x === b[i]?.x && s.y === b[i]?.y);
 
 /**
  * The typed text written in blood above its field, with drips from some of the letters (R07.8.2). Decoration only:
  * `aria-hidden`, never a control, and the field under it shows exactly what was typed. At full motion the text is
  * wet and the drips run, and it dries when they settle; at reduced motion it is drawn once in dried blood with no
- * canvas. At Lights On a line has no echo and a signature is plain ink (R07.8.8, R07.10.9).
+ * canvas. At Lights On a line has no echo and a signature is plain ink (R07.8.8, R07.10.9). A line's echo is cut at
+ * MAX_ECHO_LETTERS; a signature is the whole name and wraps, and only the first MAX_ECHO_LETTERS letters drip.
  */
 export default function BloodEcho({ value, variant = "line", casing = "upper", seed = 7 }: BloodEchoProps) {
   const { presentation, motion } = useFrightView();
-  const letters = useMemo(() => echoLetters(value), [value]);
+  const signature = variant === "signature";
+  const letters = useMemo(() => echoLetters(value, signature ? Number.POSITIVE_INFINITY : MAX_ECHO_LETTERS), [value, signature]);
   const text = letters.join("");
   const box = useRef<HTMLSpanElement>(null);
   const [sources, setSources] = useState<Source[]>([]);
   const [settledText, setSettledText] = useState<string | null>(null);
 
-  // Where each letter stands, so its drip starts at its foot. jsdom has no layout, so there it is all zero.
-  useLayoutEffect(() => {
+  // Where each letter stands, so its drip starts at its foot. jsdom has no layout, so there it is all zero. Only the
+  // first MAX_ECHO_LETTERS letters can drip, so a long signature costs no more than a short one.
+  const measure = useCallback(() => {
     const root = box.current;
-    if (root === null || motion !== "full") return;
+    if (root === null) return;
     const marks = root.querySelectorAll<HTMLElement>("[data-ch]");
-    const placed = [...marks].map((el, i) => ({
+    const placed = [...marks].slice(0, MAX_ECHO_LETTERS).map((el, i) => ({
       char: letters[i] ?? "",
       x: el.offsetLeft + el.offsetWidth / 2,
       y: el.offsetTop + el.offsetHeight * 0.92,
     }));
-    setSources(dripSources(placed, variant === "signature" ? 3 : 5));
-  }, [letters, motion, variant]);
+    const next = dripSources(placed, variant === "signature" ? 3 : 5);
+    // The same keys at the same places change nothing, so the canvas is not woken for a measure that found no move.
+    setSources((prev) => (sameSources(prev, next) ? prev : next));
+  }, [letters, variant]);
+
+  // Measured when the text, the motion, the variant or the casing changes (casing changes the letters' widths).
+  useLayoutEffect(() => {
+    if (motion === "full") measure();
+  }, [measure, motion, casing]);
+
+  // The display face loads late (font-display: swap) and moves every letter: measure again, keeping the keys.
+  useEffect(() => {
+    const fonts = typeof document === "undefined" ? undefined : (document.fonts as FontFaceSet | undefined);
+    if (motion !== "full" || fonts === undefined) return;
+    let live = true;
+    const again = () => {
+      if (live) measure();
+    };
+    void fonts.ready.then(again);
+    fonts.addEventListener("loadingdone", again);
+    return () => {
+      live = false;
+      fonts.removeEventListener("loadingdone", again);
+    };
+  }, [measure, motion]);
 
   if (presentation === "plain") {
     return variant === "signature" ? (

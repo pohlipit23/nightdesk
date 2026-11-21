@@ -56,25 +56,53 @@ interface Box {
   height: number;
 }
 
-function boxOf(canvas: HTMLCanvasElement): Box {
-  return { width: Math.max(1, canvas.clientWidth || canvas.width), height: Math.max(1, canvas.clientHeight || canvas.height) };
+/** The size of a canvas that has no layout box to measure yet (the HTML canvas default). */
+const FALLBACK_BOX: Box = { width: 300, height: 150 };
+
+/**
+ * The canvas's box in CSS pixels. A box with no size (hidden, or no layout as in jsdom) is not measurable: the first
+ * fit takes the fallback, a later one returns null so the bitmap, already scaled by the pixel ratio, is never read
+ * back as CSS pixels.
+ */
+function measure(canvas: HTMLCanvasElement, known: Box | null): Box | null {
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (width > 0 && height > 0) return { width, height };
+  return known === null ? FALLBACK_BOX : null;
 }
 
-/** Sizes the canvas bitmap to its box at the capped pixel ratio, and returns the box in canvas units. */
-function fit(canvas: HTMLCanvasElement, pen: CanvasRenderingContext2D, ratio: number): Box {
-  const box = boxOf(canvas);
-  canvas.width = Math.max(1, Math.round(box.width * ratio));
-  canvas.height = Math.max(1, Math.round(box.height * ratio));
+interface Fitted {
+  box: Box;
+  /** The bitmap changed size, so it was cleared and must be drawn again. */
+  resized: boolean;
+}
+
+/**
+ * Sizes the canvas bitmap to its box at the capped pixel ratio, and returns the box in canvas units. The bitmap is
+ * only assigned when its size changes, since assigning it clears the canvas. Null when the box cannot be measured.
+ */
+function fit(canvas: HTMLCanvasElement, pen: CanvasRenderingContext2D, ratio: number, known: Box | null): Fitted | null {
+  const box = measure(canvas, known);
+  if (box === null) return null;
+  const width = Math.max(1, Math.round(box.width * ratio));
+  const height = Math.max(1, Math.round(box.height * ratio));
+  const resized = canvas.width !== width || canvas.height !== height;
+  if (resized) {
+    canvas.width = width;
+    canvas.height = height;
+  }
   pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-  return box;
+  return { box, resized };
 }
-
 export function useBlood(canvasRef: RefObject<HTMLCanvasElement | null>, options: UseBloodOptions): void {
   const { presentation, motion } = useFrightView();
   const { seed, env, maxDpr = MAX_DPR, sources } = options;
   const latest = useRef(options);
   const engine = useRef<Blood | null>(null);
-  const wake = useRef<(() => void) | null>(null);
+  /** The sources the running engine was built from, so the first run of the sources effect finds nothing to do. */
+  const applied = useRef<readonly Source[] | null>(null);
+  /** How the running engine takes new sources: set by the effect that builds it. */
+  const update = useRef<((next: readonly Source[]) => void) | null>(null);
   const configKey = JSON.stringify(options.config ?? {});
 
   useEffect(() => {
@@ -88,21 +116,22 @@ export function useBlood(canvasRef: RefObject<HTMLCanvasElement | null>, options
     if (pen === null) return;
     const host = env ?? browserEnv();
     const ratio = Math.min(host.dpr(), maxDpr);
-    const box = fit(canvas, pen, ratio);
+    const first = fit(canvas, pen, ratio, null);
+    if (first === null) return;
+    let box = first.box;
     // The engine reads width and height from this object on every step, so a resize can update it in place.
     const config: BloodConfig = { ...DEFAULT_CONFIG, ...latest.current.config, width: box.width, height: box.height };
     const colours: BloodColours = readColours(canvas);
-    const blood = createBlood(config, latest.current.sources, mulberry32(seed));
+    const reduced = motion === "reduced";
+    let blood = createBlood(config, latest.current.sources, mulberry32(seed));
     engine.current = blood;
-    const paint = (frame: BloodFrame) => drawFrame(pen as Pen, frame, colours, config);
-
-    if (motion === "reduced") {
-      paint(settle(blood));
-      latest.current.onSettled?.();
-      return () => {
-        engine.current = null;
-      };
-    }
+    applied.current = latest.current.sources;
+    // The last frame drawn: resizing the bitmap clears it, and a settled canvas has no next frame to draw it again.
+    let shown: BloodFrame | null = null;
+    const paint = (frame: BloodFrame) => {
+      shown = frame;
+      drawFrame(pen as Pen, frame, colours, config);
+    };
 
     let handle: number | null = null;
     let last: number | null = null;
@@ -135,19 +164,49 @@ export function useBlood(canvasRef: RefObject<HTMLCanvasElement | null>, options
         if (!done) start();
       } else stop();
     };
-    wake.current = () => {
-      if (done) start();
+
+    // At reduced motion the engine is run to its dry state at once and that one frame is drawn. A source that never
+    // gives all it has cannot settle: the decoration is left out then, never drawn wet and never reported settled.
+    const paintStill = () => {
+      const frame = settle(blood);
+      if (frame.settled) {
+        paint(frame);
+        latest.current.onSettled?.();
+        return;
+      }
+      shown = null;
+      pen.clearRect(0, 0, config.width, config.height);
     };
-    host.doc.addEventListener("visibilitychange", onVisibility);
-    start();
+
+    if (reduced) {
+      paintStill();
+      update.current = (next) => {
+        blood = createBlood(config, next, mulberry32(seed));
+        engine.current = blood;
+        paintStill();
+      };
+    } else {
+      update.current = (next) => {
+        blood.setSources(next);
+        // Pending again before the visibility-gated start, so a hidden tab restarts when it shows.
+        if (!done) return;
+        done = false;
+        start();
+      };
+      host.doc.addEventListener("visibilitychange", onVisibility);
+      start();
+    }
 
     const watch =
       typeof ResizeObserver === "undefined"
         ? null
         : new ResizeObserver(() => {
-            const next = fit(canvas, pen, ratio);
-            config.width = next.width;
-            config.height = next.height;
+            const next = fit(canvas, pen, ratio, box);
+            if (next === null) return;
+            box = next.box;
+            config.width = box.width;
+            config.height = box.height;
+            if (next.resized && shown !== null) drawFrame(pen as Pen, shown, colours, config);
           });
     watch?.observe(canvas);
 
@@ -155,14 +214,15 @@ export function useBlood(canvasRef: RefObject<HTMLCanvasElement | null>, options
       stop();
       watch?.disconnect();
       host.doc.removeEventListener("visibilitychange", onVisibility);
-      wake.current = null;
+      update.current = null;
       engine.current = null;
     };
     // The canvas, the level of motion, the seed and the config start a fresh engine; sources change in place below.
   }, [canvasRef, presentation, motion, seed, configKey, env, maxDpr]);
 
   useEffect(() => {
-    engine.current?.setSources(sources);
-    wake.current?.();
+    if (applied.current === sources) return;
+    applied.current = sources;
+    update.current?.(sources);
   }, [sources]);
 }

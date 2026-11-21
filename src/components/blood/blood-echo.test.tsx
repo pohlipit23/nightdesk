@@ -87,6 +87,32 @@ describe("dripSources (R07.8.2)", () => {
     for (const s of a) expect(s.key).not.toMatch(/^\d+: $/);
   });
 
+  it("drips from a short name that no letter of falls on the spacing", () => {
+    // "Bob" has no letter on the default spacing of five; the letter nearest to it drips so the line is never dry.
+    const out = dripSources(letters("Bob"));
+    expect(out).toHaveLength(1);
+    expect(out[0]?.key).toMatch(/^\d+:[Bob]$/);
+    expect(dripSources(letters("Bob"))).toEqual(out);
+  });
+
+  it("drips from nothing only when there is no letter to drip from", () => {
+    expect(dripSources([])).toEqual([]);
+    expect(dripSources(letters("   "))).toEqual([]);
+  });
+
+  // Feature: ui-redesign, Property: a written line always drips from at least one letter
+  it("drips from at least one letter, and at most MAX_DRIPS, whenever the text has a letter in it", () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 60 }), fc.integer({ min: 1, max: 6 }), (text, every) => {
+        const out = dripSources(letters(text), every);
+        expect(out.length).toBeLessThanOrEqual(MAX_DRIPS);
+        if ([...text].some((ch) => ch.trim() !== "")) expect(out.length).toBeGreaterThanOrEqual(1);
+        else expect(out).toEqual([]);
+      }),
+      { numRuns: 100 },
+    );
+  });
+
   // Feature: ui-redesign, Property: a line drips from some letters and from at most a handful
   it("never drips from more than MAX_DRIPS letters, each once, with a stable key", () => {
     fc.assert(

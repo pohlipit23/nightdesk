@@ -51,7 +51,8 @@ export function drawFrame(pen: Pen, frame: BloodFrame, colours: BloodColours, su
     // A bead that is slipping is drawn long; a held one is round.
     const tall = bead.stuck ? bead.r : bead.r * 1.45;
     pen.globalAlpha = 1;
-    pen.fillStyle = colours.blood;
+    // A bead dries to --nd-blood-dry: that is the fill that remains when its wetness reaches zero.
+    pen.fillStyle = colours.dry;
     pen.beginPath();
     pen.ellipse(bead.x, bead.y, bead.r, tall, 0, 0, Math.PI * 2);
     pen.fill();

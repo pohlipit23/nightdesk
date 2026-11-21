@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FrightView } from "../../theme/fright";
@@ -153,5 +153,127 @@ describe("useBlood (R07.6.4, R07.6.5)", () => {
     render(<Probe sources={SOURCES} seed={1} env={f.env} />);
     expect(HTMLCanvasElement.prototype.getContext).not.toHaveBeenCalled();
     expect(f.env.raf).not.toHaveBeenCalled();
+  });
+});
+
+describe("useBlood resizing and sources (R07.6.4, R07.6.5)", () => {
+  let resized: (() => void) | null = null;
+  beforeEach(() => {
+    resized = null;
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const sizeOf = (canvas: HTMLCanvasElement, width: number, height: number) => {
+    Object.defineProperty(canvas, "clientWidth", { configurable: true, value: width });
+    Object.defineProperty(canvas, "clientHeight", { configurable: true, value: height });
+  };
+  const resize = () => act(() => resized?.());
+  const settleAll = (f: ReturnType<typeof fakeEnv>) => {
+    for (let i = 0; i < 3000 && f.pending() > 0; i++) f.flush(50);
+    expect(f.pending()).toBe(0);
+  };
+
+  it("draws a settled canvas again after a real resize, without restarting the simulation", () => {
+    const f = fakeEnv();
+    const { container } = render(<Probe sources={SOURCES} seed={1} env={f.env} config={{ drain: 100, stick: 60 }} />);
+    const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+    settleAll(f);
+    const frames = vi.mocked(f.env.raf).mock.calls.length;
+    const drawn = pen.clearRect.mock.calls.length;
+    sizeOf(canvas, 200, 80);
+    resize();
+    expect(canvas.width).toBe(400);
+    expect(canvas.height).toBe(160);
+    expect(pen.clearRect.mock.calls.length).toBe(drawn + 1);
+    expect(vi.mocked(f.env.raf).mock.calls.length).toBe(frames);
+    expect(f.pending()).toBe(0);
+  });
+
+  it("leaves the canvas alone when the observer reports the size it already has", () => {
+    const f = fakeEnv();
+    const { container } = render(<Probe sources={SOURCES} seed={1} env={f.env} config={{ drain: 100, stick: 60 }} />);
+    const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+    sizeOf(canvas, 200, 80);
+    resize();
+    settleAll(f);
+    const drawn = pen.clearRect.mock.calls.length;
+    resize();
+    expect(pen.clearRect.mock.calls.length).toBe(drawn);
+    expect(canvas.width).toBe(400);
+  });
+
+  it("never reads its own scaled bitmap back as CSS pixels while it has no box", () => {
+    const f = fakeEnv();
+    const { container } = render(<Probe sources={SOURCES} seed={1} env={f.env} />);
+    const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+    sizeOf(canvas, 300, 150);
+    resize();
+    expect(canvas.width).toBe(600);
+    sizeOf(canvas, 0, 0);
+    resize();
+    resize();
+    expect(canvas.width).toBe(600);
+    expect(canvas.height).toBe(300);
+    sizeOf(canvas, 100, 50);
+    resize();
+    expect(canvas.width).toBe(200);
+  });
+
+  it("at reduced motion draws the still frame again when the sources change, and runs no loop", () => {
+    state.view = REDUCED;
+    const f = fakeEnv();
+    const onSettled = vi.fn();
+    const { rerender } = render(<Probe sources={SOURCES} seed={1} env={f.env} onSettled={onSettled} />);
+    expect(pen.clearRect).toHaveBeenCalledTimes(1);
+    rerender(<Probe sources={[{ x: 60, y: 4, rate: 30, drops: 2, key: "later" }]} seed={1} env={f.env} onSettled={onSettled} />);
+    expect(pen.clearRect).toHaveBeenCalledTimes(2);
+    expect(onSettled).toHaveBeenCalledTimes(2);
+    expect(f.env.raf).not.toHaveBeenCalled();
+  });
+
+  it("at reduced motion keeps its still frame through a resize", () => {
+    state.view = REDUCED;
+    const f = fakeEnv();
+    const { container } = render(<Probe sources={SOURCES} seed={1} env={f.env} />);
+    const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+    expect(resized).not.toBeNull();
+    sizeOf(canvas, 120, 60);
+    resize();
+    expect(canvas.width).toBe(240);
+    expect(pen.clearRect).toHaveBeenCalledTimes(2);
+    expect(f.env.raf).not.toHaveBeenCalled();
+  });
+
+  it("at reduced motion leaves out a source that never gives all it has: nothing wet is drawn and nothing is reported settled", () => {
+    state.view = REDUCED;
+    const f = fakeEnv();
+    const onSettled = vi.fn();
+    render(<Probe sources={[{ x: 20, y: 4, rate: 20 }]} seed={1} env={f.env} onSettled={onSettled} />);
+    expect(onSettled).not.toHaveBeenCalled();
+    expect(pen.ellipse).not.toHaveBeenCalled();
+    expect(pen.fillRect).not.toHaveBeenCalled();
+    expect(f.env.raf).not.toHaveBeenCalled();
+  });
+
+  it("restarts when sources change after it settled while the tab was hidden, once the tab shows", () => {
+    const f = fakeEnv();
+    const { rerender } = render(<Probe sources={[]} seed={1} env={f.env} config={{ drain: 100 }} />);
+    settleAll(f);
+    f.setVisible(false);
+    rerender(<Probe sources={[{ x: 10, y: 4, rate: 50, drops: 1, key: "late" }]} seed={1} env={f.env} config={{ drain: 100 }} />);
+    expect(f.pending()).toBe(0);
+    f.setVisible(true);
+    expect(f.pending()).toBe(1);
   });
 });
