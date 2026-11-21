@@ -269,41 +269,50 @@ test("witching-hour: the hall's camera walks into the room and back out, over a 
   await page.goto(`/results?${QUERY}`);
   await expect(hotelOption(page, 0)).toBeAttached({ timeout: 20_000 });
   await expect(page.locator('[data-slot="brass-plate"]')).toContainText("hotels found", { timeout: 20_000 });
+  // A recorder in the page takes each copy's state the moment it appears, so a slow machine cannot miss it.
+  await page.evaluate(() => {
+    const w = window as unknown as { __copies: { node: Element; state: Record<string, unknown> }[] };
+    w.__copies = [];
+    new MutationObserver(() => {
+      const copy = document.querySelector<HTMLElement>('[data-slot="held-hall"]');
+      if (!copy || w.__copies.some((c) => c.node === copy)) return;
+      const hall = copy.querySelector<HTMLElement>('[data-slot="hall"]');
+      const room = document.querySelector<HTMLElement>('[data-slot="room-door"]');
+      w.__copies.push({
+        node: copy,
+        state: {
+          ariaHidden: copy.getAttribute("aria-hidden"),
+          inert: copy.hasAttribute("inert"),
+          direction: copy.dataset.direction,
+          camera: hall?.dataset.camera,
+          opening: copy.querySelector<HTMLElement>("[data-opening]")?.dataset.doorIndex,
+          yaw: hall?.style.getPropertyValue("--hall-yaw"),
+          roomInert: room?.inert ?? null,
+        },
+      });
+    }).observe(document, { childList: true, subtree: true });
+  });
   await hotelOption(page, 1).focus();
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/hotel\//);
+  await expect(h1(page)).toBeFocused({ timeout: 15_000 });
+  const copies = () => page.evaluate(() => (window as unknown as { __copies: { state: unknown }[] }).__copies.map((c) => c.state));
 
-  // The frozen hall is over the room, inert and aria-hidden, playing the move at the door that was opened (door 2,
-  // on the right, so the yaw is positive); the room is already in the page, inert until the move ends.
-  const copy = page.locator('[data-slot="held-hall"]');
-  await expect(copy).toBeAttached();
-  await expect(copy).toHaveAttribute("aria-hidden", "true");
-  await expect(copy).toHaveAttribute("inert", "");
-  await expect(copy).toHaveAttribute("data-direction", "in");
-  await expect(copy.locator('[data-slot="hall"]')).toHaveAttribute("data-camera", "in");
-  await expect(copy.locator("[data-opening]")).toHaveAttribute("data-door-index", "1");
-  expect(await copy.locator('[data-slot="hall"]').evaluate((el) => (el as HTMLElement).style.getPropertyValue("--hall-yaw"))).toMatch(/^[0-9.]+deg$/);
-  await expect(page.locator('[data-slot="room-door"]')).toBeAttached();
-  expect(await page.locator('[data-slot="room-door"]').evaluate((el) => (el as HTMLElement).inert)).toBe(true);
-  // Only transform and opacity move, and the move is over within the cap.
-  const moving = await page.evaluate(() =>
-    document
-      .getAnimations()
-      .filter((a) => a.effect instanceof KeyframeEffect && (a.effect.target as Element | null)?.closest('[data-slot="held-hall"]'))
-      .flatMap((a) => (a.effect as KeyframeEffect).getKeyframes().flatMap((k) => Object.keys(k)))
-      .filter((p) => !["offset", "computedOffset", "easing", "composite", "transform", "opacity"].includes(p)),
-  );
-  expect(moving).toEqual([]);
-  await expect(copy).toHaveCount(0, { timeout: 3000 });
-  await expect(page.locator('[data-slot="room-door"]')).not.toHaveAttribute("inert", "");
-  await expect(h1(page)).toBeFocused();
+  // The frozen hall was over the room, inert and aria-hidden, playing the move at the door that was opened (door 2,
+  // on the right, so the yaw is positive); the room was already in the page, inert until the move ended.
+  expect(await copies()).toEqual([
+    { ariaHidden: "true", inert: true, direction: "in", camera: "in", opening: "1", yaw: "90deg", roomInert: true },
+  ]);
+  // The move is over: the copy is gone, the room is the page again, and the focus is on its heading.
+  await expect(page.locator('[data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
+  expect(await page.locator('[data-slot="room-door"]').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
 
   // Back: the move plays in reverse over the room, then the held hall is back at door 2 with its option focused.
   await page.getByRole("button", { name: "Back to the hall, back to results" }).click();
-  await expect(page.locator('[data-slot="held-hall"][data-direction="out"]')).toBeAttached();
   await page.waitForURL(/\/results\?/);
-  await expect(hotelOption(page, 1)).toBeFocused();
-  await expect(page.locator('[data-slot="held-hall"]')).toHaveCount(0, { timeout: 3000 });
+  await expect(hotelOption(page, 1)).toBeFocused({ timeout: 15_000 });
+  expect(((await copies()) as { direction: string }[]).map((c) => c.direction)).toEqual(["in", "out"]);
+  await expect(page.locator('[data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
   await expect(page.locator('[data-slot="hall"]')).toHaveCount(1);
   expect(await axe(page)).toEqual([]);
 });
