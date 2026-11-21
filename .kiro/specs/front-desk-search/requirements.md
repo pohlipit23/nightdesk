@@ -265,7 +265,7 @@ Constraints from workspace steering that apply to every requirement below:
 14. WHEN the search restarts, THE Hall SHALL remove all Doors and make the first Door of the new results the Current_Door once it arrives, with the view at the mouth of the Hall in the meantime. [R04.11.13]
 15. THE Hall SHALL NOT draw a Door, a Blade_Sign or a Lamp for a hotel that has not arrived, and all other pictures that carry no data SHALL be Scenery. [R04.11.14]
 16. THE Hall SHALL keep the 3D geometry numbers (segment depth, wall height, perspective, doors drawn ahead and behind) as named constants in `hallGeometry.ts` and nowhere else, with colours, spacing, radii, fonts and durations from tokens. [R04.11.15]
-17. THE Hall SHALL draw only the Doors from `DOORS_BEHIND` (1) behind the Current_Door to `DOORS_AHEAD` (8) ahead of the Current_Door, and the Hotel_List SHALL NOT be limited this way. [R04.11.16]
+17. THE Hall SHALL draw only the Doors from `DOORS_BEHIND` (1) behind the Current_Door to `DOORS_AHEAD` (8) ahead of the Current_Door, and the Hotel_List SHALL NOT be limited this way. (amended 2026-11-21, owner UAT) At Witching Hour, once the figure has come nearer, the Hall SHALL draw no Door beyond it, so fewer than `DOORS_AHEAD` may be drawn. [R04.11.16]
 18. WHEN the Hall is first shown for a search, THE Hall SHALL move focus to the `h1` of `/results` once, and SHALL NOT move focus again when further results arrive. [R04.11.17]
 19. WHEN the guest presses a Button, clicks or taps the scene, or presses Arrow Up or Arrow Down, and the Current_Door is to change, THE Hall SHALL start the step down the hall, or apply the new Current_Door at once under reduced motion, within 100 ms of the input. [R04.11.4]
 20. WHEN the first results of a search arrive, THE Hall SHALL make the first Door the Current_Door. [R04.11.3]
@@ -350,7 +350,7 @@ The properties are verified with fast-check in `describe("properties")` blocks c
 - P04.15 (testing rule on raked marks; R04.1.7, R04.2.6, R04.3.5, R04.8.9) FOR ALL values drawn by `RakedText` or `Tally` on the Search_Door, the plain text of the matching control in the DOM equals the value drawn, and the drawing is `aria-hidden`.
 - P04.16 (testing rule on dates; R04.2.4) FOR ALL pairs of dates and every time zone of the injected clock, the night count equals the calendar-day difference between check-out and check-in, with "night" for 1 and "nights" otherwise.
 - P04.17 (testing rule on dates and occupancy; R04.4.1, R04.2.5, R04.3.2) FOR ALL form states, the search Button is enabled if and only if the destination is chosen, the dates pass `validateSearchRequest` for the guest's local today and every child age is a whole number from 0 to 17, and every search request the client builds has check-out after check-in.
-- P04.18 (scenery rule; R04.11.14) FOR ALL door counts, current Doors and Witching Hour creep steps, the figure at the end of the Hall stands beyond the last drawn Door, so that Scenery never covers a Door, a Blade_Sign or a Lamp.
+- P04.18 (scenery rule; R04.11.14) FOR ALL door counts, current Doors and Witching Hour creep steps, the figure at the end of the Hall stands beyond the last drawn Door, so that Scenery never covers a Door, a Blade_Sign or a Lamp. (amended 2026-11-21, owner UAT) The drawn Doors stop short of the figure, so the figure may come nearer than the eighth Door ahead, also at the first Door.
 
 ## Dependencies
 

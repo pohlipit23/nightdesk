@@ -16,6 +16,8 @@ Out of scope:
 
 Owner decisions D1 to D10 of 2026-11-19 (listed in `design.md`) are built into the requirements marked (changed). D6 to D10 changed R02.2.1, R02.3.7, R02.3.8, R02.4.3, R02.4.4, R02.5.5, R02.5.6, R02.7.4, R02.8.6 and properties P02.8 and P02.13.
 
+(Amended 2026-11-21, owner UAT.) Owner decision D11 ("Witching Hour: hall plus every page", listed in `design.md`) adds R02.3.11 and R02.3.12 and changes the Witching Hour column of the Design table. The search door at `/` is left for a follow-up (its files were being reworked in parallel); it keeps its raked "COME IN" and door scenery at both levels.
+
 Constraint on every requirement: no task creates, edits, reformats or regenerates the four supplied token paths, and no implementation task starts until all four exist.
 
 ## Glossary
@@ -63,6 +65,8 @@ As a guest, I want to choose how much atmosphere I get, and to be safe by defaul
 - R02.3.8 (changed) THE SYSTEM SHALL NOT read `data-fright`, `data-motion`, the stored level or the reduced-motion media query in any file outside `src/theme/`, in TypeScript or in CSS. Components and features SHALL branch only on the flags of R02.3.7. No file other than `src/components/fright-dial.tsx` and the sound engine's store bridge `src/sound/use-sound.ts` SHALL import or name `useFrightLevel`, `setFrightLevel`, `getFrightLevel` or `subscribeFright`.
 - R02.3.9 (new) THE SYSTEM SHALL derive the presentation and scenery flags from the dial level alone. Reduced motion SHALL change the motion flag only, so a guest at Dusk with reduced motion still gets the full presentation, with every mark simply present and every walk a cut.
 - R02.3.10 (new) WHEN the dial level changes THE SYSTEM SHALL update the flags of R02.3.7 before the next paint, together with `data-fright` (R02.3.3).
+- R02.3.11 (new; amended 2026-11-21, owner UAT) WHILE the scenery flag is `changing` (Witching Hour) THE SYSTEM SHALL make the level visibly different from Dusk on the hall and on every page: in the hall the figure stands nearer from the first door with its eyes clearly lit, steps nearer while the guest is idle (also at the first door), the fog closes in behind it, and one bare lamp near the figure, which is not a door's Lamp, fades out once; on the room door, the ledger and the payment page a guttering lamp glow and a darker edge lie on the scene; the room door's photographs take a deeper grade; the ledger and payment paper is aged at its edge and scratched in its margin; and the parchment notices are scorched at the edge. WHEN the guest moves the dial between Dusk and Witching Hour THE SYSTEM SHALL show the difference within two seconds, without a reload. The Shell SHALL mirror the scenery flag as `data-scenery` on `<main data-shell="main">`, read from `useFrightView`, so page stylesheets branch on the flag and never on the level (R02.3.8).
+- R02.3.12 (new; amended 2026-11-21, owner UAT) Every Witching Hour difference of R02.3.11 SHALL obey R02.3.6 (every fade and every glow cycle takes at least one second and is regional; nothing full-screen changes suddenly), SHALL take its timing and movement from the motion tokens so that it is still while reduced motion is set, SHALL be scenery (decoration only, `aria-hidden` where it is an element, never over content or a control, nothing drawn on or over a hotel's photograph beyond its grade, the whole photograph still ungraded in the full-size dialog), and SHALL be absent at Dusk and at Lights On. The ledger and the payment page stay typeset: no raked mark is added to them.
 
 ### Story 4 - Sound engine
 
