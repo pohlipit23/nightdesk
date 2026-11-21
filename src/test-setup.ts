@@ -17,8 +17,6 @@ Element.prototype.getAnimations = () => [];
 Element.prototype.scrollIntoView = function () {};
 Element.prototype.checkVisibility = () => true;
 Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
-// jsdom has no canvas: the blood canvas draws nothing here, and its tests give it a recording context of their own.
-HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
 document.elementFromPoint = () => null;
 document.elementsFromPoint = () => [];
 globalThis.ResizeObserver ??= class {

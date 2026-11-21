@@ -103,6 +103,56 @@ describe("bounds and sources", () => {
     expect(blood.volume().emitted - before).toBeLessThanOrEqual(6 * 3.8 ** 2);
   });
 
+  it("lets a fast early source share the budget: a later finite source still gives, whatever the cap", () => {
+    const fast: Source = { x: 30, y: 4, rate: 1_000_000, key: "fast" };
+    const late: Source = { x: 150, y: 4, rate: 1_000_000, drops: 1, key: "late" };
+    const blood = createBlood({ ...CONFIG, maxBeads: 1 }, [fast, late], mulberry32(5));
+    const xs: number[] = [];
+    for (let i = 0; i < 6; i++) xs.push(...blood.step(2).beads.map((b) => b.x));
+    // One bead a step is all the cap allows; the late source gets its turn, so a bead stands near its x.
+    expect(xs.some((x) => Math.abs(x - 150) < 2)).toBe(true);
+    expect(xs.some((x) => Math.abs(x - 30) < 2)).toBe(true);
+  });
+
+  it("keeps a source's drops by its key whatever its place in the turn", () => {
+    const a: Source = { x: 20, y: 4, rate: 1_000_000, drops: 2, key: "a" };
+    const b: Source = { x: 120, y: 4, rate: 1_000_000, drops: 2, key: "b" };
+    const blood = createBlood({ ...CONFIG, maxBeads: 1 }, [a, b], mulberry32(6));
+    const seen = new Set<string>();
+    for (let i = 0; i < 12; i++) for (const bead of blood.step(2).beads) seen.add(bead.x < 70 ? "a" : "b");
+    expect([...seen].sort()).toEqual(["a", "b"]);
+    // Both sources are spent after their two drops each: nothing more is given.
+    const spent = blood.volume().emitted;
+    for (let i = 0; i < 12; i++) blood.step(2);
+    expect(blood.volume().emitted).toBe(spent);
+  });
+
+  it("merges a bead that lands on a live one at the cap, rather than pushing the live one out", () => {
+    const a: Source = { x: 50, y: 4, rate: 1_000_000, drops: 1, key: "a" };
+    const b: Source = { x: 50, y: 4, rate: 1_000_000, drops: 1, key: "b" };
+    const blood = createBlood({ ...CONFIG, maxBeads: 1 }, [a, b], mulberry32(7));
+    blood.step(1);
+    const frame = blood.step(1);
+    const { emitted, exited, live } = blood.volume();
+    expect(frame.beads).toHaveLength(1);
+    expect(exited).toBe(0);
+    expect(live).toBeCloseTo(emitted, 9);
+    expect(frame.beads[0]?.r ?? 0).toBeGreaterThan(3.8);
+  });
+
+  it("drops a bead that is already below the box before the cap is kept, so it pushes no visible bead out", () => {
+    const visible: Source = { x: 50, y: 4, rate: 1_000_000, drops: 1, key: "v" };
+    const below: Source = { x: 150, y: 500, rate: 1_000_000, drops: 1, key: "w" };
+    const blood = createBlood({ ...CONFIG, maxBeads: 1 }, [visible, below], mulberry32(8));
+    blood.step(1);
+    const frame = blood.step(1);
+    expect(frame.beads).toHaveLength(1);
+    expect(frame.beads[0]?.x ?? 0).toBeLessThan(100);
+    // Only the bead below the box has left.
+    expect(blood.volume().exited).toBeGreaterThan(0);
+    expect(blood.volume().exited).toBeLessThanOrEqual(3.8 ** 2);
+  });
+
   it("lets a letter that left and came back drip again, and keeps the one that stayed", () => {
     const a: Source = { x: 20, y: 4, rate: 200, drops: 1, key: "0:a" };
     const b: Source = { x: 60, y: 4, rate: 200, drops: 1, key: "1:b" };

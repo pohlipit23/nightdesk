@@ -25,6 +25,7 @@ import type { SoundCue } from "../../sound/sound-state";
 import { useFrightView } from "../../theme/fright";
 import { BOOKED_DEMO, BOOKED_DEMO_URL } from "./booked-demo";
 import EmailPreview from "./email-preview";
+import { inertLinks } from "./preview-html";
 import SessionStates from "./session-states";
 import "./gallery.css";
 
@@ -519,6 +520,8 @@ function RakedSection() {
 /** The Deed of stay and its email from the booked demo's invented data: no request, no stay (R07.10.7, R07.10.8). */
 function DeedSection() {
   const email = useMemo(() => deedEmail({ ...BOOKED_DEMO, bookingUrl: BOOKED_DEMO_URL }), []);
+  // The preview frame is in the Tab order: its booking link points nowhere real, so it is shown as text here only.
+  const previewHtml = useMemo(() => inertLinks(email.html), [email]);
   return (
     <Section title="Deed of stay and email">
       <p data-slot="gallery-note">Invented data, no request. The page and the email say the same things.</p>
@@ -527,7 +530,7 @@ function DeedSection() {
       </div>
       <div data-slot="gallery-email">
         <p data-slot="gallery-caption">The confirmation email: {email.subject}</p>
-        <EmailPreview html={email.html} />
+        <EmailPreview html={previewHtml} />
       </div>
     </Section>
   );

@@ -4,8 +4,6 @@
 import type { BloodFrame } from "./blood-engine";
 
 export interface BloodColours {
-  /** `--nd-blood`. */
-  blood: string;
   /** `--nd-blood-wet`. */
   wet: string;
   /** `--nd-blood-dry`. */
@@ -23,14 +21,14 @@ export type Pen = Pick<
   "clearRect" | "fillRect" | "beginPath" | "ellipse" | "fill" | "fillStyle" | "globalAlpha"
 >;
 
-/** The three blood tokens, read from the element's computed style. An unset token falls back to the element's own colour. */
+/** The two blood tokens the canvas paints with, read from the element's computed style. An unset token falls back to the element's own colour. */
 export function readColours(
   el: Element,
   read: (el: Element) => Pick<CSSStyleDeclaration, "getPropertyValue"> = (e) => getComputedStyle(e),
 ): BloodColours {
   const style = read(el);
   const take = (name: string): string => style.getPropertyValue(name).trim() || "currentColor";
-  return { blood: take("--nd-blood"), wet: take("--nd-blood-wet"), dry: take("--nd-blood-dry") };
+  return { wet: take("--nd-blood-wet"), dry: take("--nd-blood-dry") };
 }
 
 const SHEET_ALPHA = 0.88;

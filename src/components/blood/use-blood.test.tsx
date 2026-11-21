@@ -179,6 +179,8 @@ describe("useBlood resizing and sources (R07.6.4, R07.6.5)", () => {
     Object.defineProperty(canvas, "clientHeight", { configurable: true, value: height });
   };
   const resize = () => act(() => resized?.());
+  /** What has been drawn: beads and the sheet behind them. */
+  const ink = () => pen.ellipse.mock.calls.length + pen.fillRect.mock.calls.length;
   const settleAll = (f: ReturnType<typeof fakeEnv>) => {
     for (let i = 0; i < 3000 && f.pending() > 0; i++) f.flush(50);
     expect(f.pending()).toBe(0);
@@ -255,6 +257,18 @@ describe("useBlood resizing and sources (R07.6.4, R07.6.5)", () => {
     expect(f.env.raf).not.toHaveBeenCalled();
   });
 
+  it("at reduced motion measures the box before settling new sources, so a source in the grown box keeps its beads", () => {
+    state.view = REDUCED;
+    const f = fakeEnv();
+    const { container, rerender } = render(<Probe sources={[]} seed={1} env={f.env} />);
+    const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+    // The box grew and the sources moved into the new part before the observer said so: no resize call here.
+    sizeOf(canvas, 300, 400);
+    rerender(<Probe sources={[{ x: 20, y: 180, rate: 30, drops: 1, key: "low" }]} seed={1} env={f.env} />);
+    expect(canvas.height).toBe(800);
+    expect(ink()).toBeGreaterThan(0);
+  });
+
   it("at reduced motion leaves out a source that never gives all it has: nothing wet is drawn and nothing is reported settled", () => {
     state.view = REDUCED;
     const f = fakeEnv();
@@ -264,6 +278,72 @@ describe("useBlood resizing and sources (R07.6.4, R07.6.5)", () => {
     expect(pen.ellipse).not.toHaveBeenCalled();
     expect(pen.fillRect).not.toHaveBeenCalled();
     expect(f.env.raf).not.toHaveBeenCalled();
+  });
+
+  describe("followLayout, for sources that move with the layout", () => {
+    const at = (x: number, y = 4): Source[] => [{ x, y, rate: 30, drops: 3, key: "k" }];
+    const config = { drain: 100, stick: 60 };
+    const xs = () => [...pen.ellipse.mock.calls, ...pen.fillRect.mock.calls].map((call) => call[0] as number);
+
+    it("at reduced motion draws the still frame again from the sources when the box changes size", () => {
+      state.view = REDUCED;
+      const f = fakeEnv();
+      const { container } = render(<Probe sources={at(20, 180)} seed={1} env={f.env} followLayout />);
+      const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+      // In the first box the source is below the bottom, so its bead has left and nothing was drawn.
+      expect(ink()).toBe(0);
+      sizeOf(canvas, 300, 400);
+      resize();
+      expect(ink()).toBeGreaterThan(0);
+      expect(f.env.raf).not.toHaveBeenCalled();
+    });
+
+    it("at reduced motion only repaints the same frame on a resize without it", () => {
+      state.view = REDUCED;
+      const f = fakeEnv();
+      const { container } = render(<Probe sources={at(20, 180)} seed={1} env={f.env} />);
+      const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+      sizeOf(canvas, 300, 400);
+      resize();
+      expect(ink()).toBe(0);
+    });
+
+    it("at full motion draws a settled frame again, dry and without a loop, when a source moves under its key", () => {
+      const f = fakeEnv();
+      const { rerender } = render(<Probe sources={at(20)} seed={1} env={f.env} config={config} followLayout />);
+      settleAll(f);
+      const frames = vi.mocked(f.env.raf).mock.calls.length;
+      pen.ellipse.mockClear();
+      pen.fillRect.mockClear();
+      rerender(<Probe sources={at(150)} seed={1} env={f.env} config={config} followLayout />);
+      expect(f.pending()).toBe(0);
+      expect(vi.mocked(f.env.raf).mock.calls.length).toBe(frames);
+      expect(xs().length).toBeGreaterThan(0);
+      for (const x of xs()) expect(x).toBeGreaterThan(100);
+    });
+
+    it("at full motion draws a settled frame again when the box changes size", () => {
+      const f = fakeEnv();
+      const { container } = render(<Probe sources={at(20, 180)} seed={1} env={f.env} config={config} followLayout />);
+      const canvas = container.querySelector("canvas") as HTMLCanvasElement;
+      settleAll(f);
+      expect(ink()).toBe(0);
+      sizeOf(canvas, 300, 400);
+      resize();
+      expect(ink()).toBeGreaterThan(0);
+      expect(f.pending()).toBe(0);
+    });
+
+    it("keeps the old behaviour without it: a moved source only restarts the loop for future drops", () => {
+      const f = fakeEnv();
+      const { rerender } = render(<Probe sources={at(20)} seed={1} env={f.env} config={config} />);
+      settleAll(f);
+      pen.ellipse.mockClear();
+      pen.fillRect.mockClear();
+      rerender(<Probe sources={at(150)} seed={1} env={f.env} config={config} />);
+      expect(ink()).toBe(0);
+      expect(f.pending()).toBe(1);
+    });
   });
 
   it("restarts when sources change after it settled while the tab was hidden, once the tab shows", () => {

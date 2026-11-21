@@ -60,6 +60,16 @@ export default function BloodEcho({ value, variant = "line", casing = "upper", s
     if (motion === "full") measure();
   }, [measure, motion, casing]);
 
+  // The box can change width with no change of value (a window resize, a wider column) and wrap a long signature onto
+  // new lines: every letter moves, so measure again, keeping the keys. Only while the drips can run.
+  useEffect(() => {
+    const root = box.current;
+    if (motion !== "full" || root === null || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => measure());
+    watch.observe(root);
+    return () => watch.disconnect();
+  }, [measure, motion]);
+
   // The display face loads late (font-display: swap) and moves every letter: measure again, keeping the keys.
   useEffect(() => {
     const fonts = typeof document === "undefined" ? undefined : (document.fonts as FontFaceSet | undefined);

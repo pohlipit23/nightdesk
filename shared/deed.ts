@@ -4,7 +4,6 @@
 // plain, never themed; a count the data lacks is never shown.
 import { formatMoney } from "./money";
 import type { Money } from "./money";
-import { parseIsoDate } from "./search-request-rules";
 
 export interface DeedProps {
   hotelName: string;
@@ -44,9 +43,25 @@ const plural = (n: number, one: string, many: string): string => `${n} ${n === 1
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/**
+ * The calendar day an ISO date names, as a Date at UTC midnight, or undefined for a day that does not exist. The year
+ * is set with setUTCFullYear because Date.UTC reads the years 0 to 99 as 1900 to 1999. Year 0000 is not a year here.
+ */
+function calendarDay(iso: string): Date | undefined {
+  const m = ISO_DAY.exec(iso);
+  if (m === null) return undefined;
+  const [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (year < 1) return undefined;
+  const at = new Date(0);
+  at.setUTCFullYear(year, month - 1, day);
+  return at.getUTCFullYear() === year && at.getUTCMonth() === month - 1 && at.getUTCDate() === day ? at : undefined;
+}
+
 /** "10 Dec 2026" for "2026-12-10"; a calendar date, read in UTC so no time zone moves it a day. A date that does not exist ("2027-02-29") is given back as it came, never moved to another day. */
 export function deedDate(iso: string): string {
-  const at = parseIsoDate(iso);
+  const at = calendarDay(iso);
   return at === undefined ? iso : dateFormat.format(at);
 }
 

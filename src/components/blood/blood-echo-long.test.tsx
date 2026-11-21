@@ -135,6 +135,62 @@ describe("BloodEcho measuring (R07.8.2)", () => {
     expect(lastSources().map((s) => s.x)).not.toEqual(before.map((s) => s.x));
   });
 
+  /** A ResizeObserver the test drives: `fire` is the box changing size. */
+  const observer = () => {
+    const seen = { callbacks: [] as Array<() => void>, observed: [] as Element[], disconnects: 0 };
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback: () => void) {
+          seen.callbacks.push(callback);
+        }
+        observe(el: Element) {
+          seen.observed.push(el);
+        }
+        unobserve() {}
+        disconnect() {
+          seen.disconnects += 1;
+        }
+      },
+    );
+    return { seen, fire: () => seen.callbacks.forEach((cb) => cb()) };
+  };
+
+  it("measures again when its box changes size and wraps, with no change of value", () => {
+    const step = { value: 10 };
+    layout(step);
+    const o = observer();
+    const { container } = render(<BloodEcho value="Anna Karenina" variant="signature" casing="none" />);
+    expect(o.seen.observed).toContain(container.querySelector('[data-slot="blood-echo"]'));
+    const before = lastSources();
+    step.value = 6;
+    act(() => o.fire());
+    const after = lastSources();
+    expect(after.map((s) => s.key)).toEqual(before.map((s) => s.key));
+    expect(after.map((s) => s.x)).not.toEqual(before.map((s) => s.x));
+  });
+
+  it("does not wake the canvas for a resize that moved no letter", () => {
+    layout({ value: 10 });
+    const o = observer();
+    render(<BloodEcho value="Anna Karenina" variant="signature" casing="none" />);
+    const before = lastSources();
+    act(() => o.fire());
+    expect(lastSources()).toBe(before);
+  });
+
+  it("stops observing its box on unmount, and does not observe at reduced motion", () => {
+    const o = observer();
+    const { unmount } = render(<BloodEcho value="Anna" />);
+    expect(o.seen.disconnects).toBe(0);
+    unmount();
+    expect(o.seen.disconnects).toBe(1);
+    state.view = REDUCED;
+    const reduced = observer();
+    render(<BloodEcho value="Anna" />);
+    expect(reduced.seen.observed).toHaveLength(0);
+  });
+
   it("stops listening for fonts on unmount", () => {
     const f = fonts();
     const { unmount } = render(<BloodEcho value="Anna" />);

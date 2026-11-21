@@ -148,6 +148,8 @@ export function createBlood(config: BloodConfig, initialSources: readonly Source
   let nextId = 1;
   let emitted = 0;
   let exited = 0;
+  /** Steps taken, so the source that claims the emission budget first changes from step to step. */
+  let turn = 0;
 
   const volumeOf = (r: number): number => r * r;
   const keyOf = (s: Source, i: number): string => s.key ?? `#${i}`;
@@ -277,12 +279,18 @@ export function createBlood(config: BloodConfig, initialSources: readonly Source
     step(dtMs) {
       const dt = Math.min(Math.max(dtMs, 0), MAX_STEP_MS);
       let room = cap;
-      sources.forEach((s, i) => {
+      // The first source to claim the step's budget rotates, so a fast early source cannot leave a later one nothing
+      // on every step. A source keeps its own index for its key whatever its place in the turn.
+      const first = turn++ % Math.max(1, sources.length);
+      for (let n = 0; n < sources.length; n++) {
+        const i = (first + n) % sources.length;
+        const s = sources[i];
+        if (s === undefined) continue;
         const key = keyOf(s, i);
         const tally = gave.get(key) ?? { gave: 0 };
         gave.set(key, tally);
         const left = (s.drops ?? Number.POSITIVE_INFINITY) - tally.gave;
-        if (s.rate <= 0 || left <= 0) return;
+        if (s.rate <= 0 || left <= 0) continue;
         const owed = (carry.get(key) ?? 0) + s.rate * (dt / 1000) * (0.5 + rng());
         // At most `cap` beads are made in one step, whatever the rate: more would only leave again at once. What a
         // fast source is owed beyond that is let go, not saved up for later steps.
@@ -293,25 +301,26 @@ export function createBlood(config: BloodConfig, initialSources: readonly Source
           tally.gave += 1;
         }
         room -= whole;
-      });
+      }
 
       for (const b of beads) {
         b.age += dt;
         moveBead(b, dt);
       }
       for (const p of sheet) p.age += dt;
-      // The cap is kept before the pairwise merge, so that pass never sees more than `cap` beads.
-      while (beads.length > cap) {
-        const oldest = beads.shift();
-        if (oldest !== undefined) leave(oldest);
-      }
+      // The pairwise merge sees at most twice `cap` beads (the cap held after the last step, and the budget above
+      // adds at most `cap`). The cap is kept after it, once beads that met have merged and beads that left the box
+      // are gone, so a bead that was about to merge or to leave never pushes out a bead that is still there.
       mergeBeads();
-
       beads = beads.filter((b) => {
         if (b.y - b.r <= config.height) return true;
         leave(b);
         return false;
       });
+      while (beads.length > cap) {
+        const oldest = beads.shift();
+        if (oldest !== undefined) leave(oldest);
+      }
       if (sheet.length > sheetCap) sheet = sheet.slice(sheet.length - sheetCap);
       return frame();
     },
@@ -320,6 +329,7 @@ export function createBlood(config: BloodConfig, initialSources: readonly Source
       sheet = [];
       gave = new Map();
       carry = new Map();
+      turn = 0;
       nextId = 1;
       emitted = 0;
       exited = 0;

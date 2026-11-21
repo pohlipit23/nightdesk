@@ -331,7 +331,8 @@ for (const level of FRIGHT_LEVELS) {
       await expect(inside.getByText("Deed of stay", { exact: true })).toBeVisible();
       await expect(inside.getByText("The Hollow Lantern").first()).toBeVisible();
       await expect(inside.getByText("ND-DEMO-0001")).toBeVisible();
-      await expect(inside.getByRole("link", { name: "Open your booking" })).toBeVisible();
+      // The preview shows the booking link as text, so a keyboard press in the frame cannot navigate it away.
+      await expect(inside.getByText("Open your booking")).toBeVisible();
     });
 
     test("draws no blood on the facts, and none at all at Lights On", async ({ page }) => {

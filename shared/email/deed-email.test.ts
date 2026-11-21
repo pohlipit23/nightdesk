@@ -159,6 +159,16 @@ describe("deedDate", () => {
     expect(deedDate("2028-02-29")).toBe("29 Feb 2028");
   });
 
+  it("keeps the year of a date below 0100, which Date.UTC would read as 19xx", () => {
+    expect(deedDate("0099-12-10")).toBe("10 Dec 99");
+    expect(deedDate("0100-01-01")).toBe("1 Jan 100");
+    expect(deedDate("0004-02-29")).toBe("29 Feb 4");
+    expect(deedDate("0001-01-01")).toBe("1 Jan 1");
+    // Year 0 is not a calendar year: given back as it came, and 0100 is not a leap year.
+    expect(deedDate("0000-06-01")).toBe("0000-06-01");
+    expect(deedDate("0100-02-29")).toBe("0100-02-29");
+  });
+
   it("gives back a date that does not exist as it came, never another day", () => {
     for (const impossible of ["2027-02-29", "2026-04-31", "2026-13-01", "2026-00-10", "not a date", "2026-12-10T00:00:00Z"]) {
       expect(deedDate(impossible)).toBe(impossible);

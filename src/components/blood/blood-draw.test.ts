@@ -3,7 +3,7 @@ import { drawFrame } from "./blood-draw";
 import type { BloodColours, Pen } from "./blood-draw";
 import type { Bead, BloodFrame } from "./blood-engine";
 
-const COLOURS: BloodColours = { blood: "token-blood", wet: "token-wet", dry: "token-dry" };
+const COLOURS: BloodColours = { wet: "token-wet", dry: "token-dry" };
 const SURFACE = { width: 100, height: 100 };
 
 /** A pen that remembers the fill colour and alpha at each bead or sheet fill. */

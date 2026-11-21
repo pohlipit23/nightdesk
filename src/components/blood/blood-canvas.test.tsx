@@ -79,8 +79,8 @@ describe("BloodCanvas (R07.6.3, R07.6.6)", () => {
 });
 
 describe("readColours", () => {
-  it("reads the three blood tokens from computed style and falls back to the element's own colour", () => {
-    const style = { getPropertyValue: (name: string) => ({ "--nd-blood": " one ", "--nd-blood-wet": "two", "--nd-blood-dry": "" })[name] ?? "" };
-    expect(readColours(document.body, () => style)).toEqual({ blood: "one", wet: "two", dry: "currentColor" });
+  it("reads the wet and dry blood tokens from computed style (the canvas paints with no other) and falls back to the element's own colour", () => {
+    const style = { getPropertyValue: (name: string) => ({ "--nd-blood": " unread ", "--nd-blood-wet": "two", "--nd-blood-dry": "" })[name] ?? "" };
+    expect(readColours(document.body, () => style)).toEqual({ wet: "two", dry: "currentColor" });
   });
 });
