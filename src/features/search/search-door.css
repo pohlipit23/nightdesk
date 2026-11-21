@@ -395,22 +395,7 @@
   color: var(--nd-bone-dim);
 }
 
-/* ---- Price (mock `.s-st output.on`): the echo is drawn in the filter-on colour by RakedText. ---- */
-[data-slot="search-door"] [data-field="price"] [data-slot="field"] {
-  gap: var(--nd-space-1);
-}
-
-/* The echo wells span their track, so a drawing measures the room it really has. */
-[data-slot="search-door"] [data-part="price-echo"] {
-  display: flex;
-  justify-content: center;
-  justify-self: stretch;
-  min-block-size: 0;
-  min-inline-size: 0;
-}
-
 /* The drawing reaches 15% past the glyph above and below, so the box is the glyph plus that. */
-[data-slot="search-door"][data-presentation="full"] [data-part="price-echo"],
 [data-slot="search-door"][data-presentation="full"] [data-part="date-echo"] {
   min-block-size: calc(var(--nd-mark-1) + var(--nd-space-3));
   align-items: center;

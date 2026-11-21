@@ -111,13 +111,6 @@ describe("properties", () => {
         rooms: fc.array(roomArb, { minLength: 1, maxLength: MAX_ROOMS }),
         sort: fc.option(fc.constantFrom(...SORT_VALUES.filter((s) => s !== "recommended")), { nil: undefined }),
         stars: fc.option(fc.uniqueArray(fc.constantFrom(3, 4, 5), { minLength: 1 }), { nil: undefined }),
-        name: fc.option(
-          fc
-            .string({ minLength: 1, maxLength: 40 })
-            .map((s) => s.trim())
-            .filter((s) => s !== ""),
-          { nil: undefined },
-        ),
         currency: fc.option(fc.constantFrom(...SUPPORTED_CURRENCIES), { nil: undefined }),
       },
       { requiredKeys: ["location", "offset", "nights", "rooms"] },
@@ -126,10 +119,7 @@ describe("properties", () => {
       const checkIn = isoPlus(TODAY, g.offset);
       const state: SearchState = { location: g.location, checkIn, checkOut: isoPlus(checkIn, g.nights), rooms: g.rooms };
       if (g.sort !== undefined) state.sort = g.sort;
-      const filter: NonNullable<SearchState["filter"]> = {};
-      if (g.stars !== undefined) filter.stars = g.stars;
-      if (g.name !== undefined) filter.name = g.name;
-      if (Object.keys(filter).length > 0) state.filter = filter;
+      if (g.stars !== undefined) state.filter = { stars: g.stars };
       if (g.currency !== undefined) state.currency = g.currency;
       return normalizeSearchState(state);
     });

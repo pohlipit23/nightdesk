@@ -4,7 +4,6 @@
 // formatted (see hotel-text.ts); nothing here is raked.
 import type { ApiError } from "../../../shared/errors";
 import { MAX_CHILD_AGE, MAX_NIGHTS } from "../../../shared/search-request-rules";
-import { MAX_HOTEL_NAME_FILTER, MAX_PRICE_FILTER } from "../../lib/handoff/search-url";
 import type { SearchParam, SortValue } from "../../lib/handoff/search-url";
 
 /** "1 night", "3 nights": the singular noun for 1, the plural otherwise. */
@@ -61,9 +60,7 @@ export const doorCopy = {
     rooms: "Rooms",
   },
   filters: { costume: "Only show the doors that", plain: "Filters" } satisfies CostumePair,
-  priceMax: { costume: "Cost under", label: "Maximum total price" },
   stars: { costume: "Have stars", label: "Stars" },
-  name: { costume: "Are called", label: "Hotel name contains" },
   sort: { costume: "In the order", label: "Sort by" },
   clearFilters: "Clear filters",
   // Each name begins with the visible costume words, then the plain meaning (WCAG 2.5.3 label in name).
@@ -125,15 +122,6 @@ export const stayDatesError = (lastCheckIn: string): string => `Stay dates - ${s
 /** Knock reason for a missing child age. */
 export const enterAgeReason = (child: number, room: number): string => `Enter the age of child ${child} in room ${room}.`;
 
-export const priceMaxError = rangeError("Maximum total price", 1, MAX_PRICE_FILTER).replace(
-  String(MAX_PRICE_FILTER),
-  MAX_PRICE_FILTER.toLocaleString("en-GB"),
-);
-export const nameFilterError = `Hotel name contains - use ${MAX_HOTEL_NAME_FILTER} characters or fewer.`;
-
-/** The caption beside the price ceiling: "USD, whole stay". */
-export const priceCaption = (currency: string): string => `${currency}, whole stay`;
-
 /** The accessible name of one Stars checkbox: "3 stars". */
 export const starsOptionLabel = (stars: number): string => counted(stars, "star", "stars");
 
@@ -147,8 +135,6 @@ export const PARAM_NAMES: Readonly<Record<SearchParam, string>> = {
   rooms: "Guests",
   sort: "Sort by",
   stars: "Stars",
-  pmax: "Maximum total price",
-  name: "Hotel name contains",
   cur: "Currency",
 };
 
@@ -272,7 +258,10 @@ export function sessionAnnouncement(error: Pick<ApiError, "code">, doorOpen = fa
   }
 }
 
-/** Plain names of the filters the partner can report as ignored; unknown names are shown as received. */
+/**
+ * Plain names of the filters the partner can report as ignored; unknown names are shown as received. The door
+ * sends only Stars now, but the partner names stay mapped in case the partner reports them.
+ */
 export const FILTER_NAMES: Readonly<Record<string, string>> = {
   priceMax: "Maximum total price",
   stars: "Stars",

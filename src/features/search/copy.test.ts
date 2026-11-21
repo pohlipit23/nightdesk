@@ -77,8 +77,6 @@ describe("copy", () => {
   it("names the field and the fix in every validation message", () => {
     expect(rangeError("Adults in room 2", 1, 6)).toBe("Adults in room 2 - enter a whole number from 1 to 6.");
     expect(ageError(1, 2)).toBe("Age of child 1 in room 2 - enter a whole number from 0 to 17.");
-    expect(copy.priceMaxError).toBe("Maximum total price - enter a whole number from 1 to 999,999.");
-    expect(copy.nameFilterError).toBe("Hotel name contains - use 60 characters or fewer.");
     expect(stayDatesError("20 Nov 2027")).toBe(
       "Stay dates - choose a check-in from today to 20 Nov 2027 and a stay of 1 to 30 nights.",
     );
@@ -88,7 +86,16 @@ describe("copy", () => {
     expect(invalidParamsMessage(["loc", "lt", "ln", "in", "out", "rooms"])).toBe(
       "Some details were missing or not valid: Destination, Stay dates, Guests.",
     );
-    expect(invalidParamsMessage(["pmax"])).toBe("Some details were missing or not valid: Maximum total price.");
+    expect(invalidParamsMessage(["stars"])).toBe("Some details were missing or not valid: Stars.");
+  });
+
+  it("has no copy for the removed price ceiling and hotel name filters (R04.8.2)", () => {
+    const strings = allStrings(copy).join("\n");
+    expect(strings).not.toContain("Cost under");
+    expect(strings).not.toContain("Are called");
+    expect(strings).not.toContain("whole stay");
+    expect(Object.keys(copy.PARAM_NAMES)).not.toContain("pmax");
+    expect(Object.keys(copy.PARAM_NAMES)).not.toContain("name");
   });
 
   it("maps every error code to its notice, leaving the session errors to the app shell", () => {

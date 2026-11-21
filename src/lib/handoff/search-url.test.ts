@@ -12,9 +12,7 @@ import {
   validateSearchRequest,
 } from "../../../shared/search-request-rules";
 import {
-  MAX_HOTEL_NAME_FILTER,
   MAX_LOCATION_NAME,
-  MAX_PRICE_FILTER,
   SEARCH_PARAMS,
   decodeSearch,
   encodeSearch,
@@ -56,11 +54,6 @@ const stateArb: fc.Arbitrary<SearchState> = fc
       rooms: fc.array(roomArb, { minLength: 1, maxLength: MAX_ROOMS }),
       sort: fc.option(fc.constantFrom(...SORT_VALUES.filter((s) => s !== "recommended")), { nil: undefined }),
       stars: fc.option(fc.uniqueArray(fc.constantFrom(3, 4, 5), { minLength: 1 }), { nil: undefined }),
-      priceMax: fc.option(fc.integer({ min: 1, max: MAX_PRICE_FILTER }), { nil: undefined }),
-      name: fc.option(
-        fc.string({ minLength: 1, maxLength: MAX_HOTEL_NAME_FILTER }).map((s) => s.trim()).filter((s) => s !== ""),
-        { nil: undefined },
-      ),
       currency: fc.option(fc.constantFrom(...SUPPORTED_CURRENCIES), { nil: undefined }),
     },
     { requiredKeys: ["location", "offset", "nights", "rooms"] },
@@ -74,11 +67,7 @@ const stateArb: fc.Arbitrary<SearchState> = fc
       rooms: g.rooms,
     };
     if (g.sort !== undefined) state.sort = g.sort;
-    const filter: NonNullable<SearchState["filter"]> = {};
-    if (g.stars !== undefined) filter.stars = g.stars;
-    if (g.priceMax !== undefined) filter.priceMax = g.priceMax;
-    if (g.name !== undefined) filter.name = g.name;
-    if (Object.keys(filter).length > 0) state.filter = filter;
+    if (g.stars !== undefined) state.filter = { stars: g.stars };
     if (g.currency !== undefined) state.currency = g.currency;
     return normalizeSearchState(state);
   });
@@ -126,18 +115,24 @@ describe("encodeSearch", () => {
     const state: SearchState = {
       ...BASE,
       sort: "price_asc",
-      filter: { stars: [5, 3, 5], priceMax: 800, name: "  Pines " },
+      filter: { stars: [5, 3, 5] },
       currency: "EUR",
     };
     const params = encodeSearch(state);
-    expect([...params.keys()]).toEqual(["loc", "lt", "ln", "in", "out", "rooms", "sort", "stars", "pmax", "name", "cur"]);
+    expect([...params.keys()]).toEqual(["loc", "lt", "ln", "in", "out", "rooms", "sort", "stars", "cur"]);
     expect(params.get("stars")).toBe("3,5");
-    expect(params.get("name")).toBe("Pines");
-    expect(params.get("pmax")).toBe("800");
+  });
+
+  it("never writes pmax or name, even for a state that still carries them (R04.4.2)", () => {
+    const old = { ...BASE, filter: { stars: [4], priceMax: 800, name: "Pines" } } as unknown as SearchState;
+    const params = encodeSearch(old);
+    expect(params.has("pmax")).toBe(false);
+    expect(params.has("name")).toBe(false);
+    expect(normalizeSearchState(old)).toEqual({ ...BASE, filter: { stars: [4] } });
   });
 
   it("omits sort for Recommended and drops empty filters", () => {
-    const state = { ...BASE, sort: "recommended", filter: { stars: [], name: "   " } } as unknown as SearchState;
+    const state = { ...BASE, sort: "recommended", filter: { stars: [] } } as unknown as SearchState;
     expect(encodeSearch(state).toString()).toBe(encodeSearch(BASE).toString());
     expect(normalizeSearchState(state)).toEqual(BASE);
   });
@@ -162,8 +157,15 @@ describe("encodeSearchParts", () => {
 
 describe("decodeSearch", () => {
   it("reads a full valid query", () => {
-    const result = decode(encodeSearch({ ...BASE, sort: "rating_desc", filter: { priceMax: 500 }, currency: "USD" }).toString());
-    expect(result).toEqual({ ok: true, state: { ...BASE, sort: "rating_desc", filter: { priceMax: 500 }, currency: "USD" } });
+    const result = decode(encodeSearch({ ...BASE, sort: "rating_desc", filter: { stars: [5] }, currency: "USD" }).toString());
+    expect(result).toEqual({ ok: true, state: { ...BASE, sort: "rating_desc", filter: { stars: [5] }, currency: "USD" } });
+  });
+
+  it("opens an older link with pmax and name, ignoring both (R04.4.2)", () => {
+    const old = `${encodeSearch({ ...BASE, filter: { stars: [4] } }).toString()}&pmax=600&name=Pines`;
+    expect(decode(old)).toEqual({ ok: true, state: { ...BASE, filter: { stars: [4] } } });
+    // Values that used to be refused are ignored too, so an old link is never sent back to the door.
+    expect(decode(`${encodeSearch(BASE).toString()}&pmax=0&name=${"x".repeat(80)}`)).toEqual({ ok: true, state: BASE });
   });
 
   it("lists every missing required parameter", () => {
@@ -174,7 +176,7 @@ describe("decodeSearch", () => {
     const result = decode("loc=nd-place-brindle&lt=hotel_id&ln=Brindle+Bay&in=2026-11-19&out=2026-12-13&rooms=2_0&stars=2&pmax=0&cur=XXX&sort=price_asc");
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.invalid).toEqual(["lt", "in", "rooms", "stars", "pmax", "cur"]);
+    expect(result.invalid).toEqual(["lt", "in", "rooms", "stars", "cur"]);
     expect(result.partial).toEqual({ checkOut: "2026-12-13", sort: "price_asc" });
   });
 
@@ -211,12 +213,10 @@ describe("decodeSearch", () => {
     expect(decode(query)).toEqual({ ok: true, state: BASE });
   });
 
-  it("rejects names and prices over their limits", () => {
+  it("rejects a place name over its limit", () => {
     const long = encodeSearch(BASE);
-    long.set("name", "x".repeat(MAX_HOTEL_NAME_FILTER + 1));
-    long.set("pmax", String(MAX_PRICE_FILTER + 1));
     long.set("ln", "y".repeat(MAX_LOCATION_NAME + 1));
-    expect(decodeSearch(long, TODAY)).toMatchObject({ ok: false, invalid: ["ln", "pmax", "name"] });
+    expect(decodeSearch(long, TODAY)).toMatchObject({ ok: false, invalid: ["ln"] });
   });
 
   it("round-trips the longest place name the places endpoint returns (200 characters)", () => {
@@ -257,9 +257,8 @@ describe("properties", () => {
             ? {
                 ...state.filter,
                 ...(state.filter.stars ? { stars: [...state.filter.stars].reverse().concat(state.filter.stars) } : {}),
-                ...(state.filter.name ? { name: `  ${state.filter.name} ` } : {}),
               }
-            : { stars: [], name: " " },
+            : { stars: [] },
         };
         expect(searchKey(messy)).toBe(searchKey(state));
         expect(normalizeSearchState(messy)).toEqual(state);

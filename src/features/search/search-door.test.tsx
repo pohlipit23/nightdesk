@@ -247,7 +247,7 @@ describe("SearchDoor at /", () => {
     state.view = LIGHTS_ON;
     render(
       <RouterProvider
-        router={createMemoryRouter([{ path: "/", element: <SearchDoor mode="page" initial={{ ...CURRENT, filter: { priceMax: 600 } }} invalid={[]} /> }])}
+        router={createMemoryRouter([{ path: "/", element: <SearchDoor mode="page" initial={{ ...CURRENT, filter: { stars: [4] } }} invalid={[]} /> }])}
       />,
     );
     expect(document.querySelector('[data-slot="raked"]')).toBeNull();
@@ -390,56 +390,24 @@ describe("SearchDoor in place", () => {
     expect(screen.getByRole("checkbox", { name: "4 stars" })).toHaveAttribute("aria-checked", "true");
   });
 
-  it("applies the name filter on Enter and the sort at once", async () => {
+  it("applies Stars and the sort at once", async () => {
     const user = userEvent.setup();
     const spies = openInPlace();
-    await user.type(screen.getByRole("textbox", { name: named(doorCopy.name) }), "Inn{Enter}");
-    expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith({ ...CURRENT, filter: { name: "Inn" } });
-    await user.click(screen.getByRole("combobox", { name: named(doorCopy.sort) }));
-    await user.click(await screen.findByRole("option", { name: "Price low to high" }));
-    expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith({ ...CURRENT, sort: "price_asc", filter: { name: "Inn" } });
-  });
-
-  it("applies a typed price once it has stayed unchanged for 400 ms", async () => {
-    const user = userEvent.setup();
-    const spies = openInPlace();
-    await user.type(screen.getByRole("textbox", { name: named(doorCopy.priceMax) }), "600");
-    expect(spies.onSortOrFilterChange).not.toHaveBeenCalled();
-    await waitFor(() => expect(spies.onSortOrFilterChange).toHaveBeenCalledWith({ ...CURRENT, filter: { priceMax: 600 } }), { timeout: 5000 });
-    expect(spies.onSortOrFilterChange).toHaveBeenCalledTimes(1);
-  });
-
-  it("refuses a price out of range on Enter and keeps the last ceiling in force", async () => {
-    const user = userEvent.setup();
-    const spies = openInPlace();
-    const price = screen.getByRole("textbox", { name: named(doorCopy.priceMax) });
-    await user.type(price, "0{Enter}");
-    expect(screen.getByText("Maximum total price - enter a whole number from 1 to 999,999.", { selector: "[data-slot=field-error]" })).toBeInTheDocument();
-    expect(price).toHaveAttribute("aria-invalid", "true");
-    await user.tab();
-    await new Promise((r) => setTimeout(r, 500));
-    expect(spies.onSortOrFilterChange).not.toHaveBeenCalled();
-  });
-
-  it("applies each filter on its own: a Stars click does not publish a name still being typed", async () => {
-    const user = userEvent.setup();
-    const spies = openInPlace();
-    await user.type(screen.getByRole("textbox", { name: named(doorCopy.name) }), "Inn");
     await user.click(screen.getByRole("checkbox", { name: "4 stars" }));
     expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith({ ...CURRENT, filter: { stars: [4] } });
-    await waitFor(() => expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith({ ...CURRENT, filter: { stars: [4], name: "Inn" } }), {
-      timeout: 5000,
-    });
+    await user.click(screen.getByRole("combobox", { name: named(doorCopy.sort) }));
+    await user.click(await screen.findByRole("option", { name: "Price low to high" }));
+    expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith({ ...CURRENT, sort: "price_asc", filter: { stars: [4] } });
   });
 
-  it("blocks Knock again while the price field holds a refused value", async () => {
-    const user = userEvent.setup();
-    const spies = openInPlace();
-    await user.type(screen.getByRole("textbox", { name: named(doorCopy.priceMax) }), "0");
-    const again = screen.getByRole("button", { name: doorCopy.knockAgain.name });
-    expect(again).toHaveAttribute("aria-disabled", "true");
-    await user.click(again);
-    expect(spies.onKnockAgain).not.toHaveBeenCalled();
+  it("offers no price ceiling and no hotel name filter (R04.8.2)", () => {
+    openInPlace();
+    expect(screen.queryByRole("textbox", { name: /maximum total price|cost under/i })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /hotel name|are called/i })).toBeNull();
+    expect(document.querySelector('[data-field="price"], [data-field="name"]')).toBeNull();
+    // The filters left are Stars and Sort by; Knock again is enabled with nothing to refuse.
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    expect(screen.getByRole("button", { name: doorCopy.knockAgain.name })).not.toHaveAttribute("aria-disabled");
   });
 
   it("clears every filter and keeps the sort", async () => {

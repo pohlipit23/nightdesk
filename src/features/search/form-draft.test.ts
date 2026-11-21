@@ -31,8 +31,11 @@ function ready(overrides: Partial<FormDraft> = {}): FormDraft {
 describe("draftFrom", () => {
   it("starts with one room of two adults and nothing chosen", () => {
     const d = draftFrom({});
-    expect(d).toMatchObject({ text: "", location: null, range: null, rangeInvalid: false, sort: "recommended", stars: [], priceMax: null, name: "" });
+    expect(d).toMatchObject({ text: "", location: null, range: null, rangeInvalid: false, sort: "recommended", stars: [] });
     expect(d.rooms).toEqual([{ adults: 2, children: 0, ages: [] }]);
+    // The price ceiling and the hotel name filter are gone from the door (R04.8.2).
+    expect(Object.keys(d)).not.toContain("priceMax");
+    expect(Object.keys(d)).not.toContain("name");
   });
 
   it("prefills every value of a partial search", () => {
@@ -42,10 +45,10 @@ describe("draftFrom", () => {
       checkOut: "2026-12-16",
       rooms: [{ adults: 1, children: [5, 9] }],
       sort: "price_asc",
-      filter: { stars: [4, 5], priceMax: 600, name: "Inn" },
+      filter: { stars: [4, 5] },
       currency: "EUR",
     });
-    expect(d).toMatchObject({ text: "Brindle Bay", location: BRINDLE, range: ["2026-12-14", "2026-12-16"], sort: "price_asc", stars: [4, 5], priceMax: 600, name: "Inn", currency: "EUR" });
+    expect(d).toMatchObject({ text: "Brindle Bay", location: BRINDLE, range: ["2026-12-14", "2026-12-16"], sort: "price_asc", stars: [4, 5], currency: "EUR" });
     expect(d.rooms).toEqual([{ adults: 1, children: 2, ages: [5, 9] }]);
   });
 
@@ -114,7 +117,7 @@ describe("toState", () => {
   });
 
   it("builds a normalized state with only the filters that are set", () => {
-    const d = setAge(setChildren(ready({ sort: "stars_desc", stars: [5, 4], name: "  Inn " }), 0, 1), 0, 0, 9);
+    const d = setAge(setChildren(ready({ sort: "stars_desc", stars: [5, 4] }), 0, 1), 0, 0, 9);
     const result = toState(d, TODAY);
     expect(result).toEqual({
       ok: true,
@@ -124,9 +127,14 @@ describe("toState", () => {
         checkOut: "2026-12-16",
         rooms: [{ adults: 2, children: [9] }],
         sort: "stars_desc",
-        filter: { stars: [4, 5], name: "Inn" },
+        filter: { stars: [4, 5] },
       },
     });
+  });
+
+  it("builds a state with no filter when no Stars value is checked", () => {
+    const result = toState(ready(), TODAY);
+    expect(result.ok && result.state.filter).toBe(undefined);
   });
 
   it("blocks while the picker holds refused text, even with an earlier range still held", () => {
@@ -155,8 +163,8 @@ describe("sort and filters in place", () => {
   const base = normalizeSearchState({ location: BRINDLE, checkIn: "2026-12-14", checkOut: "2026-12-16", rooms: [{ adults: 2, children: [] }] });
 
   it("applies the draft's sort and filters to the current search, not its unsent edits", () => {
-    const d = ready({ range: ["2027-01-01", "2027-01-05"], sort: "price_desc", priceMax: 900 });
-    expect(withSortAndFilters(base, d)).toEqual({ ...base, sort: "price_desc", filter: { priceMax: 900 } });
+    const d = ready({ range: ["2027-01-01", "2027-01-05"], sort: "price_desc", stars: [5] });
+    expect(withSortAndFilters(base, d)).toEqual({ ...base, sort: "price_desc", filter: { stars: [5] } });
   });
 
   it("drops the filter and the sort when cleared", () => {
@@ -164,16 +172,10 @@ describe("sort and filters in place", () => {
     expect(withSortAndFilters(filtered, clearFilters(ready({ sort: "recommended", stars: [4] })))).toEqual(base);
   });
 
-  it("keeps the last valid filter while a value is not valid", () => {
-    expect(withSortAndFilters(base, ready({ priceMax: 0 }))).toBeNull();
-    expect(withSortAndFilters(base, ready({ name: "x".repeat(61) }))).toBeNull();
-  });
-
   it("knows when a filter is set", () => {
     expect(hasFilters(ready())).toBe(false);
-    expect(hasFilters(ready({ name: "  " }))).toBe(false);
     expect(hasFilters(ready({ stars: [3] }))).toBe(true);
-    expect(hasFilters(ready({ priceMax: 1 }))).toBe(true);
+    expect(clearFilters(ready({ stars: [3, 4], sort: "price_asc" }))).toMatchObject({ stars: [], sort: "price_asc" });
   });
 });
 

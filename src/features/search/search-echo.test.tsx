@@ -88,9 +88,9 @@ describe("properties", () => {
           minLength: 1,
           maxLength: MAX_ROOMS,
         }),
-        fc.integer({ min: 1, max: 999_999 }),
+        fc.uniqueArray(fc.constantFrom(3, 4, 5)),
         fc.boolean(),
-        (text, offset, nights, rooms, priceMax, lightsOn) => {
+        (text, offset, nights, rooms, stars, lightsOn) => {
           state.view = lightsOn ? LIGHTS_ON : DUSK;
           const checkIn = addDays(TODAY, offset);
           const checkOut = addDays(checkIn, nights);
@@ -98,7 +98,7 @@ describe("properties", () => {
             ...draftFrom({}),
             text,
             range: [checkIn, checkOut],
-            priceMax,
+            stars,
             rooms: rooms.map((r) => ({ adults: r.adults, children: r.children, ages: Array.from({ length: r.children }, () => 5) })),
           };
           const { container } = render(
@@ -136,10 +136,10 @@ describe("properties", () => {
             );
             expect(counts.length).toBeGreaterThanOrEqual(draft.rooms.length * 2);
 
-            const price = container.querySelector('[data-part="price-echo"] [data-slot="raked"]') as HTMLElement;
-            const priceInput = container.querySelector('[data-field="price"] [data-slot="number-input-control"]') as HTMLInputElement;
-            expect(valueOf(price)).toBe(priceInput.value);
-            expect(price.dataset.state).toBe("chosen");
+            // No filter value is raked: the price ceiling is gone from the door (R04.8.9 withdrawn).
+            expect(container.querySelector('[data-field="price"], [data-field="name"]')).toBeNull();
+            expect(container.querySelector(':is([data-field="stars"], [data-field="sort"]) [data-slot="raked"]')).toBeNull();
+            expect(marks).toHaveLength(4);
           } finally {
             cleanup();
           }

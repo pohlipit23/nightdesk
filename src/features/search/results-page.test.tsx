@@ -338,8 +338,9 @@ describe("invalidParamsOf", () => {
     expect(invalidParamsOf("Invalid field: checkIn")).toEqual(["in"]);
     expect(invalidParamsOf("Invalid field: rooms.1.children.0")).toEqual(["rooms"]);
     expect(invalidParamsOf("Invalid field: location.id")).toEqual(["loc"]);
-    expect(invalidParamsOf("Invalid field: filter.priceMax")).toEqual(["pmax"]);
-    expect(invalidParamsOf("Unknown field: filter.colour")).toEqual(["pmax", "stars", "name"]);
+    // Stars is the only filter a search carries, so every filter path names it (R04.8.2).
+    expect(invalidParamsOf("Invalid field: filter.stars.0")).toEqual(["stars"]);
+    expect(invalidParamsOf("Unknown field: filter.colour")).toEqual(["stars"]);
     expect(invalidParamsOf("The request is not valid.")).toEqual([]);
   });
 });

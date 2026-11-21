@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SUPPORTED_CURRENCIES } from "../../../shared/currency";
 import { createSearchRequestSchema, SORT_VALUES } from "../../../shared/schemas/search";
 import { MAX_ADULTS, MAX_CHILD_AGE, MAX_CHILDREN, MAX_NIGHTS, MAX_ROOMS, parseIsoDate } from "../../../shared/search-request-rules";
-import { MAX_HOTEL_NAME_FILTER, MAX_PRICE_FILTER, normalizeSearchState } from "../../lib/handoff/search-url";
+import { normalizeSearchState } from "../../lib/handoff/search-url";
 import type { SearchState } from "../../lib/handoff/search-url";
 import { PAGE_SIZE, toSearchRequest } from "./search-request";
 
@@ -29,7 +29,7 @@ describe("toSearchRequest", () => {
   });
 
   it("adds page, perPage, sort, currency and the filter when set", () => {
-    const state: SearchState = { ...BASE, sort: "price_asc", currency: "EUR", filter: { stars: [4, 5], priceMax: 800 } };
+    const state: SearchState = { ...BASE, sort: "price_asc", currency: "EUR", filter: { stars: [4, 5] } };
     expect(toSearchRequest(state, 2, PAGE_SIZE)).toEqual({
       location: { id: "nd-place-brindle", type: "place_id" },
       checkIn: "2026-12-10",
@@ -39,19 +39,19 @@ describe("toSearchRequest", () => {
       perPage: 20,
       currency: "EUR",
       sort: "price_asc",
-      filter: { stars: [4, 5], priceMax: 800 },
+      filter: { stars: [4, 5] },
     });
+  });
+
+  it("never sends a price ceiling or a name filter from the door (R04.8.5)", () => {
+    const req = toSearchRequest({ ...BASE, filter: { stars: [3] } });
+    expect(req.filter).toEqual({ stars: [3] });
+    expect(req.filter).not.toHaveProperty("priceMax");
+    expect(req.filter).not.toHaveProperty("name");
   });
 });
 
-const filterArb = fc.record(
-  {
-    stars: fc.uniqueArray(fc.constantFrom(3, 4, 5), { minLength: 1 }),
-    priceMax: fc.integer({ min: 1, max: MAX_PRICE_FILTER }),
-    name: fc.string({ minLength: 1, maxLength: MAX_HOTEL_NAME_FILTER }).map((s) => s.trim()).filter((s) => s !== ""),
-  },
-  { requiredKeys: [] },
-);
+const filterArb = fc.record({ stars: fc.uniqueArray(fc.constantFrom(3, 4, 5), { minLength: 1 }) }, { requiredKeys: [] });
 
 const stateArb: fc.Arbitrary<SearchState> = fc
   .record({
