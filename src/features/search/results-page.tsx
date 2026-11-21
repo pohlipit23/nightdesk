@@ -62,7 +62,7 @@ const FIELD_PARAMS: Readonly<Record<string, SearchParam[]>> = {
 
 /** The search parameters an `invalid_request` message names ("Invalid field: rooms.0.adults"); [] if none. */
 export function invalidParamsOf(message: string): SearchParam[] {
-  const m = /^(?:Invalid|Unknown) field: ([A-Za-z]+)(?:\.([A-Za-z]+))?/.exec(message);
+  const m = /^(?:Invalid|Unknown) field: ([A-Za-z]+)/.exec(message);
   const field = m?.[1];
   if (field === undefined) return [];
   // Stars is the only filter a search carries (R04.8.2), so any filter field names it.

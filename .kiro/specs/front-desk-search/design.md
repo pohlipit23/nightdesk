@@ -486,7 +486,7 @@ Opening the calendar from the inputs (R04.2.8, amended 2026-11-21, owner UAT). T
 - A close (Escape, a picked end date, a typed range) sets a one-shot flag that swallows the next focus of a date input, so focus that the popup returns to an input after closing never reopens it; any other focus inside the field, a blur of an input, or focus leaving the field clears the flag.
 - Tab or Shift+Tab out of the field closes the calendar through the SDK's own `focus-out` rule. That rule also fires when focus moves to the other date input (it is outside the popup layer), so a `focus-out` or `outside-press` close whose event target is one of this field's inputs is cancelled. Tab from the trigger enters the calendar and keeps it open.
 - A close for `focus-out`, `outside-press` or `window-blur` does not set the one-shot flag (focus went elsewhere and is never handed back to an input).
-- A range finished by typing (`onValueChange` with reason `input-commit` and both ends set) closes the calendar, as a picked end date does, so it does not stay over the rest of the door.
+- A range finished by typing Check-out (`onValueChange` with reason `input-commit`, both ends set, event target the Check-out input) closes the calendar; a new Check-in committed beside an old Check-out (editing a search) keeps it open on the way to Check-out, as a picked end date does, so it does not stay over the rest of the door.
 - The calendar is anchored to the whole picker (`DatePickerContent anchor`), not to the Check-in input, so on a narrow screen it opens below Check-out instead of covering it.
 - Alt+Down Arrow in an input moves focus into the open calendar (`controller.focus()`); when it is closed the SDK's own Alt+Down opens it with focus in the grid, as before.
 

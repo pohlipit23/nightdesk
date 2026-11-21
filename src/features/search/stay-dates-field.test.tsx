@@ -13,8 +13,8 @@ import { StayDatesField } from "./stay-dates-field";
 
 const TODAY = "2026-11-21";
 
-function Harness({ onRange }: { onRange: (range: [string, string] | null) => void }) {
-  const [range, setRange] = useState<[string, string] | null>(null);
+function Harness({ onRange, initial = null }: { onRange: (range: [string, string] | null) => void; initial?: [string, string] | null }) {
+  const [range, setRange] = useState<[string, string] | null>(initial);
   return (
     <>
       <button type="button">Before</button>
@@ -33,10 +33,10 @@ function Harness({ onRange }: { onRange: (range: [string, string] | null) => voi
   );
 }
 
-function setup() {
+function setup(initial: [string, string] | null = null) {
   const onRange = vi.fn<(range: [string, string] | null) => void>();
   const user = userEvent.setup();
-  render(<Harness onRange={onRange} />);
+  render(<Harness onRange={onRange} initial={initial} />);
   return { user, onRange };
 }
 
@@ -68,6 +68,24 @@ describe("StayDatesField opens the calendar from its inputs (R04.2.8)", () => {
     // The range finished by typing closes the calendar, and focus stays where the guest typed.
     await waitFor(() => expect(isOpen()).toBe(false));
     expect(checkOut()).toHaveFocus();
+  });
+
+  it("keeps the calendar open when a new Check-in is typed beside an existing Check-out", async () => {
+    const { user, onRange } = setup(["2026-12-14", "2026-12-16"]);
+    await user.click(checkIn());
+    await waitFor(() => expect(isOpen()).toBe(true));
+    await user.clear(checkIn());
+    await user.keyboard("10/12/2026");
+    await user.tab();
+    expect(onRange).toHaveBeenLastCalledWith(["2026-12-10", "2026-12-16"]);
+    await tick();
+    expect(checkOut()).toHaveFocus();
+    expect(isOpen()).toBe(true);
+    // Finishing the range at Check-out closes it.
+    await user.clear(checkOut());
+    await user.keyboard("18/12/2026{Enter}");
+    expect(onRange).toHaveBeenLastCalledWith(["2026-12-10", "2026-12-18"]);
+    await waitFor(() => expect(isOpen()).toBe(false));
   });
 
   it("opens on a click of either input", async () => {

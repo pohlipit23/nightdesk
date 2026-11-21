@@ -114,6 +114,7 @@ export function StayDatesField({ range, showError, today, onRangeChange, onInval
   const nights = range ? nightsBetween(range[0], range[1]) : Number.NaN;
   const describedBy = showError ? "stay-error" : undefined;
   const fieldRef = useRef<HTMLDivElement>(null);
+  const checkOutRef = useRef<HTMLInputElement>(null);
   const { controller, onOpenChange, onFocus, onBlur, onClick, onKeyDown } = useOpenOnFocus(fieldRef);
   return (
     <div data-part="cell" data-field="stay-dates" ref={fieldRef}>
@@ -133,9 +134,11 @@ export function StayDatesField({ range, showError, today, onRangeChange, onInval
         value={range}
         onValueChange={(value, details) => {
           onRangeChange(Array.isArray(value) ? [value[0], value[1]] : null);
-          // A range finished by typing closes the calendar, as a picked end date does, so it does not stay
-          // over the rest of the door. After the SDK's own commit, not in the middle of it.
-          if (Array.isArray(value) && details.reason === "input-commit") queueMicrotask(() => controller.close());
+          // A range finished by typing Check-out closes the calendar, as a picked end date does, so it does not
+          // stay over the rest of the door. A new Check-in committed beside an old Check-out (editing a search)
+          // keeps it open for the guest on the way to Check-out. After the SDK's own commit, not during it.
+          const fromCheckOut = details.event?.target instanceof Node && details.event.target === checkOutRef.current;
+          if (Array.isArray(value) && details.reason === "input-commit" && fromCheckOut) queueMicrotask(() => controller.close());
         }}
         min={today}
         max={addDays(today, BOOKING_HORIZON_DAYS)}
@@ -155,7 +158,7 @@ export function StayDatesField({ range, showError, today, onRangeChange, onInval
             </div>
             <div data-part="dates">
               <DatePickerInput ref={checkInRef} aria-label={copy.checkIn} placeholder={copy.checkIn} aria-describedby={describedBy} />
-              <DatePickerInput end aria-label={copy.checkOut} placeholder={copy.checkOut} aria-describedby={describedBy} />
+              <DatePickerInput ref={checkOutRef} end aria-label={copy.checkOut} placeholder={copy.checkOut} aria-describedby={describedBy} />
               <DatePickerTrigger />
             </div>
             {/* Below the whole field, not the Check-in input: on a narrow screen Check-out sits under Check-in,
