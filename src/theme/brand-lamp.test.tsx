@@ -113,7 +113,7 @@ describe("BrandLamp", () => {
     it("has a 24 px hit area, the lamp's exception to the 44 px target rule", () => {
       const base = rule('[data-slot="brand-lamp"]');
       expect(base).toMatch(/inline-size:\s*var\(--nd-space-5\)/);
-      expect(base).toMatch(/block-size:\s*var\(--nd-space-5\)/);
+      expect(base).toMatch(/block-size:\s*max\(var\(--nd-space-5\), calc\(0\.38em - var\(--lamp-top\)\)\)/);
     });
 
     it("anchors the dot to the letter in em, not to the fixed-size hit area (it must not drift at 200% text)", () => {

@@ -7,6 +7,7 @@ import type { FieldDef } from "../../../shared/schemas/stay";
 import { KNOWN_FIELDS } from "../../../shared/stay-rules";
 import { FRIGHT_LEVELS } from "../../theme/tokens";
 import type { FrightLevel } from "../../theme/tokens";
+import { getFrightView } from "../../theme/fright";
 import BrandLamp from "../brand-lamp";
 
 export const FRIGHT: readonly FrightLevel[] = FRIGHT_LEVELS;
@@ -16,10 +17,10 @@ export async function lampTo(level: FrightLevel): Promise<void> {
   const { container, unmount } = render(<BrandLamp />);
   try {
     const lamp = () => within(container).getByRole("button", { name: /^Lights o/ });
-    const lightsOn = lamp().hasAttribute("data-on");
+    const lightsOn = getFrightView().presentation === "plain";
     if (lightsOn !== (level === "lights-on")) await userEvent.click(lamp());
     // The lamp says what the level is: stop here if the click did not land the guest where the test claims.
-    expect(lamp().hasAttribute("data-on")).toBe(level === "lights-on");
+    expect(getFrightView().presentation).toBe(level === "lights-on" ? "plain" : "full");
   } finally {
     unmount();
   }

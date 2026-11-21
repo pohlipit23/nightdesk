@@ -33,7 +33,8 @@
   display: grid;
   place-items: center;
   inline-size: var(--nd-space-5);
-  block-size: var(--nd-space-5);
+  /* 24 px at least; it grows to contain the dot at a very large text size (the dot ends 0.38em below the letter box top). */
+  block-size: max(var(--nd-space-5), calc(0.38em - var(--lamp-top)));
   margin: 0;
   padding: 0;
   border: 0;
