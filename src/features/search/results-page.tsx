@@ -132,7 +132,7 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
   const presentation = useFrightView().presentation === "plain" ? "list" : "hall";
   const [controller] = useState(() => createListboxController());
   const { message: liveMessage, announce } = useLiveRegion();
-  const { play, setAmbient } = useSound();
+  const { play, setAmbient, pressed, status: soundStatus } = useSound();
   // The ambient bed belongs to the hall (`ambient-hall`): on while the hall is shown, off when the plain list
   // replaces it or the page is left. The engine still keeps it silent while muted, hidden or at Lights On.
   // Nothing turned it on before, so the hall had no sound at all (owner UAT 2).
@@ -204,10 +204,18 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
   // last hotels and the end in one update); a restored run, and the hotels Show more brings after the end, are
   // not arrivals. The completion knock is separate (completionEffects). The engine keeps the tap silent at
   // Lights On, muted or hidden. The six doors of the hall are scenery: any arrival taps, not the first six only.
+  // The engine only checks mute when a queued tap is played, so the queue is the page's to keep: an arrival is
+  // queued only while the hall is shown and sound is audible (on, ready, not Lights On), and what is waiting is
+  // dropped when either stops, so no tap of an old burst is heard after the guest has turned back. The pacer keeps
+  // the gap of the last tap through a drop, as the engine's gate does.
   const answered = run.hotels.length;
   const waitToken = `${search.activation}:${run.startedAt ?? ""}`;
   const waited = useRef<{ token: string; answered: number; live: boolean }>({ token: "", answered: 0, live: false });
   const pacer = useMemo(() => createTapPacer({ tap: () => play("door-tap") }), [play]);
+  const tapping = presentation === "hall" && pressed && soundStatus === "ready";
+  useEffect(() => {
+    if (!tapping) pacer.reset();
+  }, [tapping, pacer]);
   useEffect(() => () => pacer.reset(), [pacer]);
   useEffect(() => {
     let w = waited.current;
@@ -223,13 +231,19 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
     const searching = run.status === "searching";
     if (!searching) w.live = false;
     if (presentation !== "hall" || arrived <= 0) return;
-    pacer.add(arrived);
+    if (tapping) pacer.add(arrived);
     if (searching) announce(waitingStatus(answered));
-  }, [presentation, run.status, waitToken, answered, announce, pacer]);
+  }, [presentation, tapping, run.status, waitToken, answered, announce, pacer]);
+  // The zero count is said once per search: a change of presentation cancels an unsent one, and does not repeat
+  // one already sent.
+  const zeroSaid = useRef("");
   const zeroPending = presentation === "hall" && run.status === "searching" && answered === 0;
   useEffect(() => {
-    if (!zeroPending) return;
-    const id = window.setTimeout(() => announce(waitingStatus(0)), WAITING_ZERO_MS);
+    if (!zeroPending || zeroSaid.current === waitToken) return;
+    const id = window.setTimeout(() => {
+      zeroSaid.current = waitToken;
+      announce(waitingStatus(0));
+    }, WAITING_ZERO_MS);
     return () => window.clearTimeout(id);
   }, [zeroPending, waitToken, announce]);
 

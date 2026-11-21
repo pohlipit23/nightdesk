@@ -1,7 +1,7 @@
 // A copy whose code fails to load ends its move; it must not reach the shell's error boundary and replace a room
 // that loaded fine.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Component } from "react";
+import { Component, useLayoutEffect } from "react";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,6 +20,7 @@ vi.mock("./held-hall-preview", () => {
 });
 
 import { useHallStage } from "../../app/hall-stage-context";
+import { useRoomReady } from "../property/stage-signals";
 import HallStage from "./hall-stage";
 import { heldRuns, holdRun } from "./held-run";
 import { initialRun } from "./search-run";
@@ -62,6 +63,10 @@ function Results() {
 
 function Room() {
   const stage = useHallStage();
+  const ready = useRoomReady();
+  useLayoutEffect(() => {
+    ready();
+  }, [ready]);
   return (
     <div>
       <h1>The room</h1>

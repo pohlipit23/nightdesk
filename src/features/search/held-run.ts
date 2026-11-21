@@ -105,17 +105,5 @@ export function findHeldRun(store: HeldStore, now: number, match: HeldMatch): He
   return null;
 }
 
-/**
- * The newest run held, as `takeHeldRun` would give it (insertion order is age order, and `hold` replaces its own
- * key, so the last entry is the latest). `none` when nothing is held, `expired` (and the entry removed) when it
- * is past its lifetime. The Hall_Stage no longer reads it (it uses `findHeldRun`, which names the room's own
- * search and changes nothing).
- */
-export function latestHeldRun(store: HeldStore, now: number): TakeResult {
-  let key: string | null = null;
-  for (const k of store.entries.keys()) key = k;
-  return key === null ? { kind: "none" } : takeHeldRun(store, key, now);
-}
-
 /** The app's one store. */
 export const heldRuns: HeldStore = createHeldStore();

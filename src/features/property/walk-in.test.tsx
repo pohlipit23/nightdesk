@@ -8,7 +8,8 @@ import type { FrightView } from "../../theme/fright";
 const state = vi.hoisted(() => ({ view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
 
-import type { HallReverse } from "../../app/hall-stage-context";
+import { RoomReadyContext } from "./stage-signals";
+import type { StageReverse } from "./stage-signals";
 import { CameraRise, useCameraGate, WalkIn, walkOut } from "./walk-in";
 import { WALK_IN_MAX_MS } from "./walk-timing";
 
@@ -238,6 +239,25 @@ describe("CameraRise (the room's side of the camera walk-in)", () => {
     expect(animations).toHaveLength(0);
   });
 
+  it("tells the stage the room is ready when it commits, once per mount, and not before", () => {
+    const ready = vi.fn();
+    const { rerender } = render(
+      <RoomReadyContext.Provider value={ready}>
+        <Rising moving onDone={vi.fn()} />
+      </RoomReadyContext.Provider>,
+    );
+    expect(ready).toHaveBeenCalledTimes(1);
+    rerender(
+      <RoomReadyContext.Provider value={ready}>
+        <Rising moving={false} onDone={vi.fn()} />
+      </RoomReadyContext.Provider>,
+    );
+    expect(ready).toHaveBeenCalledTimes(1);
+  });
+
+  it("needs no stage: with none above it, being ready is nothing to say", () => {
+    expect(() => render(<Rising moving onDone={vi.fn()} />)).not.toThrow();
+  });
   it("stops without reporting done when the page leaves mid-move", () => {
     const onDone = vi.fn();
     const { unmount } = render(<Rising moving onDone={onDone} />);
@@ -385,13 +405,16 @@ describe("walkOut", () => {
     function stageWith() {
       let settle: () => void = () => undefined;
       const cancel = vi.fn();
-      const reverse = vi.fn<() => HallReverse | null>(() => ({
+      const handoff = vi.fn();
+      const reverse = vi.fn<() => StageReverse | null>(() => ({
         done: new Promise<void>((resolve) => {
           settle = resolve;
         }),
         cancel,
+        handoff,
+        cut: false,
       }));
-      return { stage: { reverse }, reverse, cancel, settle: () => settle() };
+      return { stage: { reverse }, reverse, cancel, handoff, settle: () => settle() };
     }
 
     it("starts the reverse move at once and goes only when both the page and the camera have finished", async () => {
@@ -471,6 +494,99 @@ describe("walkOut", () => {
       expect(shrink.cancelled).toBe(false);
     });
 
+    it("tells the stage it takes the step back, just before it goes, when the camera ended its move", async () => {
+      const page = attached();
+      const order: string[] = [];
+      const { stage, handoff, settle } = stageWith();
+      handoff.mockImplementation(() => order.push("handoff"));
+      const done = walkOut(page, () => void order.push("go"), stage);
+      settle();
+      animations[0]!.resolve();
+      await done;
+      expect(order).toEqual(["handoff", "go"]);
+    });
+
+    it("tells the stage at the cap too, when the camera never reported", async () => {
+      const page = attached();
+      const go = vi.fn();
+      const { stage, handoff } = stageWith();
+      const done = walkOut(page, go, stage);
+      expect(handoff).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(WALK_IN_MAX_MS);
+      await done;
+      expect(handoff).toHaveBeenCalledTimes(1);
+      expect(go).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not tell the stage when the guest already left (browser history): that is no step back of the room's", async () => {
+      const page = attached();
+      const { stage, handoff, cancel } = stageWith();
+      const done = walkOut(page, vi.fn(), stage);
+      page.remove();
+      animations[0]!.resolve();
+      await flush();
+      vi.advanceTimersByTime(WALK_IN_MAX_MS);
+      await done;
+      expect(handoff).not.toHaveBeenCalled();
+      expect(cancel).toHaveBeenCalled();
+    });
+
+    it("takes the step back at once, with no shrink and no fade of its own, when the stage says the hall's place is stale (a cut)", async () => {
+      const page = attached();
+      const go = vi.fn();
+      const cancel = vi.fn();
+      const handoff = vi.fn();
+      const stage = { reverse: () => ({ done: Promise.resolve(), cancel, handoff, cut: true }) satisfies StageReverse };
+      await walkOut(page, go, stage);
+      expect(go).toHaveBeenCalledTimes(1);
+      // Not the stand-alone fade of a missing hall: the page is never made inert and nothing is animated.
+      expect(animations).toHaveLength(0);
+      expect(page.inert).not.toBe(true);
+      expect(page).not.toHaveAttribute("data-walk", "out");
+    });
+
+    it("still plays its own fade when the stage has no hall at all (null), unlike a cut", async () => {
+      const page = attached();
+      const go = vi.fn();
+      const done = walkOut(page, go, { reverse: () => null });
+      expect(animations).toHaveLength(1);
+      expect(page.inert).toBe(true);
+      animations[0]!.resolve();
+      await done;
+      expect(go).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes anyway, with no unhandled rejection, when the camera's done rejects", async () => {
+      const page = attached();
+      const go = vi.fn();
+      const failing = Promise.reject(new Error("preview failed"));
+      const stage = { reverse: () => ({ done: failing, cancel: vi.fn(), handoff: vi.fn(), cut: false }) satisfies StageReverse };
+      const done = walkOut(page, go, stage);
+      animations[0]!.resolve();
+      await done;
+      expect(go).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes anyway, with no unhandled rejection, when motion is cut during the move and the camera's done rejects", async () => {
+      const page = attached();
+      const go = vi.fn();
+      let rejectDone: (e: unknown) => void = () => undefined;
+      const stage = {
+        reverse: () => ({
+          done: new Promise<void>((_, reject) => {
+            rejectDone = reject;
+          }),
+          cancel: vi.fn(),
+          handoff: vi.fn(),
+          cut: false,
+        }),
+      };
+      const done = walkOut(page, go, stage);
+      document.documentElement.style.setProperty("--nd-motion-travel", "0");
+      rejectDone(new Error("preview failed"));
+      await done;
+      expect(go).toHaveBeenCalledTimes(1);
+    });
     it("removes the camera when the guest already left during the fade", async () => {
       const page = attached();
       const go = vi.fn();

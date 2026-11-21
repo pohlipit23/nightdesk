@@ -843,14 +843,14 @@ describe("Hall, waiting for the first hotels", () => {
     expect(props.onOpen).not.toHaveBeenCalled();
   });
 
-  it("answers a press on a waiting door with nothing even when real doors stand beside it, but still steps on the hall behind", () => {
+  it("answers a press on a waiting door's leaf, and on what is on it, with nothing even when real doors stand beside it", () => {
     // Two real hotels, the first selected: a waiting leaf must not look like a press on the background (step on).
     const { root, view, props } = renderHall(searching(2));
     const waitingSegment = root.querySelector('[data-part="segment"][data-waiting]') as HTMLElement;
-    expect(waitingSegment.querySelector('[data-part="leaf"]')).not.toHaveAttribute("data-door-index");
-    fireEvent.click(waitingSegment.querySelector('[data-part="leaf"]') as HTMLElement);
-    fireEvent.click(waitingSegment.querySelector('[data-part="wall"]') as HTMLElement);
-    fireEvent.click(waitingSegment.querySelector('[data-part="floor"]') as HTMLElement);
+    const waitingLeaf = waitingSegment.querySelector('[data-part="leaf"]') as HTMLElement;
+    expect(waitingLeaf).not.toHaveAttribute("data-door-index");
+    fireEvent.click(waitingLeaf);
+    fireEvent.click(waitingLeaf.querySelector('[data-part="knob"]') as HTMLElement);
     expect(props.onWalkTo).not.toHaveBeenCalled();
     expect(props.onOpen).not.toHaveBeenCalled();
     // A press on the hall itself still walks on, and a real door's leaf still walks to or opens it.
@@ -859,6 +859,30 @@ describe("Hall, waiting for the first hotels", () => {
     expect(props.onWalkTo).toHaveBeenCalledWith(1);
     fireEvent.click(leaf(root, 0));
     expect(props.onOpen).toHaveBeenCalledWith(0);
+  });
+
+  it("still walks on for a press on the floor, ceiling or walls of a waiting segment: that is corridor background (R04.11.5)", () => {
+    const { root, props } = renderHall(searching(2));
+    const waitingSegment = root.querySelector('[data-part="segment"][data-waiting]') as HTMLElement;
+    const waitingLeaf = waitingSegment.querySelector('[data-part="leaf"]') as HTMLElement;
+    // The leaf and its neighbour are told apart: the floor beside the leaf is not inside it.
+    const floor = waitingSegment.querySelector('[data-part="floor"]') as HTMLElement;
+    expect(waitingLeaf.contains(floor)).toBe(false);
+    fireEvent.click(waitingLeaf);
+    expect(props.onWalkTo).not.toHaveBeenCalled();
+    for (const part of ["floor", "ceiling"]) {
+      vi.mocked(props.onWalkTo).mockClear();
+      fireEvent.click(waitingSegment.querySelector(`[data-part="${part}"]`) as HTMLElement);
+      expect(props.onWalkTo).toHaveBeenCalledTimes(1);
+      expect(props.onWalkTo).toHaveBeenCalledWith(1);
+    }
+    for (const wall of waitingSegment.querySelectorAll('[data-part="wall"]')) {
+      vi.mocked(props.onWalkTo).mockClear();
+      fireEvent.click(wall);
+      expect(props.onWalkTo).toHaveBeenCalledTimes(1);
+      expect(props.onWalkTo).toHaveBeenCalledWith(1);
+    }
+    expect(props.onOpen).not.toHaveBeenCalled();
   });
 });
 
@@ -971,6 +995,18 @@ describe("Hall, the camera move", () => {
       const first = Math.max(0, 1 - DOORS_BEHIND);
       const last = Math.min(doorCount - 1, 1 + live.ahead);
       expect(drawnDoors(root)).toEqual(Array.from({ length: last - first + 1 }, (_, k) => first + k));
+    });
+
+    it("keeps a captured creep of zero: the live head start is not laid over a hall that had none", () => {
+      const doorCount = 7;
+      const props = { hotels: hotels(doorCount), lit: doorCount, status: "complete" } as const;
+      const live = frozen(null, props);
+      // Without a captured layout the stopped hall takes the head start.
+      expect(Number(live.root.getAttribute("data-layout-creep"))).toBeGreaterThan(0);
+      live.unmount();
+      const { root } = frozen({ waiting: false, creep: 0 }, props);
+      expect(root).toHaveAttribute("data-layout-creep", "0");
+      expect(figureDepthOf(root)).toBe(hallLayout({ doorCount, current: 1, creep: 0 }).figure);
     });
   });
 

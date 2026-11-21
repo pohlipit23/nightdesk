@@ -1,7 +1,7 @@
 // The Hall_Stage's deadline (R07.5.4) belongs to the stage, not to the copy's lazy code: a copy that is slow to
 // load must never appear over a room that is already live.
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HotelSummary } from "../../../shared/schemas/search";
@@ -28,6 +28,7 @@ vi.mock("./held-hall-preview", async () => {
 });
 
 import { useHallStage } from "../../app/hall-stage-context";
+import { useRoomReady } from "../property/stage-signals";
 import HallStage from "./hall-stage";
 import { heldRuns, holdRun } from "./held-run";
 import { initialRun } from "./search-run";
@@ -59,7 +60,11 @@ function Results() {
 
 function Room() {
   const stage = useHallStage();
-  useEffect(() => undefined);
+  // The room has committed: the stage's deadline and its copy start from here, not from its own commit.
+  const ready = useRoomReady();
+  useLayoutEffect(() => {
+    ready();
+  }, [ready]);
   return <p data-testid="moving">{stage.moving ? "moving" : "still"}</p>;
 }
 
@@ -92,7 +97,7 @@ describe("HallStage: a copy slow to load", () => {
     expect(screen.getByTestId("moving")).toHaveTextContent("moving");
     // The chunk has not arrived: no copy yet, and the room is still held inert by the move.
     expect(document.querySelector('[data-slot="held-hall"]')).toBeNull();
-    // The deadline counts from the room's commit, with or without the copy.
+    // The deadline counts from the room's ready signal, with or without the copy.
     await waitFor(() => expect(screen.getByTestId("moving")).toHaveTextContent("still"), { timeout: WALK_IN_MAX_MS + 1000 });
     // The chunk arrives after the deadline: the move is over, so the copy is discarded and never mounts.
     await act(async () => {

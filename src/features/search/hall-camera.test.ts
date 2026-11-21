@@ -185,6 +185,33 @@ describe("the hall's remembered place, per entry", () => {
     expect(peekHallBox({ key: "k4", propertyId: "h" })).not.toBeNull();
   });
 
+  it("keeps one box per held search key, as the held runs do: three doors of one search do not push out another search that is still held", () => {
+    const a1 = { key: "search-a", propertyId: "a1" };
+    const tilt = (value: string) => sized((el) => el.style.setProperty("--hall-tilt-x", value));
+    rememberHallBox(tilt("0.1"), a1);
+    // Search B is held too (the store keeps three), and three of its doors are opened in turn.
+    rememberHallBox(tilt("0.2"), { key: "search-b", propertyId: "b1" });
+    rememberHallBox(tilt("0.3"), { key: "search-b", propertyId: "b2" });
+    rememberHallBox(tilt("0.4"), { key: "search-b", propertyId: "b3" });
+    // Back to A1: its place is still there, and B holds only the door opened last.
+    expect(peekHallBox(a1)?.tiltX).toBe("0.1");
+    expect(peekHallBox({ key: "search-b", propertyId: "b3" })?.tiltX).toBe("0.4");
+    expect(peekHallBox({ key: "search-b", propertyId: "b1" })).toBeNull();
+    expect(peekHallBox({ key: "search-b", propertyId: "b2" })).toBeNull();
+  });
+
+  it("finds a box only for the hotel it was taken for, whatever else is held under that search", () => {
+    rememberHallBox(sized(), { key: "search-a", propertyId: "a1" });
+    expect(peekHallBox({ key: "search-a", propertyId: "a1" })).not.toBeNull();
+    expect(peekHallBox({ key: "search-a", propertyId: "a2" })).toBeNull();
+    // Opening another door of the search replaces its box, and a failed measurement forgets it.
+    rememberHallBox(sized(), { key: "search-a", propertyId: "a2" });
+    expect(peekHallBox({ key: "search-a", propertyId: "a1" })).toBeNull();
+    expect(peekHallBox({ key: "search-a", propertyId: "a2" })).not.toBeNull();
+    rememberHallBox(null, { key: "search-a", propertyId: "a3" });
+    expect(peekHallBox({ key: "search-a", propertyId: "a2" })).toBeNull();
+  });
+
   it("remembers the layout the hall was drawn with: the waiting slots and the creep", () => {
     rememberHallBox(
       sized((el) => {
@@ -255,6 +282,50 @@ describe("the track's lag at the moment a door opens", () => {
     vi.spyOn(window, "getComputedStyle").mockReturnValue({ transform: matrix(700) } as unknown as CSSStyleDeclaration);
     rememberHallBox(hallWithTrack([step(1000)]));
     expect(peekHallBox()?.trackLag).toBe(-300);
+  });
+
+  const translate3d = (z: number) => `translate3d(0px, 0px, ${z}px)`;
+
+  it("reads the lag from a transition endpoint given as a translate list, as well as a matrix", () => {
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({ transform: matrix(700) } as unknown as CSSStyleDeclaration);
+    const toList = (z: number) => ({
+      transitionProperty: "transform",
+      playState: "running",
+      effect: { getKeyframes: () => [{ transform: translate3d(0) }, { transform: translate3d(z) }] },
+    });
+    rememberHallBox(hallWithTrack([toList(1000)]));
+    // The track is at 700 and ends at 1000: the camera starts 300 back, not 700 forward.
+    expect(peekHallBox()?.trackLag).toBe(-300);
+    // The current value too may be a translate list (a computed style that has not resolved to a matrix).
+    vi.mocked(window.getComputedStyle).mockReturnValue({ transform: translate3d(700) } as unknown as CSSStyleDeclaration);
+    rememberHallBox(hallWithTrack([toList(1000)]));
+    expect(peekHallBox()?.trackLag).toBe(-300);
+    rememberHallBox(hallWithTrack([step(1000)]));
+    expect(peekHallBox()?.trackLag).toBe(-300);
+    for (const form of ["translate3d(0, 0, 1000px)", "translateZ(1000px)", "translate3d(0px, 0px, 1e3px)"]) {
+      rememberHallBox(
+        hallWithTrack([{ transitionProperty: "transform", playState: "running", effect: { getKeyframes: () => [{ transform: form }] } }]),
+      );
+      expect(peekHallBox()?.trackLag).toBe(-300);
+    }
+  });
+
+  it("is no lag at all when either value cannot be read, not the other value's whole offset", () => {
+    const at = (transform: string, end: unknown) => {
+      vi.spyOn(window, "getComputedStyle").mockReturnValue({ transform } as unknown as CSSStyleDeclaration);
+      rememberHallBox(
+        hallWithTrack([{ transitionProperty: "transform", playState: "running", effect: { getKeyframes: () => [{ transform: end }] } }]),
+      );
+      return peekHallBox()?.trackLag;
+    };
+    expect(at(matrix(700), "rotateY(10deg)")).toBe(0);
+    expect(at(matrix(700), "translate3d(0px, 0px, calc(var(--x) * 1px))")).toBe(0);
+    expect(at(matrix(700), undefined)).toBe(0);
+    expect(at("garbage", matrix(1000))).toBe(0);
+    expect(at("", translate3d(1000))).toBe(0);
+    // An end that is plainly none, or a 2D matrix, is a readable zero.
+    expect(at(matrix(700), "none")).toBe(700);
+    expect(at(matrix(700), "matrix(1, 0, 0, 1, 0, 0)")).toBe(700);
   });
 
   it("is nothing when the track has settled, runs no transform step, or the browser cannot say", () => {

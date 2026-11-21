@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useHallStage } from "../../app/hall-stage-context";
 import type { HallReverse } from "../../app/hall-stage-context";
 import type { HotelSummary } from "../../../shared/schemas/search";
 import type { FrightView } from "../../theme/fright";
+import { useRoomReady } from "../property/stage-signals";
+import type { StageReverse } from "../property/stage-signals";
 import { WALK_IN_MAX_MS } from "../property/walk-timing";
 
 const state = vi.hoisted(() => ({
@@ -90,6 +92,11 @@ function Room() {
   const navigate = useNavigate();
   const here = useLocation();
   const stage = useHallStage();
+  // The room is committed: the move plays over it from here (CameraRise says it in the real page).
+  const ready = useRoomReady();
+  useLayoutEffect(() => {
+    ready();
+  }, [ready]);
   useEffect(() => {
     seen.stage = stage;
   });
@@ -101,8 +108,13 @@ function Room() {
       <button
         type="button"
         onClick={() => {
-          reversed = seen.stage?.reverse() ?? null;
-          void reversed?.done.then(() => navigate(-1));
+          const move = seen.stage?.reverse() ?? null;
+          reversed = move;
+          // As walkOut does: a cut goes at once; a move is waited for, and the step back is announced as the room's.
+          void move?.done.then(() => {
+            (move as StageReverse).handoff?.();
+            navigate(-1);
+          });
         }}
       >
         Back to the hall
@@ -477,7 +489,20 @@ describe("HallStage: the room's own search (R07.5.5, R07.5.6)", () => {
       await open();
       await appears();
       expect(overlay()).not.toHaveAttribute("data-boxed");
-      expect(seen.stage?.reverse()).toBeNull();
+      // Not "no hall" (null, which the room answers with a fade of its own): a cut the room is told of.
+      expect(seen.stage?.reverse()).toMatchObject({ cut: true });
+    });
+  });
+
+  it("answers a stale place with a cut that plays nothing: no copy over the room, the room is left at once, and a later move back is still offered once the window fits", async () => {
+    holdRun(heldRuns, heldRun(1));
+    rememberHallBox(fakeHall({ top: 60 }), ENTRY);
+    render(app({ pathname: "/hotel/nd-h-1001", state: navFor(1) }, [{ pathname: "/results" }]));
+    await withViewport(window.innerWidth + 120, async () => {
+      await goBack();
+      expect(reversed).toMatchObject({ cut: true });
+      await waitFor(() => expect(screen.getByText("The hall page")).toBeInTheDocument());
+      expect(overlay()).toBeNull();
     });
   });
 
@@ -535,6 +560,107 @@ describe("HallStage: the room's own search (R07.5.5, R07.5.6)", () => {
     await goBack();
     await appears();
     expect(overlay()?.querySelector('[data-slot="hall"]')).not.toHaveAttribute("data-waiting");
+  });
+});
+
+// A hotel whose id needs escapes in an address: the room is reached at the encoded path and the router decodes it.
+describe("HallStage: a hotel id with escapes in its address", () => {
+  const ids = ["hotel west", "a b", "100%", "a&b=c", "x/y"];
+  const heldWith = (id: string) =>
+    heldRun(1, { hotels: Array.from({ length: 6 }, (_, i) => (i === 1 ? { ...hotel(1), id } : hotel(i))) });
+  const roomAt = (id: string) => ({ pathname: `/hotel/${encodeURIComponent(id)}`, search: "", state: navFor(1) });
+
+  function EscapedResults({ id }: { id: string }) {
+    const navigate = useNavigate();
+    return (
+      <button type="button" onClick={() => navigate(`/hotel/${encodeURIComponent(id)}`, { state: navFor(1) })}>
+        Open the escaped door
+      </button>
+    );
+  }
+  const escapedApp = (id: string) => (
+    <MemoryRouter initialEntries={["/results"]}>
+      <Routes>
+        <Route element={<HallStage />}>
+          <Route path="/results" element={<EscapedResults id={id} />} />
+          <Route path="/hotel/:id" element={<Room />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>
+  );
+
+  it.each(ids)("plays the move in, at the hall's remembered place, for %j", async (id) => {
+    holdRun(heldRuns, heldWith(id));
+    rememberHallBox(fakeHall({ top: 42 }), { key: "k-held", propertyId: id });
+    render(escapedApp(id));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Open the escaped door" })));
+    expect(screen.getByTestId("moving")).toHaveTextContent("moving");
+    await appears();
+    expect(overlay()).toHaveAttribute("data-direction", "in");
+    expect(frameOf().style.getPropertyValue("--box-top")).toBe("42px");
+  });
+
+  it.each(ids)("plays the move back for %j too", async (id) => {
+    holdRun(heldRuns, heldWith(id));
+    rememberHallBox(fakeHall({ top: 42 }), { key: "k-held", propertyId: id });
+    render(<MemoryRouter initialEntries={[roomAt(id)]}>
+      <Routes>
+        <Route element={<HallStage />}>
+          <Route path="/hotel/:id" element={<Room />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>);
+    await goBack();
+    expect(reversed).not.toBeNull();
+    expect(reversed).toMatchObject({ cut: false });
+    await appears();
+    expect(overlay()).toHaveAttribute("data-direction", "out");
+    expect(frameOf().style.getPropertyValue("--box-top")).toBe("42px");
+  });
+});
+
+describe("HallStage: a window that changes size while the copy is up", () => {
+  it("cuts the move in at once: the copy goes, the room is handed back", async () => {
+    holdRun(heldRuns, heldRun(1));
+    rememberHallBox(fakeHall({ top: 60 }), ENTRY);
+    render(app());
+    await open();
+    await appears();
+    expect(overlay()).toHaveAttribute("data-boxed");
+    await withViewport(window.innerWidth + 120, async () => {
+      await act(async () => window.dispatchEvent(new Event("resize")));
+      expect(overlay()).toBeNull();
+      await waitFor(() => expect(screen.getByTestId("moving")).toHaveTextContent("still"));
+    });
+  });
+
+  it("cuts the move back at once: the copy goes and its done settles, so it cannot jump to the resized hall later", async () => {
+    holdRun(heldRuns, heldRun(1));
+    rememberHallBox(fakeHall({ top: 60 }), ENTRY);
+    render(app({ pathname: "/hotel/nd-h-1001", state: navFor(1) }, [{ pathname: "/results" }]));
+    await goBack();
+    await appears();
+    const settled = vi.fn();
+    void reversed?.done.then(settled);
+    await withViewport(window.innerWidth + 120, async () => {
+      await act(async () => window.dispatchEvent(new Event("resize")));
+      expect(overlay()).toBeNull();
+      expect(settled).toHaveBeenCalled();
+      // The room takes the step back; the cut copy is not drawn over the restored hall.
+      await waitFor(() => expect(screen.getByText("The hall page")).toBeInTheDocument());
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(overlay()).toBeNull();
+    });
+  });
+
+  it("leaves a copy alone when the size is the one it was measured in (a resize event that changes nothing)", async () => {
+    holdRun(heldRuns, heldRun(1));
+    rememberHallBox(fakeHall({ top: 60 }), ENTRY);
+    render(app());
+    await open();
+    await appears();
+    await act(async () => window.dispatchEvent(new Event("resize")));
+    expect(overlay()).not.toBeNull();
   });
 });
 

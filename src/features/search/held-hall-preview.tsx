@@ -1,9 +1,9 @@
 // The frozen hall of the Hall_Stage (R07.5.1, R07.5.9): a presentational copy of the hall the guest opened a door
 // of, built from the held run (never a live results scene), laid over the page where the hall stood. It is
-// `aria-hidden` and `inert`, issues no request, plays no cue, runs no effect of its own and holds no focus;
-// the one timer it has is the move's own cap. The hall plays the camera move itself (hall.css) because it is
-// mounted with a door open and a direction; the copy ends when the last animation does or at WALK_IN_MAX_MS.
-import { useCallback, useEffect, useMemo, useRef } from "react";
+// `aria-hidden` and `inert`, issues no request, plays no cue and holds no focus; the only effects it has are
+// the move's cap and one listener for a resize, which cuts the move (its place no longer fits the window). The hall plays the camera move itself (hall.css) because it is mounted with a door open and
+// a direction; the copy ends when the last animation does or at WALK_IN_MAX_MS.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useFrightView } from "../../theme/fright";
@@ -69,6 +69,20 @@ export default function HeldHallPreview({ held, propertyId, nights, direction, o
   useEffect(() => {
     if (motion === "reduced") finish();
   }, [motion, finish]);
+  // The window changed size or turned while the copy is up (a rotation, a resize): the place it was measured in is
+  // not where the live hall is now, and on the way back the copy would jump to the new hall's place when it goes.
+  // So the move is cut: it ends at once and the copy is not drawn any more.
+  const [dropped, setDropped] = useState(false);
+  useEffect(() => {
+    if (box === null) return;
+    const onResize = () => {
+      if (hallBoxFits(box)) return;
+      setDropped(true);
+      finish();
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [box, finish]);
 
   const hotels = useMemo(() => held.run.hotels.slice(0, held.shown), [held]);
   const current = held.currentDoor;
@@ -94,7 +108,7 @@ export default function HeldHallPreview({ held, propertyId, nights, direction, o
     [box, direction],
   );
 
-  if (typeof document === "undefined" || hotel === undefined) return null;
+  if (dropped || typeof document === "undefined" || hotel === undefined) return null;
   return createPortal(
     <div ref={copy} data-slot="held-hall" data-direction={direction} data-boxed={box === null ? undefined : ""} aria-hidden="true" inert>
       <div data-part="frame" style={frame}>

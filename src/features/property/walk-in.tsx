@@ -14,6 +14,8 @@ import { useLocation, useNavigationType } from "react-router";
 import type { HallStageApi } from "../../app/hall-stage-context";
 import { doorSideOf } from "../../lib/handoff/door-signal";
 import { useFrightView } from "../../theme/fright";
+import { useRoomReady } from "./stage-signals";
+import type { StageReverse } from "./stage-signals";
 import type { WalkInProps } from "./types";
 import { markWalked, readCustomProperty, readDurationMs, shouldWalkIn, WALK_IN_MAX_MS, walkPhases } from "./walk-timing";
 import "./walk.css";
@@ -202,6 +204,10 @@ export function CameraRise({ moving, onDone }: { moving: boolean; onDone: () => 
   const anchor = useRef<HTMLSpanElement>(null);
   const done = useRef(onDone);
   const stop = useRef<() => void>(() => undefined);
+  // The room is committed and inert, so the stage may start its move over it: its deadline and its copy begin here,
+  // not when the stage itself commits, which on a cold load is before this page's code has arrived.
+  const roomReady = useRoomReady();
+  const ready = useRef(roomReady);
   useEffect(() => {
     done.current = onDone;
   }, [onDone]);
@@ -235,6 +241,7 @@ export function CameraRise({ moving, onDone }: { moving: boolean; onDone: () => 
     };
     stop.current = finish;
     const cap = window.setTimeout(finish, WALK_IN_MAX_MS);
+    ready.current();
     const { turnMs, pushMs } = walkPhases(readDurationMs("--nd-dur-walk"));
     try {
       if (canAnimate(page) && pushMs > 0) {
@@ -316,17 +323,22 @@ export function walkOut(
   stage?: Pick<HallStageApi, "reverse">,
 ): Promise<void> {
   const { pushMs } = walkPhases(readDurationMs("--nd-dur-walk"));
-  if (pushMs <= 0 || !canAnimate(page)) {
+  // A cut: the step back at once, with nothing played.
+  const cutBack = (): Promise<void> => {
     try {
       return Promise.resolve(go()).catch(() => undefined);
     } catch {
       return Promise.resolve();
     }
-  }
+  };
+  if (pushMs <= 0 || !canAnimate(page)) return cutBack();
   // With a held hall the move plays in reverse over the page (R07.5.5): the page shrinks into the light as
   // the hall's camera backs out, and the step back is taken when that ends. The page's own fade is the
   // reversed push (the first pushMs of the reversed move). Without a held hall the page's fade stands alone.
-  const camera = stage?.reverse() ?? null;
+  // A stage that holds a hall whose place no longer fits the window (`cut`) has no move to play and no copy:
+  // that is a cut too, not a hall that is absent, so the page does not play its own fade either.
+  const camera: StageReverse | null = stage?.reverse() ?? null;
+  if (camera?.cut === true) return cutBack();
   // Making the page inert drops focus from Back; it goes back there if the page stays.
   const from = document.activeElement instanceof HTMLElement && page.contains(document.activeElement) ? document.activeElement : null;
   page.inert = true;
@@ -357,6 +369,9 @@ export function walkOut(
         return;
       }
       try {
+        // Tells the stage this is the room taking the step back (also at the cap), so it keeps its copy over the
+        // restored hall for the paint beat; a route change without it is the guest leaving by browser history.
+        camera?.handoff?.();
         // A data router's navigate can return a Promise; a rejected one restores the page too.
         Promise.resolve(go()).catch(restore);
       } catch {
@@ -384,16 +399,14 @@ export function walkOut(
         () => undefined,
         () => undefined,
       );
-      void Promise.all([pageDone, camera?.done]).then(leave, leave);
       // Motion cut to nothing during the move (the dial to Lights On, or reduced motion): the stage's copy ends
       // its move and settles `done`, but this animation would run on to its full length, the page inert and
-      // shrinking. It is cancelled and the step back taken at once.
-      void camera?.done.then(() => {
-        if (t > 0 && travel() === 0) {
-          out?.cancel();
-          leave();
-        }
+      // shrinking. It is cancelled, which settles `pageDone`, and the step back is taken at once. The check is part
+      // of the camera's own promise, so there is one chain to wait on and one rejection handler for it.
+      const cameraDone = camera?.done.then(() => {
+        if (t > 0 && travel() === 0) out?.cancel();
       });
+      void Promise.all([pageDone, cameraDone]).then(leave, leave);
     } catch {
       leave();
     }

@@ -14,7 +14,7 @@ import type { FrightView } from "../../theme/fright";
 import { sessionAnnouncements } from "./copy";
 import { rememberHallBox } from "./hall-box";
 import { createHeldStore, holdRun } from "./held-run";
-import { TAP_GAP_MS, TAP_QUEUE_MAX } from "./arrival-taps";
+import { resetTapClock, TAP_GAP_MS, TAP_QUEUE_MAX } from "./arrival-taps";
 import ResultsPage, { invalidParamsOf, WAITING_ZERO_MS } from "./results-page";
 import { initialRun } from "./search-run";
 import type { HallProps } from "./types";
@@ -47,7 +47,9 @@ vi.mock("../../theme/fright", async (importOriginal) => {
   return { ...real, useFrightView: () => useSyncExternalStore(dial.subscribe, dial.get) as FrightView };
 });
 const setView = (view: FrightView) => act(() => dial.set(view));
-vi.mock("../../sound/use-sound", () => ({ useSound: () => ({ play, setAmbient }) }));
+// The sound state the page reads: audible (on, not Lights On) and ready, until a test turns it off.
+const sound = vi.hoisted(() => ({ pressed: true, status: "ready" }));
+vi.mock("../../sound/use-sound", () => ({ useSound: () => ({ play, setAmbient, pressed: sound.pressed, status: sound.status }) }));
 
 // Where the hall stood is remembered for the camera walk-in; its own test reads the real thing.
 vi.mock("./hall-box", () => ({ rememberHallBox: vi.fn() }));
@@ -121,6 +123,10 @@ function setup(path = resultsHref(STATE), held = createHeldStore()) {
 
 beforeEach(() => {
   play.mockClear();
+  sound.pressed = true;
+  sound.status = "ready";
+  // The pacer keeps the time of the last tap across pages, as the engine does: no test inherits another's.
+  resetTapClock();
   setView(WITCHING);
 });
 afterEach(() => {
@@ -172,6 +178,32 @@ describe("ResultsPage", () => {
       expect(region()).toHaveTextContent("Checking the rooms. No hotels have answered.");
       // Said once: nothing more is said while the count stays at zero.
       act(() => vi.advanceTimersByTime(WAITING_ZERO_MS * 4));
+      expect(region()).toHaveTextContent("Checking the rooms. No hotels have answered.");
+    });
+
+    it("is said once per search: switching to the list and back while nothing has arrived does not say it again", async () => {
+      vi.useFakeTimers();
+      const { region } = setup();
+      act(() => vi.advanceTimersByTime(WAITING_ZERO_MS));
+      expect(region()).toHaveTextContent("Checking the rooms. No hotels have answered.");
+      await setView(LIGHTS_ON);
+      await setView(WITCHING);
+      // A second announcement of the same text first empties the region for a moment; none comes.
+      act(() => vi.advanceTimersByTime(WAITING_ZERO_MS));
+      expect(region()).toHaveTextContent("Checking the rooms. No hotels have answered.");
+      act(() => vi.advanceTimersByTime(WAITING_ZERO_MS * 3));
+      expect(region()).toHaveTextContent("Checking the rooms. No hotels have answered.");
+    });
+
+    it("cancels an unsent zero count when the list is shown, and says it after the hall is back, once", async () => {
+      vi.useFakeTimers();
+      const { region } = setup();
+      act(() => vi.advanceTimersByTime(WAITING_ZERO_MS - 1));
+      await setView(LIGHTS_ON);
+      act(() => vi.advanceTimersByTime(WAITING_ZERO_MS * 2));
+      expect(region()).not.toHaveTextContent("No hotels have answered");
+      await setView(WITCHING);
+      act(() => vi.advanceTimersByTime(WAITING_ZERO_MS));
       expect(region()).toHaveTextContent("Checking the rooms. No hotels have answered.");
     });
 
@@ -307,6 +339,88 @@ describe("ResultsPage", () => {
       });
       expect(hallProps.current?.hotels.map((h) => h.id)).toContain("p2");
       act(() => vi.advanceTimersByTime(TAP_GAP_MS * 6));
+      expect(play).not.toHaveBeenCalled();
+    });
+
+    it("taps an eight-hotel frame eight times, one per hotel, not six", () => {
+      vi.useFakeTimers();
+      const { emit } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      emit({ type: "results", hotels: ids(8) });
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 20));
+      expect(play).toHaveBeenCalledTimes(8);
+    });
+
+    it("drops the taps still waiting when the list replaces the hall, so the old burst is not heard when the hall is back", async () => {
+      vi.useFakeTimers();
+      const { emit } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      emit({ type: "results", hotels: ids(5) });
+      expect(play).toHaveBeenCalledTimes(1);
+      await setView(LIGHTS_ON);
+      await setView(WITCHING);
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 10));
+      expect(play).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the gap of the last tap through that drop: an arrival right after it is delayed, not played inside the engine's gate", async () => {
+      vi.useFakeTimers();
+      const { emit } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      emit({ type: "results", hotels: ids(2) });
+      expect(play).toHaveBeenCalledTimes(1);
+      await setView(LIGHTS_ON);
+      await setView(WITCHING);
+      emit({ type: "results", hotels: ids(3) });
+      expect(play).toHaveBeenCalledTimes(1);
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS - 1));
+      expect(play).toHaveBeenCalledTimes(1);
+      act(() => vi.advanceTimersByTime(1));
+      expect(play).toHaveBeenCalledTimes(2);
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 5));
+      expect(play).toHaveBeenCalledTimes(2);
+    });
+
+    it("queues nothing for the hotels that arrive while sound is off, so turning it on does not play them", async () => {
+      vi.useFakeTimers();
+      const { emit } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      sound.pressed = false;
+      await setView({ ...WITCHING });
+      emit({ type: "results", hotels: ids(4) });
+      sound.pressed = true;
+      await setView({ ...WITCHING });
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 10));
+      expect(play).not.toHaveBeenCalled();
+      // The next arrival after that taps as usual.
+      emit({ type: "results", hotels: ids(5) });
+      expect(play).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops the taps still waiting when sound is turned off, and does not play them when it is turned back on", async () => {
+      vi.useFakeTimers();
+      const { emit } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      emit({ type: "results", hotels: ids(5) });
+      expect(play).toHaveBeenCalledTimes(1);
+      sound.pressed = false;
+      await setView({ ...WITCHING });
+      sound.pressed = true;
+      await setView({ ...WITCHING });
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 10));
+      expect(play).toHaveBeenCalledTimes(1);
+    });
+
+    it("queues nothing while the engine cannot play yet (before the first gesture) or at all", async () => {
+      vi.useFakeTimers();
+      const { emit } = setup();
+      emit({ type: "meta", searchId: "s-1" });
+      sound.status = "locked";
+      await setView({ ...WITCHING });
+      emit({ type: "results", hotels: ids(3) });
+      sound.status = "ready";
+      await setView({ ...WITCHING });
+      act(() => vi.advanceTimersByTime(TAP_GAP_MS * 10));
       expect(play).not.toHaveBeenCalled();
     });
 

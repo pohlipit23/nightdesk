@@ -138,8 +138,10 @@ export function Hall({
     };
     const onClick = (event: MouseEvent) => {
       const target = event.target instanceof Element ? event.target : null;
-      // A waiting door has no hotel to walk to or open: a press on it is no press on the hall behind it either.
-      if (target?.closest('[data-part="segment"][data-waiting]')) return;
+      // A waiting door's leaf (and what is on it) has no hotel to walk to or open, and a press on it is no press on
+      // the hall behind it either. The rest of its segment (floor, ceiling, walls) is corridor like any other: a
+      // press there still walks on to the next real hotel (R04.11.5).
+      if (target?.closest('[data-part="segment"][data-waiting] [data-part="leaf"]')) return;
       const leaf = target ? target.closest<HTMLElement>("[data-door-index]") : null;
       const index = leaf ? Number(leaf.dataset.doorIndex) : null;
       handlers.current?.clickAt(index !== null && Number.isInteger(index) ? index : null);
@@ -222,7 +224,8 @@ export function Hall({
   });
   // With no head start the hall is the no-creep hall, whatever this search crept. The frozen copy lays out what
   // the live hall had when its door was opened, not what a stopped search with a fresh creep would give.
-  const layoutCreep = frozenLayout === null ? (headStart === 0 ? 0 : headStart + creep) : frozenLayout.creep;
+  const liveCreep = headStart === 0 ? 0 : headStart + creep;
+  const layoutCreep = frozenLayout?.creep ?? liveCreep;
   const layout = hallLayout({ doorCount: slotCount, current: at, creep: layoutCreep });
 
   // A jump of more than one door is a cut: the drawn window moves at once, so a walk past doors that are

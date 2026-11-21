@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { HotelSummary } from "../../../shared/schemas/search";
 import { SEARCH_LIFETIME_MS } from "../../../shared/search-lifetime";
-import { createHeldStore, findHeldRun, holdRun, latestHeldRun, takeHeldRun } from "./held-run";
+import { createHeldStore, findHeldRun, holdRun, takeHeldRun } from "./held-run";
 import { initialRun } from "./search-run";
 import type { HeldRun, SearchRun } from "./types";
 
@@ -103,37 +103,36 @@ describe("properties", () => {
   });
 });
 
-describe("the latest held run (the Hall_Stage's copy of the hall)", () => {
-  it("is none for an empty store", () => {
-    expect(latestHeldRun(createHeldStore(), T0)).toEqual({ kind: "none" });
-  });
-
-  it("is the run held last, also when an older key is held again", () => {
-    const store = createHeldStore(3);
-    holdRun(store, held("a", {}, 1));
-    holdRun(store, held("b", {}, 2));
-    expect(latestHeldRun(store, T0)).toMatchObject({ kind: "fresh", held: { key: "b", currentDoor: 2 } });
-    holdRun(store, held("a", {}, 5));
-    expect(latestHeldRun(store, T0)).toMatchObject({ kind: "fresh", held: { key: "a", currentDoor: 5 } });
-  });
-
-  it("is expired, and removes the entry, past the lifetime", () => {
-    const store = createHeldStore();
-    holdRun(store, held("a"));
-    expect(latestHeldRun(store, T0 + SEARCH_LIFETIME_MS + 1)).toEqual({ kind: "expired" });
-    expect(latestHeldRun(store, T0)).toEqual({ kind: "none" });
-  });
-
-  it("gives a copy, so drawing the frozen hall never changes the held run", () => {
+describe("takeHeldRun, the one call that consumes an expiry (the results page's activation)", () => {
+  it("gives a copy, so drawing the held hall never changes the held run", () => {
     const store = createHeldStore();
     holdRun(store, held("a", { hotels: [hotel("x")] }));
-    const taken = latestHeldRun(store, T0);
+    const taken = takeHeldRun(store, "a", T0);
     if (taken.kind !== "fresh") throw new Error("expected a fresh run");
     taken.held.run.hotels.push(hotel("y"));
     expect(takeHeldRun(store, "a", T0)).toMatchObject({ held: { run: { hotels: [{ id: "x" }] } } });
   });
-});
 
+  it("removes only the expired entry it was asked for, and reports it once", () => {
+    const store = createHeldStore(3);
+    holdRun(store, held("old", { startedAt: T0 - SEARCH_LIFETIME_MS - 1 }));
+    holdRun(store, held("new"));
+    expect(takeHeldRun(store, "old", T0)).toEqual({ kind: "expired" });
+    expect(takeHeldRun(store, "old", T0)).toEqual({ kind: "none" });
+    expect(takeHeldRun(store, "new", T0).kind).toBe("fresh");
+  });
+
+  it("treats a run with no start time as expired, and the newest key held again as the newest", () => {
+    const store = createHeldStore(3);
+    holdRun(store, held("a", { startedAt: null }));
+    expect(takeHeldRun(store, "a", T0)).toEqual({ kind: "expired" });
+    holdRun(store, held("a", {}, 1));
+    holdRun(store, held("b", {}, 2));
+    holdRun(store, held("a", {}, 5));
+    expect([...store.entries.keys()]).toEqual(["b", "a"]);
+    expect(takeHeldRun(store, "a", T0)).toMatchObject({ kind: "fresh", held: { currentDoor: 5 } });
+  });
+});
 describe("the held run a room came from (findHeldRun, the Hall_Stage's lookup)", () => {
   const withHotels = (key: string, over: Partial<SearchRun> = {}, door = 1) =>
     held(key, { hotels: [hotel("h0"), hotel("h1"), hotel("h2")], ...over }, door);
