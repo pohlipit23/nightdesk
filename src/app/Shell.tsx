@@ -4,6 +4,8 @@ import FrightDial from "../components/fright-dial";
 import SoundToggle from "../components/sound-toggle";
 import { ToastOutlet } from "../components/toast";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { RouteLoading } from "./route-loading";
+import "./shell.css";
 
 export default function Shell() {
   return (
@@ -12,7 +14,7 @@ export default function Shell() {
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <span>Night Desk</span>
+        <span data-part="brand">Night Desk</span>
         <div data-slot="fright-dial">
           <FrightDial />
         </div>
@@ -22,7 +24,7 @@ export default function Shell() {
       </header>
       <main data-shell="main" id="main" tabIndex={-1}>
         <ErrorBoundary>
-          <Suspense fallback={<p>Loading</p>}>
+          <Suspense fallback={<RouteLoading />}>
             <Outlet />
           </Suspense>
         </ErrorBoundary>
@@ -31,4 +33,3 @@ export default function Shell() {
     </>
   );
 }
-

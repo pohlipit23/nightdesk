@@ -10,7 +10,7 @@ const pages = [
   { path: "/ledger/s1", h1: "No such door on this floor Not found" },
   // "s1" is no stay id: the payment route answers with its not-found notice.
   { path: "/payment/s1", h1: "No such door on this floor Not found" },
-  { path: "/no-such-page", h1: "This corridor leads nowhere" },
+  { path: "/no-such-page", h1: "This corridor leads nowhere Page not found" },
 ];
 
 for (const { path, h1 } of pages) {
