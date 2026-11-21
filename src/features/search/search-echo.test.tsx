@@ -13,7 +13,6 @@ import { DestinationField } from "./destination-field";
 import { addDays, draftFrom, guestCount } from "./form-draft";
 import type { FormDraft } from "./form-draft";
 import { GuestsField } from "./guests-field";
-import { echoDate } from "./hotel-text";
 import { SearchEcho } from "./search-echo";
 import { SortAndFilters } from "./sort-and-filters";
 import { StayDatesField } from "./stay-dates-field";
@@ -78,7 +77,7 @@ const ddmmyyyy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.
 
 describe("properties", () => {
   // Feature: front-desk-search, Property P04.15: Raked echoes equal their controls
-  it("P04.15: raked echoes equal their controls and are absent at Lights On", () => {
+  it("P04.15: the raked destination equals its control, no other field is raked, and none is drawn at Lights On", () => {
     fc.assert(
       fc.property(
         drawable,
@@ -121,16 +120,16 @@ describe("properties", () => {
             const input = container.querySelector('[data-slot="combobox-input"]') as HTMLInputElement;
             expect(valueOf(word)).toBe(input.value);
 
-            const dates = [...container.querySelectorAll<HTMLElement>('[data-part="date-echo"] [data-slot="raked"]')];
+            // The dates are the typed inputs; the moon calendar is their costume, so no raked copy sits over them.
             const inputs = [...container.querySelectorAll<HTMLInputElement>('[data-slot="date-picker-input"]')];
-            expect(dates.map(valueOf)).toEqual([echoDate(checkIn), echoDate(checkOut)]);
             expect(inputs.map((i) => i.value)).toEqual([ddmmyyyy(checkIn), ddmmyyyy(checkOut)]);
+            expect(container.querySelector('[data-field="stay-dates"] [data-slot="raked"]')).toBeNull();
 
-            const tally = container.querySelector('[data-field="guests"] [data-slot="raked"]') as HTMLElement;
+            // The party is marked by the room candelabra, never by a raked tally beside it; the summary is plain type.
+            expect(container.querySelector('[data-field="guests"] [data-slot="raked"]')).toBeNull();
             const counts = [...container.querySelectorAll<HTMLInputElement>('[data-part="room"] [data-slot="number-input-control"]')]
               .filter((i) => !(i.getAttribute("aria-labelledby") ?? "").includes("age"))
               .map((i) => Number(i.value));
-            expect(valueOf(tally)).toBe(String(guestCount(draft.rooms)));
             expect(guestCount(draft.rooms)).toBe(
               draft.rooms.reduce((sum, r) => sum + (r.adults ?? 0) + (r.children ?? 0), 0),
             );
@@ -139,7 +138,7 @@ describe("properties", () => {
             // No filter value is raked: the price ceiling is gone from the door (R04.8.9 withdrawn).
             expect(container.querySelector('[data-field="price"], [data-field="name"]')).toBeNull();
             expect(container.querySelector(':is([data-field="stars"], [data-field="sort"]) [data-slot="raked"]')).toBeNull();
-            expect(marks).toHaveLength(4);
+            expect(marks).toHaveLength(1);
           } finally {
             cleanup();
           }
