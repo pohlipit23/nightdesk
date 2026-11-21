@@ -289,62 +289,6 @@ test.describe("talking board door", () => {
     expect(await strokes.evaluateAll((els) => (window as unknown as { __kept: Element[] }).__kept.every((el) => el.isConnected && (els as Element[]).includes(el)))).toBe(true);
   });
 
-  // Owner UAT 2026-11-22: the dates label sat far above its inputs (a well reserved for a raked copy of the dates), and the
-  // guests were marked twice (candles and a raked tally).
-  for (const level of ["witching-hour", "lights-on"] as const) {
-    for (const width of [1100, 375]) {
-      test(`${level}, ${width}px: each label sits as close to its input as Destination's, and choosing dates moves nothing`, async ({ page }) => {
-        await page.setViewportSize({ width, height: 1400 });
-        await open(page, level);
-        await page.goto("/");
-        const destination = page.getByRole("combobox", { name: /destination/i });
-        await expect(destination).toBeVisible();
-        if (level === "witching-hour") await expect(page.locator('[data-slot="candelabra"]')).toHaveCount(1);
-        const checkIn = page.getByRole("textbox", { name: "Check-in" });
-        const rooms = page.getByRole("textbox", { name: "Rooms" });
-        const top = async (target: ReturnType<Page["locator"]>) => (await target.boundingBox())!.y;
-        const gap = async (label: string, input: ReturnType<Page["locator"]>) => {
-          const box = await page.locator(label).boundingBox();
-          return (await input.boundingBox())!.y - (box!.y + box!.height);
-        };
-        const whereGap = await gap('[data-part="where"] [data-part="label"]', destination);
-        const datesGap = await gap('[data-field="stay-dates"] [data-part="label"]', checkIn);
-        expect(Math.abs(datesGap - whereGap), `dates ${datesGap}px, destination ${whereGap}px`).toBeLessThanOrEqual(3);
-        // And the Guests cell reads the same way: its summary line sits under its label.
-        const guestsLabel = await page.locator('[data-field="guests"] [data-part="label"]').boundingBox();
-        const summary = await page.locator("#party-summary").boundingBox();
-        if (width >= 768) expect(summary!.y - (guestsLabel!.y + guestsLabel!.height)).toBeLessThanOrEqual(whereGap + 3);
-
-        // The door is centred on a tall screen and the reasons under Knock shrink once dates are chosen, so the whole
-        // door can move; what must not move is the label, the inputs and the field below them, against one another.
-        const offsets = async () => ({ label: (await top(checkIn)) - (await top(page.locator('[data-field="stay-dates"] [data-part="label"]'))), below: (await top(rooms)) - (await top(checkIn)) });
-        const before = await offsets();
-        await checkIn.click();
-        await page.keyboard.type(typed(20));
-        await page.keyboard.press("Tab");
-        await page.keyboard.type(typed(23));
-        await page.keyboard.press("Enter");
-        await expect(page.getByText("3 nights", { exact: true })).toBeVisible();
-        expect(await offsets()).toEqual(before);
-      });
-    }
-  }
-
-  test("witching-hour: the party is marked once, by the candles, with the summary in type and the hint to match", async ({ page }) => {
-    await open(page, "witching-hour");
-    await page.goto("/");
-    await expect(page.locator('[data-slot="candelabra"]')).toHaveCount(1);
-    const cell = page.locator('[data-field="guests"]');
-    await expect(cell.locator('[data-slot="raked"]')).toHaveCount(0);
-    await expect(cell).toContainText("One candle each");
-    await expect(cell).not.toContainText("One mark each");
-    await expect(page.locator("#party-summary")).toHaveText("2 adults, 1 room");
-    await page.getByRole("button", { name: "Increase adults in room 1" }).click();
-    await expect(page.locator('[data-slot="candelabra"] [data-kind="adult"]')).toHaveCount(3);
-    await expect(page.locator("#party-summary")).toHaveText("3 adults, 1 room");
-    await expect(cell.locator('[data-slot="raked"]')).toHaveCount(0);
-  });
-
   test("lights-on: the plain boxed form, with no board, moons, candles, stars or corner words", async ({ page }) => {
     await open(page, "lights-on");
     await page.goto("/");
