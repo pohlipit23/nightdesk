@@ -1,7 +1,7 @@
 import { profileOf } from "../theme/fright";
 import type { FrightLevel } from "../theme/tokens";
 
-export type SoundCue = "door-knock" | "key-jingle" | "pen-scratch";
+export type SoundCue = "door-knock" | "key-jingle" | "pen-scratch" | "door-tap";
 export type SoundChoice = "on" | "off";
 
 export const MASTER_CAP = 0.5;
