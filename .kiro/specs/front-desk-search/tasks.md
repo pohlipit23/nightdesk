@@ -297,6 +297,25 @@ Conventions that apply to every task:
   - [x] 5.4 Final checkpoint - Ensure all tests pass
     - Run `npm run typecheck`, `npm test`, `npm run lint` and `npm run e2e`. Ask the owner if questions arise.
 
+- [ ] 7. Owner UAT fixes (amended 2026-11-21, owner UAT)
+  - [ ] 7.1 Remove the price ceiling and hotel name filters from the door
+    - Remove the "Maximum total price" and "Hotel name contains" cells from `sort-and-filters.tsx`, their draft fields, validation, Knock reasons and Clear filters handling from `form-draft.ts`, their copy (`doorCopy.priceMax`, `doorCopy.name`, `priceMaxError`, `nameFilterError`, `priceCaption`, `PARAM_NAMES.pmax`, `PARAM_NAMES.name`) from `copy.ts`, and their styles from `search-door.css`.
+    - Drop `priceMax` and `name` from `SearchState.filter` and drop `pmax` and `name` from `SEARCH_PARAMS` in `src/lib/handoff/search-url.ts`: an older link with them still decodes, with them ignored as unknown parameters. Keep `filter.priceMax` and `filter.name` in `shared/schemas/search.ts` and `worker/routes/search-request.ts`; `filter.name` stays in use by `src/features/property/property-search.ts` (05 OQ1).
+    - Update the affected tests (search door, form draft, echo, copy, search request, results page, notices, URL codec).
+    - _Requirements: 4.2, 8.2, 8.3, 8.5, 8.6, 8.7, 8.11, 8.12; P04.10, P04.15_
+  - [ ] 7.2 Open the calendar on focus or click of a date input
+    - In `stay-dates-field.tsx` with a `createDatePickerController()` controller and `openDatePickerKeepingFocus` from `src/components/date-picker.tsx`: open on focus and click with focus left in the input; cancel an outside-press close from a date input; a one-shot flag stops a close from reopening; close when focus leaves the field; Alt+Down moves focus into the open calendar.
+    - Component tests for open on focus and click, typing still committing, Escape, Tab out, Alt+Down and closing after the end date; an e2e assertion in `e2e/search.spec.ts`.
+    - _Requirements: 2.8_
+  - [ ] 7.3 Clearer field boxes on the door
+    - In `search-door.css`, scoped to the door: brass-edged boxes on a sunken well with a 52 px hit area for the Destination combobox, the date inputs, the Guests number inputs and the Sort by trigger. Shared `controls.css` and the ledger are not changed.
+    - _Requirements: 10.8_
+  - [ ] 7.4 Back navigation test
+    - In `e2e/search.spec.ts`: at Dusk, search, open the trials hotel, take a key to the ledger, Back until `/results`, assert the hall is visible and the list is `sr-only`; at Lights On assert the list is the visible presentation.
+    - _Requirements: 12.11, 13.1_
+  - [ ] 7.5 Checkpoint - Ensure all tests pass
+    - Run `npm run typecheck`, `npm run lint`, `npm test` and `npm run e2e`.
+
 - [ ] 6. Stretch (only after briefs 05 and 06 are done, in this order)
   - [ ]* 6.1 Guest ghosts next to the guests control
     - _Requirements: 14.1, 14.2, 14.3, 14.9_
@@ -319,7 +338,7 @@ Conventions that apply to every task:
 
 What 04 hands to 05 (property and key rack) and 06 (guest ledger and payment). 05 and 06 import only from `src/lib/handoff/` and `shared/`, never from `src/features/search/`.
 
-1. URL: `/hotel/:id?<query>`. `:id` is `HotelSummary.id`, URL-encoded. `<query>` is exactly the query string of the `/results` URL the door was opened from, produced by `encodeSearch(state)`: always `loc`, `lt`, `ln`, `in`, `out`, `rooms`; and `sort`, `stars`, `pmax`, `name`, `cur` when set. Decode with `decodeSearch(params, todayIso)` from `src/lib/handoff/search-url.ts` to get `checkIn`, `checkOut`, `rooms` (each `{ adults, children: number[] }`) and `currency` (absent means `DEFAULT_CURRENCY`).
+1. URL: `/hotel/:id?<query>`. `:id` is `HotelSummary.id`, URL-encoded. `<query>` is exactly the query string of the `/results` URL the door was opened from, produced by `encodeSearch(state)`: always `loc`, `lt`, `ln`, `in`, `out`, `rooms`; and `sort`, `stars`, `cur` when set (`pmax` and `name` dropped, amended 2026-11-21, owner UAT). Decode with `decodeSearch(params, todayIso)` from `src/lib/handoff/search-url.ts` to get `checkIn`, `checkOut`, `rooms` (each `{ adults, children: number[] }`) and `currency` (absent means `DEFAULT_CURRENCY`).
 2. Client state in `location.state`, read with `readHotelNavState(location.state)` from `src/lib/handoff/hotel-nav-state.ts`: `{ v: 1, searchId: string, searchStartedAt: number, hotelName: string, doorIndex: number }`. `searchId` is session bound and must be passed back exactly as received. `searchStartedAt` is epoch ms; offers expire at `searchStartedAt + SEARCH_LIFETIME_MS` (R05.7.1). The state is present when the door was opened in this tab (it survives a reload of that tab) and absent on a shared link, a new tab or a direct load; then 05 has no `searchId` and falls back to its own Check rates form search, prefilled from the decoded query (R05.8). Nothing else travels: no hotel summary, no price, and no `sid` or `st` query parameter.
 3. Signal: `onDoorOpened(listener)` from `src/lib/handoff/door-signal.ts` receives `{ propertyId, searchId, hotelName, doorIndex, currency }` synchronously before navigation starts, for the preload and walk-in of R05.9.1; `currency` is `cur` or `DEFAULT_CURRENCY`. `doorSideOf(doorIndex)` returns `"left"` for even indexes. The opened leaf carries `data-opening`. 05's walk-in draws its own copy of the door, so the hall draws nothing further.
 4. Return: 05's "Back to the hall" calls `navigate(-1)` when `readHotelNavState(location.state)` is not null, else `navigate(resultsHref(state))`. `/results` then restores the held run for `searchKey(state)` at `doorIndex` with focus on that hotel's option, or shows "The night has moved on" and searches again when the held run is older than `SEARCH_LIFETIME_MS`, or searches afresh when nothing is held (for example after a reload).

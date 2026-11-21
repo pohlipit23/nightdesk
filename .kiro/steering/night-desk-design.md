@@ -175,7 +175,7 @@ The hall's 3D geometry (segment depth, wall height, perspective) is the one exce
 The signature of this direction. A raked mark is a claw gouge through dark varnish into raw wood.
 
 What is raked:
-- On the search door: the place the guest typed, the dates and the price ceiling. Guests are tally marks, one per guest. Other filters are typeset controls. The mockup also rakes a rating and a breakfast filter and papers over the doors of filtered hotels; those are illustrations only. Brief 04 lists the real filters, which the partner API applies, so a filtered search simply has fewer doors.
+- On the search door: the place the guest typed and the dates. Guests are tally marks, one per guest. Filters are typeset controls. (The price ceiling field was removed from the door; amended 2026-11-21, owner UAT.) The mockup also rakes a rating and a breakfast filter and papers over the doors of filtered hotels; those are illustrations only. Brief 04 lists the real filters, which the partner API applies, so a filtered search simply has fewer doors.
 - On the room door: the total of each offer.
 
 What is never raked: labels, captions, errors, counts, cancellation terms, tax lines, the total in the reserve bar, anything on the ledger or payment pages. Those are typeset.
