@@ -196,7 +196,8 @@ export function Hall({
     rootRef,
     nearerFrom: (steps) => figureAt(steps + 1) < figureAt(steps),
   });
-  const layout = hallLayout({ doorCount: doors.length, current: at, creep: headStart + creep });
+  // Back at Dusk the hall is the Dusk hall again, whatever this search crept at Witching Hour.
+  const layout = hallLayout({ doorCount: doors.length, current: at, creep: headStart === 0 ? 0 : headStart + creep });
 
   // A jump of more than one door is a cut: the drawn window moves at once, so a walk past doors that are
   // no longer drawn would show gaps in the corridor.
@@ -223,6 +224,7 @@ export function Hall({
       data-cut={cut || walk.cut || doors.length === 0 ? "" : undefined}
       data-arriving={status === "searching" ? "" : undefined}
       data-creeping={dip ? "" : undefined}
+      data-walking={walk.moving ? "" : undefined}
       data-opened={frozen ? "" : undefined}
     >
       <div ref={viewRef} data-part="view" aria-hidden="true" tabIndex={-1}>

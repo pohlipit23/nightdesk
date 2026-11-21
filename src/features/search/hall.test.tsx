@@ -368,6 +368,48 @@ describe("Hall", () => {
     expect(lamp.closest('[data-part="segment"]')).toBeNull();
     expect(Number(lamp.style.getPropertyValue("--lamp-at"))).toBeGreaterThan(Math.max(...doors) + 1);
     expect(Number(lamp.style.getPropertyValue("--lamp-at"))).toBeLessThan(figure);
+    expect(lamp).not.toHaveAttribute("data-still");
+    // The corridor runs on, dark and doorless, through the segments of the doors it hides, up to the fog.
+    const gaps = [...witching.root.querySelectorAll('[data-kind="gap"]')].map((s) => Number((s as HTMLElement).style.getPropertyValue("--i")));
+    expect(gaps[0]).toBe(Math.max(...doors) + 1);
+    expect(Math.max(...gaps)).toBeLessThan(depth(witching.root, "fog", "--fog"));
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(DOORS_AHEAD);
+    for (const gap of witching.root.querySelectorAll('[data-kind="gap"]')) {
+      expect(gap.querySelector('[data-part="lamp"], [data-door-index]')).toBeNull();
+    }
+    expect(dusk.root.querySelector('[data-kind="gap"]')).toBeNull();
+  });
+
+  it("keeps the dying lamp lit and still under reduced motion", () => {
+    state.view = { ...WITCHING, motion: "reduced" };
+    const { root } = renderHall({ hotels: hotels(12) });
+    expect(root.querySelector('[data-part="dying-lamp"]')).toHaveAttribute("data-still");
+  });
+
+  it("returns to the Dusk hall when the dial goes back to Dusk after a creep", () => {
+    vi.useFakeTimers();
+    const dusk = renderHall({ hotels: hotels(12) });
+    const duskFigure = dusk.root.querySelector('[data-part="figure"]')?.getAttribute("style");
+    dusk.unmount();
+    state.view = WITCHING;
+    const { root, rerender } = renderHall({ hotels: hotels(12) });
+    act(() => vi.advanceTimersByTime(5500));
+    expect(root.querySelector('[data-part="figure"]')?.getAttribute("style")).not.toBe(duskFigure);
+    state.view = DUSK;
+    rerender({});
+    expect(root.querySelector('[data-part="figure"]')?.getAttribute("style")).toBe(duskFigure);
+    expect([...root.querySelectorAll('[data-kind="door"]')]).toHaveLength(9);
+    expect(root.querySelector('[data-kind="gap"]')).toBeNull();
+  });
+
+  it("marks a walk, so the Witching Hour figure keeps pace with the fog", () => {
+    vi.useFakeTimers();
+    const { root, rerender } = renderHall({ hotels: hotels(12) });
+    expect(root).not.toHaveAttribute("data-walking");
+    rerender({ current: 1 });
+    expect(root).toHaveAttribute("data-walking");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(root).not.toHaveAttribute("data-walking");
   });
 
   it("lets the figure creep nearer at Witching Hour while the guest is idle, under a dip", () => {

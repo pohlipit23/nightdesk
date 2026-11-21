@@ -35,7 +35,20 @@ function witchingAnimations(page: Page): Promise<Array<{ name: string; state: st
  */
 async function settles(page: Page, selector: string, which: "::before" | "::after", end: 0 | 1) {
   const opacity = async () => Number(await pseudo(page, selector, which, "opacity"));
-  await expect.poll(opacity, { timeout: 2000 }).not.toBe(1 - end);
+  // Begun: the opacity has moved, or its transition is running (a starved machine may not have painted yet).
+  const begun = async () =>
+    (await opacity()) !== 1 - end ||
+    (await page
+      .locator(selector)
+      .first()
+      .evaluate(
+        (el, w) =>
+          el
+            .getAnimations({ subtree: true })
+            .some((a) => a instanceof CSSTransition && a.transitionProperty === "opacity" && (a.effect as KeyframeEffect | null)?.pseudoElement === w),
+        which,
+      ));
+  await expect.poll(begun, { timeout: 2000 }).toBe(true);
   await expect.poll(opacity, { timeout: 15_000 }).toBe(end);
 }
 
@@ -67,6 +80,9 @@ async function toPaymentPage(page: Page) {
 }
 
 test.describe("Witching Hour differs from Dusk", () => {
+  // Each test walks a whole stay or waits out a creep; give a loaded machine room.
+  test.describe.configure({ timeout: 90_000 });
+
   test("the hall: a nearer figure with lit eyes, a lamp that dies and a deeper dark, none of it at Dusk", async ({ page }) => {
     await open(page, "dusk");
     await toResults(page);
@@ -99,11 +115,12 @@ test.describe("Witching Hour differs from Dusk", () => {
     await toProperty(page);
     const door = '[data-slot="room-door"]';
     expect(await pseudo(page, door, "::before", "opacity")).toBe("0");
-    expect(await pseudo(page, door, "::after", "content")).toBe("none");
+    expect(await pseudo(page, door, "::after", "opacity")).toBe("0");
     expect(await witchingAnimations(page)).toEqual([]);
 
     await dial(page, "Witching Hour").click();
     await settles(page, door, "::before", 1);
+    await settles(page, door, "::after", 1);
     expect(await pseudo(page, door, "::after", "animation-name")).toBe("nd-witching-gutter");
     expect((await witchingAnimations(page)).some((a) => a.state === "running")).toBe(true);
     const photo = page.locator('[data-slot="photo-viewer"] [data-part="photo"] img').first();
@@ -113,7 +130,8 @@ test.describe("Witching Hour differs from Dusk", () => {
 
     await dial(page, "Dusk").click();
     await settles(page, door, "::before", 0);
-    expect(await pseudo(page, door, "::after", "content")).toBe("none");
+    await settles(page, door, "::after", 0);
+    expect(await pseudo(page, door, "::after", "animation-name")).toBe("none");
   });
 
   for (const [name, goTo, sheet] of [
@@ -126,6 +144,7 @@ test.describe("Witching Hour differs from Dusk", () => {
       await expect(main(page)).toHaveAttribute("data-scenery", "changing");
       const scene = '[data-slot="stay-scene"]';
       await settles(page, scene, "::before", 1);
+      await settles(page, scene, "::after", 1);
       expect(await pseudo(page, scene, "::after", "animation-name")).toBe("nd-witching-gutter");
       expect(await pseudo(page, sheet, "::after", "content")).toBe('""');
       expect(await page.locator(sheet).evaluate((el) => getComputedStyle(el).boxShadow)).toContain("inset");
@@ -142,7 +161,8 @@ test.describe("Witching Hour differs from Dusk", () => {
       await dial(page, "Dusk").click();
       await expect(main(page)).toHaveAttribute("data-scenery", "still");
       await settles(page, scene, "::before", 0);
-      expect(await pseudo(page, scene, "::after", "content")).toBe("none");
+      await settles(page, scene, "::after", 0);
+      expect(await pseudo(page, scene, "::after", "animation-name")).toBe("none");
       expect(await pseudo(page, sheet, "::after", "content")).toBe("none");
       expect(await page.locator(sheet).evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain("inset");
     });
@@ -150,6 +170,8 @@ test.describe("Witching Hour differs from Dusk", () => {
 });
 
 test.describe("Witching Hour under reduced motion", () => {
+  test.describe.configure({ timeout: 90_000 });
+
   test.beforeEach(async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "witching-hour");
@@ -158,10 +180,10 @@ test.describe("Witching Hour under reduced motion", () => {
   test("the hall keeps its still parts and moves nothing: the lamp stays lit, the figure never creeps", async ({ page }) => {
     await toResults(page);
     await expect(page.locator("html")).toHaveAttribute("data-motion", "reduced");
-    await expect(page.locator('[data-slot="hall"] [data-part="dying-lamp"]')).toHaveCount(1);
-    const animations = await witchingAnimations(page);
-    expect(animations.length).toBeGreaterThan(0);
-    expect(animations.filter((a) => a.state === "running")).toEqual([]);
+    // The lamp is there and lit, with no animation to run.
+    await expect(page.locator('[data-slot="hall"] [data-part="dying-lamp"]')).toHaveAttribute("data-still", "");
+    expect(await pseudo(page, '[data-slot="hall"] [data-part="dying-lamp"]', "::after", "opacity")).toBe("1");
+    expect((await witchingAnimations(page)).filter((a) => a.state === "running")).toEqual([]);
     const figure = () => page.locator('[data-slot="hall"] [data-part="figure"]').evaluate((el) => (el as HTMLElement).style.getPropertyValue("--figure"));
     const start = await figure();
     // Longer than the creep's idle wait (4.5 s) and its dip.
@@ -183,6 +205,13 @@ test.describe("Witching Hour under reduced motion", () => {
       const animations = await witchingAnimations(page);
       expect(animations.map((a) => a.name)).toContain("nd-witching-gutter");
       expect(animations.filter((a) => a.state === "running")).toEqual([]);
+      // A dial change is made at once: no fade to wait for under reduced motion.
+      const scene = name === "the room door" ? '[data-slot="room-door"]' : '[data-slot="stay-scene"]';
+      expect(await pseudo(page, scene, "::before", "opacity")).toBe("1");
+      await dial(page, "Dusk").click();
+      await expect(main(page)).toHaveAttribute("data-scenery", "still");
+      expect(await pseudo(page, scene, "::before", "opacity")).toBe("0");
+      expect(await pseudo(page, scene, "::after", "opacity")).toBe("0");
     });
   }
 });

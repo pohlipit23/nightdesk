@@ -9,7 +9,7 @@ import { useFrightView } from "../../theme/fright";
 import { mark } from "../../theme/tokens";
 import { CELL_H, tallyBox } from "../../components/raked-strokes";
 import { segmentDarkness } from "./doors";
-import { DOORS_BEHIND, DYING_LAMP_BEFORE, EYE_GLINT_R, EYE_R, FEET_TILE_H, SEGMENT_DEPTH, TAIL_SEGMENTS, WALL_SLOTS } from "./hall-geometry";
+import { DOORS_AHEAD, DOORS_BEHIND, DYING_LAMP_BEFORE, EYE_GLINT_R, EYE_R, FEET_TILE_H, SEGMENT_DEPTH, TAIL_SEGMENTS, WALL_SLOTS } from "./hall-geometry";
 import type { WallItem } from "./hall-geometry";
 import { MOUTH, SLUMP_SEGMENT, eyeOpacity, sceneryFor } from "./scenery-plan";
 import type { HallLayout, SegmentScenery } from "./scenery-plan";
@@ -155,7 +155,11 @@ function sconce(): ReactNode {
   );
 }
 
-function emptySegment(index: number, at: number, kind: "mouth" | "tail", doorCount: number, nights: number): ReactNode {
+/**
+ * A segment with no door: the mouth, the tail, or (Witching Hour) a gap where a door is not drawn because the
+ * figure stands in front of it. A gap is dark, as an unlit door is, and has no Lamp, so it states no progress.
+ */
+function emptySegment(index: number, at: number, kind: "mouth" | "tail" | "gap", doorCount: number, nights: number): ReactNode {
   const plan = sceneryFor(index, doorCount, nights);
   const style = { "--i": index, "--seg-dark": segmentDarkness(kind === "mouth" ? MOUTH : index, at, false) } as CSSProperties;
   return (
@@ -205,7 +209,7 @@ interface SlumpTrack {
  * It is not a door's Lamp: no shade, its own colour, beyond the last drawn door, never counted as progress.
  */
 export function HallScenery({ doorCount, at, nights, searchKey, layout, children }: HallSceneryProps) {
-  const { scenery } = useFrightView();
+  const { scenery, motion } = useFrightView();
 
   // The slumped shape is gone once the guest has walked past door 6 and steps back (mock `is-gone`).
   // The same start for a mount and a new search: standing at or past door 6 counts as having seen it.
@@ -222,8 +226,13 @@ export function HallScenery({ doorCount, at, nights, searchKey, layout, children
 
   const hasDoors = doorCount > 0;
   const showMouth = !hasDoors || at - DOORS_BEHIND <= 0;
-  const showTail = !hasDoors || doorCount - 1 <= at + layout.ahead;
+  const showTail = !hasDoors || doorCount - 1 <= at + DOORS_AHEAD;
   const { figure } = layout;
+  // At Witching Hour the doors beyond a nearer figure are not drawn; the corridor runs on through their
+  // segments, dark and doorless, as far as the Dusk hall would draw doors and up to the fog behind the figure.
+  const firstGap = at + layout.ahead + 1;
+  const lastGap = hasDoors ? Math.min(doorCount - 1, at + DOORS_AHEAD, Math.ceil(layout.fog) - 1) : -1;
+  const gaps = Array.from({ length: Math.max(0, lastGap - firstGap + 1) }, (_, k) => firstGap + k);
   const figureStyle = {
     "--figure": String(figure),
     "--figure-eyes": eyeOpacity({ figure, current: at }).toFixed(2),
@@ -233,10 +242,16 @@ export function HallScenery({ doorCount, at, nights, searchKey, layout, children
     <div data-part="scenery" data-scenery={scenery} data-slump-gone={slump.gone ? "" : undefined}>
       {showMouth && emptySegment(MOUTH, at, "mouth", doorCount, nights)}
       {children}
+      {gaps.map((index) => emptySegment(index, at, "gap", doorCount, nights))}
       {showTail && Array.from({ length: TAIL_SEGMENTS }, (_, k) => emptySegment(doorCount + k, at, "tail", doorCount, nights))}
       <div data-part="fog" style={{ "--fog": String(layout.fog) } as CSSProperties} />
       {scenery === "changing" && (
-        <i data-part="dying-lamp" style={{ "--lamp-at": String(figure - DYING_LAMP_BEFORE) } as CSSProperties}>
+        <i
+          data-part="dying-lamp"
+          // Under reduced motion it is lit and still, also when that is switched on after it has died.
+          data-still={motion === "reduced" ? "" : undefined}
+          style={{ "--lamp-at": String(figure - DYING_LAMP_BEFORE) } as CSSProperties}
+        >
           <i data-part="dying-bulb" />
         </i>
       )}

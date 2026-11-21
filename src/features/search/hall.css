@@ -708,6 +708,18 @@
   animation-play-state: paused;
 }
 
+/* Under reduced motion it is lit and still, also when reduced motion is switched on after it has died. */
+[data-slot="hall"] [data-part="dying-lamp"][data-still] [data-part="dying-bulb"]::before,
+[data-slot="hall"] [data-part="dying-lamp"][data-still]::after {
+  animation-name: none;
+}
+
+/* At Witching Hour the fog stands just behind the figure, and it moves with the track on a walk; the figure
+   and its lamp keep the same pace on a walk, so the fog never passes in front of them. A cut stays a cut. */
+[data-slot="hall"][data-walking]:not([data-cut]) [data-scenery="changing"] :is([data-part="figure"], [data-part="dying-lamp"]) {
+  transition: transform var(--nd-dur-walk) var(--nd-ease-walk);
+}
+
 @keyframes hall-lamp-dies {
   from {
     opacity: 1;
