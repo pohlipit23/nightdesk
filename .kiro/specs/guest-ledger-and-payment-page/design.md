@@ -163,7 +163,14 @@ export function validateTravelers(fields: FieldDef[], travelers: Traveler[], sea
 export function validateContact(fields: FieldDef[], contact: Contact): Record<string, string>; // "c.<key>" -> message
 export function expectedTravelers(search: StaySearch, offerRooms: OfferRoom[]): Traveler[];  // empty values, room = idx, ages from search
 export function autocompleteFor(key: string): string | undefined;
+// Amended 2026-11-21, owner UAT:
+export function leadLines(fields: FieldDef[]): LeadLine[];        // title, given, family, email: field, targets {scope, key}
+export function leadFields(fields: FieldDef[], scope: FieldScope): FieldDef[]; // the keys a scope may carry, required
+export function leadIndex(travelers: Traveler[], offerRooms: OfferRoom[]): number; // first adult of the first booked room
+export function partyErrors(travelers: Traveler[], search: StaySearch, offerRooms: OfferRoom[]): Record<string, string>;
 ```
+
+Amended 2026-11-21, owner UAT: `validateTravelers` checks the lead traveler against `leadFields(fields, "traveler")` and every other traveler against no fields, so any value on another guest is "not asked for"; `validateContact` checks the contact against `leadFields(fields, "contact")`. Every lead line is required whatever the partner's `importance`, which is advisory for a hotel-only cart. P06.9 now compares the Ledger's per-line check (one value written under every key its line targets) with the server's list check; it still holds by construction.
 
 Rules (R06.4.3), applied after trimming:
 
@@ -575,6 +582,16 @@ Heading: a brass plate in the mock's `.s-plate` form, rendered with `CostumeHead
 
 The sheet: `background: var(--nd-parchment)`, `color: var(--nd-ink)`, `box-shadow: var(--nd-shadow-3)`, `border-radius: var(--nd-radius-1)`, padding `var(--nd-space-6)` (narrow `var(--nd-space-4)`), measure `max-width: var(--nd-measure)`. At Dusk and Witching Hour a 1px left rule in `--nd-blood` 24px from the edge evokes a ledger margin (decoration, `aria-hidden` pseudo-element, absent at Lights On). Ruled lines are the input underlines themselves; no background ruling.
 
+Amended 2026-11-21, owner UAT ("Ensure only minimal fields for the hotel checkout. No billing fields. Title, name, email. No DOB required."). The sheet now holds, in order:
+
+- The intro line "Only the lead guest signs. Write the name as on the passport. The desk keeps these lines only for this booking."
+- One `FieldSet` (`LeadBlock`, `lead-block.tsx`), legend "Lead guest" with the plain line "Also the booking contact", and exactly four `LedgerField` lines, all required: Title (Select of the partner's titles), Given name, Family name, Email address (with the R06.4.7 notice). The lines come from `leadLines(fields)` in `shared/stay-rules.ts`: each line writes to the lead traveler and the contact keys the partner lists as enabled (`title`, `first_name` or `given_name`, `last_name` or `family_name` for both; the contact email key for the contact only). A line with no enabled key is not shown. A contact title list that shares no choice with the traveler's is left out; the email line is checked as an address (type `email`, at most 254 characters) whatever data type the partner gave its key, and the contact's own key (`email` and its known spellings) is preferred over another typed email key such as `alternate_email`. The saved fingerprints compare with what the Worker holds, so a saved contact whose names differ from the lead traveler's is resent. Autocomplete tokens are the plain ones (`honorific-prefix`, `given-name`, `family-name`, `email`).
+- "Your party" (`PartyList`, `party-list.tsx`): an `h2`, then per room an `h3` "Room N - <room name>" and a list of read-only lines in the mono face ("Lead guest", "Adult 2", "Child 1, age 7"), then the note "The other guests need not write their names." No inputs.
+- One action, "Continue to payment" (primary). The "Save guests" and "Save contact" buttons and the "Save the guests first" lock are gone.
+- A field is a box ruled in brass on the paper (owner: "keep the theme, clearer boxes"): `border: 1px solid var(--nd-brass-dim)` with a 2px foot, `--nd-radius-1`, a faintly sunken paper well (`color-mix` of `--nd-ink` 5% into `--nd-parchment`, and an inset shadow of `--nd-ink` at 12%), `min-height: calc(var(--nd-target-min) + var(--nd-space-2))`, padding `0 var(--nd-space-3)`. Hover and a valid entry ink the border (`--nd-ink`); invalid is a 2px `--nd-blood` border. Mono entries, the pen stroke and the ink blot are kept.
+
+The original layout below is kept for the record; where it differs, the amendment above wins.
+
 Sections, each a `FieldSet` with a `FieldLegend`:
 
 - Travelers: one `FieldSet` per room, legend "Room N - <room name>" (R06.4.1) in the mock's `.d-k` style: `var(--nd-weight-bold) var(--nd-text-1)/var(--nd-leading-snug) var(--nd-font-display)`, `--nd-tracking-caps`, uppercase, `--nd-ink`, with `border-bottom: 1px solid var(--nd-brass-dim)` and `padding-bottom: var(--nd-space-2)`. Inside, one `TravelerBlock` per adult and child, in search order: subheading "Lead guest" (first adult of room 1), "Adult 2", "Child 1, age 7" in `--nd-font-display` `--nd-weight-semibold` `--nd-text-2`. Child age is a read-only line ("Age 7, as searched"), not an input.
@@ -591,11 +608,11 @@ A field (`LedgerField`, R06.4.2): `Field` > `FieldLabel` + `FieldControl` (Input
 - Invalid: `aria-invalid="true"`, the underline turns `--nd-blood` (2px), and the `FieldError` sits under the control: `--nd-font-ui` `--nd-weight-semibold` `--nd-text-1`, `--nd-ink`, preceded at Dusk and Witching Hour by an ink blot (a small irregular SVG in `--nd-ink`, `aria-hidden`, 0.9em), so the brief's "ink blots on the marked lines" carry the error without colour alone. The message text is the plain message from `shared/stay-rules.ts` (R06.4.5). `FieldError` is linked by `aria-describedby` through the Field wrapper.
 - Select: the Select wrapper with the same underline trigger.
 
-Form state (`ledger-form.ts`, pure reducer): `values` per input key (`t<i>.<key>`, `c.<key>`), `touched`, `errors`, `dirty` per section, `savedDigest` per section. Events: `change`, `blur` (validate that field with `validateValue`), `submitSection` (validate all, return the first invalid input key), `serverErrors(fields)`, `saved(view)`. Values live only in React state (R06.4.8): no storage call, no URL write; the page uses `autocomplete` tokens so the browser's own autofill can help.
+Form state (amended 2026-11-21, owner UAT): input keys are `lead.title`, `lead.given`, `lead.family`, `lead.email`; `travelersOf` writes the block to the lead traveler (`leadIndex`, the first adult of the first booked room) and sends every other traveler with no values; `contactOf` writes it under the contact keys; the saved digest per section is of what that section would send, so a change to the email alone resaves only the contact. Worker error keys (`t<lead>.<key>`, `c.<key>`) map back onto the line that writes that key; an envelope key shows its own message on the block; any other key (a detail the ledger does not ask for) shows the fixed "did not accept this booking's details" note; a refusal with no key shows "did not accept these details. Check them and try again." The original text: form state (`ledger-form.ts`, pure reducer): `values` per input key (`t<i>.<key>`, `c.<key>`), `touched`, `errors`, `dirty` per section, `savedDigest` per section. Events: `change`, `blur` (validate that field with `validateValue`), `submitSection` (validate all, return the first invalid input key), `serverErrors(fields)`, `saved(view)`. Values live only in React state (R06.4.8): no storage call, no URL write; the page uses `autocomplete` tokens so the browser's own autofill can help.
 
 Pen gate (`pen-gate.ts`, R06.4.4): `createPenGate(minGapMs = 500)` returns `{ allow(fieldKey, nowMs): boolean }`. It allows when the field has never played and `nowMs - lastPlayed >= 500`. The ledger calls it when a field's validity goes from invalid or empty to valid (on blur, and on change once the field has been touched), then `useSound().play("pen-scratch")`. The engine's own mute, level and 300 ms gap still apply after.
 
-Save flow (R06.4.6, R06.5.x): "Save guests" validates the travelers section; on errors, focus the first invalid input (R06.4.5) and stop. Otherwise `saveTravelers` and `apply(view)`. A 400 with `fields` maps keys back onto inputs and focuses the first; a form-level message appears in a `role="alert"` note at the top of the section in the same parchment, `border-left: 3px solid var(--nd-blood)`, padding `var(--nd-space-3)`. "Save contact" is the same for the contact section.
+Save flow (amended 2026-11-21, owner UAT): Continue to payment validates the four lines and the party, focuses the first invalid line or the block's note and stops on errors; otherwise it saves the travelers, then the contact, each only when unsaved or changed, then prebooks. The original text: save flow (R06.4.6, R06.5.x): "Save guests" validates the travelers section; on errors, focus the first invalid input (R06.4.5) and stop. Otherwise `saveTravelers` and `apply(view)`. A 400 with `fields` maps keys back onto inputs and focuses the first; a form-level message appears in a `role="alert"` note at the top of the section in the same parchment, `border-left: 3px solid var(--nd-blood)`, padding `var(--nd-space-3)`. "Save contact" is the same for the contact section.
 
 Continue to payment (R06.6.6): one async handler: save travelers if dirty or never saved; save contact if dirty or never saved; `prebook(id)`; then by the returned state: `ready_for_payment` -> navigate to `/payment/:stayId`; `price_changed` -> the gate opens the Price_Shift_Dialog; `failed` -> the lapse page; an error -> `ApiErrorState` inline under the actions ("The line went quiet" with "The price check did not finish" and "Try again" for 504 and 502, R06.6.5; the countdown for 429). While it runs, the Button shows the UI SDK pending state and the plain status line "Checking the price and the room" (`role="status"`).
 
@@ -617,7 +634,7 @@ Dialog (`price-shift-dialog.tsx`, R06.7.1, R06.7.2): the AlertDialog wrapper. Ba
 - Actions in the mock's `.d-bb` row (`display: flex; flex-wrap: wrap; gap: var(--nd-space-2); justify-content: flex-end`): "Accept new price" (primary, returns the `acknowledgePrice` Promise) and "Choose another room" (plain). Exactly these two (R06.7.2). Initial focus on "Accept new price".
 - Escape closes the dialog and shows the banner; focus goes to the banner's first action.
 
-Banner (`price-shift-banner.tsx`): a `role="region"` named "Price change", sticky at the top of the page body (`top: 0; z-index: var(--nd-z-raised)`), parchment with `border-left: 3px solid var(--nd-blood)`, the same title as a heading, the old and new totals on one line, and the same two Buttons. While the banner shows, every forward action on the page ("Save guests", "Save contact", "Continue to payment", "Pay the ferryman") is `aria-disabled` with the note "Accept the new price or choose another room first" (R06.7.2).
+Banner (`price-shift-banner.tsx`): a `role="region"` named "Price change", sticky at the top of the page body (`top: 0; z-index: var(--nd-z-raised)`), parchment with `border-left: 3px solid var(--nd-blood)`, the same title as a heading, the old and new totals on one line, and the same two Buttons. While the banner shows, every forward action on the page ("Continue to payment", "Pay the ferryman"; amended 2026-11-21, the save buttons are gone) is `aria-disabled` with the note "Accept the new price or choose another room first" (R06.7.2).
 
 Accept: `acknowledgePrice(id, priceChange.current)` -> `apply(view)` -> the gate routes by the new state (`held` -> ledger, `ready_for_payment` -> payment). A 409 refreshes the stay (a newer price is shown).
 
@@ -690,14 +707,15 @@ Components read `useFrightView().presentation` for the decorative pieces and the
 |---|---|
 | Ledger plate | "Sign the ledger" / "Guest details" |
 | Room legend | "Room 1 - Garden Twin" |
-| Traveler headings | "Lead guest", "Adult 2", "Child 1, age 7" |
-| Contact legend | "Booking contact" / "Where the booking provider writes to you" |
+| Traveler headings | "Lead guest", "Adult 2", "Child 1, age 7" (amended 2026-11-21: party lines, read-only) |
+| Lead block legend (amended 2026-11-21) | "Lead guest" / "Also the booking contact" |
+| Party (amended 2026-11-21) | "Your party"; "The other guests need not write their names." |
 | Email notice | "Your booking confirmation will be sent to this address by the booking provider" |
-| Save buttons | "Save guests", "Save contact" |
-| Saved status (`role="status"`) | "Guests entered in the ledger.", "Contact entered in the ledger." |
+| Refusal of an unasked detail (amended 2026-11-21) | "The booking system did not accept this booking's details. Try again, or choose another room.", with the link "Choose another room" to `hotelUrl(view)` |
+| Contact legend, Save buttons, saved status | Removed (amended 2026-11-21, owner UAT) |
 | Continue | "Continue to payment"; pending "Checking the price and the room" |
 | Prebook 502/504 | "The line went quiet. The price check did not finish - try again." |
-| Partner rejection | "The booking system did not accept these details. Check them and save again." |
+| Partner rejection | "The booking system did not accept these details. Check them and try again." (amended 2026-11-21: no save buttons) |
 | Price shift | "The price has shifted" / "The price changed since you chose this room"; "Accept new price", "Choose another room" |
 | Payment plate | "Pay the ferryman" / "Payment" |
 | Pay note | "Card payment opens in the next release" |
@@ -798,7 +816,7 @@ Every value above is a token from `src/theme/tokens.css`, or a `calc()` of token
 
 ## Open items
 
-- The hold lifetime, the hotel prebook total and prebook repeat safety (requirements, Open questions). Child field rules, accepted `title` values, 24 hour guest detail retention and the 3 open stays limit without an hourly cap: decided by coordinator 2026-11-20, owner may revise.
+- The hold lifetime, the hotel prebook total and prebook repeat safety (requirements, Open questions). Child field rules, accepted `title` values, 24 hour guest detail retention and the 3 open stays limit without an hourly cap: decided by coordinator 2026-11-20, owner may revise. Child field rules closed (amended 2026-11-21, owner UAT): only the lead guest writes anything; other adults and children are sent with `type`, `room` and `age` only.
 - Whether the payment page should show a Lights On variant of the plate and margin rule beyond what is listed here: decided as above unless the owner says otherwise.
 - `scripts/contract-live.mjs` is not extended to shopping calls, because a cart call places a real supplier hold. A manual staging check of one cart, options and prebook is a task instead.
 
@@ -833,9 +851,12 @@ Frontend:
 - End-to-end: `e2e/stay-flow.spec.ts` (payment page and the whole flow), `e2e/ledger-scenarios.spec.ts` (every trials scenario on the ledger, axe at each level and size) and the shared helpers in `e2e/stay-support.ts`.
 - Token gaps recorded in `docs/handoff/token-requests.md`: 15px row text, 17px button text, `--hot`, fob colours, warning surface, the 3px rule width and the nail size.
 
+Owner UAT amendment (2026-11-21): the ledger was cut to the minimal hotel checkout by owner decision ("Ensure only minimal fields for the hotel checkout. No billing fields. Title, name, email. No DOB required."), with the partner evidence recorded in requirements (Introduction and the R06.3.3, R06.4 and R06.5 reconciliations). No placeholder values are sent. `TravelerBlock` and `ContactBlock` were replaced by `LeadBlock` and `PartyList`; the fields are boxes ruled in brass. No partner call was added, the staging probe was not run, and `GET /shopping/options` is still read once per stay.
+
 ## Open for owner
 
 - The partner's real key for the title option list, and the 5 title values staging lists (confirm before go-live).
-- 24 hour guest detail retention, 3 open stays per session, and child travelers getting the adult field list: coordinator defaults, owner may revise.
+- 24 hour guest detail retention and 3 open stays per session: coordinator defaults, owner may revise. Child travelers getting the adult field list: replaced by the lead-guest-only ledger (amended 2026-11-21, owner UAT).
+- Supplier risk of nameless guests (added 2026-11-21, owner UAT): in the partner's hotel product, the other guests reach the external hotel gateway with `title` and `last_name` null (partner engine hotel product, pax mapping; the private source path is held by the coordinator, not reproduced here per `security.md`). The gateway may refuse that after the partner has debited the balance. The first live staging book must confirm it is accepted; if it is not, the owner decides the fallback.
 - A failed hold with an unknown outcome keeps its registry slot for up to 24 hours, so a guest can be held at fewer than 3 new stays after partner timeouts.
 - Pay stays inactive until the WowPay or Stripe decision (phase 2).

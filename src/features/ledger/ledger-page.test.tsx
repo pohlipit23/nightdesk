@@ -9,6 +9,7 @@ import { SAMPLE_STAY_ID, sampleOffer, sampleStayView } from "../../../shared/tes
 import { createRunGuard, StayGate, type StayGateApi } from "../../components/stay/stay-gate";
 import { dialTo, FRIGHT, ledgerTestFields, SAMPLE_NOW, seriousViolations } from "../../components/stay/stay-test-utils";
 import { ApiClientError } from "../../lib/api/client";
+import { hotelUrl } from "../../lib/stay/hotel-url";
 import { LedgerPage, type LedgerApi } from "./ledger-page";
 
 const apiError = (code: ApiClientError["body"]["code"], status: number, extra: Partial<ApiClientError["body"]> = {}) =>
@@ -42,6 +43,8 @@ function inRouter(node: ReactNode) {
   render(<RouterProvider router={createMemoryRouter([{ path: "*", element: node }])} />);
 }
 
+const leadGroup = () => screen.getByRole("group", { name: /^Lead guest/ });
+
 /** Renders the ledger alone, with a gate that records what the page asks of it. */
 async function renderLedger(view = sampleStayView(), api = fakeApi(), gate = fakeGate(view)) {
   const playPen = vi.fn();
@@ -50,14 +53,13 @@ async function renderLedger(view = sampleStayView(), api = fakeApi(), gate = fak
       <LedgerPage view={view} gate={gate} api={api} playPen={playPen} />
     </div>,
   );
-  await screen.findByRole("group", { name: /Room 1/ });
+  await screen.findByRole("group", { name: /^Lead guest/ });
   return { api, gate, playPen };
 }
 
-const SAVED: Traveler[] = expectedTravelers(sampleStayView().search, sampleOffer().rooms).map((t, i) => ({
-  ...t,
-  values: { title: "Ms", first_name: `Guest${i}`, last_name: "Lovelace" },
-}));
+const SAVED: Traveler[] = expectedTravelers(sampleStayView().search, sampleOffer().rooms).map((t, i) =>
+  i === 0 ? { ...t, values: { title: "Ms", first_name: "Ada", last_name: "Lovelace" } } : t,
+);
 const savedView = () =>
   sampleStayView({ state: "contact_saved", travelers: SAVED, contact: { values: { first_name: "Ada", last_name: "Lovelace", email: "ada@example.test" } } });
 
@@ -66,18 +68,22 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-describe("the ledger's shape", () => {
-  it("has one group per room and one block per guest, in search order (R06.4.1)", async () => {
+describe("the ledger's shape (R06.4.1, amended 2026-11-21, owner UAT)", () => {
+  it("asks for the lead guest's title, names and email only, and lists the rest of the party as read-only lines", async () => {
     const view = sampleStayView({
       search: { ...sampleStayView().search, rooms: [{ adults: 2, children: [7] }, { adults: 1, children: [] }] },
       offer: sampleOffer({ rooms: [sampleOffer().rooms[0]!, { ...sampleOffer().rooms[0]!, idx: 1, name: "Lamp Room" }] }),
     });
     await renderLedger(view);
-    const room1 = screen.getByRole("group", { name: "Room 1 - Garden Twin" });
-    expect(within(room1).getAllByRole("group").map((g) => g.querySelector("legend")?.textContent)).toEqual(["Lead guest", "Adult 2", "Child 1, age 7"]);
-    expect(within(room1).getByText("Age 7, as searched")).toBeInTheDocument();
-    const room2 = screen.getByRole("group", { name: "Room 2 - Lamp Room" });
-    expect(within(room2).getAllByRole("group").map((g) => g.querySelector("legend")?.textContent)).toEqual(["Adult 1"]);
+    expect(screen.getAllByRole("group").map((g) => g.querySelector("legend")?.textContent)).toEqual(["Lead guest Also the booking contact"]);
+    const lead = leadGroup();
+    expect(within(lead).getAllByRole("textbox").map((t) => t.getAttribute("autocomplete"))).toEqual(["given-name", "family-name", "email"]);
+    expect(within(lead).getAllByRole("combobox", { name: /Title/ })).toHaveLength(1);
+    expect(screen.queryByRole("textbox", { name: /Phone/ })).toBeNull();
+    const party = screen.getByRole("region", { name: "Your party" });
+    expect(within(party).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Room 1 - Garden Twin", "Room 2 - Lamp Room"]);
+    expect(within(party).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Lead guest", "Adult 2", "Child 1, age 7", "Adult 1"]);
+    expect(within(party).queryByRole("textbox")).toBeNull();
   });
 
   it("names the plate 'Sign the ledger' with its plain meaning and moves focus to it", async () => {
@@ -85,48 +91,33 @@ describe("the ledger's shape", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Sign the ledger Guest details" })).toHaveFocus();
   });
 
-  it("gives each line its autocomplete token, scoped per guest after the lead (R06.4.2)", async () => {
-    await renderLedger();
-    const lead = screen.getByRole("group", { name: "Lead guest" });
-    expect(within(lead).getByRole("textbox", { name: /Given name/ })).toHaveAttribute("autocomplete", "given-name");
-    expect(within(lead).getByRole("textbox", { name: /Family name/ })).toHaveAttribute("autocomplete", "family-name");
-    const second = screen.getByRole("group", { name: "Adult 2" });
-    expect(within(second).getByRole("textbox", { name: /Given name/ })).toHaveAttribute("autocomplete", "section-guest2 given-name");
-    const contact = screen.getByRole("group", { name: /Booking contact/ });
-    expect(within(contact).getByRole("textbox", { name: /Email address/ })).toHaveAttribute("autocomplete", "section-contact email");
-    expect(within(contact).getByRole("textbox", { name: /Phone number/ })).toHaveAttribute("autocomplete", "section-contact tel");
-  });
-
-  it("marks required lines in words and in ARIA, optional ones not at all", async () => {
+  it("marks every line required in words and in ARIA", async () => {
     await renderLedger(savedView());
-    const contact = screen.getByRole("group", { name: /Booking contact/ });
-    const email = within(contact).getByRole("textbox", { name: /Email address/ });
+    const email = within(leadGroup()).getByRole("textbox", { name: /Email address/ });
     expect(email).toHaveAccessibleName("Email address required");
     expect(email).toHaveAttribute("aria-required", "true");
-    const phone = within(contact).getByRole("textbox", { name: "Phone number" });
-    expect(phone).not.toHaveAttribute("aria-required");
+    for (const box of within(leadGroup()).getAllByRole("textbox")) expect(box).toHaveAttribute("aria-required", "true");
   });
 
   it("puts the confirmation notice beside the email (R06.4.7)", async () => {
-    await renderLedger(sampleStayView({ state: "travelers_saved" }));
+    await renderLedger();
     expect(screen.getByRole("textbox", { name: /Email address/ })).toHaveAccessibleDescription(
       "Your booking confirmation will be sent to this address by the booking provider",
     );
   });
 
-  it("holds the contact until the guests are saved", async () => {
+  it("has one action, Continue to payment", async () => {
     await renderLedger();
-    const contact = screen.getByRole("group", { name: /Booking contact/ });
-    expect(within(contact).getByRole("textbox", { name: /Email address/ })).toBeDisabled();
-    expect(within(contact).getByText("Save the guests first")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save contact" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("button", { name: "Save guests" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save contact" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue to payment" })).toBeInTheDocument();
   });
 });
 
 describe("validation", () => {
   it("checks a line on blur and links the plain error to it (R06.4.3, R06.4.5)", async () => {
     await renderLedger();
-    const given = within(screen.getByRole("group", { name: "Lead guest" })).getByRole("textbox", { name: /Given name/ });
+    const given = within(leadGroup()).getByRole("textbox", { name: /Given name/ });
     await userEvent.click(given);
     await userEvent.tab();
     expect(given).toHaveAttribute("aria-invalid", "true");
@@ -135,18 +126,18 @@ describe("validation", () => {
     expect(given).not.toHaveAttribute("aria-invalid", "true");
   });
 
-  it("on Save guests marks every line, sends nothing and focuses the first invalid line", async () => {
+  it("on Continue marks every line, sends nothing and focuses the first invalid line", async () => {
     const { api } = await renderLedger();
-    await userEvent.click(screen.getByRole("button", { name: "Save guests" }));
-    await waitFor(() => expect(document.activeElement?.closest("[data-key]")).toHaveAttribute("data-key", "t0.title"));
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await waitFor(() => expect(document.activeElement?.closest("[data-key]")).toHaveAttribute("data-key", "lead.title"));
     expect(api.saveTravelers).not.toHaveBeenCalled();
-    expect(screen.getAllByText("Family name - enter this detail.")).toHaveLength(2);
+    expect(screen.getByText("Family name - enter this detail.")).toBeInTheDocument();
+    expect(screen.getByText("Email address - enter this detail.")).toBeInTheDocument();
   });
 
   it("plays pen-scratch once when a line first becomes valid", async () => {
     const { playPen } = await renderLedger();
-    const lead = screen.getByRole("group", { name: "Lead guest" });
-    const given = within(lead).getByRole("textbox", { name: /Given name/ });
+    const given = within(leadGroup()).getByRole("textbox", { name: /Given name/ });
     await userEvent.type(given, "Ada");
     await userEvent.tab();
     expect(playPen).toHaveBeenCalledTimes(1);
@@ -158,81 +149,120 @@ describe("validation", () => {
 });
 
 async function fillLead(name = "Ada") {
-  for (const [i, group] of [screen.getByRole("group", { name: "Lead guest" }), screen.getByRole("group", { name: "Adult 2" })].entries()) {
-    await userEvent.click(within(group).getByRole("combobox", { name: /Title/ }));
-    await userEvent.click(await screen.findByRole("option", { name: "Ms" }));
-    await userEvent.type(within(group).getByRole("textbox", { name: /Given name/ }), i === 0 ? name : "Grace");
-    await userEvent.type(within(group).getByRole("textbox", { name: /Family name/ }), "Hopper");
-  }
+  const lead = leadGroup();
+  await userEvent.click(within(lead).getByRole("combobox", { name: /Title/ }));
+  await userEvent.click(await screen.findByRole("option", { name: "Ms" }));
+  await userEvent.type(within(lead).getByRole("textbox", { name: /Given name/ }), name);
+  await userEvent.type(within(lead).getByRole("textbox", { name: /Family name/ }), "Hopper");
+  await userEvent.type(within(lead).getByRole("textbox", { name: /Email address/ }), "ada@example.test");
 }
 
 describe("saving", () => {
-  it("saves the guests with the envelopes and the typed values, then says so", async () => {
+  it("sends the lead guest's lines to the lead traveler and the contact, the other guest bare, then prebooks", async () => {
     const { api, gate } = await renderLedger();
     await fillLead();
-    await userEvent.click(screen.getByRole("button", { name: "Save guests" }));
-    await screen.findByText("Guests entered in the ledger.");
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await waitFor(() => expect(api.prebook).toHaveBeenCalledTimes(1));
     expect(api.saveTravelers).toHaveBeenCalledWith(SAMPLE_STAY_ID, [
       { room: 0, type: "adult", values: { title: "Ms", first_name: "Ada", last_name: "Hopper" } },
-      { room: 0, type: "adult", values: { title: "Ms", first_name: "Grace", last_name: "Hopper" } },
+      { room: 0, type: "adult", values: {} },
     ]);
+    expect(api.saveContact).toHaveBeenCalledWith(SAMPLE_STAY_ID, { values: { first_name: "Ada", last_name: "Hopper", email: "ada@example.test" } });
+    expect(api.saveTravelers.mock.invocationCallOrder[0]).toBeLessThan(api.saveContact.mock.invocationCallOrder[0]!);
     expect(gate.apply).toHaveBeenCalledWith(expect.objectContaining({ state: "travelers_saved" }));
+    expect(gate.apply).toHaveBeenCalledWith(expect.objectContaining({ state: "ready_for_payment" }));
   });
 
-  it("maps the Worker's field errors onto lines and focuses the first", async () => {
+  it("maps the Worker's field errors onto the line they came from and focuses it", async () => {
     const api = fakeApi({
-      saveContact: vi.fn(async () => {
-        throw apiError("invalid_request", 400, { fields: { "c.email": "Enter a valid email address" } });
+      saveTravelers: vi.fn(async () => {
+        throw apiError("invalid_request", 400, { fields: { "t0.last_name": "Family name - use 1 to 60 characters." } });
       }),
     });
-    await renderLedger(savedView(), api);
-    await userEvent.click(screen.getByRole("button", { name: "Save contact" }));
-    const email = screen.getByRole("textbox", { name: /Email address/ });
-    await waitFor(() => expect(email).toHaveFocus());
-    expect(email).toHaveAttribute("aria-invalid", "true");
-    expect(email).toHaveAccessibleDescription(expect.stringContaining("Enter a valid email address"));
+    await renderLedger(sampleStayView(), api);
+    await fillLead();
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    const family = within(leadGroup()).getByRole("textbox", { name: /Family name/ });
+    await waitFor(() => expect(family).toHaveFocus());
+    expect(family).toHaveAttribute("aria-invalid", "true");
+    expect(api.saveContact).not.toHaveBeenCalled();
   });
 
-  it("shows a rejection it cannot tie to a line as a note on the section", async () => {
+  it("shows a refusal of a detail the ledger does not ask for as a note on the block, focused", async () => {
+    const api = fakeApi({
+      saveContact: vi.fn(async () => {
+        throw apiError("invalid_request", 400, { fields: { "c.postcode": "The booking system did not accept this detail." } });
+      }),
+    });
+    await renderLedger(sampleStayView(), api);
+    await fillLead();
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    const note = await screen.findByRole("alert");
+    expect(note).toHaveTextContent("The booking system did not accept this booking's details. Try again, or choose another room.");
+    await waitFor(() => expect(note).toHaveFocus());
+    expect(api.prebook).not.toHaveBeenCalled();
+    expect(screen.getByRole("link", { name: "Choose another room" })).toHaveAttribute("href", hotelUrl(sampleStayView()));
+  });
+
+  it("keeps a traveler save through a contact save that went quiet: the retry sends the contact only, then prebooks", async () => {
+    let calls = 0;
+    const api = fakeApi({
+      saveContact: vi.fn(async () => {
+        calls += 1;
+        if (calls === 1) throw apiError("partner_timeout", 504);
+        return sampleStayView({ state: "contact_saved" });
+      }),
+    });
+    await renderLedger(sampleStayView(), api);
+    await fillLead();
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    expect(await screen.findByText("The line went quiet. The desk could not confirm the save - try again.")).toBeInTheDocument();
+    expect(api.prebook).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(api.prebook).toHaveBeenCalledTimes(1));
+    expect(api.saveTravelers).toHaveBeenCalledTimes(1);
+    expect(api.saveContact).toHaveBeenCalledTimes(2);
+    expect(api.saveContact.mock.invocationCallOrder[1]).toBeLessThan(api.prebook.mock.invocationCallOrder[0]!);
+  });
+
+  it("resends a contact the Worker reports changed elsewhere when the guests are saved", async () => {
+    const elsewhere = { values: { first_name: "Ada", last_name: "Lovelace", email: "other@example.test" } };
+    const api = fakeApi({ saveTravelers: vi.fn(async () => sampleStayView({ state: "contact_saved", travelers: SAVED, contact: elsewhere })) });
+    await renderLedger(savedView(), api);
+    await userEvent.click(within(leadGroup()).getByRole("combobox", { name: /Title/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "Dr" }));
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await waitFor(() => expect(api.prebook).toHaveBeenCalledTimes(1));
+    expect(api.saveContact).toHaveBeenCalledWith(SAMPLE_STAY_ID, { values: { first_name: "Ada", last_name: "Lovelace", email: "ada@example.test" } });
+  });
+
+  it("shows a refusal with no field as a note on the block", async () => {
     const api = fakeApi({
       saveContact: vi.fn(async () => {
         throw apiError("invalid_request", 400);
       }),
     });
-    await renderLedger(savedView(), api);
-    await userEvent.click(screen.getByRole("button", { name: "Save contact" }));
-    const contact = screen.getByRole("group", { name: /Booking contact/ });
-    expect(await within(contact).findByRole("alert")).toHaveTextContent("The booking system did not accept these details. Check them and save again.");
+    await renderLedger(sampleStayView(), api);
+    await fillLead();
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The booking system did not accept these details. Check them and try again.");
   });
 
-  it("reads the stay again when the Worker says the stay moved on", async () => {
-    const api = fakeApi({
-      saveContact: vi.fn(async () => {
-        throw apiError("invalid_state", 409);
-      }),
-    });
-    const { gate } = await renderLedger(savedView(), api);
-    await userEvent.click(screen.getByRole("button", { name: "Save contact" }));
-    await waitFor(() => expect(gate.refresh).toHaveBeenCalled());
-  });
-
-  it("holds every forward action while the price waits, with the reason", async () => {
+  it("holds the action while the price waits, with the reason", async () => {
     await renderLedger(sampleStayView(), fakeApi(), fakeGate(sampleStayView(), { locked: true }));
-    for (const name of ["Save guests", "Save contact", "Continue to payment"]) {
-      const b = screen.getByRole("button", { name });
-      expect(b).toHaveAttribute("aria-disabled", "true");
-      expect(b).toHaveAttribute("aria-describedby", "lock-note");
-    }
+    const b = screen.getByRole("button", { name: "Continue to payment" });
+    expect(b).toHaveAttribute("aria-disabled", "true");
+    expect(b).toHaveAttribute("aria-describedby", "lock-note");
   });
 
   it("writes no guest value to storage, the URL or history (R06.4.8)", async () => {
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     const push = vi.spyOn(window.history, "pushState");
     const replace = vi.spyOn(window.history, "replaceState");
-    await renderLedger();
+    const { api } = await renderLedger();
     await fillLead("Zelda");
-    await userEvent.click(screen.getByRole("button", { name: "Save guests" }));
-    await screen.findByText("Guests entered in the ledger.");
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await waitFor(() => expect(api.prebook).toHaveBeenCalled());
     const written = [...setItem.mock.calls, ...push.mock.calls, ...replace.mock.calls].map((c) => JSON.stringify(c)).join(" ");
     expect(written).not.toContain("Zelda");
     expect(window.location.href).not.toContain("Zelda");
@@ -240,8 +270,8 @@ describe("saving", () => {
 });
 
 /** The ledger inside the real gate, so routing by the prebook outcome is what the guest would see. */
-function renderFlow(prebook: LedgerApi["prebook"]) {
-  const api = fakeApi({ prebook: vi.fn(prebook) });
+function renderFlow(prebook: LedgerApi["prebook"], over: Partial<LedgerApi> = {}) {
+  const api = fakeApi({ prebook: vi.fn(prebook), ...over });
   const getStay = vi.fn(async () => savedView());
   const router = createMemoryRouter(
     [
@@ -264,21 +294,25 @@ function renderFlow(prebook: LedgerApi["prebook"]) {
 const cont = async () => userEvent.click(await screen.findByRole("button", { name: "Continue to payment" }));
 
 describe("Continue to payment (R06.6.6)", () => {
-  it("prebooks a saved ledger and moves to the payment page", async () => {
+  it("fills a saved ledger from the stay, prebooks it and moves to the payment page", async () => {
     const { api, router } = renderFlow(async () => sampleStayView({ state: "ready_for_payment" }));
+    expect(await screen.findByRole("textbox", { name: /Given name/ })).toHaveValue("Ada");
+    expect(screen.getByRole("textbox", { name: /Email address/ })).toHaveValue("ada@example.test");
     await cont();
     expect(await screen.findByText("Payment page")).toBeInTheDocument();
     expect(api.saveTravelers).not.toHaveBeenCalled();
+    expect(api.saveContact).not.toHaveBeenCalled();
     expect(router.state.location.pathname).toBe(`/payment/${SAMPLE_STAY_ID}`);
   });
 
-  it("saves unsaved sections first", async () => {
+  it("saves only the section a change touches", async () => {
     const { api } = renderFlow(async () => sampleStayView({ state: "ready_for_payment" }));
     const email = await screen.findByRole("textbox", { name: /Email address/ });
     await userEvent.clear(email);
     await userEvent.type(email, "grace@example.test");
     await cont();
     await screen.findByText("Payment page");
+    expect(api.saveTravelers).not.toHaveBeenCalled();
     expect(api.saveContact).toHaveBeenCalledTimes(1);
     expect(api.prebook).toHaveBeenCalledTimes(1);
   });
@@ -314,7 +348,7 @@ describe("Continue to payment (R06.6.6)", () => {
     expect(await screen.findByText("Payment page")).toBeInTheDocument();
   });
 
-  it("counts down a rate limit before Try again (R06.10.12)", async () => {
+  it("counts down a rate limit before Try again, and holds Continue too (R06.10.12)", async () => {
     renderFlow(async () => {
       throw apiError("rate_limited", 429, { retryAfter: 8 });
     });
@@ -322,33 +356,7 @@ describe("Continue to payment (R06.6.6)", () => {
     expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
     expect(document.querySelector('[data-slot="api-error-countdown"]')).toHaveTextContent("Too many requests. Try again in 8 seconds.");
     expect(screen.getByRole("button", { name: "Try again" })).toHaveAttribute("aria-disabled", "true");
-  });
-});
-
-describe("review fixes", () => {
-  it("keeps the Worker's rejection on a line until its value changes", async () => {
-    const api = fakeApi({
-      saveContact: vi.fn(async () => {
-        throw apiError("invalid_request", 400, { fields: { "c.email": "The booking system did not accept this detail." } });
-      }),
-    });
-    await renderLedger(savedView(), api);
-    await userEvent.click(screen.getByRole("button", { name: "Save contact" }));
-    const email = screen.getByRole("textbox", { name: /Email address/ });
-    await waitFor(() => expect(email).toHaveFocus());
-    await userEvent.tab();
-    expect(email).toHaveAttribute("aria-invalid", "true");
-    await userEvent.type(email, "x");
-    expect(email).not.toHaveAttribute("aria-invalid", "true");
-  });
-
-  it("holds every action through a rate limit, not only Try again", async () => {
-    renderFlow(async () => {
-      throw apiError("rate_limited", 429, { retryAfter: 8 });
-    });
-    await cont();
-    await screen.findByRole("heading", { name: "The spirits are restless" });
-    for (const name of ["Save guests", "Continue to payment"]) expect(screen.getByRole("button", { name })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Continue to payment" })).toHaveAttribute("aria-disabled", "true");
   });
 
   it("asks for the details again when the price check answers 409 and the stay stays on the ledger", async () => {
@@ -359,35 +367,40 @@ describe("review fixes", () => {
     expect(await screen.findByText(/asked for these details again/)).toBeInTheDocument();
   });
 
-  it("counts a save that timed out as unsaved, so Continue sends it again", async () => {
+  it("counts a save that timed out as unsaved, so the next Continue sends it again", async () => {
     let calls = 0;
-    const api = fakeApi({
+    const { api } = renderFlow(async () => sampleStayView({ state: "ready_for_payment" }), {
       saveContact: vi.fn(async () => {
         calls += 1;
         if (calls === 1) throw apiError("partner_timeout", 504);
         return sampleStayView({ state: "contact_saved" });
       }),
     });
-    await renderLedger(savedView(), api);
-    await userEvent.click(screen.getByRole("button", { name: "Save contact" }));
+    const email = await screen.findByRole("textbox", { name: /Email address/ });
+    await userEvent.clear(email);
+    await userEvent.type(email, "grace@example.test");
+    await cont();
     expect(await screen.findByText("The line went quiet. The desk could not confirm the save - try again.")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
-    await waitFor(() => expect(api.prebook).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("Payment page");
     expect(api.saveContact).toHaveBeenCalledTimes(2);
   });
 
-  it("fills saved children by age, whatever order they were saved in", async () => {
-    const search = { ...sampleStayView().search, rooms: [{ adults: 1, children: [7, 10] }] };
-    const saved: Traveler[] = [
-      { room: 0, type: "adult", values: { first_name: "Ada" } },
-      { room: 0, type: "child", age: 10, values: { first_name: "Ten" } },
-      { room: 0, type: "child", age: 7, values: { first_name: "Seven" } },
-    ];
-    await renderLedger(sampleStayView({ search, state: "travelers_saved", travelers: saved }));
-    const seven = screen.getByRole("group", { name: "Child 1, age 7" });
-    expect(within(seven).getByRole("textbox", { name: /Given name/ })).toHaveValue("Seven");
-    const ten = screen.getByRole("group", { name: "Child 2, age 10" });
-    expect(within(ten).getByRole("textbox", { name: /Given name/ })).toHaveValue("Ten");
+  it("keeps the Worker's rejection on a line until its value changes", async () => {
+    renderFlow(async () => sampleStayView({ state: "ready_for_payment" }), {
+      saveContact: vi.fn(async () => {
+        throw apiError("invalid_request", 400, { fields: { "c.email": "The booking system did not accept this detail." } });
+      }),
+    });
+    const email = await screen.findByRole("textbox", { name: /Email address/ });
+    await userEvent.clear(email);
+    await userEvent.type(email, "grace@example.test");
+    await cont();
+    await waitFor(() => expect(email).toHaveFocus());
+    await userEvent.tab();
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    await userEvent.type(email, "x");
+    expect(email).not.toHaveAttribute("aria-invalid", "true");
   });
 });
 
@@ -396,8 +409,8 @@ describe("accessibility", () => {
     await dialTo(level);
     await renderLedger();
     expect(await seriousViolations()).toEqual([]);
-    await userEvent.click(screen.getByRole("button", { name: "Save guests" }));
-    await screen.findAllByText("Family name - enter this detail.");
+    await userEvent.click(screen.getByRole("button", { name: "Continue to payment" }));
+    await screen.findByText("Family name - enter this detail.");
     expect(await seriousViolations()).toEqual([]);
   });
 });

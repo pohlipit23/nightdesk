@@ -47,9 +47,11 @@ async function errorOf(res: Response) {
   return ((await res.json()) as ApiErrorBody).error;
 }
 
+// Only the lead guest carries values, and only title and names; the contact takes title, names and email
+// (amended 2026-11-21, owner UAT).
 const TRAVELERS = [
   { room: 1, type: "adult", values: { title: "Ms", first_name: "Ada", last_name: "Lantern" } },
-  { room: 1, type: "adult", values: { title: "Dr", first_name: "Bram", last_name: "Quill" } },
+  { room: 1, type: "adult", values: {} },
 ];
 const CONTACT = {
   values: {
@@ -57,11 +59,6 @@ const CONTACT = {
     first_name: "Ada",
     last_name: "Lantern",
     email: "ada@example.test",
-    phone: "+44 20 7946 0000",
-    country_code: "GB",
-    address: "1 Lamp Street",
-    city: "Brindle Bay",
-    postcode: "BB1 1AA",
   },
 };
 
@@ -107,6 +104,9 @@ describe("stay flow through the routes and both objects", () => {
     // The Worker names the contact's email from the field the options type as email (the page never guesses).
     expect(created.contactEmail).toBeNull();
     expect(ready.contactEmail).toBe(CONTACT.values.email);
+    // Only the lead guest's details are kept: the other guest carries none, the contact no phone or address.
+    expect(ready.travelers?.[1]?.values).toEqual({});
+    expect(Object.keys(ready.contact?.values ?? {}).sort()).toEqual(["email", "first_name", "last_name", "title"]);
     expect(StayViewSchema.safeParse(ready).success).toBe(true);
     expect(JSON.stringify(ready)).not.toContain("nd-fixture-cart");
   });
@@ -237,8 +237,9 @@ describe("fixture scenarios through the routes", () => {
     const res = await c.call("PUT", `/api/stays/${id}/contact`, CONTACT);
     expect(res.status).toBe(400);
     const error = await errorOf(res);
+    // The partner still names its own postcode field, though Night Desk no longer sends one.
     expect(Object.keys(error.fields ?? {})).toEqual(["c.postcode"]);
-    expect(JSON.stringify(error)).not.toContain("BB1");
+    for (const submitted of ["Ada", "Lantern", "ada@example.test"]) expect(JSON.stringify(error)).not.toContain(submitted);
   });
 
   it("failing cart: 502 and no stay to read", async () => {
