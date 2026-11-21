@@ -229,6 +229,42 @@ test.describe("talking board door", () => {
     await expect(knock).not.toHaveAttribute("aria-disabled", "true");
   });
 
+  test("witching-hour: long place labels never resize the board or move the form, and the echo rakes only new letters", async ({ page }) => {
+    test.setTimeout(60_000);
+    await open(page, "witching-hour");
+    const long = [
+      { id: "nd-place-kl", name: "Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia", locationType: "place_id" },
+      { id: "nd-place-kl2", name: "Kuala Lumpur International Airport, Sepang, Selangor, Malaysia", locationType: "place_id" },
+    ];
+    await page.route("**/api/places*", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: { places: long } }) }));
+    await page.goto("/");
+    const input = page.getByRole("combobox", { name: /destination/i });
+    await expect(board(page)).toBeVisible();
+    const boardBox = async () => (await board(page).boundingBox())!;
+    const svgBox = async () => (await page.locator('[data-slot="talking-board"] > svg').boundingBox())!;
+    const before = { input: (await input.boundingBox())!, board: await boardBox() };
+
+    await input.click();
+    await page.keyboard.type("Kuala");
+    // The echo is drawn; remember its strokes, then type on: the drawn strokes stay the same nodes.
+    const strokes = page.locator('[data-slot="search-door"] [data-part="echo"] [data-part="stroke"]');
+    await expect(strokes.first()).toBeVisible();
+    await strokes.evaluateAll((els) => {
+      (window as unknown as { __kept: unknown[] }).__kept = els;
+    });
+    await page.keyboard.type(" Lumpur", { delay: 30 });
+    await expect(page.locator('[data-slot="talking-board"] [data-part="matches"]')).toContainText("Kuala Lumpur, Federal Territory");
+    await expect(input).toHaveValue("Kuala Lumpur");
+
+    const after = { input: (await input.boundingBox())!, board: await boardBox(), svg: await svgBox() };
+    expect(after.svg.width).toBeLessThanOrEqual(after.board.width + 1);
+    expect(after.board.width).toBeLessThanOrEqual(before.board.width + 1);
+    expect(after.board.height).toBeLessThanOrEqual(before.board.height + 2);
+    expect(Math.abs(after.input.y - before.input.y)).toBeLessThanOrEqual(2);
+
+    expect(await strokes.evaluateAll((els) => (window as unknown as { __kept: Element[] }).__kept.every((el) => el.isConnected && (els as Element[]).includes(el)))).toBe(true);
+  });
+
   test("lights-on: the plain boxed form, with no board, moons, candles, stars or corner words", async ({ page }) => {
     await open(page, "lights-on");
     await page.goto("/");

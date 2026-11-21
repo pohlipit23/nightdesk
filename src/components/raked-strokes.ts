@@ -171,9 +171,12 @@ function shape(start: readonly [number, number], end: readonly [number, number],
 export function rakedStrokes(text: string): Stroke[] {
   const drawn = drawableText(text);
   if (drawn === null || drawn.length === 0) return [];
-  const rng = prng(fnv1a(drawn));
   const strokes: Stroke[] = [];
   Array.from(drawn).forEach((ch, position) => {
+    // Each letter is seeded by the text up to and including it, never by the whole word, so a letter keeps its exact
+    // strokes when more is typed after it (the echo then rakes only what is new), and a changed letter changes
+    // itself and every letter after it, which is what a replaced word should do.
+    const rng = prng(fnv1a(drawn.slice(0, position + 1)));
     for (const name of GLYPHS[ch] ?? []) {
       const seg = SEGMENTS[name] as Segment;
       const offset = position * ADVANCE;

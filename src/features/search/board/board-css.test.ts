@@ -84,6 +84,19 @@ describe("the board's room", () => {
     expect(rule(board, '[data-slot="talking-board"] [data-part="matches"]')).toMatch(/min-block-size:\s*calc\(var\(--nd-text-1\) \* var\(--nd-leading-snug\)\)/);
   });
 
+  it("keeps the board one column wide whatever the matches say, so a long label is cut with an ellipsis and never grows the drawing", () => {
+    // An implicit `auto` track grows to the longest nowrap label, and the svg (100%) grows with it.
+    expect(rule(board, '[data-slot="talking-board"]')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
+    expect(rule(door, '[data-slot="search-door"] [data-part="board-room"]')).toMatch(/grid-template-columns:\s*minmax\(0, 1fr\);/);
+    const matches = rule(board, '[data-slot="talking-board"] [data-part="matches"]');
+    expect(matches).toMatch(/min-inline-size:\s*0;/);
+    expect(matches).toMatch(/max-inline-size:\s*100%;/);
+    const item = rule(board, '[data-slot="talking-board"] [data-part="matches"] li');
+    expect(item).toMatch(/min-inline-size:\s*0;/);
+    expect(item).toMatch(/text-overflow:\s*ellipsis;/);
+    expect(item).toMatch(/white-space:\s*nowrap;/);
+  });
+
   it("holds the candelabra row and the corner words line in the door's own stylesheet, at the size the costume draws them", () => {
     const row = rule(door, '[data-slot="search-door"] [data-part="room"] > [data-part="candles"]');
     const candelabra = rule(board, '[data-slot="candelabra"]');

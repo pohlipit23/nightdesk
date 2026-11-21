@@ -5,6 +5,9 @@
 /* ---- The talking board, over the destination field. ---- */
 [data-slot="talking-board"] {
   display: grid;
+  /* One column that is never wider than the board: the matches are truncated, never allowed to widen the track
+     (an implicit `auto` track grows to the longest label, and the svg at 100% grows with it). */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--nd-space-1);
   justify-self: center;
   inline-size: min(100%, calc(var(--nd-space-8) * 6));
@@ -70,6 +73,9 @@
   display: flex;
   justify-content: center;
   gap: var(--nd-space-4);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow: hidden;
   min-block-size: calc(var(--nd-text-1) * var(--nd-leading-snug));
   margin: 0;
   padding: 0;

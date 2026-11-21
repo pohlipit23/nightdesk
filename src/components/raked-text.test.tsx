@@ -161,6 +161,70 @@ describe("RakedText", () => {
   });
 });
 
+describe("RakedText while typing", () => {
+  const strokeNodes = (c: HTMLElement) => Array.from(c.querySelectorAll<SVGGElement>('[data-part="stroke"]'));
+  const delayIndex = (g: Element) => (g as SVGGElement).style.getPropertyValue("--i");
+
+  it("keeps the strokes of the letters already raked when a letter is appended, and rakes only the new one", () => {
+    const { container, rerender } = render(<RakedText text="KUALA" height={56} />);
+    const before = strokeNodes(container);
+    const delaysBefore = before.map(delayIndex);
+    rerender(<RakedText text="KUALAL" height={56} />);
+    const after = strokeNodes(container);
+    expect(after.length).toBeGreaterThan(before.length);
+    // The very same DOM nodes: an element that stays mounted does not restart its animation.
+    before.forEach((node, i) => expect(after[i]).toBe(node));
+    expect(before.map(delayIndex)).toEqual(delaysBefore);
+    // The new letter's strokes are fresh nodes whose delay counts from the first new stroke.
+    const added = after.slice(before.length);
+    expect(added.map(delayIndex)).toEqual(added.map((_, i) => String(i)));
+    for (const node of added) expect(before).not.toContain(node);
+  });
+
+  it("keeps the same nodes through a space, a re-render at another height and the chosen state", () => {
+    const { container, rerender } = render(<RakedText text="KUALA" height={56} />);
+    const before = strokeNodes(container);
+    rerender(<RakedText text="KUALA " height={56} />);
+    expect(strokeNodes(container)).toHaveLength(before.length);
+    strokeNodes(container).forEach((node, i) => expect(node).toBe(before[i]));
+    rerender(<RakedText text="KUALA " height={64} chosen />);
+    strokeNodes(container).forEach((node, i) => expect(node).toBe(before[i]));
+  });
+
+  it("removes deleted letters without touching the rest, and rakes a retyped letter again", () => {
+    const { container, rerender } = render(<RakedText text="KUALA" height={56} />);
+    const full = strokeNodes(container);
+    rerender(<RakedText text="KUAL" height={56} />);
+    const fewer = strokeNodes(container);
+    expect(fewer.length).toBeLessThan(full.length);
+    fewer.forEach((node, i) => expect(node).toBe(full[i]));
+    rerender(<RakedText text="KUALA" height={56} />);
+    const again = strokeNodes(container);
+    fewer.forEach((node, i) => expect(again[i]).toBe(node));
+    expect(again.slice(fewer.length).map(delayIndex)).toEqual(again.slice(fewer.length).map((_, i) => String(i)));
+  });
+
+  it("rakes again from the first changed letter when the word is replaced", () => {
+    const { container, rerender } = render(<RakedText text="KUALA" height={56} />);
+    const before = strokeNodes(container);
+    rerender(<RakedText text="KUBLA" height={56} />);
+    const after = strokeNodes(container);
+    // K and U are the shared prefix and stay; B and everything after it are new nodes.
+    const shared = before.findIndex((node, i) => after[i] !== node);
+    expect(shared).toBeGreaterThan(0);
+    expect(shared).toBeLessThan(before.length);
+    for (const node of after.slice(shared)) expect(before).not.toContain(node);
+    expect(after.slice(shared).map(delayIndex)).toEqual(after.slice(shared).map((_, i) => String(i)));
+  });
+
+  it("leaves the text twin and the arrive flag as they were", () => {
+    const { container, rerender } = render(<RakedText text="KUALA" height={56} />);
+    rerender(<RakedText text="KUALAL" height={56} />);
+    expect(container.querySelector('[data-slot="raked-value"]')?.textContent).toBe("KUALAL");
+    expect(slot(container).hasAttribute("data-arrive")).toBe(true);
+  });
+});
+
 describe("Tally", () => {
   it("draws one group of marks with the count as real text", () => {
     const { container } = render(<Tally count={5} height={56} />);

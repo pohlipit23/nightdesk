@@ -147,6 +147,7 @@
    see board.css), so the input and the form below do not move when the chunk lands. The room is empty until then. */
 [data-slot="search-door"] [data-part="board-room"] {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto;
   row-gap: var(--nd-space-1);
   justify-self: center;

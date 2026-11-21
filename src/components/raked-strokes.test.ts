@@ -119,6 +119,18 @@ describe("raked strokes examples", () => {
     expect(rakedStrokes("São")).toEqual(rakedStrokes("SAO"));
   });
 
+  it("gives a letter the same strokes whatever is typed after it, so an echo can keep what it has drawn", () => {
+    const word = rakedStrokes("KUALA LUMPUR");
+    for (const prefix of ["K", "KU", "KUALA", "KUALA ", "KUALA LUM"]) {
+      const head = rakedStrokes(prefix);
+      expect(word.slice(0, head.length)).toEqual(head);
+    }
+    // A different letter changes itself and what follows, not what came before.
+    const other = rakedStrokes("KUBLA");
+    expect(other[0]).toEqual(rakedStrokes("KU")[0]);
+    expect(other.at(-1)).not.toEqual(rakedStrokes("KUALA").at(-1));
+  });
+
   it("treats a space as a gap that counts towards 12", () => {
     expect(drawableText("A B")).toBe("A B");
     expect(rakedStrokes("A B").length).toBe(rakedStrokes("A").length + rakedStrokes("B").length);
