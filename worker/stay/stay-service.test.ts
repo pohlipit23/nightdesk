@@ -908,7 +908,10 @@ describe("review round 3 guards", () => {
   });
 
   it("refuses an offer whose free-cancellation window has closed", async () => {
-    const h = setup({ clock: createClock(Date.UTC(2026, 11, 9)) });
+    // The fixture dates follow the fixture client's clock, so the offers are read on T0 (free until 2026-12-08T18:00Z)
+    // while the service runs on 2026-12-09.
+    const quoted = createFixtureClient(bundledFixtureLoader, createClock(T0), createSleep(createClock(T0)));
+    const h = setup({ clock: createClock(Date.UTC(2026, 11, 9)), over: { rooms: quoted.rooms.bind(quoted) } });
     expect(failure(await h.service.create(command()))).toMatchObject({ status: 400, error: { message: "Only free-cancellation rates can be booked." } });
     expect(h.count("openCart")).toBe(0);
   });
@@ -935,4 +938,35 @@ describe("review round 2 on the hardening branch", () => {
     expect(failure(await h.service.create(command()))).toMatchObject({ status: 500, holdUnknown: true });
     expect(h.registry.close).toBe(0);
   });
+});
+
+// Fixture dates follow the clock: on any run day the trials offers are still free to cancel, so the whole flow runs.
+describe.each(["2027-01-29T23:59:59.000Z", "2027-06-01T08:00:00.000Z"])("the fixture flow with the clock at %s", (at) => {
+  const now = Date.parse(at);
+  const day = (n: number) => new Date(now + n * 86_400_000).toISOString().slice(0, 10);
+  const onDay = (offerId: string): CreateStayCommand => {
+    const req = request(offerId);
+    return command({ ...req, search: { ...req.search, checkIn: day(20), checkOut: day(23) } });
+  };
+
+  it("creates, holds and prebooks to ready_for_payment with the cart held 20 minutes", async () => {
+    const h = setup({ clock: createClock(now) });
+    const held = view(await h.service.create(onDay("nd-trials-offer-1")));
+    expect(held).toMatchObject({ state: "held", search: { checkIn: day(20), nights: 3 } });
+    expect(Date.parse(held.expiresAt)).toBe(now + 20 * 60_000);
+    await h.service.fields(OWNER, "cid-f");
+    view(await h.service.saveTravelers(OWNER, { travelers: TRAVELERS }, "cid-t"));
+    view(await h.service.saveContact(OWNER, CONTACT, "cid-c"));
+    expect(view(await h.service.prebook(OWNER, "cid-p")).state).toBe("ready_for_payment");
+  });
+
+  it.each(["nd-fixture-offer-cart-price", "nd-fixture-offer-prebook-up", "nd-fixture-offer-slips", "nd-fixture-offer-rejected"])(
+    "takes the scenario offer %s as a free-cancellation rate",
+    async (offerId) => {
+      const h = setup({ clock: createClock(now) });
+      const result = await h.service.create(onDay(offerId));
+      expect(result.ok).toBe(true);
+      expect(h.count("openCart")).toBe(1);
+    },
+  );
 });

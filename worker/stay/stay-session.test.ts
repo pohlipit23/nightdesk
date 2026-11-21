@@ -289,7 +289,9 @@ describe("alarms", () => {
 });
 
 describe("search ids issued by the search routes", () => {
-  const search = { checkIn: "2026-12-10", checkOut: "2026-12-12", rooms: [{ adults: 2, children: [] as number[] }], currency: "USD" };
+  // The search routes refuse a check-in in the past, and these run on the real clock: dates from today.
+  const day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+  const search = { checkIn: day(20), checkOut: day(22), rooms: [{ adults: 2, children: [] as number[] }], currency: "USD" };
   const searchBody = { location: { id: "nd-place-brindle", type: "place_id" }, checkIn: search.checkIn, checkOut: search.checkOut, rooms: search.rooms };
 
   async function stayWith(c: ReturnType<typeof client>, searchId: string, criteria = search) {
@@ -312,7 +314,7 @@ describe("search ids issued by the search routes", () => {
     const text = await res.text();
     const searchId = /"searchId":"([^"]+)"/.exec(text)?.[1] ?? "";
     expect(searchId.length).toBeGreaterThan(0);
-    expect((await stayWith(c, searchId, { ...search, checkOut: "2026-12-13" })).status).toBe(410);
+    expect((await stayWith(c, searchId, { ...search, checkOut: day(23) })).status).toBe(410);
     expect((await stayWith(c, searchId)).status).toBe(201);
   });
 });

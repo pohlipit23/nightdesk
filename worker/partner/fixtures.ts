@@ -115,6 +115,45 @@ export function resolveExpireMarker(value: unknown, now: number): unknown {
   return m ? new Date(now + Number(m[1]) * 60_000).toISOString().replace(/\.(\d{3})Z$/, ".$1000+00:00") : value;
 }
 
+// The fixtures are written as of this UTC day: check-in 20 days on (2026-12-10), free cancellation until 18 days
+// 18 hours on, fee windows from this day. The fixture client moves every date in them by whole days, from this day
+// to the day its clock reads, so a free window is open and a fee lies ahead whatever day the run is on.
+export const FIXTURE_ANCHOR_MS = Date.UTC(2026, 10, 20);
+const DAY_MS = 86_400_000;
+
+// A whole ISO 8601 calendar date or date-time ("2026-12-08", "2026-12-08T18:00:00Z", "...T18:00:00.000000+01:00").
+const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/** Whole UTC days from the fixtures' anchor day to the day `now` falls on (negative before it). */
+export function fixtureDayShift(now: number): number {
+  return Math.floor((now - FIXTURE_ANCHOR_MS) / DAY_MS);
+}
+
+/**
+ * The fixture value with every ISO date string moved `days` days, the rest of each string (time, fraction, zone)
+ * kept as written. Strings that are not a whole real calendar date are returned as they are.
+ */
+export function shiftFixtureDates(value: unknown, days: number): unknown {
+  if (days === 0) return value;
+  if (typeof value === "string") {
+    const m = ISO_DATE.exec(value);
+    if (!m) return value;
+    const [, y, mo, d, rest = ""] = m;
+    const base = Date.UTC(Number(y), Number(mo) - 1, Number(d));
+    const date = new Date(base);
+    // Not a real calendar day ("2026-02-30"): left alone rather than rolled over.
+    if (date.getUTCDate() !== Number(d) || date.getUTCMonth() !== Number(mo) - 1) return value;
+    const moved = new Date(base + days * DAY_MS);
+    if (moved.getUTCFullYear() < 0 || moved.getUTCFullYear() > 9999) return value;
+    return `${moved.toISOString().slice(0, 10)}${rest}`;
+  }
+  if (Array.isArray(value)) return value.map((v) => shiftFixtureDates(v, days));
+  if (typeof value === "object" && value !== null) {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, shiftFixtureDates(v, days)]));
+  }
+  return value;
+}
+
 export type FixtureLoader = (name: string) => unknown;
 
 const BUNDLE: Record<string, unknown> = {
@@ -254,7 +293,8 @@ export function createFixtureClient(
   function raw(name: string): unknown {
     const value = loader(name);
     if (value === undefined) return fail({ kind: "fixture_missing", name });
-    return value;
+    // Dates follow the clock (see FIXTURE_ANCHOR_MS), read once per fixture read.
+    return shiftFixtureDates(value, fixtureDayShift(clock.now()));
   }
 
   function data(name: string): unknown {
