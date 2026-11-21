@@ -119,6 +119,30 @@ test.describe("from the search door", () => {
   }
 });
 
+test.describe("destination list", () => {
+  for (const level of ["witching-hour", "lights-on"] as const) {
+    test(`${level}: typing Kuala Lumpur lists the city once, not its airport, territory or vicinity (autocomplete dedupe)`, async ({ page }) => {
+      await open(page, level);
+      await page.goto("/");
+      await page.getByRole("combobox", { name: /destination/i }).click();
+      await page.keyboard.type("Kuala Lumpur");
+      const options = page.getByRole("option");
+      await expect(options.first()).toContainText("Kuala Lumpur");
+      const texts = (await options.allInnerTexts()).map((t) => t.trim());
+      expect(texts.length).toBeGreaterThan(0);
+      // The same city in the same country is listed once: the first part of the name is the city, the last the country.
+      const cityAndCountry = texts.map((t) => {
+        const parts = t.replace(/\([^)]*\)\s*$/, "").split(",").map((s) => s.trim());
+        return `${parts[0]}|${parts.length > 1 ? parts[parts.length - 1] : ""}`.toLowerCase();
+      });
+      expect(new Set(cityAndCountry).size, `options: ${texts.join(" / ")}`).toBe(cityAndCountry.length);
+      expect(texts.filter((t) => /KUL|Intl|^Federal Territory/.test(t))).toEqual([]);
+      await options.first().click();
+      await expect(page.getByRole("combobox", { name: /destination/i })).toHaveValue("Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia");
+    });
+  }
+});
+
 test.describe("stay dates", () => {
   test.use({ locale: "en-GB" });
 

@@ -1,11 +1,11 @@
 // The Destination lookup: GET /api/places?q=. The only places code that calls the network (through apiFetch).
 import { z } from "zod";
-import { PlacesResponseSchema } from "../../../shared/schemas/place";
+import { MAX_PLACES, PlacesResponseSchema } from "../../../shared/schemas/place";
 import type { Place } from "../../../shared/schemas/place";
 import { apiFetch } from "./client";
 
 /** At most this many places are listed (R04.1.3). */
-export const MAX_PLACES = 8;
+export { MAX_PLACES };
 /** The Worker accepts a query of 3 to 80 characters after trimming. */
 export const MIN_PLACES_QUERY = 3;
 export const MAX_PLACES_QUERY = 80;

@@ -59,6 +59,15 @@ describe("GET /api/places", () => {
     expect(body).not.toHaveProperty("properties");
   });
 
+    it("lists one row per city: Kuala Lumpur comes back once, as the city, with its own id and type", async () => {
+      const h = harness();
+      const res = await h.get(`/api/places?q=${encodeURIComponent("Kuala Lumpur")}`);
+      const body = PlacesResponseSchema.parse(((await res.json()) as { data: unknown }).data);
+      expect(body.places).toEqual([
+        { id: "nd-place-kl", name: "Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia", locationType: "place_id" },
+      ]);
+    });
+
   it("stores nothing when the partner fails", async () => {
     const h = harness({
       client: {

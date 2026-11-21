@@ -1,0 +1,12 @@
+{
+  "data": {
+    "places": [
+      { "id": "nd-place-kl", "code": null, "type": "administrative_area_level_4", "name": "Kuala Lumpur", "long_name": "Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia" },
+      { "id": "nd-airport-kul", "code": "KUL", "type": "airport", "name": "Kuala Lumpur (KUL-Kuala Lumpur Intl.)", "long_name": "Kuala Lumpur, Malaysia (KUL-Kuala Lumpur Intl.)" },
+      { "id": "nd-place-kl-territory", "code": null, "type": "administrative_area_level_3", "name": "Federal Territory of Kuala Lumpur", "long_name": "Federal Territory of Kuala Lumpur, Malaysia" },
+      { "id": "nd-vicinity-kul", "code": "KUL", "type": "multi_city_vicinity", "name": "Kuala Lumpur", "long_name": "Kuala Lumpur, Malaysia" },
+      { "id": "nd-airport-szb", "code": "SZB", "type": "airport", "name": "Subang (SZB-Sultan Abdul Aziz Shah)", "long_name": "Subang, Selangor, Malaysia (SZB-Sultan Abdul Aziz Shah)" }
+    ],
+    "properties": []
+  }
+}

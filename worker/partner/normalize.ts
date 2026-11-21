@@ -3,6 +3,7 @@ import type { Offer, OfferRoom, RoomsResponse } from "../../shared/schemas/offer
 import type { Place, PlacesResponse } from "../../shared/schemas/place";
 import type { ImagesResponse, PropertyContent, PropertyImage } from "../../shared/schemas/property";
 import type { HotelSummary, Money, SearchPage } from "../../shared/schemas/search";
+import { filterPlaces, type PlaceFilterOptions } from "./place-filter";
 import { mapPlaceType } from "./place-type-map";
 import { CAPTION_CAP, TEXT_CAP, toPlainText, toPlainTextItems } from "./sanitize";
 import {
@@ -263,7 +264,11 @@ function placeName(name: string, longName: string | null | undefined): string {
   const long = typeof longName === "string" ? longName.replace(/\s+,/g, ",").replace(/\s{2,}/g, " ").trim() : "";
   return long !== "" ? long : name;
 }
-export function normalizePlaces(data: PartnerPlacesData): PlacesResponse {
+/**
+ * The partner rows as places, in the partner's order. A row of a type Night
+ * Desk cannot search by (a property, an airport without a code) is skipped.
+ */
+function placeCandidates(data: PartnerPlacesData): Place[] {
   const places: Place[] = [];
   for (const raw of data.places) {
     const parsed = PartnerPlaceSchema.safeParse(raw);
@@ -272,6 +277,17 @@ export function normalizePlaces(data: PartnerPlacesData): PlacesResponse {
     if (!mapped) continue;
     places.push({ id: mapped.id, name: toPlainText(placeName(parsed.data.name, parsed.data.long_name), CAPTION_CAP), locationType: mapped.locationType });
   }
+  return places;
+}
+
+/**
+ * The places response. Without `options` every mappable row is kept in the partner's order. With
+ * `options` the rows are narrowed to one per city (see `filterPlaces`): the route passes the text typed
+ * and the number of rows the door lists.
+ */
+export function normalizePlaces(data: PartnerPlacesData, options?: PlaceFilterOptions): PlacesResponse {
+  const candidates = placeCandidates(data);
   // The partner `properties` list is single hotels, which Night Desk does not offer as a search target.
-  return { places };
+  if (options) return { places: filterPlaces(candidates, options) };
+  return { places: candidates };
 }
