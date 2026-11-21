@@ -402,14 +402,18 @@ describe("Hall", () => {
     expect(root.querySelector('[data-kind="gap"]')).toBeNull();
   });
 
-  it("marks a walk, so the Witching Hour figure keeps pace with the fog", () => {
+  it("cuts when the dial moves between Dusk and Witching Hour, so the figure and the fog move together", () => {
     vi.useFakeTimers();
     const { root, rerender } = renderHall({ hotels: hotels(12) });
-    expect(root).not.toHaveAttribute("data-walking");
-    rerender({ current: 1 });
-    expect(root).toHaveAttribute("data-walking");
+    expect(root).not.toHaveAttribute("data-cut");
+    state.view = WITCHING;
+    rerender({});
+    expect(root).toHaveAttribute("data-cut");
     act(() => vi.advanceTimersByTime(1000));
-    expect(root).not.toHaveAttribute("data-walking");
+    expect(root).not.toHaveAttribute("data-cut");
+    state.view = DUSK;
+    rerender({});
+    expect(root).toHaveAttribute("data-cut");
   });
 
   it("lets the figure creep nearer at Witching Hour while the guest is idle, under a dip", () => {

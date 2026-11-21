@@ -26,12 +26,18 @@
   z-index: var(--nd-z-below);
   background: radial-gradient(ellipse 80% 70% at 50% 35%, transparent 45%, color-mix(in srgb, var(--nd-shade) 62%, transparent));
   opacity: 0;
+  /* Hidden, not just clear, while it is not shown, so Dusk paints nothing more; visibility stays visible for
+     the whole fade out. */
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) var(--nd-ease-in-out);
+  transition:
+    opacity calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) var(--nd-ease-in-out),
+    visibility calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) linear;
 }
 
 [data-shell="main"][data-scenery="changing"] :is([data-slot="room-door"], [data-slot="stay-scene"])::before {
   opacity: 1;
+  visibility: visible;
 }
 
 /* ---- The lamp over each scene gutters: a failing glow over the lamplight that swells and shrinks slowly ---- */
@@ -44,12 +50,18 @@
   inset: 0;
   z-index: var(--nd-z-below);
   opacity: 0;
+  /* Hidden, not just clear, while it is not shown, so Dusk paints nothing more; visibility stays visible for
+     the whole fade out. */
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) var(--nd-ease-in-out);
+  transition:
+    opacity calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) var(--nd-ease-in-out),
+    visibility calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) linear;
 }
 
 [data-shell="main"][data-scenery="changing"] :is([data-slot="room-door"], [data-slot="stay-scene"])::after {
   opacity: 1;
+  visibility: visible;
   animation-name: nd-witching-gutter;
   animation-duration: var(--nd-dur-ambient);
   animation-timing-function: var(--nd-ease-in-out);
@@ -113,7 +125,8 @@
   inset-block-start: var(--nd-space-6);
   inset-inline-end: var(--nd-space-1);
   inline-size: var(--nd-space-2);
-  block-size: var(--nd-space-8);
+  /* Never past the foot of a short sheet (one loading line). */
+  block-size: min(var(--nd-space-8), calc(100% - var(--nd-space-6) * 2));
   background:
     linear-gradient(transparent, var(--witching-scratch) 25% 75%, transparent) 0 0 / 1px 100% no-repeat,
     linear-gradient(transparent, var(--witching-scratch) 25% 75%, transparent) 50% var(--nd-space-1) / 1px 90% no-repeat,
@@ -127,6 +140,7 @@
 [data-shell="main"][data-scenery="changing"] :is(
     [data-slot="search-notice"]:not([data-kind="session"]),
     [data-slot="door-notice"],
+    [data-slot="house-panel"] [data-part="notice"],
     [data-slot="stay-notice"],
     [data-slot="shell-notice"]
   ) {
@@ -149,10 +163,16 @@
     color-mix(in srgb, var(--nd-shade) 70%, transparent)
   );
   opacity: 0;
+  /* Hidden, not just clear, while it is not shown, so Dusk paints nothing more; visibility stays visible for
+     the whole fade out. */
+  visibility: hidden;
   pointer-events: none;
-  transition: opacity calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) var(--nd-ease-in-out);
+  transition:
+    opacity calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) var(--nd-ease-in-out),
+    visibility calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) linear;
 }
 
 [data-shell="main"][data-scenery="changing"] [data-slot="hall"] > [data-part="vignette"]::after {
   opacity: 1;
+  visibility: visible;
 }

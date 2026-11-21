@@ -279,7 +279,7 @@ export function HallScenery({ doorCount, at, nights, searchKey, layout, children
 export interface CreepOptions {
   /** Witching Hour scenery, motion travel, the run complete. */
   enabled: boolean;
-  /** Time between creeps when the guest is idle: `durMs.ambient * 1.5`. */
+  /** Time between creeps while the guest is idle (a share of the ambient cycle, set by the Hall). */
   intervalMs: number;
   /** The dip fades over this (`durMs.walk`); the figure moves while the light is down. */
   walkMs: number;

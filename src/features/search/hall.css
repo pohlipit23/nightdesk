@@ -714,9 +714,15 @@
   animation-name: none;
 }
 
-/* At Witching Hour the fog stands just behind the figure, and it moves with the track on a walk; the figure
-   and its lamp keep the same pace on a walk, so the fog never passes in front of them. A cut stays a cut. */
-[data-slot="hall"][data-walking]:not([data-cut]) [data-scenery="changing"] :is([data-part="figure"], [data-part="dying-lamp"]) {
+/* At Witching Hour the fog stands just behind the figure, so on a walk it takes its new place at once, as the
+   figure, its lamp and the drawn doors do: only the eye moves, past scenery already in its final place, so
+   the fog never passes in front of the figure and no door is ever drawn behind it. Under the dip of a creep
+   the three move together. */
+[data-slot="hall"] [data-scenery="changing"] [data-part="fog"] {
+  transition: none;
+}
+
+[data-slot="hall"][data-creeping]:not([data-cut]) [data-scenery="changing"] [data-part="fog"] {
   transition: transform var(--nd-dur-walk) var(--nd-ease-walk);
 }
 

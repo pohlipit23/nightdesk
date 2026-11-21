@@ -28,7 +28,7 @@ export function previousDoor(doors: readonly Door[], current: number): number | 
  */
 export function visibleDoors(doors: readonly Door[], current: number, ahead: number = DOORS_AHEAD): Door[] {
   if (!inHall(doors, current)) return [];
-  // A reach that is not a number draws the current door alone, never an empty hall (P04.11).
+  // A reach that is not a number draws no doors ahead, but keeps the current door and the one behind (P04.11).
   const reach = Number.isNaN(ahead) ? 0 : Math.max(0, Math.min(DOORS_AHEAD, Math.floor(ahead)));
   return doors.slice(Math.max(0, current - DOORS_BEHIND), Math.min(doors.length, current + reach + 1));
 }

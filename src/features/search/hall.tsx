@@ -9,6 +9,9 @@ import { nextDoor, previousDoor, segmentDarkness, toDoors, visibleDoors } from "
 import HallControls from "./hall-controls";
 import HallDoor from "./hall-door";
 import { CREEP_HEAD_START, hallStyle } from "./hall-geometry";
+
+/** The idle wait before each creep, as a share of the ambient cycle (4.5 s of the token's 6 s). */
+const CREEP_IDLE_SHARE = 0.75;
 import { HallScenery, useCreep } from "./hall-scenery";
 import { figureDepth, hallLayout, sceneryFor } from "./scenery-plan";
 import type { HallProps } from "./types";
@@ -189,7 +192,7 @@ export function Hall({
   const { creep, dip } = useCreep({
     enabled: view.scenery === "changing" && profile.travel > 0 && status === "complete" && !frozen && doors.length > 0,
     // Amended 2026-11-21 (owner UAT): 4.5 s of idleness at the token's 6 s, down from 9 s, so it is seen.
-    intervalMs: profile.durMs.ambient * 0.75,
+    intervalMs: profile.durMs.ambient * CREEP_IDLE_SHARE,
     walkMs: profile.durMs.walk,
     searchKey,
     at,
@@ -203,10 +206,12 @@ export function Hall({
   // no longer drawn would show gaps in the corridor.
   // A step taken while the last one is still under way is a cut too: the segment the eye is still in may
   // already be gone. The cut lasts until the walk would have ended, then later changes animate again.
-  const [walk, setWalk] = useState({ at, cut: false, moving: false });
-  if (walk.at !== at) {
+  // A change of scenery (the dial between Dusk and Witching Hour) is a cut too: the figure and the fog take
+  // their new places together, so the fog never stands in front of the figure on the way.
+  const [walk, setWalk] = useState({ at, scenery: view.scenery, cut: false, moving: false });
+  if (walk.at !== at || walk.scenery !== view.scenery) {
     const jump = walk.at >= 0 && at >= 0 && Math.abs(at - walk.at) > 1;
-    setWalk({ at, cut: jump || walk.moving, moving: true });
+    setWalk({ at, scenery: view.scenery, cut: jump || walk.moving || walk.scenery !== view.scenery, moving: true });
   }
   const walkMs = profile.durMs.walk;
   useEffect(() => {
@@ -224,7 +229,7 @@ export function Hall({
       data-cut={cut || walk.cut || doors.length === 0 ? "" : undefined}
       data-arriving={status === "searching" ? "" : undefined}
       data-creeping={dip ? "" : undefined}
-      data-walking={walk.moving ? "" : undefined}
+
       data-opened={frozen ? "" : undefined}
     >
       <div ref={viewRef} data-part="view" aria-hidden="true" tabIndex={-1}>
