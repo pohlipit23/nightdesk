@@ -230,7 +230,9 @@ Conventions that apply to every task:
     - Status 2026-11-21: not done. The NVDA and VoiceOver pass and the contrast check from real token values are still open. The WCAG 2.5.3 part is settled by the coordinator decision (accessible name = visible costume words plus the plain meaning, see `design.md` "Implementation notes (2026-11-21)"), but no speech-input check was run.
   - [ ] 5.6 Close out
     - `npm run typecheck`, `npm test`, `npm run lint`, `npm run build`, `npm run test:e2e`. Scan the diff for key-shaped strings, private hostnames and real personal data. Hand the open questions OQ1 to OQ7 and the manual check results to the coordinator for `docs/kiro-log.md` and `.kiro/steering/status.md`.
-    - Status 2026-11-21: partly done. The checks ran green at the closing merge. Still open: the secret scan of the closing diff, and the hand-over of OQ1 to OQ7 and the 5.5 results to the coordinator (the open questions are listed in `design.md` "Open for owner").
+    - Status 2026-11-21: partly done. The checks ran green at the closing merge.
+    - [x] Secret scan: a scan of all added lines on `main` found no key-shaped strings, private hostnames or real personal data, apart from a local Windows user path in the history of `.kiro/settings/permissions.yaml` (commits 67f6f63 and 5e4a5a5; the current file is clean, history not rewritten).
+    - [ ] Hand-over of OQ1 to OQ7 and the 5.5 results to the coordinator (5.5 is not done; OQ1 and OQ2 are in `.kiro/steering/status.md`, all seven in `design.md` "Open for owner").
 
 ## Parallel work lanes
 

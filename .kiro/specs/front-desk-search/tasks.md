@@ -278,7 +278,7 @@ Conventions that apply to every task:
   - [x] 4.12 Checkpoint - Ensure all tests pass
     - Ask the owner if questions arise.
 
-- [ ] 5. Integration (after lanes A, B and C have merged; lane B owns the files)
+- [x] 5. Integration (after lanes A, B and C have merged; lane B owns the files)
   - [x] 5.1 Wire the door and the hall into the results page
     - In `src/features/search/results-page.tsx`, replace the placeholders with `SearchDoor mode="in-place"` and `Hall`, passing the props of `types.ts` (including `nights = nightsBetween(state.checkIn, state.checkOut)`). Make the rest of the section `inert` while the door is shown.
     - Re-run all component tests of lanes A, B and C.
@@ -289,9 +289,9 @@ Conventions that apply to every task:
     - Status 2026-11-21: the full journey runs at Dusk and at Lights On (Witching Hour only in the reduced-motion check), and the raked twins on `/` are covered by the P04.15 component test, not by Playwright.
     - _Requirements: 4.4, 9.1, 9.2, 12.5, 12.9, 13.1, 13.2, Non-functional 4_
 
-  - [ ] 5.3 Check the performance budgets
+  - [x] 5.3 Check the performance budgets
     - Component test appending 200 fixture hotels (one frame per hotel) with a timing assertion; Playwright performance marks for first hotel visible within 500 ms of its frame, walking start within 100 ms, restore within 300 ms. Record numbers in the test output.
-    - Status 2026-11-21: the 200-hotel component test is done (`results-page.test.tsx`, logs `[perf]`); the Playwright performance marks are not written yet, so the task stays open.
+    - Status 2026-11-21: done. The 200-hotel component test is in `results-page.test.tsx` (logs `[perf]`), and the Playwright performance marks are in `e2e/performance.spec.ts` (commit 1701522, merged in bd0b225).
     - _Requirements: Non-functional 1, Non-functional 3, 11.19, 12.9_
 
   - [x] 5.4 Final checkpoint - Ensure all tests pass
