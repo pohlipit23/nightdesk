@@ -1,7 +1,6 @@
-// Stay dates (Requirement 2): one Date Picker range for check-in and check-out and the night count in plain
-// type. The costume for the dates is the moon calendar the picker opens; no raked copy of the chosen days is drawn above
-// the inputs, which would only hold an empty well between the label and the fields (owner UAT 2026-11-22). Focus or a click
-// on either input opens the calendar with focus left in the input, so the guest can type or pick (R04.2.8).
+// Stay dates (Requirement 2): one Date Picker range for check-in and check-out, the night count in plain
+// type, and each chosen day and month raked above its input (R04.2.6). Focus or a click on either input
+// opens the calendar with focus left in the input, so the guest can type or pick (R04.2.8).
 import { useEffect, useRef, useState } from "react";
 import type { FocusEvent, KeyboardEvent, Ref, RefObject } from "react";
 import { MAX_NIGHTS } from "../../../shared/search-request-rules";
@@ -13,14 +12,19 @@ import {
   DatePickerTrigger,
   openDatePickerKeepingFocus,
 } from "../../components/date-picker";
+import { mark } from "../../theme/tokens";
 import { doorCopy, nightsText, stayDatesError } from "./copy";
 import { CostumeLabel } from "./costume-label";
 import { addDays, BOOKING_HORIZON_DAYS, lastCheckInText, nightsBetween } from "./form-draft";
+import { echoDate } from "./hotel-text";
+import { SearchEcho } from "./search-echo";
 import { useBoard } from "./use-board";
 import type { Board } from "./use-board";
 import { useWide } from "./use-wide";
 
 const copy = doorCopy.stayDates;
+// The mock draws these at about 40 px inside a 68 px value well; --nd-mark-2 would overflow the well.
+const ECHO = Number.parseFloat(mark["--nd-mark-1"]);
 /** A stay of 1 to 30 nights: the Date Picker counts both ends (R04.2.2). */
 export const MIN_RANGE_DAYS = 2;
 export const MAX_RANGE_DAYS = MAX_NIGHTS + 1;
@@ -172,6 +176,10 @@ export function StayDatesField({ range, showError, today, onRangeChange, onInval
         {(state) => (
           <>
             <InvalidReport invalid={state.invalid} onChange={onInvalidChange} />
+            <div data-part="value" aria-hidden="true">
+              <span data-part="date-echo">{range && <SearchEcho kind="text" text={echoDate(range[0])} height={ECHO} />}</span>
+              <span data-part="date-echo">{range && <SearchEcho kind="text" text={echoDate(range[1])} height={ECHO} />}</span>
+            </div>
             <div data-part="dates">
               <DatePickerInput ref={checkInRef} aria-label={copy.checkIn} placeholder={copy.checkIn} aria-describedby={describedBy} />
               <DatePickerInput ref={checkOutRef} end aria-label={copy.checkOut} placeholder={copy.checkOut} aria-describedby={describedBy} />
@@ -184,8 +192,7 @@ export function StayDatesField({ range, showError, today, onRangeChange, onInval
           </>
         )}
       </DatePicker>
-      {/* Always in the page (empty until dates are chosen) and held one line tall, so choosing dates moves nothing. */}
-      <p data-part="nights">{Number.isFinite(nights) && nights > 0 && !showError ? nightsText(nights) : null}</p>
+      {Number.isFinite(nights) && nights > 0 && !showError && <p data-part="nights">{nightsText(nights)}</p>}
       {showError && (
         <p data-part="field-error" id="stay-error">
           {stayDatesError(lastCheckInText(today))}

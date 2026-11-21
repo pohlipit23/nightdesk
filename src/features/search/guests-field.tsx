@@ -1,18 +1,22 @@
-// Guests and rooms (Requirement 3): the party summary in plain type, then the room inputs as a full-width row. The party is
-// marked once: by the candelabra of each room once the talking board costume has arrived at Witching Hour, and by the plain
-// summary alone at Lights On or before the costume is there (the raked tally the door used to draw is not drawn beside the
-// candles). Edits go through the pure form-draft functions.
+// Guests and rooms (Requirement 3): the party drawn as a tally with its summary in plain type (the mock's
+// guests cell), then the room inputs as a full-width row. Edits go through the pure form-draft functions.
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from "../../components/field";
 import { NumberInput, NumberInputControl, NumberInputDecrement, NumberInputGroup, NumberInputIncrement } from "../../components/number-input";
 import { MAX_ADULTS, MAX_CHILD_AGE, MAX_CHILDREN, MAX_ROOMS } from "../../../shared/search-request-rules";
+import { useFrightView } from "../../theme/fright";
+import { MAX_TALLY_MARKS } from "../../components/raked-strokes";
+import { mark } from "../../theme/tokens";
 import { useRef, useState } from "react";
 import { adultsLabel, ageError, ageLabel, childrenLabel, doorCopy, rangeError, roomLegend, stepDown, stepUp } from "./copy";
 import { CostumeLabel } from "./costume-label";
-import { partySummary, setAdults, setAge, setChildren, setRoomCount } from "./form-draft";
+import { guestCount, partySummary, setAdults, setAge, setChildren, setRoomCount } from "./form-draft";
 import type { FormDraft } from "./form-draft";
+import { SearchEcho } from "./search-echo";
 import { useBoardStatus } from "./use-board";
 
 const copy = doorCopy.guests;
+// The mock draws these at about 40 px inside a 68 px value well; --nd-mark-2 would overflow the well.
+const ECHO = Number.parseFloat(mark["--nd-mark-1"]);
 
 interface CountInputProps {
   label: string;
@@ -76,16 +80,21 @@ export interface GuestsFieldProps {
   onDraft: (next: (d: FormDraft) => FormDraft) => void;
 }
 
-/**
- * The guests cell: the party summary in plain type (R04.3.3). The one marker of the party is the room candelabra, so
- * "One candle each" is said only once the candles are on the door; before that, and at Lights On, the summary stands alone.
- */
+/** The guests cell: the tally echo and the party summary (R04.3.3, R04.3.5). */
 function GuestsCell({ draft }: Pick<GuestsFieldProps, "draft">) {
-  const { board } = useBoardStatus();
+  const guests = guestCount(draft.rooms);
+  const { presentation } = useFrightView();
   return (
     <div data-part="cell" data-field="guests">
-      <CostumeLabel costume={copy.costume} plain={board ? copy.candles : copy.legend} as={(children) => <span>{children}</span>} />
+      {/* "One mark each" explains the tally, so it is shown only where marks are drawn (Tally writes a
+          party over 20 as a number). */}
+      <CostumeLabel
+        costume={copy.costume}
+        plain={presentation === "full" && guests <= MAX_TALLY_MARKS ? copy.small : copy.legend}
+        as={(children) => <span>{children}</span>}
+      />
       <div data-part="value">
+        <SearchEcho kind="tally" count={guests} height={ECHO} />
         <p data-part="summary" id="party-summary">
           {partySummary(draft.rooms)}
         </p>

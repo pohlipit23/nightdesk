@@ -55,7 +55,7 @@ export const doorCopy = {
   },
   guests: {
     costume: "Guests",
-    candles: "One candle each",
+    small: "One mark each",
     legend: "Guests",
     rooms: "Rooms",
   },
