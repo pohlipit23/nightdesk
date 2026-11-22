@@ -305,6 +305,7 @@
 }
 
 [data-slot="photo-mosaic"] {
+  position: relative;
   display: grid;
   gap: var(--nd-space-2);
   inline-size: 100%;
@@ -434,33 +435,43 @@
   box-shadow: var(--nd-shadow-focus);
 }
 
-/* Witching Hour: each tile is cut out of the door. The raw wood edge is the button's own ground, seen round the
-   photograph and where the photograph's corners are clipped; the clip never reaches into the middle. */
-[data-slot="photo-mosaic"][data-frame="gashes"] [data-part="tile"] {
+/* The clip paths of the openings (photo-mosaic.tsx) take no cell of the grid. */
+[data-slot="photo-mosaic"] > [data-part="peek-defs"] {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+}
+
+[data-slot="photo-mosaic"] [data-part="peek"] {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+/* Witching Hour (amended 2026-11-22, hotel overview): each photograph peeks through an opening in the surface the
+   look lays over the mosaic. The tile itself is that surface (the door's wood shows through it), the photograph
+   is clipped to the opening (peek-geometry.ts), and the opening's rim is the wrapper's drop shadow of the clipped
+   photograph: a raw wood edge in the door, a paper edge on the wall, an inked edge in the register (overview.css
+   sets --peek-rim). Nothing is drawn over the photograph. */
+[data-slot="photo-mosaic"]:not([data-frame="plain"]) [data-part="tile"] {
+  --peek-rim: var(--nd-raw);
   border-radius: 0;
-  background: var(--nd-raw-edge);
-  box-shadow: var(--nd-shadow-2);
+  background: transparent;
 }
 
-[data-slot="photo-mosaic"][data-frame="gashes"] [data-part="tile"]:focus-visible {
-  box-shadow: var(--nd-shadow-2), var(--nd-shadow-focus);
+[data-slot="photo-mosaic"]:not([data-frame="plain"]) [data-part="peek"] {
+  filter:
+    drop-shadow(1px 0 0 var(--peek-rim))
+    drop-shadow(-1px 0 0 var(--peek-rim))
+    drop-shadow(0 1px 0 var(--peek-rim))
+    drop-shadow(0 -1px 0 var(--peek-rim))
+    drop-shadow(0 var(--nd-space-1) var(--nd-space-2) color-mix(in srgb, var(--nd-shade) 80%, transparent));
 }
 
-[data-slot="photo-mosaic"][data-frame="gashes"] [data-part="tile"] img {
-  inset: var(--nd-space-1);
-  inline-size: calc(100% - var(--nd-space-2));
-  block-size: calc(100% - var(--nd-space-2));
-  clip-path: polygon(0 4%, 5% 0, 100% 0, 100% 95%, 94% 100%, 0 100%);
+[data-slot="photo-mosaic"]:not([data-frame="plain"]) [data-part="tile"]:focus-visible {
+  box-shadow: var(--nd-shadow-focus);
 }
-
-[data-slot="photo-mosaic"][data-frame="gashes"] [data-part="tile"]:nth-of-type(3n + 2) img {
-  clip-path: polygon(0 0, 96% 0, 100% 5%, 100% 100%, 4% 100%, 0 94%);
-}
-
-[data-slot="photo-mosaic"][data-frame="gashes"] [data-part="tile"]:nth-of-type(3n) img {
-  clip-path: polygon(0 0, 100% 3%, 100% 100%, 5% 100%, 0 96%);
-}
-
 /* "Browse every photograph": the caption row's dark chip, under the mosaic. */
 [data-slot="house-gallery"] [data-slot="button"][data-part="browse-all"] {
   border: var(--nd-focus-width) solid var(--nd-brass-dim);
@@ -500,7 +511,7 @@
   }
 
   /* An odd one out takes the whole row, so the last row has no gap beside it. */
-  [data-slot="photo-mosaic"] [data-part="tile"]:nth-child(even):last-child:not([data-hero]) {
+  [data-slot="photo-mosaic"] [data-part="tile"]:nth-of-type(even):last-of-type:not([data-hero]) {
     grid-column: 1 / -1;
     aspect-ratio: 2 / 1;
   }

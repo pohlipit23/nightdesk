@@ -6,6 +6,7 @@ import { useId } from "react";
 import { Button } from "../../components/button";
 import { photoCopy } from "./copy";
 import { mosaicLayout } from "./mosaic-layout";
+import type { PeekFrame } from "./peek-geometry";
 import PhotoMosaic from "./photo-mosaic";
 import PhotoViewer from "./photo-viewer";
 import type { PhotoViewerProps } from "./types";
@@ -15,9 +16,11 @@ export interface HouseGalleryProps extends Omit<PhotoViewerProps, "galleryKey"> 
   /** Whether the Photo_Viewer under the mosaic is open; the page state keeps it (R05.10.3). */
   open: boolean;
   onOpenChange(open: boolean): void;
+  /** The openings the mosaic's photographs peek through at full presentation (the look picks them). */
+  peek?: PeekFrame;
 }
 
-export function HouseGallery({ open, onOpenChange, ...viewer }: HouseGalleryProps) {
+export function HouseGallery({ open, onOpenChange, peek, ...viewer }: HouseGalleryProps) {
   const viewerId = useId();
   const { hidden } = mosaicLayout(viewer.photos.length);
   const viewerProps = { ...viewer, galleryKey: "house" };
@@ -26,7 +29,7 @@ export function HouseGallery({ open, onOpenChange, ...viewer }: HouseGalleryProp
   const more = hidden > 0 || viewer.hasMore || open;
   return (
     <div data-slot="house-gallery">
-      <PhotoMosaic name={viewer.name} photos={viewer.photos} onFailed={viewer.onFailed} onFullSize={viewer.onFullSize} />
+      <PhotoMosaic name={viewer.name} photos={viewer.photos} onFailed={viewer.onFailed} onFullSize={viewer.onFullSize} peek={peek} />
       {more && (
         <Button data-part="browse-all" aria-expanded={open} aria-controls={viewerId} onClick={() => onOpenChange(!open)}>
           {photoCopy.browseAll}

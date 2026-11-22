@@ -143,8 +143,32 @@ describe("PhotoMosaic", () => {
     expect(screen.getAllByRole("img").map((i) => i.getAttribute("alt"))).toEqual(full);
   });
 
-  it("puts nothing inside a tile but its photograph", () => {
+  it("puts nothing inside a tile but its photograph, in the wrapper that draws the opening's rim", () => {
     mosaic(5);
-    for (const tile of tiles()) expect([...tile.children].map((c) => c.tagName)).toEqual(["IMG"]);
+    for (const tile of tiles()) {
+      expect([...tile.children].map((c) => c.tagName)).toEqual(["SPAN"]);
+      expect([...tile.children[0]!.children].map((c) => c.tagName)).toEqual(["IMG"]);
+    }
+  });
+
+  it("clips each photograph to its own opening at Witching Hour, the look's kind of opening, and none at Lights On", () => {
+    const { unmount } = mosaic(4, { peek: "scratches" });
+    expect(document.querySelector('[data-slot="photo-mosaic"]')).toHaveAttribute("data-frame", "scratches");
+    const clips = screen.getAllByRole("img").map((img) => img.style.clipPath);
+    expect(new Set(clips).size).toBe(4);
+    for (const clip of clips) {
+      const id = /^url\("?#(.+?)"?\)$/.exec(clip)?.[1];
+      expect(id).toBeDefined();
+      const path = document.getElementById(id!);
+      expect(path?.tagName.toLowerCase()).toBe("clippath");
+      expect(path?.querySelectorAll("path").length).toBeGreaterThan(0);
+    }
+    // The clip paths are decoration, out of the accessibility tree.
+    expect(document.querySelector('[data-part="peek-defs"]')).toHaveAttribute("aria-hidden", "true");
+    unmount();
+    state.view = PLAIN;
+    mosaic(4, { peek: "scratches" });
+    expect(document.querySelector('[data-part="peek-defs"]')).toBeNull();
+    for (const img of screen.getAllByRole("img")) expect(img.style.clipPath).toBe("");
   });
 });
