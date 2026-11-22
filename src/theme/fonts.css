@@ -11,6 +11,12 @@
  *   Newsreader     400, 600   --nd-font-ui
  *   IBM Plex Mono  400, 600   --nd-font-mono
  *
+ * A fourth face, Night Desk Blood Script 400 (--nd-font-script, a subset and renamed
+ * Meddon, SIL OFL 1.1, ./fonts/OFL-meddon.txt), is declared in
+ * src/components/blood/blood-script.css, not here: it is only for a name signed in blood
+ * on the ledger, payment and the deed, so its @font-face loads with those lazy pages
+ * (amended 2026-11-22, owner feedback, THEME_CHANGE_APPROVED).
+ *
  * No italics are shipped. Do not use font-style: italic; the browser would synthesise it.
  */
 

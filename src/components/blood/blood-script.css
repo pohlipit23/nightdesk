@@ -1,0 +1,56 @@
+/* The hand a name is signed in, in blood (amended 2026-11-22, owner feedback: "the entered guest name in a
+   written-in-blood script"). Night Desk Blood Script is a subset of Meddon, renamed under the SIL OFL 1.1 (its licence
+   is src/theme/fonts/OFL-meddon.txt). Its @font-face lives here and not in the theme's fonts.css, so the face is only
+   declared on the pages that sign a name (the ledger, payment, the deed) and is fetched when a name is first drawn.
+   One weight only: nothing here may be synthesised bold or italic. */
+
+@font-face {
+  font-family: "Night Desk Blood Script";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../theme/fonts/nd-blood-script-latin-400-normal.woff2") format("woff2");
+  unicode-range: U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+2013-2014, U+2018-201E, U+2026;
+}
+
+@font-face {
+  font-family: "Night Desk Blood Script";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../../theme/fonts/nd-blood-script-latin-ext-400-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+/* An echo in the script hand: the caller may size it (the ledger sets its entry's font); the face and weight are the
+   script's own. The letters are not cut top and bottom, only at the end of the line, so a tall capital or a long tail
+   keeps its stroke. */
+[data-slot="blood-echo"][data-hand="script"] [data-part="text"] {
+  font-family: var(--nd-font-script);
+  font-weight: var(--nd-weight-regular);
+  font-style: normal;
+  font-synthesis: none;
+  letter-spacing: 0;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
+/* A signed name (the deed) in the script hand: larger, the whole name, wrapping inside the sheet. */
+[data-slot="blood-echo"][data-hand="script"][data-variant="signature"] [data-part="text"] {
+  font-size: var(--nd-text-8);
+  line-height: var(--nd-leading-snug);
+  overflow: visible;
+}
+
+/* Real text in blood (BloodInk): it keeps its own face and colour from the caller. */
+[data-slot="blood-ink"] [data-part="ink-text"] {
+  font-synthesis: none;
+}
+
+@media (forced-colors: active) {
+  /* The system draws the text in its own colours: no filter over it. */
+  [data-slot="blood-ink"] [data-part="ink-text"],
+  [data-slot="blood-echo"][data-hand="script"] [data-part="text"] {
+    filter: none !important;
+  }
+}

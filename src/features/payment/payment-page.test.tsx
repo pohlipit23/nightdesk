@@ -436,9 +436,9 @@ describe("countersigned (R07.9)", () => {
 describe("the contract sheet, countersigned (amended 2026-11-22, ledger and payment layout)", () => {
   const sheet = () => document.querySelector('[data-slot="payment-page"] [data-part="sheet"]') as HTMLElement;
 
-  it("is the ledger's Terms of residence sheet, with the same sentence of contract from the stay's own facts", () => {
+  it("is a leaf of the book of accounts, with the ledger's sentence of contract from the stay's own facts (amended 2026-11-22, owner feedback)", () => {
     show();
-    expect(within(sheet()).getByRole("heading", { level: 2, name: "Terms of residence Your stay and its terms" })).toBeInTheDocument();
+    expect(within(sheet()).getByRole("heading", { level: 2, name: "The book of accounts Your stay and its price" })).toBeInTheDocument();
     expect(sheet().querySelector('[data-part="terms-clause"]')?.textContent).toBe(
       "The undersigned takes Garden Twin at The Lantern Rooms for two nights and agrees to the house rules, which are few and are enforced.",
     );
@@ -469,5 +469,46 @@ describe("the contract sheet, countersigned (amended 2026-11-22, ledger and paym
       for (const el of screen.getAllByText(text)) expect(el.closest('[data-part="entry-value"]')).toBeNull();
     }
     expect(screen.getByText("Free to cancel until 8 Dec 2026, 18:00 UTC")).toBeVisible();
+  });
+});
+
+describe("the book of accounts by candlelight (amended 2026-11-22, owner feedback: a much creepier payment page)", () => {
+  it("lights the page by a candle and writes faint notes in its margins, all hidden from assistive technology, at Witching Hour", () => {
+    show();
+    const candle = document.querySelector('[data-part="candlelight"]');
+    expect(candle).toHaveAttribute("aria-hidden", "true");
+    const margins = document.querySelector('[data-part="marginalia"]') as HTMLElement;
+    expect(margins).toHaveAttribute("aria-hidden", "true");
+    const notes = [...margins.querySelectorAll('[data-part="margin-note"]')].map((n) => n.textContent ?? "");
+    expect(notes.length).toBeGreaterThanOrEqual(3);
+    // About the book and the house: never money, a date or a term, never aimed at the guest.
+    for (const note of notes) expect(note).not.toMatch(/\d|USD|cancel|you\b|your\b/i);
+  });
+
+  it("has no candle and no notes at Lights On", () => {
+    fright.view = viewOf("lights-on", false);
+    show();
+    expect(document.querySelector('[data-part="candlelight"], [data-part="marginalia"]')).toBeNull();
+  });
+
+  it("writes the guest's name as signed, in blood, as real text", () => {
+    show();
+    const name = entry("name");
+    expect(name.querySelector('[data-slot="blood-ink"] [data-part="ink-text"]')).toHaveTextContent("Ada Thornfield");
+    expect(name.closest('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it("sets the total as the balance owing, with its plain meaning beside it, in type", () => {
+    show();
+    const total = document.querySelector('[data-part="sheet"] [data-part="total"] [data-part="tot"]') as HTMLElement;
+    expect(within(total).getByText("Balance owing")).toBeInTheDocument();
+    expect(within(total).getByText("Total charged now")).toBeInTheDocument();
+    expect(total.querySelector("b")).toHaveTextContent(/^USD.486$/);
+    expect(total.closest('[data-slot="blood-ink"], [data-slot="blood-echo"]')).toBeNull();
+  });
+
+  it("seals the desk's countersignature in wax at Witching Hour", () => {
+    show();
+    expect(document.querySelector('[data-part="countersign"] [data-slot="desk-seal"] [data-part="wax-seal"]')).not.toBeNull();
   });
 });

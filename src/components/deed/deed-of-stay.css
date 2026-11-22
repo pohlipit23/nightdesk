@@ -57,6 +57,27 @@
   font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
 }
 
+/* The demonstration's stamp (amended 2026-11-22, owner feedback): a rubber stamp in old blood across the deed's head,
+   typeset words in a ruled box, at every level, so a demo can never be taken for a booking. */
+[data-slot="deed"] [data-part="demo-stamp"] {
+  justify-self: start;
+  margin: 0;
+  padding: var(--nd-space-1) var(--nd-space-3);
+  border: 3px double var(--nd-blood);
+  border-radius: var(--nd-radius-2);
+  color: var(--nd-blood);
+  font: var(--nd-weight-bold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+  rotate: -2deg;
+}
+
+[data-slot="deed"][data-presentation="plain"] [data-part="demo-stamp"] {
+  border-color: var(--nd-ink);
+  color: var(--nd-ink);
+  rotate: none;
+}
+
 [data-slot="deed"] [data-part="intro"] {
   margin: 0;
   max-inline-size: var(--nd-measure);
@@ -134,6 +155,11 @@
 [data-slot="deed"] [data-slot="blood-echo"][data-presentation="plain"] {
   display: block;
   font: var(--nd-weight-medium) italic var(--nd-text-5) / var(--nd-leading-snug) var(--nd-font-display);
+}
+
+/* The script's tall capitals and swashes need room above them, clear of "Signed by the lead guest". */
+[data-slot="deed"] [data-slot="blood-echo"][data-hand="script"]:not([data-presentation="plain"]) {
+  margin-block-start: var(--nd-space-3);
 }
 
 [data-slot="deed"] [data-part="signing-rule"] {

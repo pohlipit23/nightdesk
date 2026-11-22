@@ -29,12 +29,27 @@ export const paymentCopy = {
     unnamedRoom: "Room",
   },
   total: {
+    /** The total set as a debt in the book of accounts (amended 2026-11-22, owner feedback); its plain meaning beside it. */
+    costume: "Balance owing",
     label: "Total charged now",
     /** "USD 243 average per night, 2 nights" */
     perNight: (amount: string, nights: number): string => `${amount} average per night, ${plural(nights, "night", "nights")}`,
   },
-  /** The same sheet as the ledger, countersigned (amended 2026-11-22, ledger and payment layout); the plain meaning beside it. */
-  sheet: { costume: "Terms of residence", plain: "Your stay and its terms" },
+  /**
+   * The page is a leaf of the hotel's old book of accounts (amended 2026-11-22, owner feedback: "a much creepier
+   * overhaul"), no longer the ledger's sheet again; the plain meaning beside it.
+   */
+  sheet: { costume: "The book of accounts", plain: "Your stay and its price" },
+  /**
+   * Faint notes in the book's margins, in an old hand, that come up as the page is read. Decoration, hidden from
+   * assistive technology: about the book and the house, never the guest, never money, a date or a term.
+   */
+  marginalia: [
+    "Carried forward from the old book.",
+    "The night auditor initials every page.",
+    "Kept in a deep red. The desk finds it practical.",
+    "No erasures in this book.",
+  ],
   guests: {
     heading: "Guests",
     sub: "As entered in the ledger",
@@ -48,6 +63,16 @@ export const paymentCopy = {
   },
   /** The contract's foot (R07.9.1). Costume only: it says who signed, never that anything is booked. */
   countersign: { line: "Countersigned by the night desk", signed: "Signed by the lead guest" },
+  /**
+   * The demo way to the confirmation while card payment is closed (amended 2026-11-22, owner feedback: "mock the
+   * standard confirmation page skipping payment"). It books nothing and charges nothing, and says so.
+   */
+  demo: {
+    text: "Skip payment (demo)",
+    /** The visible words first, then what it does (WCAG 2.5.3). */
+    name: "Skip payment (demo), show a demonstration confirmation",
+    note: "A demonstration only: shows the confirmation page for this stay. Nothing is booked and nothing is charged.",
+  },
   change: {
     toggle: "Change guest details",
     locked: "Guest details are locked once the price has been checked.",

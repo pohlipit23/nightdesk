@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { BloodInk } from "../../components/blood/blood-ink";
 import { coverAllowedNow, usePageTurn } from "../../components/blood/page-turn";
 import ClosetBreakdown from "../../components/closet-breakdown";
 import CurseClause from "../../components/curse-clause";
@@ -18,6 +19,7 @@ import PayButton from "./pay-button";
 import { followPaymentStart, getPaymentProvider } from "./payment-provider";
 import type { PaymentProvider, PaymentStart } from "./payment-provider";
 import { leadGuestName, stayBreakdown, stayLines } from "./payment-summary";
+import SkipPayment from "./skip-payment";
 import "./payment.css";
 
 const copy = paymentCopy;
@@ -77,10 +79,14 @@ function useHoldBadge(expiresAt: string, now: () => number): string {
 const systemNow = () => Date.now();
 
 /**
- * The payment page body (R06.8): the ledger's Terms of residence sheet, countersigned (the guest's entries as written,
- * then the stay, the money and the terms in plain type), and the fare beside it with the hold, the judge notice and the
- * inactive Pay control. Takes the StayView as a prop, so the stay gate (or a test) decides when it
- * shows: only a stay in `ready_for_payment` reaches it.
+ * The payment page body (R06.8; a leaf of the hotel's old book of accounts by candlelight, amended 2026-11-22, owner
+ * feedback "a much creepier overhaul"): the sentence of contract, the guest's name as signed in the blood script, the
+ * stay set down as the particulars of an account and the total as the balance owing under a double rule, the closet
+ * and the curse clause, and at the foot the guest's dried thumbprint beside the desk's sealed, still-wet
+ * countersignature. Faint notes come up in the margins. Money, dates and terms stay typeset in ink, never in blood. The
+ * fare beside it keeps the hold, the judge notice, the inactive Pay control with its note and, while payment is closed,
+ * the demo way to the confirmation. Takes the StayView as a prop, so the stay gate (or a test) decides when it shows:
+ * only a stay in `ready_for_payment` reaches it.
  */
 export default function PaymentPage({ view, blocked = false, lockNoteId, provider: given, now = systemNow, judgeNotice = JUDGE_NOTICE, handoff = followPaymentStart, staysInApp = leavesTheApp }: PaymentPageProps) {
   useRouteAnnouncer(copy.pageName);
@@ -149,18 +155,31 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
   const email = view.contactEmail;
   const total = formatMoney(view.total);
   const notice = judgeNotice.trim();
+  const available = provider.isAvailable();
+  const drawn = presentation === "full";
 
   return (
     <div data-slot="payment-page" data-presentation={presentation}>
+      {/* Candlelight: the room goes dark at its edges and a flame's warmth wavers over the book (scenery, under content). */}
+      {drawn ? <div data-part="candlelight" aria-hidden="true" /> : null}
       <h1 tabIndex={-1} data-slot="costume-heading" data-part="plate">
         <span data-slot="costume-name">{copy.plate.costume}</span> <span data-slot="costume-plain">{copy.plate.plain}</span>
       </h1>
 
       <div data-part="layout">
         <div data-part="sheet">
-          {/* The same sheet as the ledger, now countersigned (amended 2026-11-22, ledger and payment layout): the heading, the
-              sentence of contract, the guest's entries as written (dried blood), then the stay, the money and the terms in
-              plain type, and the countersignature at the foot. */}
+          {/* A leaf of the book of accounts (amended 2026-11-22, owner feedback): the heading, the sentence of contract, the
+              guest's entries as signed (the name in the blood script, dried), the particulars and the balance owing in plain
+              type, the closet, the curse clause and the sealed countersignature at the foot. */}
+          {drawn ? (
+            <div data-part="marginalia" aria-hidden="true">
+              {copy.marginalia.map((note, i) => (
+                <span key={note} data-part="margin-note" data-at={i}>
+                  {note}
+                </span>
+              ))}
+            </div>
+          ) : null}
           <h2 data-part="sheet-title" data-slot="costume-heading">
             <span data-slot="costume-name">{copy.sheet.costume}</span> <span data-slot="costume-plain">{copy.sheet.plain}</span>
           </h2>
@@ -177,7 +196,8 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
                   <span className="sr-only">, {copy.guests.leadPlain.toLowerCase()}</span>
                 </dt>
                 <dd data-part="entry-value" data-missing={lead === null ? "" : undefined}>
-                  {lead ?? copy.guests.missing}
+                  {/* The name as the guest signed it: the blood script, dried (amended 2026-11-22). Real text: it reads, selects and scales. */}
+                  {lead === null ? copy.guests.missing : <BloodInk>{lead}</BloodInk>}
                 </dd>
               </div>
               <div data-part="entry" data-entry="email">
@@ -218,9 +238,12 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
             </dl>
           </section>
 
+          {/* The total as the book's balance owing, over a double rule (amended 2026-11-22): typeset ink, exact decimals. */}
           <section data-part="total">
             <p data-part="tot">
-              <span data-part="k">{copy.total.label}</span>
+              <span data-part="k">
+                <span data-part="debt-name">{copy.total.costume}</span> <small>{copy.total.label}</small>
+              </span>
               <b>{total}</b>
             </p>
             <p data-part="for">{copy.total.perNight(formatMoney(breakdown.perNightAverage), breakdown.nights)}</p>
@@ -252,12 +275,15 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
             {notice !== "" && <p data-part="judge-notice">{notice}</p>}
             <PayButton
               total={view.total}
-              available={provider.isAvailable()}
+              available={available}
               blocked={blocked}
               failed={payFailed}
               onPay={pay}
             />
           </div>
+          {/* Only while card payment is closed: the demo way to the confirmation, booking and charging nothing. Outside the
+              foot, so on a phone it is not part of the bar pinned to the bottom edge but follows the page. */}
+          {available ? null : <SkipPayment view={view} />}
         </div>
       </div>
     </div>

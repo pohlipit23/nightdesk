@@ -1,0 +1,57 @@
+/* The desk's countersignature, sealed (amended 2026-11-22, owner feedback): the scrawl with its drips, and the wax seal
+   beside it. Decoration only; it never takes a press. Colours are tokens: the wax is the old blood of the house, its
+   rim and die pressed darker, with the lamp's light caught on its raised edge. */
+
+[data-slot="desk-seal"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--nd-space-3);
+  pointer-events: none;
+}
+
+[data-slot="desk-seal"] [data-part="seal-mark"] {
+  position: relative;
+  display: inline-block;
+}
+
+/* The drips run from the scrawl down past the rule it sits on: a box as wide as the mark and twice as tall. */
+[data-slot="desk-seal"] [data-part="seal-drips"] {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  block-size: 200%;
+}
+
+[data-slot="desk-seal"] [data-part="wax-seal"] {
+  flex: none;
+  inline-size: var(--nd-space-7);
+  block-size: var(--nd-space-7);
+  overflow: visible;
+  rotate: -8deg;
+  filter: drop-shadow(0 var(--nd-space-1) var(--nd-space-1) color-mix(in srgb, var(--nd-shade) 45%, transparent));
+}
+
+[data-slot="desk-seal"] [data-part="wax"] {
+  fill: var(--nd-blood);
+  stroke: var(--nd-blood-dry);
+  stroke-width: 1.5;
+}
+
+[data-slot="desk-seal"] [data-part="die-ring"] {
+  fill: none;
+  stroke: var(--nd-blood-dry);
+  stroke-width: 2;
+}
+
+[data-slot="desk-seal"] [data-part="die"] {
+  fill: none;
+  stroke: var(--nd-blood-dry);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+@media (forced-colors: active) {
+  [data-slot="desk-seal"] {
+    display: none;
+  }
+}

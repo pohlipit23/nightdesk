@@ -214,14 +214,56 @@ test.describe("Ledger scenarios", () => {
     await page.mouse.move(x, y);
     await page.mouse.down();
     await expect(sign).toHaveAttribute("data-holding", "");
+    // A real thumb press (amended 2026-11-22, owner feedback): the print presses in where the pointer went down.
+    const press = sign.locator('[data-slot="thumb-press"]');
+    await expect(press).toHaveAttribute("data-phase", "pressing");
+    const centre = await press.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    expect(Math.abs(centre.x - x)).toBeLessThan(3);
+    expect(Math.abs(centre.y - y)).toBeLessThan(3);
     await page.waitForTimeout(300);
     await page.mouse.up();
+    // Lifted early: the thumb takes its print with it and nothing is signed.
+    await expect(press).toHaveAttribute("data-phase", "lifted");
     await page.waitForTimeout(1200);
     await expect(page).toHaveURL(new RegExp(`/ledger/${stayId}$`));
+    // Held to the end: the thumb leaves its print, smudged, on the sheet as the signature.
+    const held = await holdFirstRequest(page, `**/api/stays/${stayId}/prebook`);
     await page.mouse.down();
-    await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`), { timeout: 5000 });
+    await held.intercepted;
+    await expect(press).toHaveAttribute("data-phase", "signed");
     await page.mouse.up();
+    await expect(press).toHaveAttribute("data-phase", "signed");
+    held.release();
+    await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`), { timeout: 5000 });
     await expect(paymentHeading(page)).toBeFocused();
+  });
+
+  // The press follows what a touch screen reports: the contact's size and its pressure (PointerEvent.width, height and
+  // pressure). A synthetic touch with a broad contact and a firm press makes a larger, deeper print than the mouse does.
+  test("a touch press is as wide as the contact and as deep as the pressure the device reports", async ({ page }) => {
+    await open(page, "witching-hour");
+    await toLedger(page, TRIALS.happy);
+    await fillLead(page);
+    const sign = continueButton(page);
+    await sign.scrollIntoViewIfNeeded();
+    const box = await sign.boundingBox();
+    if (box === null) throw new Error("the sign button has no box");
+    const at = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 3 };
+    const touch = { pointerId: 41, pointerType: "touch", isPrimary: true, bubbles: true, cancelable: true, button: 0, buttons: 1, ...at };
+    await sign.dispatchEvent("pointerdown", { ...touch, width: 48, height: 56, pressure: 0.9 });
+    const press = sign.locator('[data-slot="thumb-press"]');
+    await expect(press).toHaveAttribute("data-phase", "pressing");
+    expect(await press.evaluate((el) => el.style.getPropertyValue("--press-size"))).toBe("73px");
+    expect(await press.evaluate((el) => el.style.getPropertyValue("--press-depth"))).toBe("0.9");
+    // The paper dents: the hollow under a firm press is dark.
+    expect(Number(await press.locator('[data-part="dent"]').evaluate((el) => getComputedStyle(el).opacity))).toBeGreaterThan(0.2);
+    await sign.dispatchEvent("pointermove", { ...touch, width: 48, height: 56, pressure: 0.4 });
+    expect(await press.evaluate((el) => el.style.getPropertyValue("--press-depth"))).toBe("0.4");
+    await sign.dispatchEvent("pointercancel", { ...touch, buttons: 0 });
+    await expect(press).toHaveAttribute("data-phase", "lifted");
   });
 
   // Hands on the glass (UI redesign R07.7): the cover is aria-hidden and inert, never takes focus, and is gone within
@@ -334,7 +376,10 @@ test.describe("The contract sheet", () => {
       const echo = name.locator('[data-slot="blood-echo"] [data-part="text"]');
       await expect(echo).toHaveText("Ada");
       expect(await css(echo, "color")).toMatch(/^rgb\((217, 24, 34|125, 11, 16)\)$/);
-      expect(await css(echo, "font-weight")).toBe("700");
+      // The guest's name is signed in the blood script (amended 2026-11-22, owner feedback): one weight, never synthesised.
+      expect(await css(echo, "font-family")).toMatch(/^"Night Desk Blood Script"/);
+      expect(await css(echo, "font-weight")).toBe("400");
+      expect(await css(name.locator("input"), "font-family")).toBe(await css(echo, "font-family"));
       await expect(name.locator('[data-slot="blood-echo"]')).toHaveAttribute("aria-hidden", "true");
       // The foot: the thumbprint to sign, below every entry, with its words beside it.
       const sign = continueButton(page);
@@ -411,7 +456,7 @@ test.describe("The contract sheet, countersigned", () => {
       await page.goto(`/payment/${ready.stayId}`);
       await expect(payButton(page)).toBeVisible();
       const sheet = page.locator('[data-slot="payment-page"] [data-part="sheet"]');
-      await expect(sheet.getByRole("heading", { level: 2, name: "Terms of residence Your stay and its terms" })).toBeVisible();
+      await expect(sheet.getByRole("heading", { level: 2, name: "The book of accounts Your stay and its price" })).toBeVisible();
       await expect(sheet.locator('[data-part="terms-clause"]')).toContainText("The undersigned takes Trial Twin at The Trial Rooms for two nights");
       await expect(sheet.locator('[data-part="entry-label"]')).toContainText(["Name", "Letters to"]);
       const name = sheet.locator('[data-entry="name"] [data-part="entry-value"]');
@@ -448,7 +493,7 @@ test.describe("The contract sheet, countersigned", () => {
     await page.goto(`/payment/${ready.stayId}`);
     await expect(payButton(page)).toBeVisible();
     const sheet = page.locator('[data-slot="payment-page"] [data-part="sheet"]');
-    await expect(sheet.getByRole("heading", { level: 2, name: "Terms of residence Your stay and its terms" })).toBeVisible();
+    await expect(sheet.getByRole("heading", { level: 2, name: "The book of accounts Your stay and its price" })).toBeVisible();
     await expect(sheet.locator('[data-entry="name"] [data-part="entry-value"]')).toHaveText("Ada Lantern");
     expect(await css(sheet.locator('[data-entry="name"] [data-part="entry-value"]'), "color")).toBe("rgb(29, 19, 11)");
     await expect(sheet.getByText("Countersigned by the night desk")).toBeVisible();

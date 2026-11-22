@@ -147,3 +147,28 @@ describe("DeedOfStay accessibility", () => {
     expect(result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
   });
 });
+
+describe("DeedOfStay as a demonstration (amended 2026-11-22, owner feedback: the demo confirmation)", () => {
+  it("says it is a demonstration in its heading and with a stamp, at every level, and is otherwise the same deed", () => {
+    for (const level of FRIGHT_LEVELS) {
+      fright.view = viewOf(level, false);
+      const { unmount } = render(<DeedOfStay {...DEED} demo />);
+      expect(screen.getByRole("heading", { level: 1, name: "Deed of stay Booking confirmation, demonstration" })).toBeInTheDocument();
+      expect(screen.getByText("Demonstration - not a booking")).toBeVisible();
+      expect(screen.getByText("The Lantern Rooms")).toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("has no stamp when it is a real deed", () => {
+    const { container } = render(<DeedOfStay {...DEED} />);
+    expect(container.querySelector('[data-part="demo-stamp"]')).toBeNull();
+    expect(container.querySelector('[data-slot="deed"]')).not.toHaveAttribute("data-demo");
+  });
+
+  it("signs the name in the blood script and seals the countersignature at Witching Hour", () => {
+    const { container } = render(<DeedOfStay {...DEED} />);
+    expect(container.querySelector('[data-part="signed"] [data-slot="blood-echo"]')).toHaveAttribute("data-hand", "script");
+    expect(container.querySelector('[data-part="countersigned"] [data-slot="desk-seal"] [data-part="wax-seal"]')).not.toBeNull();
+  });
+});

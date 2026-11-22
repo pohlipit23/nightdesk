@@ -1,33 +1,69 @@
+import { useId } from "react";
 import type { CSSProperties } from "react";
+import { THUMB_BOX, THUMB_PAD, thumbRidges } from "./thumb-ridges";
+import type { ThumbRidges } from "./thumb-ridges";
 
-/**
- * A thumbprint drawn as concentric ridges (the ledger's hold-to-sign control, and the same print dried on the payment
- * page). Pure drawing: the colour, the stroke width and any progress clip belong to the caller's stylesheet, so no
- * colour is fixed here. The ridges are open arcs of nested loops around a core a little off centre, the way a thumb
- * lies, each broken where the print is worn.
- */
-export const THUMB_RIDGES: readonly string[] = [
-  "M32 36.4c-3.4 0-5.8 2.4-5.8 5.6 0 3.8 2.6 6.2 5.8 6.2s6.2-2.4 6.2-6.2",
-  "M32 28.2c-7.6 0-13.2 5.4-13.2 13.4 0 8.2 5.4 14 13.2 14s13.8-5.8 13.8-14c0-5.4-2.2-9.4-5.8-11.6",
-  "M32 23.4c-10.2 0-18 7.2-18 18.2 0 10.8 7.4 18.8 18 18.8s18.4-8 18.4-18.8c0-5.6-1.6-10-4.4-13.2",
-  "M32 18.6c-12.8 0-22.6 9-22.6 23 0 13.4 9.4 23.6 22.6 23.6s23-10.2 23-23.6c0-5-1-9-3-12.4",
-  "M32 13.8c-15.4 0-27.2 11-27.2 27.8 0 15.8 11.4 28.4 27.2 28.4",
-  "M32 9.4c-17.6 0-31 12.6-31 32.2 0 7.8 2.4 14.6 6.4 19.8",
-];
+const cache = new Map<number, ThumbRidges>();
+
+/** The ridges for a seed, worked out once per seed for the page's life. */
+function ridgesFor(seed: number): ThumbRidges {
+  let found = cache.get(seed);
+  if (found === undefined) {
+    found = thumbRidges(seed);
+    cache.set(seed, found);
+  }
+  return found;
+}
 
 export interface ThumbprintProps {
   /** Which copy of the print this is (`data-part`); the caller's CSS keys on it. */
   part: string;
   style?: CSSProperties | undefined;
+  /** Which thumb: the same seed draws the same ridges, so a press and the print it leaves match. */
+  seed?: number;
 }
 
-/** The print, hidden from assistive technology: a decoration beside the words that say what it does. */
-export function Thumbprint({ part, style }: ThumbprintProps) {
+/**
+ * A thumb pad's print (amended 2026-11-22, owner feedback: "an actual thumb press"): the ridges of thumb-ridges.ts,
+ * a whorl that flattens into arches towards the joint, worn and forked, inside the pad's outline. The pad's edge fades
+ * as a real press does, and the ridges wobble and take the ink unevenly (an SVG filter of turbulence), so it reads as
+ * skin on paper and not as an icon. Pure drawing: the colour, the stroke width and any clip belong to the caller's
+ * stylesheet. Hidden from assistive technology: a decoration beside the words that say what it does.
+ */
+export function Thumbprint({ part, style, seed = 1 }: ThumbprintProps) {
+  const id = `nd-thumb-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+  const { ridges, minutiae } = ridgesFor(seed);
+  const { cx, cy, rx, ry } = THUMB_PAD;
   return (
-    <svg data-part={part} style={style} aria-hidden="true" focusable="false" viewBox="0 0 64 72">
-      {THUMB_RIDGES.map((d) => (
-        <path key={d} d={d} />
-      ))}
+    <svg data-part={part} style={style} aria-hidden="true" focusable="false" viewBox={`0 0 ${THUMB_BOX.w} ${THUMB_BOX.h}`}>
+      <defs>
+        {/* The pad presses hardest in the middle and lightly at its rim: the print fades out there. */}
+        <radialGradient id={`${id}-rim`} cx="50%" cy="50%" r="50%">
+          <stop offset="0.7" stopColor="currentColor" stopOpacity="1" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+        </radialGradient>
+        <mask id={`${id}-pad`} style={{ maskType: "alpha" }} maskUnits="userSpaceOnUse" x="0" y="0" width={THUMB_BOX.w} height={THUMB_BOX.h}>
+          <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill={`url(#${id}-rim)`} />
+        </mask>
+        {/* Skin is not a pen: the ridges wobble a little, and the ink takes in patches where the thumb pressed. */}
+        <filter id={`${id}-skin`} x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
+          <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves={1} seed={seed} result="grain" />
+          <feDisplacementMap in="SourceGraphic" in2="grain" scale="1.4" xChannelSelector="R" yChannelSelector="G" result="wobble" />
+          <feTurbulence type="fractalNoise" baseFrequency="0.07" numOctaves={2} seed={seed + 3} result="blot" />
+          <feColorMatrix in="blot" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.6 0 0 0 -0.5" result="press" />
+          <feComposite in="wobble" in2="press" operator="in" />
+        </filter>
+      </defs>
+      <g mask={`url(#${id}-pad)`}>
+        <g filter={`url(#${id}-skin)`}>
+          {ridges.map((d, i) => (
+            <path key={`r${i}`} data-ridge="" d={d} />
+          ))}
+          {minutiae.map((d, i) => (
+            <path key={`m${i}`} data-minutia="" d={d} />
+          ))}
+        </g>
+      </g>
     </svg>
   );
 }
