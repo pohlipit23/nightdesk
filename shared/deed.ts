@@ -37,6 +37,16 @@ export const deedWords = {
   countersign: "Countersigned by the night desk",
   /** The link in the email to the booking on the site. */
   openBooking: "Open your booking",
+  /**
+   * The demo confirmation reached by "Skip payment (demo)" (amended 2026-11-22, owner feedback): a stamp on the deed,
+   * the heading's plain meaning and a note above it all say it is a demonstration and that nothing was booked.
+   */
+  demo: {
+    stamp: "Demonstration - not a booking",
+    plain: "Booking confirmation, demonstration",
+    note: "A demonstration of the confirmation page, made from this stay's details. Nothing was booked and nothing was charged: card payment opens in the next release.",
+    again: "Start a new search",
+  },
 } as const;
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;

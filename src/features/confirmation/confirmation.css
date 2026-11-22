@@ -1,0 +1,37 @@
+/* The demo confirmation (amended 2026-11-22, owner feedback): a note that says it is a demonstration, the Deed of stay
+   with its stamp, and the way back to a new search, on the stay scene's door wood. Every value is a token. */
+
+[data-slot="confirmation"] {
+  display: grid;
+  gap: var(--nd-space-5);
+  inline-size: 100%;
+  max-inline-size: 44rem;
+  margin-inline: auto;
+}
+
+/* The note: a slip in the dark well, typeset, before the deed. */
+[data-slot="confirmation"] [data-part="demo-note"] {
+  margin: 0;
+  padding: var(--nd-space-3) var(--nd-space-4);
+  border-inline-start: var(--nd-focus-width) solid var(--nd-brass);
+  background: var(--nd-veil);
+  color: var(--nd-bone);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-ui);
+}
+
+[data-slot="confirmation"] [data-part="again"] {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-block-size: var(--nd-target-min);
+  color: var(--nd-bone);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+  text-decoration: underline;
+  text-underline-offset: var(--nd-space-1);
+}
+
+[data-slot="confirmation"] [data-part="again"]:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
+}
