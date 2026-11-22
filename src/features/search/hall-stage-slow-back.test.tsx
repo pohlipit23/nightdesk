@@ -1,5 +1,6 @@
-// A move back whose copy is still being loaded when the room takes the step back at its cap: the copy is discarded
-// with the move, so it can never mount over the restored hall when its code arrives a moment later.
+// A move back asked for while the copy's code is still coming (a room opened by a cut, before the hall's fetch ahead
+// finished): the move is a cut, so the room goes back at once and the copy can never mount over the restored hall
+// when its code arrives a moment later.
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,7 +96,7 @@ afterEach(() => {
 });
 
 describe("HallStage: a copy slow to load on the way back", () => {
-  it("discards the still-suspended copy when the room takes the step back at its cap, so it never mounts over the hall", async () => {
+  it("answers the room with a cut, and never mounts the copy over the hall when its code arrives", async () => {
     render(
       <MemoryRouter initialEntries={[{ pathname: "/results" }, { pathname: "/hotel/nd-h-1001", state: nav }]} initialIndex={1}>
         <Routes>
@@ -107,13 +108,12 @@ describe("HallStage: a copy slow to load on the way back", () => {
       </MemoryRouter>,
     );
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Back to the hall" })));
-    expect(reversed).toMatchObject({ cut: false });
-    // The copy's code has not arrived; the room's cap comes and it takes the step back.
-    await act(async () => vi.advanceTimersByTimeAsync(WALK_IN_MAX_MS));
+    // The copy's code has not arrived: the room is told to cut, with no move to wait on.
+    expect(reversed).toMatchObject({ cut: true });
     expect(document.querySelector('[data-slot="held-hall"]')).toBeNull();
     await act(async () => fireEvent.click(screen.getByRole("button", { name: "Take the step back" })));
     expect(screen.getByText("The hall page")).toBeInTheDocument();
-    // The code arrives inside the beat a finished copy would have stayed: nothing mounts.
+    // The code arrives a moment later: nothing mounts.
     await act(async () => {
       chunk.release();
       await vi.advanceTimersByTimeAsync(40);

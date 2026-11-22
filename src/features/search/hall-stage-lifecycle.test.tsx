@@ -4,7 +4,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HotelSummary } from "../../../shared/schemas/search";
 import type { FrightView } from "../../theme/fright";
 import { useHallStage } from "../../app/hall-stage-context";
@@ -36,7 +36,7 @@ vi.mock("./held-hall-preview", async () => {
   };
 });
 
-import HallStage from "./hall-stage";
+import HallStage, { loadHeldHall } from "./hall-stage";
 import { heldRuns, holdRun } from "./held-run";
 import { initialRun } from "./search-run";
 
@@ -123,6 +123,11 @@ function app(initial: { pathname: string; state?: unknown }, history?: { pathnam
 
 const click = (name: string) => act(async () => fireEvent.click(screen.getByRole("button", { name })));
 const advance = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+
+// The hall fetches the copy's code ahead; a move whose code is not here is a cut.
+beforeAll(async () => {
+  await loadHeldHall();
+});
 
 beforeEach(() => {
   vi.useFakeTimers();

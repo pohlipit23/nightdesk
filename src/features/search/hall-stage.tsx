@@ -10,13 +10,14 @@
 // One lifecycle per move. The forward move starts when the ROOM says it is ready (`RoomReadyContext`: the room
 // page has committed, its code loaded), not when the stage commits: the stage owns the deadline from that moment,
 // as the room's own cap starts then, so the copy never finishes over a loading screen and marks the entry
-// walked before the room's rise exists, and a slow chunk can never put the copy over a room that is already
-// live. A copy that fails to load ends its move (the room and its heading stay).
+// walked before the room's rise exists. A copy whose code is not here when the move would start is a cut: the
+// room shows at once rather than waiting, dark and inert, for a copy that would then start on a different clock.
+// A copy that fails to render ends its move (the room and its heading stay).
 // A move back is the room's too: it asks for it, tells the stage when it takes the step back (`handoff`, also
 // at its cap) and the stage keeps the copy over the restored hall only when the move ran to its end and was
 // handed off. A copy the guest cut short with browser history, one still suspended at the cap, or one whose
 // remembered place no longer fits the window is never drawn over the restored hall.
-import { Component, Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Component, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Outlet, matchRoutes, useLocation, useNavigationType } from "react-router";
 import { HallStageContext } from "../../app/hall-stage-context";
@@ -24,6 +25,7 @@ import type { HallReverse, HallStageApi } from "../../app/hall-stage-context";
 import { RouteLoading } from "../../app/route-loading";
 import { readHotelNavState } from "../../lib/handoff/hotel-nav-state";
 import { useFrightView } from "../../theme/fright";
+import { askedLook, rememberLook } from "../property/look";
 import { RoomReadyContext } from "../property/stage-signals";
 import type { ReverseSignals } from "../property/stage-signals";
 import { markWalked, shouldWalkIn, WALK_IN_MAX_MS } from "../property/walk-timing";
@@ -36,9 +38,10 @@ import type { HeldRun } from "./types";
 // motion (below), so the move can start the moment the room is ready. Fetched on demand only, a first walk-in waited
 // on the room's code and then on the copy's in turn: the hall went, the screen stayed dark for about 400 ms and the
 // copy came in with the start of its move already gone (owner report, 2026-11-22).
-// Once fetched, the copy is drawn directly and not through `lazy`: a lazy component suspends on its first render even
-// when its code is already here, and React then holds the revealed copy back for its fallback throttle (about 300 ms),
-// which left the screen dark between the hall and the move just as the fetch itself did.
+// The copy is drawn only once its code is here, and never through `lazy`: a lazy component suspends on its first
+// render even when its code is already here (React then holds it back for its fallback throttle, about 300 ms), a
+// copy still loading leaves the screen dark behind an empty fallback, and React keeps a rejected lazy loader for
+// good, so one failed fetch would fail every later move. A move whose copy is not here yet is a cut instead.
 const importHeldHall = () => import("./held-hall-preview");
 type HeldHallModule = Awaited<ReturnType<typeof importHeldHall>>;
 let heldHallChunk: Promise<HeldHallModule> | null = null;
@@ -57,7 +60,13 @@ export function loadHeldHall(): Promise<HeldHallModule> {
   );
   return heldHallChunk;
 }
-const LazyHeldHallPreview = lazy(loadHeldHall);
+/** Commits with the page inside the stage's Suspense boundary: it runs its effect only once that page is on screen. */
+function Committed({ onCommit }: { onCommit(): void }) {
+  useEffect(() => {
+    onCommit();
+  }, [onCommit]);
+  return null;
+}
 
 /** How long the frozen hall stays over the restored hall, so the real one has painted under it. */
 const HALL_PAINT_MS = 100;
@@ -142,16 +151,30 @@ export default function HallStage({ preloadRoom }: HallStageProps = {}) {
   const roomId = roomIdOf(location.pathname);
   const inRoom = roomId !== null;
 
+  // The history entry whose page has committed inside the stage's Suspense boundary (`Committed` below). On a cold
+  // load the results page's own code may still be coming; the hall is on screen only once it has committed.
+  const [shownKey, setShownKey] = useState<string | null>(null);
+  const pageCommitted = useCallback(() => setShownKey(location.key), [location.key]);
+  const hallShown = !inRoom && shownKey === location.key;
+
   // While the hall is on screen, the code a door leads to is fetched ahead: the room page, and at full motion the
-  // copy that plays the move. Nothing waits on it; a fetch that fails here is tried again when it is needed.
+  // copy that plays the move. The delay counts from the hall's commit, so the fetches never compete with the code
+  // and styles of its first paint. Nothing waits on it; a fetch that fails here is tried again when it is needed.
   useEffect(() => {
-    if (inRoom) return;
+    if (!hallShown) return;
     const id = window.setTimeout(() => {
       preloadRoom?.().catch(() => undefined);
       if (motion === "full") loadHeldHall().catch(() => undefined);
     }, PRELOAD_AFTER_MS);
     return () => window.clearTimeout(id);
-  }, [inRoom, motion, preloadRoom]);
+  }, [hallShown, motion, preloadRoom]);
+
+  // A look for the hotel overview asked for in the hall's address (the gallery's links, or the same link pasted into
+  // a new tab) is kept for the session, so the door opened from this hall shows it (look.ts).
+  const hallLook = inRoom ? null : askedLook(location.search);
+  useEffect(() => {
+    if (hallLook !== null) rememberLook(hallLook);
+  }, [hallLook]);
 
   // The move into a room, decided once per history entry, as the room page decides its own (walk-in.tsx).
   const decide = (): Move | null => {
@@ -176,7 +199,22 @@ export default function HallStage({ preloadRoom }: HallStageProps = {}) {
   // The deadline of the move in (R07.5.4) and the copy both start with the room's readiness, not the stage's own
   // commit: on a cold load the room's code may still be coming (RouteLoading shows), and a move finished then
   // would mark the entry walked before the room's rise has mounted.
-  const forwardPlays = forward !== null && readyKey === forward.id;
+  let forwardPlays = forward !== null && readyKey === forward.id;
+  // A copy whose code is not here when the room is ready is not waited for: the move is a cut, decided in this very
+  // render (before anything is committed), so the room never sits dark and inert behind a copy still loading. The
+  // entry is marked walked and the copy's code fetched for the next move once this commits.
+  const [cutKey, setCutKey] = useState<string | null>(null);
+  if (forwardPlays && heldHallLoaded === null) {
+    forward = null;
+    forwardPlays = false;
+    setGate({ key: location.key, move: null });
+    setCutKey(location.key);
+  }
+  useEffect(() => {
+    if (cutKey === null) return;
+    markWalked(cutKey);
+    loadHeldHall().catch(() => undefined);
+  }, [cutKey]);
   useLayoutEffect(() => {
     if (!forwardPlays) return;
     const id = window.setTimeout(endForward, WALK_IN_MAX_MS);
@@ -198,6 +236,11 @@ export default function HallStage({ preloadRoom }: HallStageProps = {}) {
     // an absent hall: the room goes back at once, without the fade it plays on its own when there is no hall.
     const box = peekHallBox({ key: held.key, propertyId: roomId });
     if (box !== null && !hallBoxFits(box)) return CUT;
+    // The copy's code is not here (it failed, or is still coming): a cut too, rather than a dark wait for it.
+    if (heldHallLoaded === null) {
+      loadHeldHall().catch(() => undefined);
+      return CUT;
+    }
     let resolve: () => void = () => undefined;
     const done = new Promise<void>((settled) => {
       resolve = settled;
@@ -264,10 +307,9 @@ export default function HallStage({ preloadRoom }: HallStageProps = {}) {
   const live = back !== null && !backStale && (inRoom || back.holdsOver()) ? back : null;
   const active = live ?? (forwardPlays ? forward : null);
   const direction = live !== null ? "out" : "in";
-  // Chosen once per move: a copy that came in through `lazy` keeps that component until its move ends, so the code
-  // arriving partway never remounts it (and restarts its move).
-  const activeId = active?.id ?? null;
-  const HeldHallPreview = useMemo(() => (activeId === null ? null : (heldHallLoaded ?? LazyHeldHallPreview)), [activeId]);
+  // A move only starts with the copy's code here (above), so this is the loaded component or, for the one commit
+  // before a cut takes effect, nothing.
+  const HeldHallPreview = active === null ? null : heldHallLoaded;
   const failMove = () => {
     if (live === null) {
       endForward();
@@ -282,19 +324,18 @@ export default function HallStage({ preloadRoom }: HallStageProps = {}) {
       <RoomReadyContext.Provider value={roomReady}>
         <Suspense fallback={<RouteLoading />}>
           <Outlet />
+          <Committed onCommit={pageCommitted} />
         </Suspense>
       </RoomReadyContext.Provider>
       {active !== null && HeldHallPreview !== null && (
         <MoveBoundary key={active.id} onFail={failMove}>
-          <Suspense fallback={null}>
-            <HeldHallPreview
-              held={active.held}
-              propertyId={active.propertyId}
-              nights={active.nights}
-              direction={direction}
-              onDone={live !== null ? live.settle : endForward}
-            />
-          </Suspense>
+          <HeldHallPreview
+            held={active.held}
+            propertyId={active.propertyId}
+            nights={active.nights}
+            direction={direction}
+            onDone={live !== null ? live.settle : endForward}
+          />
         </MoveBoundary>
       )}
     </HallStageContext.Provider>

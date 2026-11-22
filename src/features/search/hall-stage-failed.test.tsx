@@ -1,5 +1,5 @@
-// A copy whose code fails to load ends its move; it must not reach the shell's error boundary and replace a room
-// that loaded fine.
+// A copy whose code fails to load is a cut; it must not reach the shell's error boundary and replace a room that
+// loaded fine, and the next move tries the code again (nothing keeps the failure, as a rejected lazy would).
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Component, useLayoutEffect } from "react";
 import type { ReactNode } from "react";
@@ -15,13 +15,15 @@ vi.mock("../../theme/fright", async (importOriginal) => ({
 }));
 
 // The copy's chunk cannot be fetched.
+const fetches = vi.hoisted(() => ({ count: 0 }));
 vi.mock("./held-hall-preview", () => {
+  fetches.count += 1;
   throw new Error("Failed to fetch dynamically imported module");
 });
 
 import { useHallStage } from "../../app/hall-stage-context";
 import { useRoomReady } from "../property/stage-signals";
-import HallStage from "./hall-stage";
+import HallStage, { loadHeldHall } from "./hall-stage";
 import { heldRuns, holdRun } from "./held-run";
 import { initialRun } from "./search-run";
 
@@ -111,6 +113,29 @@ describe("HallStage: a copy that fails to load", () => {
     await waitFor(() => expect(screen.getByTestId("moving")).toHaveTextContent("still"));
     // Ended by the failure, not by the cap.
     expect(performance.now() - opened).toBeLessThan(WALK_IN_MAX_MS);
+    expect(screen.queryByText("Something went wrong")).toBeNull();
+    expect(screen.getByRole("heading", { name: "The room" })).toBeInTheDocument();
+  });
+
+  it("tries the copy's code again on the next move, before the hall's fetch ahead runs, and still cuts cleanly", async () => {
+    render(
+      <Shell>
+        <MemoryRouter initialEntries={["/results"]}>
+          <Routes>
+            <Route element={<HallStage />}>
+              <Route path="/results" element={<Results />} />
+              <Route path="/hotel/:id" element={<Room />} />
+            </Route>
+          </Routes>
+        </MemoryRouter>
+      </Shell>,
+    );
+    await expect(loadHeldHall()).rejects.toThrow();
+    const before = fetches.count;
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Open door 2" })));
+    expect(screen.getByTestId("moving")).toHaveTextContent("still");
+    // The move asked for the code afresh rather than replaying the earlier failure.
+    await waitFor(() => expect(fetches.count).toBeGreaterThan(before));
     expect(screen.queryByText("Something went wrong")).toBeNull();
     expect(screen.getByRole("heading", { name: "The room" })).toBeInTheDocument();
   });
