@@ -49,8 +49,11 @@ test("the hotel page shows whole-number prices: plates, keys, reserve bar, close
   await page.waitForURL(/\/hotel\//);
   await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 3000 });
   const keys = page.locator('[data-slot="listbox-item"][data-part="key"]:not([aria-disabled="true"])');
-  await expect(keys.first()).toBeVisible();
+  // The door opens on the house overview (amended 2026-11-22): its rooms and rates are whole numbers too.
+  await expect(page.getByRole("region", { name: "Rooms and rates" })).toBeVisible({ timeout: 20_000 });
+  expect(await page.locator("body").innerText(), "the house overview").not.toMatch(DECIMAL_PRICE);
   await page.getByRole("tab", { name: /^Standard Double Room/ }).click();
+  await expect(keys.first()).toBeVisible();
   await keys.first().click();
   await page.getByRole("button", { name: /Skeletons in the closet/ }).click();
   await expect(page.getByText("Room price before tax")).toBeVisible();

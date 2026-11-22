@@ -392,9 +392,11 @@ test.describe("Whole flow", () => {
     await page.keyboard.press("Enter");
     await page.waitForURL(new RegExp(`/hotel/${TRIALS.hotel}\\?`));
     await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    // The door opens on the house overview (amended 2026-11-22): the room is opened from the rooms beside the photographs.
     const plate = page.getByRole("tab", { name: /^Trial Twin, sleeps / });
-    await tabTo(plate);
+    await tabTo(page.getByRole("button", { name: "Open this room, Trial Twin", exact: true }));
     await page.keyboard.press("Enter");
+    await expect(plate).toBeFocused();
     const key = page.getByRole("tabpanel").locator('[data-slot="listbox-item"][data-part="key"]:not([aria-disabled="true"])').first();
     await tabTo(key);
     await page.keyboard.press("Enter");

@@ -7,7 +7,6 @@ import { toOfferView } from "./offer-view";
 import {
   groupKeyOf,
   groupOffers,
-  initialTab,
   KEY_BUDGET,
   plateLabel,
   RAKED_PER_GROUP,
@@ -150,16 +149,13 @@ describe("groupOffers", () => {
   });
 });
 
-describe("initialTab and revealBatches", () => {
-  it("opens on the first group with a Selectable key, else the house", () => {
+describe("plate order and revealBatches", () => {
+  it("puts the first group with a Selectable key first", () => {
     const groups = groupOffers([
       expiredView(offer("a", 100, { rooms: [room({ propertyRoomId: "a" })] })),
       view(offer("b", 200, { rooms: [room({ propertyRoomId: "b" })] })),
     ]);
-    expect(initialTab(groups)).toBe(groups[0]?.key);
     expect(groups[0]?.rooms[0]?.propertyRoomId).toBe("b");
-    expect(initialTab(groupOffers([expiredView(offer("c", 1))]))).toBe("house");
-    expect(initialTab([])).toBe("house");
   });
 
   it("splits plates into runs of at most 30 drawn keys", () => {
@@ -333,15 +329,13 @@ describe("properties", () => {
     );
   });
 
-  // Feature: property-and-key-rack, Property 10: Initial tab and empty initial selection
-  it("P05.10: the first tab is the first plate with a Selectable key, else the house, and nothing is selected", () => {
+  // Feature: property-and-key-rack, Property 10: Empty initial selection (the door opens on the house overview,
+  // amended 2026-11-22, hotel overview; the page test covers the tab)
+  it("P05.10: the derived keys and plates carry no selection", () => {
     fc.assert(
       fc.property(arbOffers, (offers) => {
         const views = offers.map(view);
         const groups = groupOffers(views);
-        const tab = initialTab(groups);
-        const firstBookable = groups.find((g) => g.offers.some((v) => v.selectable));
-        expect(tab).toBe(firstBookable?.key ?? tabsCopy.houseValue);
         // The derived keys and plates carry no selection: choosing a key is the guest's alone.
         for (const v of views) expect(Object.keys(v).sort()).toEqual(["blockedReason", "board", "endedDeadline", "groupName", "label", "offer", "selectable", "termsNote"]);
         for (const g of groups) {

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { formatMoney, WHOLE } from "../../../shared/money";
+import { WHOLE } from "../../../shared/money";
 import type { Money } from "../../../shared/money";
 import { breakDown } from "../../../shared/price-breakdown";
 import { toTimeline } from "../../../shared/cancellation-timeline";
@@ -30,10 +30,13 @@ import { decodeSearch } from "../../lib/handoff/search-url";
 import type { SearchState } from "../../lib/handoff/search-url";
 import { mark } from "../../theme/tokens";
 import CheckRatesForm, { localTodayIso } from "./check-rates-form";
-import { actionsCopy, headerCopy, notices, roomsFrom, tooManyStaysWait } from "./copy";
+import { actionsCopy, headerCopy, notices, tooManyStaysWait } from "./copy";
 import type { NoticeText } from "./copy";
 import HouseGallery from "./house-gallery";
 import HousePanel from "./house-panel";
+import { resolveLook } from "./look";
+import type { Look } from "./look";
+import type { PeekFrame } from "./peek-geometry";
 import { isExpired, loadStartOf, msUntilExpiry } from "./offer-expiry";
 import { toOfferView } from "./offer-view";
 import { initialPageState, pageReducer, photoPageOf } from "./page-state";
@@ -43,15 +46,22 @@ import PropertyHeader from "./property-header";
 import { runPropertySearch } from "./property-search";
 import { reserve } from "./reserve";
 import ReserveBar from "./reserve-bar";
-import { groupOffers, initialTab, revealBatches } from "./room-groups";
+import { groupOffers, revealBatches } from "./room-groups";
+import RoomList from "./room-list";
 import RoomRates from "./room-rates";
+import RoomsWait from "./rooms-wait";
 import RoomTabs from "./room-tabs";
 import { contextHref, nightsOf, prefillOf, readSearchContext } from "./search-context";
 import type { CheckRatesValues, Clock, CreateStay, DeriveOffers, OfferView, Photo, PropertyApi, RoomGroup, RunPropertySearch, SearchContext, SearchPort } from "./types";
 import { defaultPropertyApi, usePropertyData } from "./use-property-data";
 import { useOffers } from "./use-offers";
 import WalkIn, { CameraRise, useCameraGate, walkOut } from "./walk-in";
+import WallMarks from "./wall-marks";
 import "./door.css";
+import "./overview.css";
+
+/** The openings each look cuts for the photographs (peek-geometry.ts). */
+const PEEK_OF: Readonly<Record<Look, PeekFrame>> = { door: "gashes", wall: "tears", register: "scratches" };
 
 /** Everything the page talks to. The defaults are the real clients; tests pass stubs. */
 export interface DoorPorts {
@@ -192,6 +202,8 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   const navigate = useNavigate();
   const { turn } = usePageTurn();
   const [entryId] = useState(() => entry ?? location.key);
+  // The overview's look, read once per visit: the page's own searches rewrite the URL without it.
+  const [look] = useState(() => resolveLook(location.search));
   const today = localTodayIso();
   const nav = useMemo(() => readHotelNavState(location.state), [location.state]);
   const routeContext = useMemo(
@@ -310,15 +322,17 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
     [],
   );
 
-  // The offers arrived, or were re-derived (expiry): the reducer opens the first bookable plate unless the
-  // guest chose one, and drops a key that can no longer be taken. Expiry keeps the plate on show. Applied
-  // while rendering (React's pattern for state that follows a prop), so no frame shows the wrong plate.
+  // The offers arrived, or were re-derived (expiry): the reducer drops a key that can no longer be taken. The
+  // plate on show stays: the door opens on the house overview, where the rooms settle in beside the photographs,
+  // and no plate is ever opened for the guest (amended 2026-11-22, hotel overview: it was the first bookable
+  // plate, which moved the page away from the overview the moment the offers arrived). Applied while rendering
+  // (React's pattern for state that follows a prop), so no frame shows the wrong plate.
   const [seenViews, setSeenViews] = useState<OfferView[] | null>(null);
   if ((offers.status === "ready" || offers.status === "expired") && offers.views !== seenViews) {
     setSeenViews(offers.views);
     dispatch({
       type: "offers_loaded",
-      initialTab: offers.status === "expired" ? page.tab : initialTab(offers.groups),
+      initialTab: page.tab,
       selectableIds: new Set(offers.views.filter((v) => v.selectable).map((v) => v.offer.id)),
     });
   }
@@ -540,15 +554,20 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
           }}
           open={page.housePhotosOpen}
           onOpenChange={(open) => dispatch({ type: "house_photos", open })}
+          peek={PEEK_OF[look]}
         />
       )}
     </section>
   );
 
-  // The keys' column comes first in the DOM, as on a phone (rates before photographs); on a wide door the
-  // grid puts the photographs on the left.
-  const housePanel = (instead: ReactNode = null, outcome: ReactNode = null) => (
+  // The house overview (amended 2026-11-22, hotel overview): the rooms and their rates beside the photographs,
+  // the hotel's text in its box under both. The rooms' column comes first in the DOM, as on a phone (rates
+  // before photographs); on a wide door the look's grid (overview.css) sets the columns. While the offers load,
+  // the wait stands in the rooms' place, in the same column, so the rooms settle into it without moving the
+  // photographs or the text, and the door stays on the overview (no plate is opened for the guest).
+  const housePanel = (instead: ReactNode = null, outcome: ReactNode = null, rooms: ReactNode = null) => (
     <div data-slot="door-panel" data-kind="house">
+      <WallMarks look={look} />
       <div data-area="offers">
         <div data-slot="door-instead">
           <div role="status" data-part="outcome">
@@ -556,14 +575,12 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
           </div>
           {instead}
         </div>
-        <HousePanel content={content} failed={false} onRetry={data.content.retry} />
+        {rooms}
       </div>
       {houseView}
-      {lowest !== null && (
-        <div data-area="foot">
-          <p data-part="rooms-from">{roomsFrom(formatMoney(lowest, WHOLE))}</p>
-        </div>
-      )}
+      <div data-area="text">
+        <HousePanel content={content} failed={false} onRetry={data.content.retry} />
+      </div>
     </div>
   );
 
@@ -764,6 +781,33 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
     for (let n = page.revealedBatches; n <= shownBatches; n += 1) dispatch({ type: "show_more_rooms" });
   };
   const showTabs = (offers.status === "ready" || offers.status === "expired" || refreshing) && groupsNow.length > 0;
+  // The first offers (or a search by name) on their way: the wait in the rooms' place. The door is already the
+  // tabbed door with its house plate, so the rooms' plates and list arrive without the page being rebuilt.
+  const waiting = refreshStatus && !refreshing;
+  // A wait the guest started with Check rates stays on the plain door, whose live region then announces how
+  // the search ended (the outcome below); any other wait is already on the tabbed door.
+  const waitingInTabs = waiting && draft === null;
+
+  const openRoom = (groupKey: string, offerId: string | null) => {
+    dispatch({ type: "tab", tab: groupKey });
+    if (offerId !== null) dispatch({ type: "select", offerId });
+    // The overview's button goes with the overview: focus follows the guest to the room's plate, or to the key
+    // they took in it.
+    focusNext.current =
+      offerId === null
+        ? '[data-slot="room-plates"] [role="tab"][aria-selected="true"]'
+        : '[data-part="door-panel"]:not([hidden]) [data-part="key"][aria-selected="true"]';
+  };
+  const roomsColumn = waiting ? (
+    <RoomsWait nights={nights} guests={guests} />
+  ) : showTabs ? (
+    <RoomList
+      groups={visibleGroups}
+      lowest={lowest}
+      onOpenRoom={(groupKey) => openRoom(groupKey, null)}
+      onTakeRate={(groupKey, offerId) => openRoom(groupKey, offerId)}
+    />
+  ) : null;
 
   let body: ReactNode;
   if (data.content.status === "not_found") {
@@ -790,17 +834,17 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
         <ApiErrorState kind={reserveHold.session} onRetry={() => onReserve()} />
       </div>
     );
-  } else if (showTabs) {
+  } else if (showTabs || waitingInTabs) {
     body = (
       <div data-slot="door-wall">
         <RoomTabs
-          groups={groupsNow}
-          visibleGroups={visibleGroups}
+          groups={showTabs ? groupsNow : []}
+          visibleGroups={showTabs ? visibleGroups : []}
           tab={page.tab}
           onTab={(tab) => dispatch({ type: "tab", tab })}
-          hasMoreRooms={shownBatches < batches.length}
+          hasMoreRooms={showTabs && shownBatches < batches.length}
           onShowMoreRooms={showMoreRooms}
-          house={housePanel()}
+          house={housePanel(null, null, roomsColumn)}
           panel={roomPanel}
         />
       </div>
@@ -808,13 +852,13 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   } else {
     body = (
       <div data-slot="door-wall" data-kind="house-only">
-        {housePanel(instead, outcome)}
+        {housePanel(instead, outcome, roomsColumn)}
       </div>
     );
   }
 
   return (
-    <article ref={article} data-slot="room-door" data-walk="idle">
+    <article ref={article} data-slot="room-door" data-walk="idle" data-look={look}>
       <PropertyHeader name={name} content={content} onBack={onBack} />
       <div data-slot="door-notices">
         <div role="status" data-part="live">

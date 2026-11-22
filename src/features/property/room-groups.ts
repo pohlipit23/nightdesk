@@ -101,11 +101,6 @@ export function groupOffers(views: OfferView[]): RoomGroup[] {
   });
 }
 
-/** The tab the page opens on: the first group with a Selectable key, else the House_Tab (R05.3.12). */
-export function initialTab(groups: RoomGroup[]): string {
-  return groups.find((g) => g.fromTotal !== null)?.key ?? tabsCopy.houseValue;
-}
-
 /** Keys of a group that are drawn raked. */
 const drawnKeys = (group: RoomGroup): number => Math.min(RAKED_PER_GROUP, group.offers.length);
 

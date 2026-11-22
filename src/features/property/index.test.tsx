@@ -130,6 +130,11 @@ function renderDoor(ports: DoorPorts, entry: { search?: string; state?: unknown 
 
 const keyOf = (name: RegExp) => screen.getByRole("option", { name });
 
+/** The door opens on the house overview: a room's keys are on its plate. */
+async function openRoom(user: ReturnType<typeof userEvent.setup>, name: RegExp = /^Garden Twin/) {
+  await user.click(await screen.findByRole("tab", { name }));
+}
+
 beforeEach(() => {
   fright.view = { presentation: "full", scenery: "changing", motion: "full" };
   sound.play.mockClear();
@@ -150,7 +155,8 @@ describe("PropertyPage", () => {
     expect(api.getRooms).toHaveBeenCalledWith("s.e-1", "h1", "USD", expect.any(AbortSignal));
     // The navigation state names the door until the content arrives.
     expect(screen.getByRole("heading", { level: 1, name: "Alder Quay Hotel" })).toBeInTheDocument();
-    expect(screen.getByText("Checking the rooms").closest('[role="status"]')).not.toBeNull();
+    const live = document.querySelector<HTMLElement>('[data-slot="door-notices"] [role="status"]')!;
+    expect(within(live).getByText("Checking the rooms")).toBeInTheDocument();
     await act(async () => rooms.resolve(ROOMS));
     expect(await screen.findByRole("tablist", { name: "The house and its rooms" })).toBeInTheDocument();
     await act(async () => content.resolve(CONTENT));
@@ -158,21 +164,77 @@ describe("PropertyPage", () => {
     expect(api.getRooms).toHaveBeenCalledTimes(1);
   });
 
-  it("opens on the first plate with a bookable key and selects no key", async () => {
+  it("opens on the house overview, with the rooms beside the photographs, and selects no key", async () => {
     const { ports } = portsWith();
     renderDoor(ports);
-    const plate = await screen.findByRole("tab", { name: /^Garden Twin/ });
-    expect(plate).toHaveAttribute("aria-selected", "true");
-    for (const option of screen.getAllByRole("option")) expect(option).toHaveAttribute("aria-selected", "false");
-    expect(screen.getByRole("button", { name: "Take this key, reserve this room" })).toHaveAttribute("aria-disabled", "true");
-    expect(screen.getByText("Choose a key first")).toBeInTheDocument();
+    const list = await screen.findByRole("region", { name: "Rooms and rates" });
+    expect(screen.getByRole("tab", { name: /^The house/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /^Garden Twin/ })).toHaveAttribute("aria-selected", "false");
+    // The overview's grid: the rooms, the photographs and the text, in that order in the DOM.
+    const panel = list.closest<HTMLElement>('[data-slot="door-panel"][data-kind="house"]')!;
+    expect([...panel.querySelectorAll(":scope > [data-area]")].map((el) => el.getAttribute("data-area"))).toEqual(["offers", "view", "text"]);
+    expect(within(panel).getByRole("region", { name: "Hotel details" }).closest('[data-area="text"]')).not.toBeNull();
+    expect(within(list).getByRole("heading", { level: 3, name: "Garden Twin" })).toBeInTheDocument();
+    expect(within(list).getByText("Rooms from USD 300")).toBeInTheDocument();
+    // No key is in hand until the guest takes one.
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(screen.queryByText("Choose a key first")).toBeNull();
   });
 
+  it("shows the wait in the rooms' place while the offers load, then the rooms in the same place, on the same overview", async () => {
+    const rooms = deferred<RoomsResponse>();
+    const { ports, api } = portsWith();
+    api.getRooms.mockReturnValue(rooms.promise);
+    renderDoor(ports);
+    await screen.findByText(/4 stars\. 12 Quay Lane\./);
+    const wait = document.querySelector<HTMLElement>('[data-slot="rooms-wait"]')!;
+    expect(wait).not.toBeNull();
+    expect(wait.closest('[data-area="offers"]')).not.toBeNull();
+    expect(within(wait).getByText("For 3 nights and 2 guests. The house and its photographs are here meanwhile.")).toBeInTheDocument();
+    // No skeleton key and no room plate while the rooms are checked; the house plate is already up.
+    expect(screen.queryByRole("option")).toBeNull();
+    expect(screen.getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual(["The house, Photographs and details"]);
+    const house = document.querySelector('[data-slot="door-panel"][data-kind="house"]');
+    const gallery = document.querySelector('[data-area="view"]');
+    await act(async () => rooms.resolve(ROOMS));
+    expect(await screen.findByRole("region", { name: "Rooms and rates" })).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="rooms-wait"]')).toBeNull();
+    // The same overview, not a rebuilt one, and still on the house plate.
+    expect(document.querySelector('[data-slot="door-panel"][data-kind="house"]')).toBe(house);
+    expect(document.querySelector('[data-area="view"]')).toBe(gallery);
+    expect(screen.getByRole("tab", { name: /^The house/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("opens a room's plate from the overview, or takes a rate there with its key in hand", async () => {
+    const user = userEvent.setup();
+    const { ports } = portsWith();
+    renderDoor(ports);
+    const list = await screen.findByRole("region", { name: "Rooms and rates" });
+    await user.click(within(list).getByRole("button", { name: "Open this room, Attic Single" }));
+    expect(screen.getByRole("tab", { name: /^Attic Single/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /^Attic Single/ })).toHaveFocus();
+    await user.click(screen.getByRole("tab", { name: /^The house/ }));
+    const overview = screen.getByRole("region", { name: "Rooms and rates" });
+    await user.click(within(overview).getByRole("button", { name: /^USD\s412\stotal/ }));
+    expect(screen.getByRole("tab", { name: /^Garden Twin/ })).toHaveAttribute("aria-selected", "true");
+    const key = screen.getByRole("option", { name: /USD\s412\stotal/ });
+    expect(key).toHaveAttribute("aria-selected", "true");
+    expect(key).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Take this key, reserve this room" })).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("sets the look from the query on the door", async () => {
+    const { ports } = portsWith();
+    renderDoor(ports, { search: `${QUERY}&look=c`, state: NAV });
+    await screen.findByRole("region", { name: "Rooms and rates" });
+    expect(document.querySelector('[data-slot="room-door"]')).toHaveAttribute("data-look", "register");
+  });
   it("shows the curse clause and the closet for the chosen key, and goes to the ledger once the stay is made", async () => {
     const user = userEvent.setup();
     const { ports } = portsWith();
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
+    await openRoom(user);
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     expect(sound.play).toHaveBeenCalledWith("key-jingle");
     expect(screen.getByRole("heading", { name: /The curse clause/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Skeletons in the closet/ })).toHaveAttribute("aria-expanded", "false");
@@ -190,7 +252,8 @@ describe("PropertyPage", () => {
     const user = userEvent.setup();
     const { ports, api } = portsWith({ createStay: vi.fn(() => Promise.reject(apiError("offer_unavailable", 409))) });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
+    await openRoom(user);
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     expect(await screen.findByText("That key has just been taken")).toBeInTheDocument();
     expect(api.getRooms).toHaveBeenCalledTimes(2);
@@ -202,7 +265,8 @@ describe("PropertyPage", () => {
     // The Worker answers 410 when the stay's dates, party or currency differ from the signed search.
     const { ports } = portsWith({ createStay: vi.fn(() => Promise.reject(apiError("search_expired", 410))) });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
+    await openRoom(user);
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     expect(await screen.findByText("The night has moved on")).toBeInTheDocument();
     expect(screen.getByText("These prices have expired")).toBeInTheDocument();
@@ -217,7 +281,8 @@ describe("PropertyPage", () => {
     const createStay = vi.fn(() => stay.promise);
     const { ports, api } = portsWith({ createStay });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
+    await openRoom(user);
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     // Another plate's bar while the first request runs: held, no second request.
     await user.click(screen.getByRole("tab", { name: /^Attic Single/ }));
@@ -236,7 +301,8 @@ describe("PropertyPage", () => {
     const stay = deferred<{ stayId: string }>();
     const { ports } = portsWith({ createStay: vi.fn(() => stay.promise) });
     const view = renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
+    await openRoom(user);
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     view.unmount();
     await act(async () => stay.resolve({ stayId: "late" }));
@@ -248,7 +314,8 @@ describe("PropertyPage", () => {
     const error = new ApiClientError({ code: "too_many_stays", message: "x", correlationId: "t", retryAfter: 600 } as never, 429);
     const { ports } = portsWith({ createStay: vi.fn(() => Promise.reject(error)) });
     renderDoor(ports);
-    const key = await screen.findByRole("option", { name: /USD\s412\stotal/ });
+    await openRoom(user);
+    const key = screen.getByRole("option", { name: /USD\s412\stotal/ });
     await user.click(key);
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     expect(await screen.findByText("The desk can only hold three rooms for you")).toBeInTheDocument();
@@ -271,7 +338,7 @@ describe("PropertyPage", () => {
       let now = NOW;
       const { ports } = portsWith({ clock: { now: () => now } });
       renderDoor(ports);
-      await screen.findByRole("tablist");
+      await openRoom(userEvent.setup({ advanceTimers: vi.advanceTimersByTime }));
       now = NOW + SEARCH_LIFETIME_MS + 1;
       await act(async () => {
         vi.advanceTimersByTime(SEARCH_LIFETIME_MS + 1);
@@ -288,7 +355,8 @@ describe("PropertyPage", () => {
     const user = userEvent.setup();
     const { ports, api } = portsWith();
     const view = renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
+    await openRoom(user);
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: /Skeletons in the closet/ }));
     expect(document.querySelector('[data-drawn="true"]')).not.toBeNull();
     fright.view = { presentation: "plain", scenery: "none", motion: "reduced" };
@@ -360,7 +428,8 @@ describe("PropertyPage", () => {
     const createStay = vi.fn().mockRejectedValueOnce(limited()).mockReturnValueOnce(second.promise);
     const { ports } = portsWith({ createStay });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
+    await openRoom(user);
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(retry).toHaveFocus();
@@ -378,7 +447,8 @@ describe("PropertyPage", () => {
     const createStay = vi.fn(() => Promise.reject(new ApiClientError({ code: "rate_limited", message: "x", correlationId: "t", retryAfter: 0 } as never, 429)));
     const { ports } = portsWith({ createStay });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
+    await openRoom(user);
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: /^Attic Single/ }));
@@ -410,7 +480,8 @@ describe("PropertyPage", () => {
     const createStay = vi.fn().mockRejectedValueOnce(new Error("turnstile_failed")).mockResolvedValueOnce({ stayId: "stay-2" });
     const { ports } = portsWith({ createStay });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
+    await openRoom(user);
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     expect(await screen.findByRole("heading", { name: "The night clerk needs to see your face" })).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).toBeNull();
@@ -429,7 +500,8 @@ describe("PropertyPage", () => {
       const createStay = vi.fn(() => Promise.reject(new ApiClientError({ code: "rate_limited", message: "x", correlationId: "t", retryAfter: 30 } as never, 429)));
       const { ports } = portsWith({ createStay, clock: { now: () => now } });
       renderDoor(ports);
-      await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
+      await openRoom(user);
+      await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
       await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
       expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
       now = NOW + SEARCH_LIFETIME_MS + 1;
@@ -451,7 +523,8 @@ describe("PropertyPage", () => {
       const stay = deferred<{ stayId: string }>();
       const { ports } = portsWith({ createStay: vi.fn(() => stay.promise), clock: { now: () => now } });
       renderDoor(ports);
-      await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
+      await openRoom(user);
+      await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
       await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
       now = NOW + SEARCH_LIFETIME_MS + 1;
       await act(async () => {
@@ -474,6 +547,7 @@ describe("PropertyPage", () => {
       const { ports } = portsWith({ runSearch: vi.fn(() => search.promise), clock: { now: () => now } });
       renderDoor(ports);
       const plate = await screen.findByRole("tab", { name: /^Garden Twin/ });
+      await user.click(plate);
       now = NOW + SEARCH_LIFETIME_MS + 1;
       await act(async () => {
         vi.advanceTimersByTime(SEARCH_LIFETIME_MS + 1);
@@ -538,6 +612,7 @@ describe("PropertyPage", () => {
     await user.click(await screen.findByRole("button", { name: "Check rates" }));
     // The search replaced the entry with its token: the same door, now with the rooms it found.
     const plate = await screen.findByRole("tab", { name: /^Garden Twin/ });
+    await user.click(plate);
     await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     expect(screen.getByRole("tab", { name: /^Garden Twin/ })).toBe(plate);
     // Another entry for the same hotel is another visit: Check rates again, nothing chosen carried over.
@@ -550,7 +625,7 @@ describe("PropertyPage", () => {
     const { ports, api } = portsWith();
     api.getRooms.mockReturnValue(Promise.resolve({ offers: [offer("x", 100, { refundable: false })], boardLabels: {} }));
     renderDoor(ports);
-    expect(await screen.findByRole("tab", { name: /^Garden Twin/ })).toHaveAttribute("aria-selected", "true");
+    await openRoom(userEvent.setup());
     expect(screen.queryByText(/None of these rates can be booked here/)).toBeNull();
     expect(screen.getByRole("option")).not.toHaveAttribute("aria-disabled", "true");
   });
