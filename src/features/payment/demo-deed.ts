@@ -9,11 +9,9 @@ import { offerTermsCopy } from "../../../shared/offer-terms";
 import type { StayView } from "../../../shared/schemas/stay";
 import { BOOKED_DEMO } from "../gallery/booked-demo";
 import { paymentCopy } from "./copy";
-import { leadGuestName } from "./payment-summary";
+import { leadGuestName, partyCounts } from "./payment-summary";
 
 export function demoDeedFrom(view: Pick<StayView, "hotel" | "search" | "offer" | "travelers" | "total">): DeedProps {
-  const adults = view.search.rooms.reduce((n, r) => n + r.adults, 0);
-  const children = view.search.rooms.reduce((n, r) => n + r.children.length, 0);
   const terms = toTimeline(view.offer).map((step) => step.text);
   return {
     ...BOOKED_DEMO,
@@ -21,7 +19,7 @@ export function demoDeedFrom(view: Pick<StayView, "hotel" | "search" | "offer" |
     checkIn: view.search.checkIn,
     checkOut: view.search.checkOut,
     nights: view.search.nights,
-    party: { adults, children, rooms: view.search.rooms.length },
+    party: partyCounts(view.search),
     leadGuest: leadGuestName(view) ?? paymentCopy.guests.missing,
     total: view.total,
     cancellation: terms.length > 0 ? terms.join("; ") : offerTermsCopy.curseClause.noTerms,

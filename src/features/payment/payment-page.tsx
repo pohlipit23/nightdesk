@@ -282,8 +282,9 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
             />
           </div>
           {/* Only while card payment is closed: the demo way to the confirmation, booking and charging nothing. Outside the
-              foot, so on a phone it is not part of the bar pinned to the bottom edge but follows the page. */}
-          {available ? null : <SkipPayment view={view} />}
+              foot, so on a phone it is not part of the bar pinned to the bottom edge but follows the page. Held, as Pay
+              is, while a price change waits: no deed is made from a total the guest has not accepted. */}
+          {available ? null : <SkipPayment view={view} blocked={blocked} lockNoteId={lockNoteId} />}
         </div>
       </div>
     </div>

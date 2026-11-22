@@ -24,11 +24,19 @@ export interface StayLines {
   rooms: { label: string; value: string }[];
 }
 
+/** The stay's party as counts: rooms searched, and adults and children across them. The one place guests are counted. */
+export function partyCounts(search: StayView["search"]): { rooms: number; adults: number; children: number } {
+  return {
+    rooms: search.rooms.length,
+    adults: search.rooms.reduce((n, r) => n + r.adults, 0),
+    children: search.rooms.reduce((n, r) => n + r.children.length, 0),
+  };
+}
+
 /** Hotel, dates and night count, rooms and guests, and room name and board per room (R06.8.1). */
 export function stayLines(view: Pick<StayView, "hotel" | "search" | "offer">): StayLines {
   const { search, offer } = view;
-  const adults = search.rooms.reduce((n, r) => n + r.adults, 0);
-  const children = search.rooms.reduce((n, r) => n + r.children.length, 0);
+  const { adults, children } = partyCounts(search);
   // Offer order, as the ledger numbers them (expectedTravelers: searched room N is offer.rooms[N - 1]); idx is
   // only the partner's identifier.
   const rooms = offer.rooms.map((room, i) => ({
