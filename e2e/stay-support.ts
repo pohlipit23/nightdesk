@@ -259,9 +259,10 @@ export async function openTrialsDoor(page: Page) {
   // true before one mounts. Once the room has taken focus the overlays are done, and their absence is a real check.
   await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
-  // The offers load on their own: the room plates and a bookable key are on the page before anyone looks at it.
+  // The offers load on their own: the room plates, and the rooms and their rates beside the photographs on the house
+  // overview the door opens on (amended 2026-11-22, hotel overview), are on the page before anyone looks at it.
   await expect(page.getByRole("tab", { name: /^Trial Twin, sleeps / })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("tabpanel").locator('[data-slot="listbox-item"][data-part="key"]:not([aria-disabled="true"])').first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Rooms and rates" }).getByRole("button", { name: /^Open this room/ }).first()).toBeVisible();
 }
 
 /** The scenario room's plate, its key in hand, and "Take this key" -> /ledger/:stayId. Returns the stay id. */

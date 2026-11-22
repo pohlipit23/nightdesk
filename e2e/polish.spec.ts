@@ -72,6 +72,8 @@ test("320 px: every key's total has the first row, and the words under it are wh
   await option.focus();
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/hotel\//);
+  // The door opens on the house overview (amended 2026-11-22): the first room's plate holds the keys.
+  await page.getByRole("region", { name: "Rooms and rates" }).getByRole("button", { name: /^Open this room/ }).first().click({ timeout: 20_000 });
   const keys = page.getByRole("tabpanel").locator('[data-slot="listbox-item"][data-part="key"]');
   await expect(keys.first()).toBeVisible({ timeout: 20_000 });
   for (const key of await keys.all()) {

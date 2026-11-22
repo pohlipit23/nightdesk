@@ -17,7 +17,7 @@ import "./rates.css";
  * named from `view.endedDeadline` (`endedDeadlineOf`, worded with the clock the label used), so the reason
  * line never disagrees with the label and a deadline that could not be confirmed is never called ended.
  */
-function fobText(view: OfferView): string {
+export function fobText(view: OfferView): string {
   if (view.blockedReason !== null) return blockedReasonText(view.blockedReason, null);
   if (view.termsNote === null) {
     const end = freeWindowEnd(view.offer);

@@ -260,6 +260,37 @@ export const actionsCopy = {
 /** The polite live region text while offers load or a property search runs (R05.7.5, R05.11.3). */
 export const checkingRooms = "Checking the rooms";
 
+// The rooms beside the photographs on the house overview, and the wait in their place while the offers load
+// (amended 2026-11-22, hotel overview). The wait states what is loading and for what, and nothing the data lacks.
+
+export const roomListCopy = {
+  heading: { costume: "Behind this door", plain: "Rooms and rates" } satisfies CostumePair,
+  /** The visible words of the button that opens a room's plate; its name adds the room (visible words first). */
+  openRoom: "Open this room",
+  /** The visible state beside a rate's total. */
+  total: "total",
+} as const;
+
+/** "Open this room, Garden Twin": the room button's accessible name, its visible words first (WCAG 2.5.3). */
+export const openRoomName = (groupName: string): string => `${roomListCopy.openRoom}, ${groupName}`;
+/** "2 rates", "1 rate": how many keys the room's plate holds. */
+export const ratesCount = (n: number): string => counted(n, "rate", "rates");
+/** "and 3 more rates in the room": the keys of a room the overview does not list. */
+export const moreRatesInRoom = (n: number): string => `and ${counted(n, "more rate", "more rates")} in the room`;
+/** "2 rooms": how many rooms the door shows. */
+export const roomsCount = (n: number): string => counted(n, "room", "rooms");
+
+export const roomsWaitCopy = {
+  /** The status line in the wait. The live region above announces the same words. */
+  status: checkingRooms,
+  /** Without dates and a party to name (a search by name before its context arrives). */
+  plain: "The house and its photographs are here meanwhile.",
+} as const;
+
+/** "For 3 nights and 2 guests. The house and its photographs are here meanwhile." */
+export const roomsWaitFor = (nights: number, guests: number): string =>
+  `For ${counted(nights, "night", "nights")} and ${counted(guests, "guest", "guests")}. ${roomsWaitCopy.plain}`;
+
 // The Check rates form (R05.8), with the field rules and messages of the front desk (R04.2, R04.3).
 
 export const checkRatesCopy = {
