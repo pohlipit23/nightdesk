@@ -68,6 +68,8 @@ export const font = {
   '--nd-font-display': '"Bodoni Moda", "Didot", "Bodoni MT", Georgia, serif',
   '--nd-font-ui': '"Newsreader", Georgia, "Times New Roman", serif',
   '--nd-font-mono': '"IBM Plex Mono", ui-monospace, Consolas, monospace',
+  /** The hand a name is signed in, in blood; one weight (400). Its face loads lazily with the blood components. */
+  '--nd-font-script': '"Night Desk Blood Script", "Segoe Script", "Snell Roundhand", cursive',
 } as const satisfies TokenGroup;
 
 /** Shipped weights: display 500 and 700, ui 400 and 600, mono 400 and 600. */

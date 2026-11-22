@@ -1,0 +1,142 @@
+/* A thumb pressed into the sheet (amended 2026-11-22, owner feedback: "an actual thumb press"). The caller places it at
+   the contact point (inline start and block start) and sizes it (--press-size, --press-depth, --press-turn); it is
+   centred on that point. Decoration: it never takes a press and is hidden from assistive technology. The phases cut
+   under reduced motion and at Lights On, where every duration below is one --nd-dur-1 or none (tokens.css). */
+
+[data-slot="thumb-press"] {
+  position: absolute;
+  z-index: var(--nd-z-content);
+  inline-size: var(--press-size);
+  block-size: calc(var(--press-size) * 1.2);
+  pointer-events: none;
+  /* Harder pressure spreads the pad a little wider. */
+  transform: translate(-50%, -50%) rotate(var(--press-turn)) scale(calc(0.92 + var(--press-depth) * 0.16));
+  transition:
+    transform var(--nd-dur-1) var(--nd-ease-out),
+    opacity var(--nd-dur-2) var(--nd-ease-out);
+  animation: nd-thumb-press calc(var(--nd-dur-2) * var(--nd-motion-travel)) var(--nd-ease-out) backwards;
+}
+
+/* The thumb comes down onto the paper: a little larger and unseen, then pressed flat. */
+@keyframes nd-thumb-press {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) rotate(var(--press-turn)) scale(calc(0.92 + var(--press-depth) * 0.16 + 0.18 * var(--nd-motion-travel)));
+  }
+}
+
+/* Lifted before it signed: the thumb comes away and takes its print with it. */
+[data-slot="thumb-press"][data-phase="lifted"] {
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(var(--press-turn)) scale(calc(0.92 + var(--press-depth) * 0.16 + 0.08 * var(--nd-motion-travel)));
+}
+
+/* Signed, then the step did not go on (a line to put right): the print fades from the sheet so it can be signed again. */
+[data-slot="thumb-press"][data-phase="faded"] {
+  opacity: 0;
+  transition: opacity var(--nd-dur-3) var(--nd-ease-out);
+}
+
+/* The paper gives under the thumb: a soft hollow, darker the harder it presses and the longer it is held. */
+[data-slot="thumb-press"] [data-part="dent"] {
+  position: absolute;
+  inset: 6% 4%;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--nd-shade) 30%, transparent),
+    color-mix(in srgb, var(--nd-shade) 12%, transparent) 72%,
+    transparent
+  );
+  box-shadow:
+    inset 0 var(--nd-space-1) var(--nd-space-2) color-mix(in srgb, var(--nd-shade) 34%, transparent),
+    inset 0 calc(var(--nd-space-1) * -0.5) var(--nd-space-1) color-mix(in srgb, var(--nd-lamp-core) 28%, transparent);
+  opacity: calc(0.2 + var(--press-depth) * 0.3);
+  transition: opacity var(--nd-dur-3) var(--nd-ease-out);
+}
+
+[data-slot="thumb-press"][data-phase="pressing"] [data-part="dent"] {
+  opacity: calc(0.45 + var(--press-depth) * 0.55);
+}
+
+/* The thumb has gone: the paper keeps a shallower hollow under the print. */
+[data-slot="thumb-press"][data-phase="signed"] [data-part="dent"] {
+  opacity: calc(0.15 + var(--press-depth) * 0.25);
+}
+
+[data-slot="thumb-press"] > svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The skin's own ridges pressed into the paper: faint, more so the lighter the press. Gone once the thumb lifts. */
+[data-slot="thumb-press"] [data-part="press-ridges"] {
+  stroke: var(--nd-ink);
+  stroke-width: 1.3;
+  opacity: calc(0.12 + var(--press-depth) * 0.22);
+  transition: opacity var(--nd-dur-2) var(--nd-ease-out);
+}
+
+[data-slot="thumb-press"]:is([data-phase="signed"], [data-phase="faded"]) [data-part="press-ridges"] {
+  opacity: 0;
+}
+
+/* The blood along the ridges: it spreads out from the whorl's core while the thumb is held (the length of the hold is
+   set inline) and swells as it bleeds into the paper. A clip and a stroke width, never a size. */
+[data-slot="thumb-press"] [data-part="press-blood"] {
+  stroke: var(--nd-blood-wet);
+  stroke-width: 1;
+  clip-path: circle(0% at var(--press-core-x) var(--press-core-y));
+  transition:
+    clip-path var(--nd-dur-2) var(--nd-ease-out),
+    stroke-width var(--nd-dur-2) var(--nd-ease-out),
+    stroke var(--nd-dur-3) var(--nd-ease-out);
+}
+
+[data-slot="thumb-press"][data-phase="pressing"] [data-part="press-blood"] {
+  clip-path: circle(80% at var(--press-core-x) var(--press-core-y));
+  stroke-width: 1.9;
+  transition-timing-function: linear;
+}
+
+/* Left on the sheet as the signature: the whole print in blood, dried to the colour the page keeps. */
+[data-slot="thumb-press"]:is([data-phase="signed"], [data-phase="faded"]) [data-part="press-blood"] {
+  clip-path: circle(80% at var(--press-core-x) var(--press-core-y));
+  stroke: var(--nd-blood);
+  stroke-width: 2;
+}
+
+/* Where the thumb rolled as it came away: a blurred second print, a little off. Only once it has lifted. */
+[data-slot="thumb-press"] [data-part="press-smudge"] {
+  stroke: var(--nd-blood);
+  stroke-width: 3.4;
+  opacity: 0;
+  filter: blur(calc(var(--nd-space-1) / 5));
+  transform: translate(3%, 4%) rotate(2deg);
+  transition: opacity var(--nd-dur-3) var(--nd-ease-out);
+}
+
+[data-slot="thumb-press"]:is([data-phase="signed"], [data-phase="faded"]) [data-part="press-smudge"] {
+  opacity: 0.32;
+}
+
+/* The drips' box: the print's width and a little more than its height, so the blood runs just below the pad and stops
+   short of what is written under it. */
+[data-slot="thumb-press"] [data-part="press-drips"] {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 0;
+  block-size: 112%;
+}
+
+@media (forced-colors: active) {
+  [data-slot="thumb-press"] {
+    display: none;
+  }
+}

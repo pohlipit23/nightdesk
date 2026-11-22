@@ -62,6 +62,7 @@
   --font-display: var(--nd-font-display);
   --font-ui: var(--nd-font-ui);
   --font-mono: var(--nd-font-mono);
+  --font-script: var(--nd-font-script);
   --font-weight-regular: var(--nd-weight-regular);
   --font-weight-medium: var(--nd-weight-medium);
   --font-weight-semibold: var(--nd-weight-semibold);

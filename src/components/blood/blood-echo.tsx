@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrightView } from "../../theme/fright";
 import BloodCanvas from "./blood-canvas";
+import { BloodInkFilter, useBloodInkId } from "./blood-ink";
 import type { Source } from "./blood-engine";
 import { dripSources, MAX_ECHO_LETTERS } from "./drip-sources";
 import "./blood.css";
@@ -12,6 +13,12 @@ export interface BloodEchoProps {
   variant?: "line" | "signature";
   /** Entries are set in capitals unless they are an address. */
   casing?: "upper" | "none";
+  /**
+   * The hand it is written in: the display face, or the script a name is signed in (amended 2026-11-22, owner
+   * feedback). The script is also run through the blood ink filter: a rough soaked edge, pooled strokes and, while wet,
+   * the lamp's sheen.
+   */
+  hand?: "display" | "script";
   seed?: number;
 }
 
@@ -30,7 +37,7 @@ const sameSources = (a: readonly Source[], b: readonly Source[]): boolean =>
  * canvas. At Lights On a line has no echo and a signature is plain ink (R07.8.8, R07.10.9). A line's echo is cut at
  * MAX_ECHO_LETTERS; a signature is the whole name and wraps, and only the first MAX_ECHO_LETTERS letters drip.
  */
-export default function BloodEcho({ value, variant = "line", casing = "upper", seed = 7 }: BloodEchoProps) {
+export default function BloodEcho({ value, variant = "line", casing = "upper", hand = "display", seed = 7 }: BloodEchoProps) {
   const { presentation, motion } = useFrightView();
   const signature = variant === "signature";
   const letters = useMemo(() => echoLetters(value, signature ? Number.POSITIVE_INFINITY : MAX_ECHO_LETTERS), [value, signature]);
@@ -38,6 +45,7 @@ export default function BloodEcho({ value, variant = "line", casing = "upper", s
   const box = useRef<HTMLSpanElement>(null);
   const [sources, setSources] = useState<Source[]>([]);
   const [settledText, setSettledText] = useState<string | null>(null);
+  const inkId = useBloodInkId("nd-echo-ink");
 
   // Where each letter stands, so its drip starts at its foot. jsdom has no layout, so there it is all zero. Only the
   // first MAX_ECHO_LETTERS letters can drip, so a long signature costs no more than a short one.
@@ -95,17 +103,20 @@ export default function BloodEcho({ value, variant = "line", casing = "upper", s
   }
 
   const dry = motion === "reduced" || settledText === text;
+  const script = hand === "script";
   return (
     <span
       ref={box}
       data-slot="blood-echo"
       data-variant={variant}
       data-casing={casing}
+      data-hand={hand}
       data-empty={text === "" ? "" : undefined}
       data-dry={dry ? "" : undefined}
       aria-hidden="true"
     >
-      <span data-part="text">
+      {script ? <BloodInkFilter id={inkId} wet={!dry} /> : null}
+      <span data-part="text" style={script ? { filter: `url(#${inkId})` } : undefined}>
         {letters.map((char, i) => (
           <span key={i} data-ch={i}>
             {char}
