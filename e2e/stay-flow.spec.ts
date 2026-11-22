@@ -44,9 +44,18 @@ async function expectBill(page: Page, stayId: string) {
   await expect(page.getByRole("button", { name: "Skeletons in the closet Taxes and fees" })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("Due at the hotel (not included in the total)")).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: /^The curse clause/ })).toBeVisible();
-  await expect(page.getByText("Lead guest", { exact: true }).locator("xpath=following-sibling::dd")).toHaveText("Ada Lantern");
+  // The ledger's Terms of residence, countersigned (amended 2026-11-22): the same sentence of contract from the stay's own
+  // facts, then the guest's entries as written, and at the foot the thumbprint beside the desk's countersignature.
+  const sheet = page.locator('[data-slot="payment-page"] [data-part="sheet"]');
+  await expect(sheet.getByRole("heading", { level: 2, name: "Terms of residence Your stay and its terms" })).toBeVisible();
+  // (The scenario rooms are all named "Trial Twin" with a note after it, as the room door names its plate.)
+  await expect(sheet.locator('[data-part="terms-clause"]')).toHaveText(
+    /^The undersigned takes Trial Twin(, [^,]+)? at The Trial Rooms for two nights and agrees to the house rules, which are few and are enforced\.$/,
+  );
+  await expect(sheet.locator('[data-entry="name"] [data-part="entry-value"]')).toHaveText("Ada Lantern");
   // The email the Worker resolved from the contact field typed email.
-  await expect(page.getByText("Contact email", { exact: true }).locator("xpath=following-sibling::dd")).toHaveText(CONTACT.values.email);
+  await expect(sheet.locator('[data-entry="email"] [data-part="entry-value"]')).toHaveText(CONTACT.values.email);
+  await expect(sheet.getByText("Countersigned by the night desk")).toBeVisible();
   await expect(page.getByText(/^Held until \d\d:\d\d/)).toBeVisible();
   // R06.8.3, R06.8.4: named, marked for the agent bridge, inactive with its honest reason.
   const pay = payButton(page);
@@ -108,8 +117,10 @@ test.describe("Payment page", () => {
     await page.keyboard.press("Tab");
     const restart = page.getByRole("button", { name: "Start again with this hotel" });
     await expect(restart).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(payButton(page)).toBeFocused();
+    // On past the closet's own toggle to Pay, in page order.
+    const pay = payButton(page);
+    for (let i = 0; i < 6 && !(await pay.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press("Tab");
+    await expect(pay).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/payment/${view.stayId}$`));
 
@@ -149,13 +160,20 @@ test.describe("Payment page", () => {
     expect(await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight)).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-    // Keyboard focus on the last sheet control is scrolled clear of the bar, not under it.
-    const change = page.getByRole("button", { name: "Change guest details" });
-    for (let i = 0; i < 40 && !(await change.evaluate((el) => el === document.activeElement)); i += 1) await page.keyboard.press("Tab");
-    await expect(change).toBeFocused();
-    const target = await change.boundingBox();
-    const barNow = await bar.boundingBox();
-    expect((target?.y ?? 0) + (target?.height ?? 0)).toBeLessThanOrEqual(barNow?.y ?? 0);
+    // Keyboard focus on every sheet control (Change guest details, the closet) is scrolled clear of the bar, not under it
+    // (amended 2026-11-22: Change guest details now sits with the entries near the top of the sheet, so every control is checked).
+    const sheet = page.locator('[data-slot="payment-page"] [data-part="sheet"]');
+    let checked = 0;
+    for (let i = 0; i < 12; i += 1) {
+      await page.keyboard.press("Tab");
+      const focused = page.locator(":focus");
+      if ((await sheet.locator(":focus").count()) === 0) continue;
+      const target = await focused.boundingBox();
+      const barNow = await bar.boundingBox();
+      expect((target?.y ?? 0) + (target?.height ?? 0)).toBeLessThanOrEqual(barNow?.y ?? 0);
+      checked += 1;
+    }
+    expect(checked).toBeGreaterThanOrEqual(2);
   });
 
   test("a stay still in the ledger is sent there", async ({ page }) => {

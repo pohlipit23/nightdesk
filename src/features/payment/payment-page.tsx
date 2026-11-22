@@ -4,6 +4,7 @@ import ClosetBreakdown from "../../components/closet-breakdown";
 import CurseClause from "../../components/curse-clause";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
 import { holdBadgeText, msUntil, SHORT_HOLD_MS } from "../../lib/stay/hold-clock";
+import { termsClause } from "../../lib/stay/terms-clause";
 import { useFrightView } from "../../theme/fright";
 import { toTimeline } from "../../../shared/cancellation-timeline";
 import { formatMoney } from "../../../shared/money";
@@ -76,8 +77,9 @@ function useHoldBadge(expiresAt: string, now: () => number): string {
 const systemNow = () => Date.now();
 
 /**
- * The payment page body (R06.8): the stay as a bill on parchment, and the fare beside it with the hold, the judge
- * notice and the inactive Pay control. Takes the StayView as a prop, so the stay gate (or a test) decides when it
+ * The payment page body (R06.8): the ledger's Terms of residence sheet, countersigned (the guest's entries as written,
+ * then the stay, the money and the terms in plain type), and the fare beside it with the hold, the judge notice and the
+ * inactive Pay control. Takes the StayView as a prop, so the stay gate (or a test) decides when it
  * shows: only a stay in `ready_for_payment` reaches it.
  */
 export default function PaymentPage({ view, blocked = false, lockNoteId, provider: given, now = systemNow, judgeNotice = JUDGE_NOTICE, handoff = followPaymentStart, staysInApp = leavesTheApp }: PaymentPageProps) {
@@ -156,6 +158,41 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
 
       <div data-part="layout">
         <div data-part="sheet">
+          {/* The same sheet as the ledger, now countersigned (amended 2026-11-22, ledger and payment layout): the heading, the
+              sentence of contract, the guest's entries as written (dried blood), then the stay, the money and the terms in
+              plain type, and the countersignature at the foot. */}
+          <h2 data-part="sheet-title" data-slot="costume-heading">
+            <span data-slot="costume-name">{copy.sheet.costume}</span> <span data-slot="costume-plain">{copy.sheet.plain}</span>
+          </h2>
+          <p data-part="terms-clause">{termsClause(view)}</p>
+
+          <section data-part="guests">
+            <h2 data-part="k" className="sr-only">
+              {copy.guests.heading} <small>{copy.guests.sub}</small>
+            </h2>
+            <dl data-part="entries">
+              <div data-part="entry" data-entry="name">
+                <dt data-part="entry-label">
+                  {copy.guests.lead}
+                  <span className="sr-only">, {copy.guests.leadPlain.toLowerCase()}</span>
+                </dt>
+                <dd data-part="entry-value" data-missing={lead === null ? "" : undefined}>
+                  {lead ?? copy.guests.missing}
+                </dd>
+              </div>
+              <div data-part="entry" data-entry="email">
+                <dt data-part="entry-label">
+                  {copy.guests.email}
+                  <span className="sr-only">, {copy.guests.emailPlain.toLowerCase()}</span>
+                </dt>
+                <dd data-part="entry-value" data-missing={email === null ? "" : undefined}>
+                  {email ?? copy.guests.missing}
+                </dd>
+              </div>
+            </dl>
+            <ChangeDetails view={view} locked={blocked} lockNoteId={lockNoteId} />
+          </section>
+
           <section data-part="stay">
             <h2 data-part="k">
               {copy.stay.heading} <small>{copy.stay.sub}</small>
@@ -197,25 +234,8 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
             <CurseClause steps={toTimeline(view.offer)} headingLevel={2} />
           </section>
 
-          <section data-part="guests">
-            <h2 data-part="k">
-              {copy.guests.heading} <small>{copy.guests.sub}</small>
-            </h2>
-            <dl data-part="facts" data-entries="">
-              <div>
-                <dt>{copy.guests.lead}</dt>
-                <dd>{lead ?? copy.guests.missing}</dd>
-              </div>
-              <div>
-                <dt>{copy.guests.email}</dt>
-                <dd>{email ?? copy.guests.missing}</dd>
-              </div>
-            </dl>
-            <ChangeDetails view={view} locked={blocked} lockNoteId={lockNoteId} />
-          </section>
-
-          {/* The terms are signed by the lead guest and countersigned by the desk (R07.9.1); costume only, figures stay ink. */}
-          <Countersign leadName={lead} />
+          {/* The terms are signed by the lead guest's thumb and countersigned by the desk (R07.9.1); costume only, figures stay ink. */}
+          <Countersign />
         </div>
 
         <div data-part="fare">

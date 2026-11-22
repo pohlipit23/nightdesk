@@ -1,7 +1,7 @@
 import { useRef, useState, type FocusEvent, type ReactNode } from "react";
 import type { FieldDef } from "../../../shared/schemas/stay";
 import BloodEcho from "../../components/blood/blood-echo";
-import { BloodBlot, BloodUnderline } from "../../components/blood/blood-marks";
+import { BloodUnderline } from "../../components/blood/blood-marks";
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/field";
 import { Input } from "../../components/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../components/select";
@@ -17,6 +17,8 @@ export interface LedgerFieldProps {
   /** The line holds a value the rules accept: the box is inked and, at Witching Hour, underlined in blood. */
   good: boolean;
   disabled?: boolean;
+  /** The row this line belongs to ("Name", "Letters to"): said first in the control's name, so its visible words are in it (WCAG 2.5.3). */
+  group?: string;
   /** The autocomplete token, already scoped to its guest where needed. */
   autoComplete?: string;
   /** Said under the field's own description, for the email notice (R06.4.7). */
@@ -98,11 +100,14 @@ function ListControl({ field, value, autoComplete, onChange, onCommit }: ListPro
 }
 
 /**
- * One ledger line (R06.4.2): the Field wrapper with a visible label, the word "required" where it applies, the
- * field's description, the plain error under the control linked by aria-describedby, and the autocomplete token.
- * The control is a box ruled in brass on the paper (owner UAT 2026-11-21); entries are typed in the mono face.
+ * One ledger line (R06.4.2) as an entry on the contract sheet (amended 2026-11-22, ledger and payment layout): the
+ * real `Input` or `Select` sits on an ink rule, and at Witching Hour its text is drawn by the blood echo over the same
+ * place (the control keeps focus, the caret and every attribute; only the control's own glyphs are made clear).
+ * The row's own label (Name, Letters to) is in the sheet's left column; each control keeps a full name for assistive
+ * technology, the row first. The field's own label and the word "required" show as a faint caption while the line is
+ * empty. An error is a dried-brown margin note under the rule, linked by aria-describedby, with the words carrying it.
  */
-export function LedgerField({ input, value, error, good, disabled = false, autoComplete, notice, onChange, onCommit }: LedgerFieldProps) {
+export function LedgerField({ input, value, error, good, disabled = false, group, autoComplete, notice, onChange, onCommit }: LedgerFieldProps) {
   const { field } = input;
   const invalid = error !== undefined;
   const state = lineState(invalid, good);
@@ -110,8 +115,8 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
   const entry = shownText(field, value);
   return (
     <Field data-part="line" data-key={input.key} data-type={field.type} data-state={state} invalid={invalid} disabled={disabled} name={input.key}>
-      <FieldLabel data-part="label">
-        {field.label}
+      <FieldLabel data-part="label" className="sr-only">
+        {group ? `${group}: ${field.label}` : field.label}
         {field.required ? (
           <>
             {" "}
@@ -119,9 +124,16 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
           </>
         ) : null}
       </FieldLabel>
-      {/* What was written, written again in blood above the line: decoration, hidden from assistive technology (R07.8.2). */}
-      <BloodEcho value={entry} casing={field.type === "email" ? "none" : "upper"} />
       <span data-part="ink">
+        {/* What stands on the empty rule: the line's own name, a caption and not a value (an example date is the control's own placeholder). */}
+        {entry === "" && field.type !== "date" ? (
+          <span data-part="caption" aria-hidden="true">
+            {field.label}
+            {field.required ? ` (${ledgerCopy.required})` : ""}
+          </span>
+        ) : null}
+        {/* What was written, written again in blood on the rule, with drips from its letters: decoration, hidden from assistive technology (R07.8.2). */}
+        <BloodEcho value={entry} casing="none" />
         {field.type === "select" ? (
           <ListControl field={field} value={value} {...(autoComplete ? { autoComplete } : {})} onChange={onChange} onCommit={onCommit} />
         ) : (
@@ -147,7 +159,6 @@ export function LedgerField({ input, value, error, good, disabled = false, autoC
       ) : null}
       {invalid ? (
         <FieldError match data-part="error">
-          <BloodBlot />
           {error}
         </FieldError>
       ) : null}

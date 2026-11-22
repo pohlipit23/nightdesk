@@ -58,6 +58,9 @@ async function seriousViolations(): Promise<string[]> {
   return result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id);
 }
 
+/** The value of one of the sheet's entries ("name" or "email"), the way the ledger wrote it. */
+const entry = (kind: "name" | "email") => document.querySelector(`[data-part="entry"][data-entry="${kind}"] [data-part="entry-value"]`) as HTMLElement;
+
 afterEach(() => {
   fright.view = null;
 });
@@ -79,19 +82,20 @@ describe("PaymentPage", () => {
     // The curse clause as a heading in this page's outline.
     expect(screen.getByRole("heading", { level: 2, name: /^The curse clause/ })).toBeInTheDocument();
     expect(screen.getByText("Free to cancel until 8 Dec 2026, 18:00 UTC")).toBeInTheDocument();
-    expect(screen.getByText("Lead guest").nextElementSibling).toHaveTextContent("Ada Thornfield");
-    expect(screen.getByText("Contact email").nextElementSibling).toHaveTextContent("ada.thornfield@example.com");
+    expect(entry("name")).toHaveTextContent("Ada Thornfield");
+    expect(entry("email")).toHaveTextContent("ada.thornfield@example.com");
   });
 
   it("shows the email the Worker resolved, not a value it guesses from the contact keys", () => {
     show({}, readyView({ contact: { values: { email_address: "ada@example.com", booking_email: "edmund@example.com" } }, contactEmail: "edmund@example.com" }));
-    expect(screen.getByText("Contact email").nextElementSibling).toHaveTextContent("edmund@example.com");
+    expect(entry("email")).toHaveTextContent("edmund@example.com");
     expect(screen.queryByText("ada@example.com")).not.toBeInTheDocument();
   });
 
-  it("says Not recorded when the Worker resolved no email", () => {
+  it("says Not recorded when the Worker resolved no email, in ink and not in blood", () => {
     show({}, readyView({ contactEmail: null }));
-    expect(screen.getByText("Contact email").nextElementSibling).toHaveTextContent("Not recorded");
+    expect(entry("email")).toHaveTextContent("Not recorded");
+    expect(entry("email")).toHaveAttribute("data-missing");
   });
 
   it("moves focus to the heading and names the document on load", () => {
@@ -369,31 +373,36 @@ describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () 
 });
 
 describe("countersigned (R07.9)", () => {
-  it("shows the lead guest's name as signed in blood and the desk's countersignature at Witching Hour, hidden from assistive technology", () => {
+  it("shows the guest's thumbprint and the desk's countersignature at the foot of the sheet at Witching Hour, drawn and hidden from assistive technology", () => {
     fright.view = viewOf("witching-hour", false);
     show();
     const foot = document.querySelector('[data-part="countersign"]') as HTMLElement;
     expect(foot).not.toBeNull();
-    const signed = foot.querySelector('[data-part="signed"]') as HTMLElement;
-    expect(signed).toHaveAttribute("aria-hidden", "true");
-    expect(signed.querySelector('[data-slot="blood-echo"]')?.textContent).toBe("Ada Thornfield");
+    // The foot is inside the sheet, after the money and the terms.
+    const sheet = document.querySelector('[data-part="sheet"]') as HTMLElement;
+    expect(sheet.lastElementChild).toBe(foot);
+    expect(foot.querySelector('svg[data-part="signed-thumb"]')).toHaveAttribute("aria-hidden", "true");
+    expect(within(foot).getByText("Signed by the lead guest")).toBeVisible();
     expect(within(foot).getByText("Countersigned by the night desk")).toBeVisible();
     expect(foot.querySelector('[data-slot="desk-mark"]')).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("draws it once and still at reduced motion: dried, no canvas", () => {
+  it("draws it once and still at reduced motion: dried, no canvas, nothing running", () => {
     fright.view = viewOf("witching-hour", true);
     show();
-    expect(document.querySelector('[data-part="countersign"] [data-slot="blood-echo"]')).toHaveAttribute("data-dry");
-    expect(document.querySelector('[data-part="countersign"] canvas')).toBeNull();
+    expect(document.querySelector('[data-slot="blood-canvas"], canvas')).toBeNull();
+    expect(document.querySelector('[data-part="countersign"] svg[data-part="signed-thumb"]')).not.toBeNull();
     expect(document.querySelector('[data-slot="desk-mark"]')).not.toHaveAttribute("data-wet");
   });
 
-  it("is absent at Lights On", () => {
+  it("keeps the same two lines at Lights On with nothing drawn: plain words, no blood", () => {
     fright.view = viewOf("lights-on", false);
     show();
-    expect(document.querySelector('[data-part="countersign"]')).toBeNull();
-    expect(screen.queryByText("Countersigned by the night desk")).toBeNull();
+    const foot = document.querySelector('[data-part="countersign"]') as HTMLElement;
+    expect(within(foot).getByText("Countersigned by the night desk")).toBeVisible();
+    expect(within(foot).getByText("Signed by the lead guest")).toBeVisible();
+    expect(foot.querySelector("svg")).toBeNull();
+    expect(document.querySelector('[data-slot="blood-echo"], [data-slot="blood-canvas"], [data-slot="desk-mark"]')).toBeNull();
   });
 
   it("keeps Pay inactive with its note, and never puts money, dates or terms in blood", async () => {
@@ -402,14 +411,53 @@ describe("countersigned (R07.9)", () => {
     const pay = screen.getByRole("button", { name: PAY_NAME });
     expect(pay).toHaveAttribute("aria-disabled", "true");
     expect(pay).toHaveAccessibleDescription(/Card payment opens in the next release/);
-    // The only blood on the page is the countersign block; the totals, the dates and the terms are outside it.
-    const echoes = [...document.querySelectorAll('[data-slot="blood-echo"], [data-slot="blood-canvas"], [data-slot="desk-mark"]')];
-    expect(echoes.length).toBeGreaterThan(0);
-    for (const el of echoes) expect(el.closest('[data-part="countersign"]')).not.toBeNull();
+    // Blood is the guest's two entries, the thumbprint and the desk's mark; the totals, the dates and the terms are outside them.
+    const blood = [...document.querySelectorAll('[data-part="entry-value"], [data-part="countersign"] svg')];
+    expect(blood.length).toBeGreaterThan(0);
     for (const total of document.querySelectorAll('[data-part="tot"] b')) {
-      expect(total.closest('[data-part="countersign"]')).toBeNull();
-      expect(total.querySelector('[data-slot="blood-echo"]')).toBeNull();
+      expect(blood.some((el) => el.contains(total))).toBe(false);
     }
-    for (const fact of document.querySelectorAll('[data-part="facts"]')) expect(fact.querySelector('[data-slot="blood-echo"]')).toBeNull();
+    for (const part of document.querySelectorAll('[data-part="facts"], [data-slot="closet"], [data-slot="curse-clause"]')) {
+      expect(blood.some((el) => el.contains(part) || part.contains(el))).toBe(false);
+    }
+  });
+});
+
+describe("the contract sheet, countersigned (amended 2026-11-22, ledger and payment layout)", () => {
+  const sheet = () => document.querySelector('[data-slot="payment-page"] [data-part="sheet"]') as HTMLElement;
+
+  it("is the ledger's Terms of residence sheet, with the same sentence of contract from the stay's own facts", () => {
+    show();
+    expect(within(sheet()).getByRole("heading", { level: 2, name: "Terms of residence Your stay and its terms" })).toBeInTheDocument();
+    expect(sheet().querySelector('[data-part="terms-clause"]')?.textContent).toBe(
+      "The undersigned takes Garden Twin at The Lantern Rooms for two nights and agrees to the house rules, which are few and are enforced.",
+    );
+  });
+
+  it("puts the guest's entries first, as rows with a label and a value: Name and Letters to", () => {
+    show();
+    const rows = [...sheet().querySelectorAll('[data-part="entry"]')];
+    expect(rows.map((r) => r.getAttribute("data-entry"))).toEqual(["name", "email"]);
+    expect(rows[0]?.querySelector('[data-part="entry-label"]')).toHaveTextContent("Name, lead guest");
+    expect(rows[1]?.querySelector('[data-part="entry-label"]')).toHaveTextContent("Letters to, contact email");
+    // Entries come before the stay, the total and the terms.
+    const stay = sheet().querySelector('[data-part="stay"]') as HTMLElement;
+    expect(rows[1]!.compareDocumentPosition(stay) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("keeps the entries as real text for every reader: the value is in the page, not in a picture or an aria-hidden echo", () => {
+    show();
+    for (const el of document.querySelectorAll('[data-part="entry-value"]')) {
+      expect(el.closest('[aria-hidden="true"]')).toBeNull();
+    }
+    expect(screen.getByText("Ada Thornfield")).toBeVisible();
+  });
+
+  it("keeps the exact decimal amounts and the dates and terms in plain type", () => {
+    show();
+    for (const text of ["USD 486", "USD 243 average per night, 2 nights", "10 Dec 2026 to 12 Dec 2026, 2 nights"]) {
+      for (const el of screen.getAllByText(text)) expect(el.closest('[data-part="entry-value"]')).toBeNull();
+    }
+    expect(screen.getByText("Free to cancel until 8 Dec 2026, 18:00 UTC")).toBeVisible();
   });
 });

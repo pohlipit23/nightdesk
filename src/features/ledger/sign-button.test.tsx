@@ -333,36 +333,32 @@ describe("the fill's contrast (R07.8.11)", () => {
     return (hi + 0.05) / (lo + 0.05);
   };
   const mix = (a: Rgb, b: Rgb, share: number): Rgb => a.map((v, i) => v * (1 - share) + (b[i] as number) * share) as Rgb;
-  const blood = parse(color["--nd-blood"]);
-  const hover = mix(blood, parse(color["--nd-lamp"]), 0.16);
+  const parchment = parse(color["--nd-parchment"]);
   const css = readFileSync(join(process.cwd(), "src/features/ledger/sign.css"), "utf8");
 
-  it("sits each stroke of the fill on a bone edge: a second path per stroke, and a stylesheet rule for it", () => {
+  it("draws the print twice, as the same concentric ridges: the bare print and the blood copy that fills it", () => {
     const { button } = setup();
-    const fill = button.querySelector('[data-part="sign-fill"]') as SVGElement;
-    const paths = [...fill.querySelectorAll("path")];
-    expect(paths).toHaveLength(8);
-    paths.forEach((path, i) => expect(path.hasAttribute("data-edge")).toBe(i % 2 === 0));
-    // The edge is under its stroke: the same path d, first in paint order.
-    paths.forEach((path, i) => {
-      if (i % 2 === 0) expect(path.getAttribute("d")).toBe(paths[i + 1]?.getAttribute("d"));
-    });
-    expect(button.querySelector('[data-part="sign-thumb"] [data-edge]')).toBeNull();
-    expect(css).toMatch(/\[data-part="sign-fill"\] path\[data-edge\] \{[^}]*stroke: var\(--nd-bone\);[^}]*\}/);
-    const edge = Number(/path\[data-edge\] \{[^}]*stroke-width: ([\d.]+);/.exec(css)?.[1]);
-    const wet = Number(/\[data-part="sign-fill"\] \{[^}]*stroke-width: ([\d.]+);/.exec(css)?.[1]);
-    expect(edge).toBeGreaterThan(wet);
+    const bare = [...(button.querySelector('[data-part="sign-thumb"]') as SVGElement).querySelectorAll("path")];
+    const fill = [...(button.querySelector('[data-part="sign-fill"]') as SVGElement).querySelectorAll("path")];
+    expect(bare.length).toBeGreaterThanOrEqual(5);
+    expect(fill.map((p) => p.getAttribute("d"))).toEqual(bare.map((p) => p.getAttribute("d")));
+    // The print sits on the parchment itself (amended 2026-11-22), so no ridge needs an edge of its own.
+    expect(button.querySelector("[data-edge]")).toBeNull();
+    expect(button.querySelector('[data-part="sign-mark"]')).toHaveAttribute("aria-hidden", "true");
   });
 
-  it.each([
-    ["resting", blood],
-    ["hovered", hover],
-  ])("keeps the progress at least 3:1 against the button %s, edge against the button and blood against the edge", (_state, background) => {
-    const bone = parse(color["--nd-bone"]);
-    expect(contrast(bone, background)).toBeGreaterThanOrEqual(3);
-    expect(contrast(bone, parse(color["--nd-blood-wet"]))).toBeGreaterThanOrEqual(3);
-    // Without the edge the wet blood alone would not read on the button: the reason for it.
-    expect(contrast(parse(color["--nd-blood-wet"]), background)).toBeLessThan(3);
+  it("keeps the progress (wet blood) at least 3:1 against the parchment it is drawn on", () => {
+    expect(contrast(parse(color["--nd-blood-wet"]), parchment)).toBeGreaterThanOrEqual(3);
+    expect(css).toMatch(/\[data-part="sign-fill"\] \{[^}]*stroke: var\(--nd-blood-wet\);/);
+  });
+
+  it("keeps the bare print at least 3:1 against the parchment at its struck weight, so the control is seen before it is held", () => {
+    const tokens = readFileSync(join(process.cwd(), "src/theme/tokens.css"), "utf8");
+    const struck = Number(/--nd-opacity-struck:\s*([\d.]+)/.exec(tokens)?.[1]);
+    expect(struck).toBeGreaterThan(0);
+    const ridge = mix(parchment, parse(color["--nd-ink"]), struck);
+    expect(contrast(ridge, parchment)).toBeGreaterThanOrEqual(3);
+    expect(css).toMatch(/\[data-part="sign-thumb"\] \{[^}]*opacity: var\(--nd-opacity-struck\);/);
   });
 });
 
@@ -414,7 +410,19 @@ describe("SignButton at reduced motion (R07.8.8)", () => {
     const { button, onSign } = setup({ hold: false });
     expect(button).not.toHaveAttribute("data-hold");
     expect(screen.getByText("Press to sign")).toBeInTheDocument();
+    expect(screen.getByText("Press your thumb here to sign and go to payment")).toBeInTheDocument();
     await userEvent.click(button);
     expect(onSign).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("SignButton's words beside the print (amended 2026-11-22)", () => {
+  it("says to press and hold the thumb here to sign and go to payment, beside the button and outside it", () => {
+    const { button } = setup();
+    const prompt = screen.getByText("Press and hold your thumb here to sign and go to payment");
+    expect(button.contains(prompt)).toBe(false);
+    expect(button.parentElement).toBe(prompt.closest('[data-part="sign-text"]')?.parentElement);
+    // The control's description stays the keyboard hint alone, so the prompt does not change what is announced.
+    expect(button).toHaveAccessibleDescription("Hold to sign, or press Enter or Space");
   });
 });

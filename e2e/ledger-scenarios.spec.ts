@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { FRIGHT_LEVELS } from "../src/theme/tokens";
 import {
   axe,
@@ -48,7 +49,7 @@ test.describe("Ledger scenarios", () => {
     const stayId = await toLedger(page, TRIALS.happy);
     // The lead guest's four lines, the rest of the party as read-only lines (amended 2026-11-21, owner UAT).
     await expect(page.locator('[data-slot="ledger"] [data-part="line"]')).toHaveCount(4);
-    await expect(page.getByRole("region", { name: "Your party" }).getByRole("listitem")).toHaveText(["Lead guest", "With Adult 2"]);
+    await expect(page.getByRole("region", { name: "Your party" }).getByRole("listitem")).toHaveText(["With Adult 2"]);
     await signAndContinue(page);
     await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
     await expect(paymentHeading(page)).toBeFocused();
@@ -274,6 +275,184 @@ test.describe("Ledger scenarios", () => {
       () => document.getAnimations().filter((a) => a.playState === "running" && (a.effect?.getComputedTiming().duration ?? 0) !== 0).length,
     );
     expect(running).toBe(0);
+    // Still blood and no drips: the echoes are dried and there is no canvas to run them on.
+    await expect(page.locator('[data-slot="ledger"] canvas')).toHaveCount(0);
+    await expect(page.locator('[data-slot="ledger"] [data-slot="blood-echo"]:not([data-dry])')).toHaveCount(0);
+  });
+});
+
+// The contract sheet (the owner's pick "Signed in blood", amended 2026-11-22, ledger and payment layout): one parchment
+// sheet headed Terms of residence, a sentence of contract, entries (a label on the left, the value on a rule to its
+// right, written in blood at Witching Hour), a thumbprint at the foot, and errors as dried-brown margin notes.
+test.describe("The contract sheet", () => {
+  const TRANSPARENT = /^rgba\(0, 0, 0, 0\)$|^transparent$/;
+  const sheetOf = (page: Page) => page.locator('[data-slot="ledger"] [data-part="sheet"]');
+  const css = (locator: Locator, prop: string) => locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+  const box = async (locator: Locator) => {
+    const b = await locator.boundingBox();
+    if (b === null) throw new Error("no box");
+    return b;
+  };
+
+  for (const size of ["wide", "narrow"] as const) {
+    test(`Witching Hour at ${size}: the heading, the sentence, entries on rules in blood, the thumb at the foot`, async ({ page }) => {
+      await open(page, "witching-hour", size);
+      await toLedger(page, TRIALS.happy);
+      await fillLead(page);
+      const sheet = sheetOf(page);
+      // One sheet; its heading in small capitals over a heavy ink rule.
+      await expect(sheet).toHaveCount(1);
+      const heading = sheet.getByRole("heading", { level: 2, name: "Terms of residence Guest details" });
+      await expect(heading).toBeVisible();
+      expect(await css(heading, "border-bottom-width")).toBe("3px");
+      expect(await css(heading.locator('[data-slot="costume-name"]'), "text-transform")).toBe("uppercase");
+      // The sentence of contract, from the held stay's real room, hotel and nights.
+      await expect(sheet.locator('[data-part="terms-clause"]')).toHaveText(
+        "The undersigned takes Trial Twin at The Trial Rooms for two nights and agrees to the house rules, which are few and are enforced.",
+      );
+      // Entries: Name, Letters to, With. Each is a two-column row: the label left of the value, the value on a 1px ink rule.
+      const rows = sheet.locator('[data-part="entry"]');
+      await expect(rows).toHaveCount(3);
+      await expect(rows.locator('[data-part="entry-label"]')).toHaveText(["Name", "Letters to", "With"]);
+      for (const [i, row] of (await rows.all()).entries()) {
+        const label = await box(row.locator('[data-part="entry-label"]'));
+        const value = await box(row.locator(i === 2 ? '[data-part="entry-value"]' : '[data-part="ink"]').first());
+        expect(label.x + label.width, `entry ${i}: the label is left of the value`).toBeLessThanOrEqual(value.x + 1);
+        if (i < 2) expect(await css(row.locator('[data-part="ink"]').first(), "border-bottom-width")).toBe("1px");
+      }
+      // No boxed form chrome: the real controls have no border and no fill, and sit on the sheet.
+      for (const key of ["lead.given", "lead.family", "lead.email"]) {
+        const input = line(page, key).locator("input");
+        expect(await css(input, "border-top-width")).toBe("0px");
+        expect(await css(input, "background-color")).toMatch(TRANSPARENT);
+        // The control is still the real, focusable input; its own glyphs are clear, the blood echo draws what was typed.
+        expect(await css(input, "color")).toMatch(TRANSPARENT);
+        await input.focus();
+        await expect(input).toBeFocused();
+      }
+      const name = line(page, "lead.given");
+      const echo = name.locator('[data-slot="blood-echo"] [data-part="text"]');
+      await expect(echo).toHaveText("Ada");
+      expect(await css(echo, "color")).toMatch(/^rgb\((217, 24, 34|125, 11, 16)\)$/);
+      expect(await css(echo, "font-weight")).toBe("700");
+      await expect(name.locator('[data-slot="blood-echo"]')).toHaveAttribute("aria-hidden", "true");
+      // The foot: the thumbprint to sign, below every entry, with its words beside it.
+      const sign = continueButton(page);
+      await sign.scrollIntoViewIfNeeded();
+      await expect(sign).toHaveAttribute("data-sign", "");
+      await expect(sign.locator('svg[data-part="sign-thumb"] path')).not.toHaveCount(0);
+      await expect(page.locator('[data-part="sign-prompt"]')).toHaveText("Press and hold your thumb here to sign and go to payment");
+      const last = await box(rows.last());
+      const foot = await box(sign);
+      expect(foot.y).toBeGreaterThanOrEqual(last.y + last.height);
+      // Money, dates and terms are never in blood: the summary beside or above the sheet has no echo.
+      await expect(page.locator('[data-slot="stay-summary"] [data-slot="blood-echo"], [data-slot="stay-summary"] canvas')).toHaveCount(0);
+      // The page does not scroll sideways.
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
+
+    test(`Witching Hour at ${size}: an error is a dried-brown margin note under its entry, not red text under a box`, async ({ page }) => {
+      await open(page, "witching-hour", size);
+      await toLedger(page, TRIALS.happy);
+      await pressContinue(page);
+      const notes = sheetOf(page).locator('[data-part="error"]');
+      await expect(notes).toHaveCount(4);
+      for (const note of await notes.all()) {
+        const colour = await css(note, "color");
+        // Not the error ember and not the wet blood: the dried colour, with a bar on its inner edge.
+        expect(colour).not.toBe("rgb(232, 131, 79)");
+        expect(colour).not.toBe("rgb(217, 24, 34)");
+        expect(await css(note, "border-inline-start-width")).toBe("3px");
+        expect(await css(note, "font-style")).toBe("italic");
+      }
+      // It hangs out into the label column (the margin) and sits under the entry's rule.
+      const email = line(page, "lead.email");
+      const note = await box(email.locator('[data-part="error"]'));
+      const rule = await box(email.locator('[data-part="ink"]'));
+      const label = await box(sheetOf(page).locator('[data-entry="email"] [data-part="entry-label"]'));
+      expect(note.x).toBeLessThanOrEqual(label.x + 1);
+      expect(note.y).toBeGreaterThanOrEqual(rule.y + rule.height);
+      await expect(email.locator("input")).toHaveAttribute("aria-invalid", "true");
+      await expect(email.locator("input")).toHaveAccessibleDescription(/Email address - enter this detail\./);
+    });
+  }
+
+  test("Lights On: the same sheet in plain ink, with no blood, no drips and one plain Continue button", async ({ page }) => {
+    await open(page, "lights-on");
+    await toLedger(page, TRIALS.happy);
+    await fillLead(page);
+    const sheet = sheetOf(page);
+    await expect(sheet.getByRole("heading", { level: 2, name: "Terms of residence Guest details" })).toBeVisible();
+    await expect(sheet.locator('[data-part="terms-clause"]')).toBeVisible();
+    await expect(sheet.locator('[data-part="entry"]')).toHaveCount(3);
+    await expect(sheet.locator('[data-slot="blood-echo"], [data-slot="blood-underline"], canvas')).toHaveCount(0);
+    // The control's own ink text is the entry here: visible, not clear.
+    const input = line(page, "lead.given").locator("input");
+    expect(await css(input, "color")).not.toMatch(TRANSPARENT);
+    expect(await css(input, "border-top-width")).toBe("0px");
+    await expect(continueButton(page)).not.toHaveAttribute("data-sign", "");
+  });
+});
+
+// The same sheet on the payment page, countersigned (amended 2026-11-22): the guest's entries in dried blood, then the
+// money, dates and terms in plain type, and the guest's thumbprint beside the desk's countersignature. Pay stays inactive.
+test.describe("The contract sheet, countersigned", () => {
+  const css = (locator: Locator, prop: string) => locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
+  const box = async (locator: Locator) => {
+    const b = await locator.boundingBox();
+    if (b === null) throw new Error("no box");
+    return b;
+  };
+
+  for (const size of ["wide", "narrow"] as const) {
+    test(`Witching Hour at ${size}: the entries dried in blood, the money in ink, the thumbprint beside the countersignature`, async ({ page }) => {
+      await open(page, "witching-hour", size);
+      const ready = await toPrebook(page, TRIALS.happy);
+      await page.goto(`/payment/${ready.stayId}`);
+      await expect(payButton(page)).toBeVisible();
+      const sheet = page.locator('[data-slot="payment-page"] [data-part="sheet"]');
+      await expect(sheet.getByRole("heading", { level: 2, name: "Terms of residence Your stay and its terms" })).toBeVisible();
+      await expect(sheet.locator('[data-part="terms-clause"]')).toContainText("The undersigned takes Trial Twin at The Trial Rooms for two nights");
+      await expect(sheet.locator('[data-part="entry-label"]')).toContainText(["Name", "Letters to"]);
+      const name = sheet.locator('[data-entry="name"] [data-part="entry-value"]');
+      await expect(name).toHaveText("Ada Lantern");
+      // Dried blood, a heavy display hand, on a 1px ink rule; the label is in the left column.
+      expect(await css(name, "color")).toBe("rgb(125, 11, 16)");
+      expect(await css(name, "border-bottom-width")).toBe("1px");
+      const label = await box(sheet.locator('[data-entry="name"] [data-part="entry-label"]'));
+      const value = await box(name);
+      expect(label.x + label.width).toBeLessThanOrEqual(value.x + 1);
+      // Money, dates and terms are in ink.
+      for (const money of await sheet.locator('[data-part="tot"] b').all()) expect(await css(money, "color")).toBe("rgb(29, 19, 11)");
+      for (const fact of await sheet.locator('[data-part="facts"] dd').all()) expect(await css(fact, "color")).toBe("rgb(29, 19, 11)");
+      // The foot: the thumbprint, then the desk's countersignature beside it, on the same row.
+      const print = sheet.locator('svg[data-part="signed-thumb"]');
+      const desk = sheet.locator('[data-part="countersign-line"]');
+      await print.scrollIntoViewIfNeeded();
+      await expect(desk).toHaveText("Countersigned by the night desk");
+      const [p, d] = [await box(print), await box(desk)];
+      expect(p.x + p.width).toBeLessThanOrEqual(d.x + 1);
+      // Beside it: the two share a row, so their vertical spans overlap.
+      expect(d.y).toBeLessThanOrEqual(p.y + p.height);
+      expect(d.y + d.height).toBeGreaterThanOrEqual(p.y);
+      // Pay is still inactive, with its note.
+      await expect(payButton(page)).toHaveAttribute("aria-disabled", "true");
+      await expect(payButton(page)).toHaveAccessibleDescription(/Card payment opens in the next release/);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    });
+  }
+
+  test("Lights On: the same sheet in plain ink, the countersignature as words, nothing drawn", async ({ page }) => {
+    await open(page, "lights-on");
+    const ready = await toPrebook(page, TRIALS.happy);
+    await page.goto(`/payment/${ready.stayId}`);
+    await expect(payButton(page)).toBeVisible();
+    const sheet = page.locator('[data-slot="payment-page"] [data-part="sheet"]');
+    await expect(sheet.getByRole("heading", { level: 2, name: "Terms of residence Your stay and its terms" })).toBeVisible();
+    await expect(sheet.locator('[data-entry="name"] [data-part="entry-value"]')).toHaveText("Ada Lantern");
+    expect(await css(sheet.locator('[data-entry="name"] [data-part="entry-value"]'), "color")).toBe("rgb(29, 19, 11)");
+    await expect(sheet.getByText("Countersigned by the night desk")).toBeVisible();
+    await expect(sheet.locator('[data-part="countersign"] svg')).toHaveCount(0);
   });
 });
 

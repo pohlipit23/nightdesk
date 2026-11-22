@@ -1,16 +1,56 @@
-/* The hold-to-sign control (R07.8.4): Continue to payment as a thumbprint held until the print has filled with blood.
-   The progress is on the thumbprint itself: the print is drawn twice, the second copy in blood and clipped from the
-   bottom up by clip-path (inset), so the strokes of the mark fill and the button behind them does not. The hold's
-   length is set in script from SIGN_HOLD_MS. Wet blood is a mark colour here, used for the strokes only, on a bone edge. Typeset at every level. */
+/* The hold-to-sign control (R07.8.4), drawn as the foot of the contract sheet (amended 2026-11-22): a thumbprint of
+   concentric ridges that forms in blood while it is held, with the words that say what to do beside it. The progress is
+   on the print itself: it is drawn twice, the second copy in wet blood and clipped from the bottom up by clip-path
+   (inset), so the ridges fill and nothing else moves. The hold's length is set in script from SIGN_HOLD_MS. Wet blood
+   is a mark colour here, used for the strokes only. Typeset at every level. */
 
-[data-slot="ledger"] [data-slot="button"][data-sign] {
+/* The control is the print on the paper: no plate, no fill, no bevel of its own. */
+[data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign] {
   position: relative;
   display: inline-flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--nd-space-2);
-  overflow: hidden;
+  gap: var(--nd-space-1);
+  flex: none;
+  inline-size: calc(var(--nd-space-8) + var(--nd-space-4));
+  min-block-size: calc(var(--nd-space-8) + var(--nd-space-7));
+  padding: var(--nd-space-2);
+  border-radius: var(--nd-radius-2);
+  background: transparent;
+  color: var(--nd-ink);
+  box-shadow: none;
+  font: var(--nd-weight-medium) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-mono);
+  letter-spacing: var(--nd-tracking-label);
+  text-transform: uppercase;
   isolation: isolate;
+}
+
+[data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign]:is(:hover, [data-preview~="hover"]) {
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign]:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
+}
+
+/* Held by a changed price, a rate limit or a step on its way: the print is struck, and still focusable. */
+[data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign][data-disabled] {
+  background: transparent;
+  color: var(--nd-ink);
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+[data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign][data-disabled]:not(:focus-visible) [data-part="sign-mark"] {
+  opacity: var(--nd-opacity-struck);
+}
+
+[data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign][data-disabled]:focus-visible {
+  box-shadow: var(--nd-shadow-focus);
 }
 
 /* A thumb held to the glass must not scroll the page, select text or open the long-press menu. */
@@ -23,8 +63,8 @@
 [data-slot="ledger"] [data-part="sign-mark"] {
   position: relative;
   flex: none;
-  inline-size: 1.4em;
-  block-size: 1.4em;
+  inline-size: calc(var(--nd-space-8) + var(--nd-space-1));
+  block-size: calc(var(--nd-space-8) + var(--nd-space-4));
 }
 
 [data-slot="ledger"] [data-part="sign-mark"] > svg {
@@ -36,27 +76,24 @@
   stroke-linecap: round;
 }
 
-/* The bare print: bone strokes, quieter until the blood is on them. */
+/* The bare print: ink ridges, quiet until the blood is on them (the same struck weight as a raked mark that cannot be chosen). */
 [data-slot="ledger"] [data-part="sign-thumb"] {
-  stroke: var(--nd-bone);
-  stroke-width: 1.6;
-  opacity: 0.55;
+  stroke: var(--nd-ink);
+  stroke-width: 1.8;
+  opacity: var(--nd-opacity-struck);
 }
 
-/* The same print in wet blood, thicker, clipped to nothing and opened from the bottom up. Released early it drains
-   back down. Wet blood on the button's own blood colour is only about 2:1, and the fill is the one sign of progress,
-   so every stroke of it sits on a bone edge (the first path of each pair): bone against the button is well over 3:1, and
-   wet blood against the bone edge is over 3:1 too, at rest and under the hover tint. */
+[data-slot="ledger"] [data-slot="button"][data-sign]:is(:hover, :focus-visible):not([data-disabled]) [data-part="sign-thumb"] {
+  opacity: 1;
+}
+
+/* The same print in wet blood, thicker, clipped to nothing and opened from the bottom up. Released early it drains back
+   down. Wet blood against the parchment is about 5:1, so the progress reads without an edge of its own. */
 [data-slot="ledger"] [data-part="sign-fill"] {
   stroke: var(--nd-blood-wet);
-  stroke-width: 2.8;
+  stroke-width: 3;
   clip-path: inset(100% 0 0 0);
   transition: clip-path var(--nd-dur-2) var(--nd-ease-out);
-}
-
-[data-slot="ledger"] [data-part="sign-fill"] path[data-edge] {
-  stroke: var(--nd-bone);
-  stroke-width: 4.8;
 }
 
 /* While held it fills evenly over SIGN_HOLD_MS (the duration is set inline). */
@@ -64,13 +101,26 @@
   clip-path: inset(0);
   transition-timing-function: linear;
 }
+
 [data-slot="ledger"] [data-part="sign-label"] {
   position: relative;
 }
 
-/* The hint under the control says how to sign, in plain type. */
+/* Beside the print: what to do, and under it, in smaller type, the control's description. */
+[data-slot="ledger"] [data-part="sign-text"] {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--nd-space-1);
+  min-inline-size: 0;
+}
+
+[data-slot="ledger"] [data-part="sign-prompt"] {
+  margin: 0;
+  color: var(--nd-ink);
+  font: italic var(--nd-weight-medium) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
+}
+
 [data-slot="ledger"] [data-part="sign-hint"] {
-  flex-basis: 100%;
   margin: 0;
   color: var(--nd-ink);
   font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);

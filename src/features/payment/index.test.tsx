@@ -106,7 +106,7 @@ describe("PaymentRoute inside StayGate (task 8.4)", () => {
   it("shows the contact email the Worker resolved", async () => {
     open(() => Promise.resolve(ready()));
     await screen.findByRole("button", { name: PAY_NAME });
-    expect(screen.getByText("Contact email").nextElementSibling).toHaveTextContent("ada.thornfield@example.com");
+    expect(document.querySelector('[data-part="entry"][data-entry="email"] [data-part="entry-value"]')).toHaveTextContent("ada.thornfield@example.com");
   });
 
   it.each(["held", "travelers_saved", "contact_saved"] as const)("sends a %s stay to the ledger with replace", async (state) => {

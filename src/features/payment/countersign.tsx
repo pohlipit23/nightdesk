@@ -1,31 +1,29 @@
-import BloodEcho from "../../components/blood/blood-echo";
 import { DeskMark } from "../../components/blood/blood-marks";
+import { Thumbprint } from "../../components/blood/thumbprint";
 import { useFrightView } from "../../theme/fright";
 import { paymentCopy } from "./copy";
 import "./payment.css";
 
-export interface CountersignProps {
-  /** The lead guest's name as the ledger holds it, or null when it holds none. */
-  leadName: string | null;
-}
-
 /**
- * The contract's foot (R07.9.1): the lead guest's name as signed in the ledger, a rule, and the night desk's own mark
- * beside the line that says so. Decoration over a sheet whose figures stay in ink: nothing here carries money, a date
- * or a term (R07.9.3). Drawn once and still at reduced motion, absent at Lights On (R07.9.5). Nothing here is
- * interactive and nothing says the stay is booked.
+ * The contract's foot (R07.9.1, amended 2026-11-22, ledger and payment layout): the guest's thumbprint, dried, with the
+ * words that say it is the lead guest's, and beside it the night desk's countersignature, a line and the desk's own
+ * mark. Decoration over a sheet whose figures stay in ink: nothing here carries money, a date or a term (R07.9.3). The
+ * print and the mark are drawn once and still at reduced motion; at Lights On the same two lines of words stand with
+ * neither drawn (R07.9.5). Nothing here is interactive and nothing says the stay is booked.
  */
-export default function Countersign({ leadName }: CountersignProps) {
+export default function Countersign() {
   const { presentation, motion } = useFrightView();
-  if (presentation === "plain") return null;
+  const drawn = presentation !== "plain";
   return (
-    <section data-part="countersign">
-      <div data-part="signed" aria-hidden="true">
-        {leadName !== null ? <BloodEcho value={leadName} variant="signature" casing="none" seed={11} /> : null}
-        <span data-part="signing-rule" />
+    <section data-part="countersign" aria-label={paymentCopy.countersign.line}>
+      <div data-part="signed">
+        {drawn ? <Thumbprint part="signed-thumb" /> : null}
+        <p data-part="signed-line">{paymentCopy.countersign.signed}</p>
       </div>
-      <p data-part="countersign-line">{paymentCopy.countersign.line}</p>
-      <DeskMark motion={motion} />
+      <div data-part="desk">
+        <p data-part="countersign-line">{paymentCopy.countersign.line}</p>
+        {drawn ? <DeskMark motion={motion} /> : null}
+      </div>
     </section>
   );
 }

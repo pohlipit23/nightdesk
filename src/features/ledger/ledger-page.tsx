@@ -13,6 +13,7 @@ import { ApiClientError } from "../../lib/api/client";
 import * as staysApi from "../../lib/api/stays";
 import { hotelUrl } from "../../lib/stay/hotel-url";
 import { routeForState } from "../../lib/stay/route-for-state";
+import { termsClause } from "../../lib/stay/terms-clause";
 import { useSound } from "../../sound/use-sound";
 import { useFrightView } from "../../theme/fright";
 import { LeadBlock, type LineState } from "./lead-block";
@@ -83,9 +84,12 @@ function isStale(err: unknown): boolean {
 }
 
 /**
- * The guest ledger (R06.4, amended 2026-11-21, owner UAT): the plate, the parchment sheet with the lead guest's
- * block (also the booking contact), the party as searched, and Continue to payment; the stay summary beside it.
- * Fields come from the API (R06.3.2); the block shows only the lead guest's title, names and email.
+ * The guest ledger (R06.4, amended 2026-11-21, owner UAT): the plate, then one parchment sheet, the Terms of residence
+ * (amended 2026-11-22, ledger and payment layout, the owner's pick "Signed in blood"): a sentence of contract built from
+ * the held stay, entries on ink rules (the lead guest's name and the email, also the booking contact, then a "With" line
+ * for each other guest), and at the foot the thumbprint that signs and goes to payment (a plain Continue at Lights On);
+ * the stay summary stays beside it, small. Fields come from the API (R06.3.2); the entries are only the lead guest's
+ * title, names and email.
  */
 export function LedgerPage({ view, gate, api = staysApi, playPen, playThumb }: LedgerPageProps) {
   const sound = useSound();
@@ -143,6 +147,8 @@ export function LedgerPage({ view, gate, api = staysApi, playPen, playThumb }: L
           <h2 data-part="sheet-title" data-slot="costume-heading">
             <span data-slot="costume-name">{ledgerCopy.sheet.costume}</span> <span data-slot="costume-plain">{ledgerCopy.sheet.plain}</span>
           </h2>
+          {/* The one sentence of contract, built from the held stay's own facts (amended 2026-11-22, ledger and payment layout). */}
+          <p data-part="terms-clause">{termsClause(view)}</p>
           <SheetBody load={load} view={view} gate={gate} api={api} playPen={play} {...(playThumb ? { playThumb } : {})} onRetry={retryFields} />
         </div>
       </div>
