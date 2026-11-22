@@ -44,10 +44,10 @@ async function expectBill(page: Page, stayId: string) {
   await expect(page.getByRole("button", { name: "Skeletons in the closet Taxes and fees" })).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("Due at the hotel (not included in the total)")).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: /^The curse clause/ })).toBeVisible();
-  // The ledger's Terms of residence, countersigned (amended 2026-11-22): the same sentence of contract from the stay's own
-  // facts, then the guest's entries as written, and at the foot the thumbprint beside the desk's countersignature.
+  // A leaf of the book of accounts (amended 2026-11-22, owner feedback; before that the ledger's sheet, countersigned):
+  // the same sentence of contract from the stay's own facts, then the guest's entries as written, and at the foot the thumbprint beside the desk's countersignature.
   const sheet = page.locator('[data-slot="payment-page"] [data-part="sheet"]');
-  await expect(sheet.getByRole("heading", { level: 2, name: "Terms of residence Your stay and its terms" })).toBeVisible();
+  await expect(sheet.getByRole("heading", { level: 2, name: "The book of accounts Your stay and its price" })).toBeVisible();
   // (The scenario rooms are all named "Trial Twin" with a note after it, as the room door names its plate.)
   await expect(sheet.locator('[data-part="terms-clause"]')).toHaveText(
     /^The undersigned takes Trial Twin(, [^,]+)? at The Trial Rooms for two nights and agrees to the house rules, which are few and are enforced\.$/,

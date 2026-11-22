@@ -7,11 +7,20 @@
    (stay.css), the same lamp-lit door wood as the search door and the ledger, which also hangs the brass plate; the sheet
    and the columns follow the ledger's measures so the two pages read as one contract. Every value is a token. */
 
+/* (amended 2026-11-22, owner feedback, "a much creepier overhaul") The sheet is now a leaf of the hotel's old book of
+   accounts, read by candlelight: the room darkens at its edges and a flame's warmth wavers over the page; the paper is
+   foxed and ruled, with a double margin rule in old blood; faint notes in an old hand come up in the margins; the guest's
+   name is the blood script, dried; the total is the balance owing over a double rule; and at the foot the desk's
+   countersignature is sealed in wax with blood still running from it. Money, dates and terms stay typeset ink. */
+
 /* Tailwind's preflight already zeroes margins, sizes by border box and hides [hidden]. Figures are tabular. */
 [data-slot="payment-page"] {
   /* The ledger's columns: the width of an entry's label and the gap to its value. */
   --label-col: 5.5rem;
   --label-gap: var(--nd-space-3);
+  /* The page is its own stacking context, so the candlelight can sit under the content and over the scene. */
+  position: relative;
+  isolation: isolate;
   display: grid;
   /* The ledger's plate-to-sheet gap, so the sheet starts at the same height on both pages. */
   gap: var(--nd-space-4);
@@ -63,15 +72,141 @@
   box-shadow: var(--nd-shadow-3);
 }
 
-/* A ledger's margin rule at Witching Hour, as on the ledger sheet: decoration only, absent at Lights On. */
+/* ---- Candlelight (Witching Hour only): the room is dark at its edges and a flame wavers over the book. Scenery: under
+   every word and control, never takes a press. The flicker is ambient and pauses with --nd-ambient-state. ---- */
+[data-slot="payment-page"] [data-part="candlelight"] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--nd-z-below);
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 75% 70% at 50% 42%,
+    transparent 30%,
+    color-mix(in srgb, var(--nd-shade) 62%, transparent) 70%,
+    color-mix(in srgb, var(--nd-shade) 88%, transparent)
+  );
+}
+
+[data-slot="payment-page"] [data-part="candlelight"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 82% 14%, color-mix(in srgb, var(--nd-lamp) 30%, transparent), transparent 34%),
+    radial-gradient(ellipse 60% 45% at 50% 35%, color-mix(in srgb, var(--nd-lamp) 9%, transparent), transparent 70%);
+  animation: nd-candle-flicker calc(var(--nd-dur-ambient) * 0.75) var(--nd-ease-in-out) infinite;
+  animation-play-state: var(--nd-ambient-state);
+}
+
+@keyframes nd-candle-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  17% {
+    opacity: 0.74;
+  }
+  21% {
+    opacity: 0.96;
+  }
+  46% {
+    opacity: 0.68;
+  }
+  52% {
+    opacity: 0.9;
+  }
+  80% {
+    opacity: 0.8;
+  }
+}
+
+/* ---- The leaf of the book: foxed at its corners, darker at its edges, ruled across like a ledger. ---- */
+[data-slot="payment-page"][data-presentation="full"] [data-part="sheet"] {
+  background:
+    radial-gradient(ellipse 40% 30% at 100% 0%, color-mix(in srgb, var(--nd-blood-dry) 16%, transparent), transparent 70%),
+    radial-gradient(ellipse 45% 35% at 0% 100%, color-mix(in srgb, var(--nd-brass-dim) 24%, transparent), transparent 70%),
+    radial-gradient(circle at 70% 62%, color-mix(in srgb, var(--nd-brass-dim) 10%, transparent), transparent 8%),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 calc(var(--nd-space-6) - 1px),
+      color-mix(in srgb, var(--nd-brass-dim) 20%, transparent) calc(var(--nd-space-6) - 1px) var(--nd-space-6)
+    ),
+    var(--nd-parchment);
+  box-shadow:
+    inset 0 0 var(--nd-space-7) color-mix(in srgb, var(--nd-wood-deep) 40%, transparent),
+    var(--nd-shadow-3);
+  /* Blood that runs from the countersignature stays on the paper. */
+  overflow: clip;
+}
+
+/* The book's double margin rule in old blood at Witching Hour: decoration only, absent at Lights On. */
 [data-slot="payment-page"][data-presentation="full"] [data-part="sheet"]::before {
   content: "";
   position: absolute;
   inset-block: 0;
   inset-inline-start: var(--nd-space-5);
-  inline-size: 1px;
-  background: var(--nd-blood);
+  inline-size: var(--nd-space-1);
+  border-inline: 1px solid var(--nd-blood);
   pointer-events: none;
+}
+
+/* ---- Notes in the margins: an old hand, faint, that comes up as the page is read. Wide sheets only (the margins are
+   too narrow on a phone). Hidden from assistive technology; never over a word or a control. ---- */
+[data-slot="payment-page"] [data-part="marginalia"] {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+[data-slot="payment-page"] [data-part="margin-note"] {
+  position: absolute;
+  color: color-mix(in srgb, var(--nd-blood-dry) 72%, var(--nd-parchment));
+  font: var(--nd-weight-regular) var(--nd-text-1) / 1 var(--nd-font-script);
+  font-synthesis: none;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  opacity: 0.85;
+  /* Scaled by travel: at reduced motion the notes are simply there, with nothing running. */
+  animation: nd-margin-note calc(var(--nd-dur-3) * 8 * var(--nd-motion-travel)) var(--nd-ease-out) backwards;
+}
+
+/* Left of the margin rule, read upwards; right of the text, read downwards. Physical sides: in vertical writing the
+   logical ones turn with the text. */
+[data-slot="payment-page"] [data-part="margin-note"]:is([data-at="0"], [data-at="1"]) {
+  left: calc(var(--nd-space-2) - var(--nd-space-1) / 2);
+  rotate: 180deg;
+}
+
+[data-slot="payment-page"] [data-part="margin-note"]:is([data-at="2"], [data-at="3"]) {
+  right: var(--nd-space-2);
+}
+
+[data-slot="payment-page"] [data-part="margin-note"][data-at="0"] {
+  top: 14%;
+  animation-delay: calc(var(--nd-dur-3) * 2 * var(--nd-motion-travel));
+}
+
+[data-slot="payment-page"] [data-part="margin-note"][data-at="1"] {
+  top: 58%;
+  animation-delay: calc(var(--nd-dur-3) * 9 * var(--nd-motion-travel));
+}
+
+[data-slot="payment-page"] [data-part="margin-note"][data-at="2"] {
+  top: 22%;
+  animation-delay: calc(var(--nd-dur-3) * 5 * var(--nd-motion-travel));
+}
+
+[data-slot="payment-page"] [data-part="margin-note"][data-at="3"] {
+  top: 66%;
+  animation-delay: calc(var(--nd-dur-3) * 12 * var(--nd-motion-travel));
+}
+
+@keyframes nd-margin-note {
+  from {
+    opacity: 0;
+  }
 }
 
 /* The judge notice is a slip, not a sheet. */
@@ -193,15 +328,33 @@
   font-weight: var(--nd-weight-bold);
 }
 
-[data-slot="payment-page"][data-presentation="full"] [data-entry="name"] [data-part="entry-value"] {
-  font-size: var(--nd-text-6);
-  line-height: var(--nd-leading-tight);
+/* The name as the guest signed it on the ledger: the blood script, dried (amended 2026-11-22, owner feedback). One
+   weight, never synthesised; real text under the blood ink filter. */
+[data-slot="payment-page"][data-presentation="full"] [data-entry="name"] [data-part="entry-value"]:not([data-missing]) {
+  font: var(--nd-weight-regular) var(--nd-text-7) / var(--nd-leading-snug) var(--nd-font-script);
+  font-synthesis: none;
 }
 
 /* A value the ledger did not hold says so in plain ink, not in blood: nothing was written. */
 [data-slot="payment-page"] [data-part="entry"] [data-part="entry-value"][data-missing] {
   color: var(--nd-ink);
   font: italic var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+/* The balance owing, as an old book closes an account (amended 2026-11-22): the amount in ink, a double rule under it
+   in old blood. The rule is a mark; the amount and its words are type. */
+[data-slot="payment-page"] [data-part="sheet"] [data-part="tot"] {
+  padding-block-end: var(--nd-space-2);
+  border-block-end: var(--nd-space-1) double var(--nd-ink);
+}
+
+[data-slot="payment-page"][data-presentation="full"] [data-part="sheet"] [data-part="tot"] {
+  border-block-end-color: var(--nd-blood);
+}
+
+[data-slot="payment-page"] [data-part="debt-name"] {
+  font: var(--nd-weight-bold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
 }
 
 /* The total in ink on paper and in bone in the well: the mock's --hot has no token and fails on parchment. */
@@ -264,14 +417,39 @@
   min-inline-size: 0;
 }
 
-/* The print as the ledger left it, dried: ridges in blood, a stroke only, still. */
-[data-slot="payment-page"] [data-part="signed-thumb"] {
+/* The print as the ledger left it, dried: the same thumb's ridges in blood, a stroke only, still, with the blurred
+   smudge where it rolled as it lifted. */
+[data-slot="payment-page"] [data-part="signed-print"] {
+  position: relative;
+  display: block;
   inline-size: calc(var(--nd-space-8) + var(--nd-space-1));
   block-size: calc(var(--nd-space-8) + var(--nd-space-4));
+  rotate: -6deg;
+}
+
+[data-slot="payment-page"] [data-part="signed-print"] > svg {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
   fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+[data-slot="payment-page"] [data-part="signed-thumb"] {
   stroke: var(--nd-blood);
   stroke-width: 2;
-  stroke-linecap: round;
+}
+
+[data-slot="payment-page"] [data-part="signed-smudge"] {
+  stroke: var(--nd-blood);
+  stroke-width: 3.4;
+  opacity: 0.3;
+  filter: blur(calc(var(--nd-space-1) / 5));
+  translate: 3% 4%;
+  rotate: 2deg;
 }
 
 [data-slot="payment-page"] [data-part="signed-line"] {
@@ -354,6 +532,43 @@
   color: var(--nd-bone-dim);
 }
 
+/* The demo way to the confirmation (amended 2026-11-22): a quiet secondary control under Pay, with its note. */
+[data-slot="payment-page"] [data-part="demo"] {
+  display: grid;
+  gap: var(--nd-space-2);
+  padding-block-start: var(--nd-space-2);
+  border-block-start: 1px dashed var(--nd-brass-dim);
+}
+
+/* Not a brass plate and not the blood of Pay: an outline in dim brass, so it never reads as the way to book. */
+[data-slot="payment-page"] [data-slot="button"][data-part="skip-demo"] {
+  min-block-size: var(--nd-target-min);
+  border: 1px dashed var(--nd-brass);
+  background: transparent;
+  box-shadow: none;
+  color: var(--nd-brass-bright);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / 1 var(--nd-font-ui);
+  letter-spacing: normal;
+}
+
+[data-slot="payment-page"] [data-slot="button"][data-part="skip-demo"]:is(:hover, [data-preview~="hover"]) {
+  background: var(--nd-veil);
+  box-shadow: none;
+  color: var(--nd-bone);
+}
+
+[data-slot="payment-page"] [data-slot="button"][data-part="skip-demo"]:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
+}
+
+[data-slot="payment-page"] [data-part="demo-note"] {
+  margin: 0;
+  color: var(--nd-bone-dim);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
 /* Narrow (the ledger's breakpoint): one column; the fare's well dissolves so its foot can pin to the viewport for
    the whole page (the mock's phone `.d-foot`). Its heading is then for screen readers only. */
 @media (width < 45rem) {
@@ -368,6 +583,26 @@
 
   [data-slot="payment-page"][data-presentation="full"] [data-part="sheet"]::before {
     inset-inline-start: var(--nd-space-3);
+  }
+
+  /* The bar pinned to the bottom edge stays last; the demo way follows the sheet, on the wood, above it. */
+  [data-slot="payment-page"] [data-part="foot"] {
+    order: 1;
+  }
+
+  [data-slot="payment-page"] [data-part="demo"] {
+    padding: var(--nd-space-3) var(--nd-space-4);
+    border: 1px dashed var(--nd-brass-dim);
+    background: var(--nd-veil);
+  }
+
+  /* The margins of a phone's page are too narrow to write in. */
+  [data-slot="payment-page"] [data-part="marginalia"] {
+    display: none;
+  }
+
+  [data-slot="payment-page"][data-presentation="full"] [data-entry="name"] [data-part="entry-value"]:not([data-missing]) {
+    font-size: var(--nd-text-6);
   }
 
   [data-slot="payment-page"] [data-part="tot"] b {
