@@ -32,6 +32,7 @@ import { mark } from "../../theme/tokens";
 import CheckRatesForm, { localTodayIso } from "./check-rates-form";
 import { actionsCopy, headerCopy, notices, roomsFrom, tooManyStaysWait } from "./copy";
 import type { NoticeText } from "./copy";
+import HouseGallery from "./house-gallery";
 import HousePanel from "./house-panel";
 import { isExpired, loadStartOf, msUntilExpiry } from "./offer-expiry";
 import { toOfferView } from "./offer-view";
@@ -521,8 +522,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
       {imagesKind !== null && imagesKind.kind === "rate_limited" ? (
         <ApiErrorState kind={imagesKind} onRetry={() => data.images.retry()} />
       ) : (
-        <PhotoViewer
-          galleryKey="house"
+        <HouseGallery
           name={hotelName === "" ? name : hotelName}
           photos={housePhotos}
           page={photoPageOf(page, "house")}
@@ -532,7 +532,14 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
           onFailed={data.images.markFailed}
           moreFailed={imagesMoreFailed}
           onRetryMore={data.images.retry}
-          onFullSize={openFullSize}
+          // A tile opens the dialog on its photograph, and the viewer under the mosaic stays on it for later.
+          onFullSize={(photo, opener) => {
+            const at = housePhotos.findIndex((p) => p.id === photo.id);
+            if (at !== -1) dispatch({ type: "photo", gallery: "house", page: at + 1 });
+            openFullSize(photo, opener);
+          }}
+          open={page.housePhotosOpen}
+          onOpenChange={(open) => dispatch({ type: "house_photos", open })}
         />
       )}
     </section>

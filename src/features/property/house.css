@@ -106,6 +106,22 @@
   overflow-wrap: anywhere;
 }
 
+/* The notice is a short box, 256 px at most (it was as tall as its text): the rest scrolls inside it. It is a
+   focusable region (house-panel.tsx), so the keyboard can scroll it. Amended 2026-11-22, image mosaic. */
+[data-slot="house-panel"] [data-part="notice"] {
+  max-block-size: calc(var(--nd-space-8) * 4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--nd-ink) var(--nd-parchment);
+}
+
+[data-slot="house-panel"] [data-part="notice"]:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-3), var(--nd-shadow-focus);
+}
+
 [data-slot="house-panel"] [data-part="notice"] > section {
   display: grid;
   gap: var(--nd-space-1);

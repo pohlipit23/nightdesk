@@ -158,20 +158,23 @@ for (const level of FRIGHT_LEVELS) {
     }
     expect(await axe(page), "room door").toEqual([]);
 
-    // Photographs through the gashes: the house tab, next photograph, the full size dialog and back.
+    // The house tab (amended 2026-11-22, image mosaic): the mosaic of the hotel's photographs, a tile's full size
+    // dialog and back. The fixture hotel has six photographs, so the mosaic holds them all and the viewer is not offered.
     await page.getByRole("tab", { name: "The house, Photographs and details" }).click();
     const housePanel = page.getByRole("tabpanel");
-    await expect(housePanel.locator('[data-slot="photo-viewer"][data-gallery="house"]')).toBeVisible();
-    await housePanel.getByRole("button", { name: "Next photograph" }).click();
-    await expect(housePanel.locator('[data-part="caption"] b')).toHaveText(/^Photograph 2/);
-    const fullSize = housePanel.getByRole("button", { name: "Full size", exact: true });
-    await fullSize.click();
+    const mosaic = housePanel.locator('[data-slot="photo-mosaic"]');
+    await expect(mosaic).toBeVisible();
+    await expect(mosaic.locator('[data-part="tile"]')).toHaveCount(6);
+    await expect(housePanel.getByRole("button", { name: "Browse every photograph" })).toHaveCount(0);
+    const tile = mosaic.getByRole("button", { name: "Full size, Lobby" });
+    await tile.click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("img", { name: "Lobby" })).toBeVisible();
     expect(await axe(page), "full size").toEqual([]);
     await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
-    await expect(fullSize).toBeFocused();
+    await expect(tile).toBeFocused();
 
     // Back to the room plate, take a key in hand: the curse clause and the closet come with it.
     await page.getByRole("tab", { name: /^Standard Double Room/ }).click();
@@ -516,4 +519,282 @@ test.describe("unhappy paths", () => {
     await page.getByRole("button", { name: "Back to the hall, back to results" }).click();
     await page.waitForURL(/\/results\?/);
   });
+});
+
+// The house's image mosaic and its short text box (amended 2026-11-22, image mosaic). Reached by a direct load, which
+// shows the house panel on its own; the fixture hotel has six photographs, and page.route serves other counts.
+const HOTEL = "/hotel/nd-h-1001";
+const LONG_TEXT = (n: number) =>
+  Array.from({ length: n }, (_, i) => `Sentence ${i + 1} of the partner's description, set in the plain voice of a hotel brochure.`).join(" ");
+
+/** Serves `count` photographs for the hotel (ids and captions invented), or leaves the fixture's six when null. */
+async function servePhotos(page: Page, count: number | null, hold?: Promise<void>) {
+  if (hold) {
+    await page.unroute("https://img.example.test/**");
+    await page.route("https://img.example.test/**", async (route) => {
+      await hold;
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="#556"/></svg>',
+      });
+    });
+  }
+  if (count === null) return;
+  await page.route("**/api/properties/nd-h-1001/images*", (route) => {
+    const images = Array.from({ length: count }, (_, i) => ({
+      id: `e2e-img-${i + 1}`,
+      urls: { sm: `https://img.example.test/p/${i + 1}-sm.jpg`, md: `https://img.example.test/p/${i + 1}-md.jpg`, lg: `https://img.example.test/p/${i + 1}-lg.jpg` },
+      caption: i % 2 === 0 ? `Caption ${i + 1}` : null,
+    }));
+    return route.fulfill({ contentType: "application/json", body: JSON.stringify({ data: { images, hasMore: false, totalCount: count } }) });
+  });
+}
+
+/** The hotel's text made long, so its box has something to scroll. */
+async function serveLongText(page: Page) {
+  await page.route("**/api/properties/nd-h-1001", async (route) => {
+    const res = await route.fetch();
+    const json = (await res.json()) as { data: { descriptions: Record<string, string> } };
+    json.data.descriptions = { overview: LONG_TEXT(12), rooms: LONG_TEXT(8), dining: LONG_TEXT(6) };
+    await route.fulfill({ response: res, json });
+  });
+}
+
+const tilesOf = (page: Page) => page.locator('[data-slot="photo-mosaic"] [data-part="tile"]');
+
+for (const level of ["witching-hour", "lights-on"] as const) {
+  test.describe(`${level}: the house mosaic`, () => {
+    test.beforeEach(async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await open(page, level);
+    });
+
+    test("is there with the hotel's own photographs, each in its own box, framed and graded for the level", async ({ page }) => {
+      await page.goto(`${HOTEL}?${QUERY}`);
+      const mosaic = page.locator('[data-slot="photo-mosaic"]');
+      await expect(mosaic).toBeVisible({ timeout: 20_000 });
+      await expect(mosaic).toHaveAttribute("data-count", "6");
+      await expect(tilesOf(page)).toHaveCount(6);
+      await expect(mosaic).toHaveAttribute("data-frame", level === "witching-hour" ? "gashes" : "plain");
+      // Alt per R05.2.2: the caption, else "Photo N of <hotel>".
+      const alts = await tilesOf(page).locator("img").evaluateAll((imgs) => imgs.map((i) => i.getAttribute("alt")));
+      expect(alts).toEqual(["Front of the house", "Lobby", "Standard double room", "Breakfast room", "Photo 5 of Alder Quay Hotel", "Corridor on the second floor"]);
+      // The first is eager and the rest lazy; each has a size hint, and the large one is the larger box.
+      const loading = await tilesOf(page).locator("img").evaluateAll((imgs) => imgs.map((i) => i.getAttribute("loading")));
+      expect(loading).toEqual(["eager", "lazy", "lazy", "lazy", "lazy", "lazy"]);
+      for (const img of await tilesOf(page).locator("img").all()) {
+        await expect(img).toHaveAttribute("width", /^\d+$/);
+        await expect(img).toHaveAttribute("height", /^\d+$/);
+      }
+      const boxes = await tilesOf(page).evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width * el.getBoundingClientRect().height));
+      expect(boxes[0]).toBeGreaterThan(Math.max(...boxes.slice(1)) * 2);
+      // Grade: lamplight at Witching Hour, none at Lights On; the wood edge only at Witching Hour.
+      const filter = await tilesOf(page).first().locator("img").evaluate((el) => getComputedStyle(el).filter);
+      const edge = await tilesOf(page).first().evaluate((el) => getComputedStyle(el).backgroundImage);
+      if (level === "witching-hour") {
+        expect(filter).toContain("sepia");
+        expect(edge).toContain("gradient");
+        await expect(page.locator('[data-frame="gashes"]')).toHaveCount(1);
+      } else {
+        expect(filter).toBe("none");
+        expect(edge).toBe("none");
+        await expect(page.locator('[data-frame="gashes"]')).toHaveCount(0);
+      }
+      expect(await axe(page), "mosaic").toEqual([]);
+    });
+
+    test("holds its box still while the photographs load", async ({ page }) => {
+      let release!: () => void;
+      const hold = new Promise<void>((resolve) => (release = resolve));
+      await servePhotos(page, null, hold);
+      await page.goto(`${HOTEL}?${QUERY}`);
+      await expect(tilesOf(page)).toHaveCount(6, { timeout: 20_000 });
+      const measure = () =>
+        page.evaluate(() => [...document.querySelectorAll('[data-slot="photo-mosaic"], [data-slot="photo-mosaic"] [data-part="tile"]')].map((el) => {
+          const r = el.getBoundingClientRect();
+          return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100);
+        }));
+      // Nothing has arrived: the boxes are already their size.
+      expect(await page.evaluate(() => [...document.querySelectorAll("img")].some((i) => i.closest('[data-slot="photo-mosaic"]') && i.naturalWidth > 0))).toBe(false);
+      const before = await measure();
+      for (const [, , width, height] of before) {
+        expect(width).toBeGreaterThan(40);
+        expect(height).toBeGreaterThan(30);
+      }
+      await page.evaluate(() => {
+        const w = window as unknown as { __shift: number };
+        w.__shift = 0;
+        new PerformanceObserver((list) => {
+          for (const entry of list.getEntries()) w.__shift += (entry as unknown as { value: number; hadRecentInput: boolean }).hadRecentInput ? 0 : (entry as unknown as { value: number }).value;
+        }).observe({ type: "layout-shift", buffered: false });
+      });
+      release();
+      await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('[data-slot="photo-mosaic"] img')].every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+      expect(await measure()).toEqual(before);
+      expect(await page.evaluate(() => (window as unknown as { __shift: number }).__shift)).toBe(0);
+    });
+
+    test("opens a tile's photograph in the full size dialog by keyboard and gives focus back to the tile", async ({ page }) => {
+      await page.goto(`${HOTEL}?${QUERY}`);
+      await expect(tilesOf(page)).toHaveCount(6, { timeout: 20_000 });
+      // Tab from the first tile forward: the tiles are in gallery order, each a named button.
+      await tilesOf(page).first().focus();
+      await expect(tilesOf(page).first()).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(tilesOf(page).nth(1)).toBeFocused();
+      await expect(tilesOf(page).nth(1)).toHaveAccessibleName("Full size, Lobby");
+      await page.keyboard.press("Enter");
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByRole("img", { name: "Lobby" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(dialog).toHaveCount(0);
+      await expect(tilesOf(page).nth(1)).toBeFocused();
+      await page.keyboard.press("Space");
+      await expect(page.getByRole("dialog")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(tilesOf(page).nth(1)).toBeFocused();
+    });
+
+    test("a short text box that scrolls and takes the keyboard", async ({ page }) => {
+      await serveLongText(page);
+      await page.goto(`${HOTEL}?${QUERY}`);
+      const box = page.getByRole("region", { name: "Hotel details" });
+      await expect(box).toBeVisible({ timeout: 20_000 });
+      const sizes = await box.evaluate((el) => ({ box: el.getBoundingClientRect().height, text: el.scrollHeight, client: el.clientHeight }));
+      expect(sizes.box).toBeLessThanOrEqual(256);
+      expect(sizes.text).toBeGreaterThan(sizes.client * 3);
+      // Focusable, and the keys scroll it: the whole text is still reachable.
+      await expect(box).toHaveAttribute("tabindex", "0");
+      await box.focus();
+      await expect(box).toBeFocused();
+      expect(await box.evaluate((el) => el.scrollTop)).toBe(0);
+      await page.keyboard.press("PageDown");
+      await expect.poll(() => box.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+      await page.keyboard.press("End");
+      await expect.poll(() => box.evaluate((el) => Math.round(el.scrollHeight - el.clientHeight - el.scrollTop))).toBeLessThanOrEqual(1);
+      // The end of the text is the last line of the last list; the whole of it can be read.
+      await expect(box.locator("li").last()).toBeInViewport();
+      expect(await axe(page), "text box").toEqual([]);
+    });
+
+    for (const [count, shown] of [
+      [1, 1],
+      [2, 2],
+      [3, 3],
+      [4, 4],
+      [7, 7],
+      [10, 7],
+    ] as const) {
+      test(`${count} photograph${count === 1 ? "" : "s"}: ${shown} tile${shown === 1 ? "" : "s"}, none empty${count > 7 ? ", and every photograph one press away" : ""}`, async ({ page }) => {
+        await servePhotos(page, count);
+        await page.goto(`${HOTEL}?${QUERY}`);
+        await expect(tilesOf(page)).toHaveCount(shown, { timeout: 20_000 });
+        await expect(page.locator('[data-slot="photo-mosaic"]')).toHaveAttribute("data-count", String(shown));
+        await expect.poll(() => tilesOf(page).evaluateAll((els) => els.every((el) => el.querySelectorAll("img").length === 1 && el.getBoundingClientRect().width > 40))).toBe(true);
+        await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('[data-slot="photo-mosaic"] img')].every((i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+        // The tiles close up, with no hole: each area of the grid is covered by a tile, so the tiles' boxes
+        // together are the mosaic's box (to the pixel, less the gaps between them).
+        const gaps = await page.evaluate(() => {
+          const grid = document.querySelector<HTMLElement>('[data-slot="photo-mosaic"]')!;
+          const cells = [...grid.querySelectorAll<HTMLElement>('[data-part="tile"]')].map((t) => t.getBoundingClientRect());
+          const g = grid.getBoundingClientRect();
+          // Sample the grid on a coarse lattice: every point must be inside a tile or inside a gap of at most 8 px.
+          const holes: string[] = [];
+          for (let x = g.left + 2; x < g.right - 2; x += 6) {
+            for (let y = g.top + 2; y < g.bottom - 2; y += 6) {
+              const near = cells.some((c) => x >= c.left - 9 && x <= c.right + 9 && y >= c.top - 9 && y <= c.bottom + 9);
+              if (!near) holes.push(`${Math.round(x)},${Math.round(y)}`);
+            }
+          }
+          return holes;
+        });
+        expect(gaps).toEqual([]);
+        const more = page.getByRole("button", { name: "Browse every photograph" });
+        if (count <= 7) {
+          await expect(more).toHaveCount(0);
+        } else {
+          await expect(more).toHaveAttribute("aria-expanded", "false");
+          await more.click();
+          await expect(more).toHaveAttribute("aria-expanded", "true");
+          const viewer = page.getByRole("region", { name: "Photos of Alder Quay Hotel" });
+          await expect(viewer).toBeVisible();
+          // The thumbnail strip sits beside the carousel region, in the same viewer: one button per photograph.
+          await expect(page.locator('[data-slot="photo-viewer"] [data-part="thumbs"] button')).toHaveCount(count);
+          await viewer.getByRole("button", { name: "Next photograph" }).click();
+          await expect(viewer.locator('[data-part="caption"] b')).toHaveText(/^Photograph 2/);
+          await viewer.getByRole("button", { name: "Full size", exact: true }).click();
+          await expect(page.getByRole("dialog")).toBeVisible();
+          await page.keyboard.press("Escape");
+          await expect(viewer.getByRole("button", { name: "Full size", exact: true })).toBeFocused();
+        }
+        expect(await axe(page), `${count} photographs`).toEqual([]);
+      });
+    }
+
+    test("a tile opens the full size dialog at its own photograph, and the viewer under the mosaic then stands on it", async ({ page }) => {
+      await servePhotos(page, 9);
+      await page.goto(`${HOTEL}?${QUERY}`);
+      await expect(tilesOf(page)).toHaveCount(7, { timeout: 20_000 });
+      await tilesOf(page).nth(4).click();
+      await expect(page.getByRole("dialog").getByRole("img", { name: "Caption 5" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Browse every photograph" }).click();
+      await expect(page.locator('[data-slot="photo-viewer"] [data-part="caption"] b')).toHaveText(/^Photograph 5/);
+    });
+
+    test("phone: the large tile across, the rest two to a row, an odd one out across, and no sideways scroll", async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await servePhotos(page, 6);
+      await page.goto(`${HOTEL}?${QUERY}`);
+      await expect(tilesOf(page)).toHaveCount(6, { timeout: 20_000 });
+      const grid = page.locator('[data-slot="photo-mosaic"]');
+      const g = (await grid.boundingBox())!;
+      const t = await tilesOf(page).evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
+      // The large tile spans the width, at 4:3.
+      expect(Math.abs(t[0]!.w - g.width)).toBeLessThan(1);
+      expect(Math.abs(t[0]!.w / t[0]!.h - 4 / 3)).toBeLessThan(0.02);
+      // Then two to a row: 2 and 3 side by side, 4 and 5 side by side, 6 (odd one out) across.
+      expect(t[1]!.y).toBeCloseTo(t[2]!.y, 0);
+      expect(t[2]!.x).toBeGreaterThan(t[1]!.x + t[1]!.w - 1);
+      expect(t[3]!.y).toBeCloseTo(t[4]!.y, 0);
+      expect(t[3]!.y).toBeGreaterThan(t[1]!.y + t[1]!.h - 1);
+      expect(Math.abs(t[5]!.w - g.width)).toBeLessThan(1);
+      expect(t[5]!.y).toBeGreaterThan(t[3]!.y + t[3]!.h - 1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+      expect(await axe(page), "phone mosaic").toEqual([]);
+    });
+
+    test("the wide layout: the photographs get the wider column, large tile beside four small ones", async ({ page }) => {
+      await page.setViewportSize({ width: 1100, height: 900 });
+      await servePhotos(page, 5);
+      await page.goto(`${HOTEL}?${QUERY}`);
+      await expect(tilesOf(page)).toHaveCount(5, { timeout: 20_000 });
+      const t = await tilesOf(page).evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
+      // The large tile is as wide as two small ones and as tall as two rows; b and c share a row, d and e the next.
+      expect(t[0]!.w).toBeGreaterThan(t[1]!.w * 1.9);
+      expect(t[0]!.h).toBeGreaterThan(t[1]!.h * 1.9);
+      expect(t[1]!.y).toBeCloseTo(t[2]!.y, 0);
+      expect(t[3]!.y).toBeCloseTo(t[4]!.y, 0);
+      expect(t[3]!.y).toBeGreaterThan(t[1]!.y);
+      expect(t[1]!.x).toBeGreaterThan(t[0]!.x + t[0]!.w - 1);
+      // The photographs have the wider column and the text the narrower.
+      const box = (await page.getByRole("region", { name: "Hotel details" }).boundingBox())!;
+      expect(t[1]!.x + t[1]!.w - t[0]!.x).toBeGreaterThan(box.width);
+    });
+  });
+}
+
+test("reduced motion: nothing on the mosaic is moving", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "witching-hour");
+  await page.goto(`${HOTEL}?${QUERY}`);
+  await expect(tilesOf(page)).toHaveCount(6, { timeout: 20_000 });
+  await page.waitForTimeout(400);
+  const running = await page.evaluate(
+    () => document.getAnimations().filter((a) => a.playState === "running" && (a.effect as KeyframeEffect | null)?.target?.closest('[data-slot="photo-mosaic"]') != null).length,
+  );
+  expect(running).toBe(0);
+  const transition = await tilesOf(page).first().locator("img").evaluate((el) => getComputedStyle(el).transitionDuration);
+  expect(transition).toMatch(/^0s(, 0s)*$/);
 });

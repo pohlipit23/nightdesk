@@ -260,6 +260,14 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+/* The house panel gives the photographs the wider column and the hotel's text the narrower one: the mosaic
+   (photos.css) is the point of the panel, and the text sits in a short box (house.css). Amended 2026-11-22, image mosaic. */
+@media (width >= 48rem) {
+  [data-slot="door-panel"][data-kind="house"] {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  }
+}
+
 /* A room group without photographs: the keys and their foot in one column, a reading measure wide. */
 @media (width >= 48rem) {
   [data-slot="door-panel"][data-view="none"] {

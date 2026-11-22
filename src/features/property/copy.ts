@@ -173,7 +173,12 @@ export const photoCopy = {
   /** Fact, then the next step (the later photographs, not the ones already shown). */
   moreFailed: "More photographs did not load.",
   retryMore: "Try again",
+  /** The disclosure under the mosaic that opens the Photo_Viewer on every photograph (amended 2026-11-22, image mosaic). */
+  browseAll: "Browse every photograph",
 } as const;
+
+/** The mosaic's group name: "Photographs of Alder Quay Hotel" (amended 2026-11-22, image mosaic). */
+export const mosaicOf = (name: string): string => `Photographs of ${name}`;
 
 /** The Carousel name: "Photos of Alder Quay Hotel", "Photos of Garden Twin". */
 export const photosOf = (name: string): string => `Photos of ${name}`;
@@ -206,6 +211,8 @@ export function descriptionHeading(key: string): string {
 }
 
 export const houseCopy = {
+  /** The name of the scrollable region that holds the hotel's text (amended 2026-11-22, image mosaic). */
+  details: "Hotel details",
   amenities: "Amenities",
   policies: "Policies",
   dueAtHotel: offerTermsCopy.closet.dueHeading,
