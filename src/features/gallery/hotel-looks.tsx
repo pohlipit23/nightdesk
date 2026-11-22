@@ -1,9 +1,13 @@
 // The three looks of the hotel overview (owner review 2026-11-22), so the owner can choose one with real data.
-// Each look has two links: into the hall of the fixture search (the look is kept for the browser session, so
-// any door opened from the hall shows it, after the walk-in), and straight to the fixture hotel with `?look=`
-// (no hall search behind it, so the page asks for dates first: press Check rates). The dates are 20 to 23
-// nights from today, as the e2e suite searches.
-import { DEFAULT_LOOK, LOOK_LETTER, LOOKS, rememberLook } from "../property/look";
+// Each look has two links, both carrying `?look=`: into the hall of the fixture search (the hall keeps the look for
+// the browser session, so any door opened from it shows the look after the walk-in, also when the link is pasted
+// into a new tab), and straight to the fixture hotel (no hall search behind it, so the page asks for dates first:
+// press Check rates). The dates are 20 to 23 nights from today, as the e2e suite searches. Both links are built
+// with the app's own search codec, so they decode exactly as a guest's search does.
+import { useEffect, useState } from "react";
+import { hotelHref, resultsHref } from "../../lib/handoff/hotel-nav-state";
+import type { SearchState } from "../../lib/handoff/search-url";
+import { DEFAULT_LOOK, LOOK_LETTER, LOOKS } from "../property/look";
 import type { Look } from "../property/look";
 
 /** The fixture partner's first hotel (worker/partner/fixtures.ts). */
@@ -31,19 +35,73 @@ function iso(days: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-const search = () => ({ loc: "nd-place-brindle", lt: "place_id", ln: "Brindle Bay", in: iso(20), out: iso(23), rooms: "2" });
+/** The fixture search: Brindle Bay, one room for two adults. */
+const search = (): SearchState => ({
+  location: { id: "nd-place-brindle", type: "place_id", name: "Brindle Bay" },
+  checkIn: iso(20),
+  checkOut: iso(23),
+  rooms: [{ adults: 2, children: [] }],
+});
+
+/** A link of the app's own, with the look added to its query. */
+function withLook(href: string, look: Look): string {
+  return `${href}${href.includes("?") ? "&" : "?"}look=${LOOK_LETTER[look]}`;
+}
 
 /** The hotel page in a look, for the fixture hotel. */
 export function lookHref(look: Look): string {
-  return `/hotel/${LOOK_HOTEL_ID}?${new URLSearchParams({ ...search(), look: LOOK_LETTER[look] }).toString()}`;
+  return withLook(hotelHref(LOOK_HOTEL_ID, search()), look);
 }
 
-/** The hall of the fixture search; the look is kept when the link is followed. */
+/** The hall of the fixture search; the hall keeps the look for the session. */
 export function hallHref(look: Look): string {
-  return `/results?${new URLSearchParams({ ...search(), look: LOOK_LETTER[look] }).toString()}`;
+  return withLook(resultsHref(search()), look);
 }
 
-export function HotelLooks() {
+/** Asks the Worker whether it serves the fixture partner (`GET /api/health`, no session needed). */
+async function askFixtureMode(): Promise<boolean> {
+  const res = await fetch("/api/health", { headers: { accept: "application/json" } });
+  if (!res.ok) return false;
+  const body: unknown = await res.json();
+  return typeof body === "object" && body !== null && (body as { fixtureMode?: unknown }).fixtureMode === true;
+}
+
+type Partner = "checking" | "fixture" | "live";
+
+/** Whether this deployment serves the fixture partner; anything but a clear yes counts as live. */
+function usePartner(ask: () => Promise<boolean>): Partner {
+  const [partner, setPartner] = useState<Partner>("checking");
+  useEffect(() => {
+    let live = true;
+    ask().then(
+      (fixture) => {
+        if (live) setPartner(fixture ? "fixture" : "live");
+      },
+      () => {
+        if (live) setPartner("live");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [ask]);
+  return partner;
+}
+
+/**
+ * The looks and their links, shown only where the Worker serves the fixture partner: the links name the fixture
+ * hotel and place, which the live partner does not know, so on a live deployment they could show nothing.
+ */
+export function HotelLooks({ askFixture = askFixtureMode }: { askFixture?: () => Promise<boolean> } = {}) {
+  const partner = usePartner(askFixture);
+  if (partner === "checking") return null;
+  if (partner === "live") {
+    return (
+      <p data-slot="gallery-looks-off">
+        {"The three looks open a hotel of the fixture partner, so their links are offered only where the site runs on the fixture partner."}
+      </p>
+    );
+  }
   return (
     <ol data-slot="gallery-looks">
       {LOOKS.map((look) => (
@@ -54,7 +112,7 @@ export function HotelLooks() {
           </h3>
           <p>{ABOUT[look].about}</p>
           <p data-part="links">
-            <a href={hallHref(look)} onClick={() => rememberLook(look)}>
+            <a href={hallHref(look)}>
               Walk the hall in look {LOOK_LETTER[look].toUpperCase()}
             </a>
             <a href={lookHref(look)}>Open the hotel in look {LOOK_LETTER[look].toUpperCase()}</a>
