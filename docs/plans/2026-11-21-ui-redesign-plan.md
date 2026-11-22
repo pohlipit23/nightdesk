@@ -66,6 +66,8 @@ Order: W0, then W1, then W2 to W4 in parallel worktrees (disjoint files), then W
 - Copy voice: gore ban narrowed to "no wounds on people, no faces, no threats to the guest".
 - 44 px target rule: documented exception for the hidden lamp (keyboard path stays first-class).
 - Motion audit: canvas animation allowed in `src/components/blood/` only, still gated by motion level.
+- (2026-11-22, owner feedback) A fourth font: `--nd-font-script` (Night Desk Blood Script, a subset and renamed Meddon, SIL OFL 1.1) in `src/theme/tokens.css`, `tokens.ts`, `global.css`, a note in `fonts.css`, the files and licence in `src/theme/fonts/`; its `@font-face` is lazy, in `src/components/blood/blood-script.css`. Steering: "a dripping or scribbled display font" stays banned; the script signs the guest's name only.
+- (2026-11-22, owner feedback) The Booked_Demo is also reachable from the payment page through "Skip payment (demo)", with the stay's real details, as a stamped demonstration that makes no request (R07.9.12, R07.10.12).
 
 ## Owner decisions (21 Nov)
 1. Confirmation page and email: design now, wire in phase 2. Build the Deed of stay page and the HTML email template, viewable in `/gallery` and through a fixture-only "booked" demo; real booking and sending connect when payment lands (Nov 27).
