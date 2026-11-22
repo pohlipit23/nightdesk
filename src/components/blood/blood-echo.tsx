@@ -63,10 +63,10 @@ export default function BloodEcho({ value, variant = "line", casing = "upper", h
     setSources((prev) => (sameSources(prev, next) ? prev : next));
   }, [letters, variant]);
 
-  // Measured when the text, the motion, the variant or the casing changes (casing changes the letters' widths).
+  // Measured when the text, the motion, the variant, the casing or the hand changes (each changes the letters' widths).
   useLayoutEffect(() => {
     if (motion === "full") measure();
-  }, [measure, motion, casing]);
+  }, [measure, motion, casing, hand]);
 
   // The box can change width with no change of value (a window resize, a wider column) and wrap a long signature onto
   // new lines: every letter moves, so measure again, keeping the keys. Only while the drips can run.
@@ -123,7 +123,11 @@ export default function BloodEcho({ value, variant = "line", casing = "upper", h
           </span>
         ))}
       </span>
-      {motion === "full" && text !== "" ? <BloodCanvas sources={sources} seed={seed} onSettled={() => setSettledText(text)} /> : null}
+      {/* Once dry, a late font or a rewrap that moves the letters draws the dried drips again under where they stand
+          now (followLayout). Not while wet: a new letter's drip must run, not be drawn dry. */}
+      {motion === "full" && text !== "" ? (
+        <BloodCanvas sources={sources} seed={seed} followLayout={dry} onSettled={() => setSettledText(text)} />
+      ) : null}
     </span>
   );
 }

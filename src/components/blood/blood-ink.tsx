@@ -12,7 +12,8 @@ export function useBloodInkId(prefix = "nd-ink"): string {
 /**
  * The SVG filter that makes text read as written in blood with a finger or a nib (amended 2026-11-22, owner feedback:
  * "the guest name in a written-in-blood script"). The edge is roughed where the blood soaked into the paper, the
- * stroke is thickened and run through the same goo threshold as the canvas (R07.6.3), so thin hairlines pool. Wet, it
+ * stroke is thickened and run through the same goo threshold as the canvas (R07.6.3), so thin hairlines pool, and the
+ * glyphs are laid back over the pooled ink so no stroke or diacritic is lost to the threshold. Wet, it
  * also takes the specular highlight of the canvas's filter, the lamp's light on the surface; dry, the sheen is gone.
  * Hidden from assistive technology; the lighting colour is the defs' `color` (blood.css), so no colour is fixed here.
  */
@@ -32,12 +33,15 @@ export function BloodInkFilter({ id, wet }: { id: string; wet: boolean }) {
               <fePointLight x="-40" y="-90" z="160" />
             </feSpecularLighting>
             <feComposite in="shine" in2="goo" operator="in" result="shineOn" />
-            <feMerge>
-              <feMergeNode in="goo" />
-              <feMergeNode in="shineOn" />
-            </feMerge>
           </>
         ) : null}
+        {/* The glyphs themselves go back over the pooled ink, so the threshold can never take a hairline or a diacritic
+            away: the name always reads, and the roughness stays at its edge. The sheen, while wet, stays on top. */}
+        <feMerge>
+          <feMergeNode in="goo" />
+          <feMergeNode in="SourceGraphic" />
+          {wet ? <feMergeNode in="shineOn" /> : null}
+        </feMerge>
       </filter>
     </svg>
   );

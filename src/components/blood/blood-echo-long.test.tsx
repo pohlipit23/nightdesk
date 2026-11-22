@@ -12,10 +12,12 @@ const state = { view: FULL };
 vi.mock("../../theme/fright", () => ({ useFrightView: () => state.view }));
 
 // The canvas is not what is under test: it only reports the sources it was given.
-const canvas = vi.hoisted(() => ({ sources: [] as Source[][] }));
+const canvas = vi.hoisted(() => ({ sources: [] as Source[][], followLayout: [] as (boolean | undefined)[], settle: null as (() => void) | null }));
 vi.mock("./blood-canvas", () => ({
-  default: ({ sources }: { sources: Source[] }) => {
+  default: ({ sources, followLayout, onSettled }: { sources: Source[]; followLayout?: boolean; onSettled?: () => void }) => {
     canvas.sources.push(sources);
+    canvas.followLayout.push(followLayout);
+    canvas.settle = onSettled ?? null;
     return null;
   },
 }));
@@ -27,6 +29,8 @@ const lastSources = () => canvas.sources[canvas.sources.length - 1] ?? [];
 beforeEach(() => {
   state.view = FULL;
   canvas.sources.length = 0;
+  canvas.followLayout.length = 0;
+  canvas.settle = null;
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -133,6 +137,29 @@ describe("BloodEcho measuring (R07.8.2)", () => {
     step.value = 13;
     act(() => rerender(<BloodEcho value="Anna Karenina" casing="upper" />));
     expect(lastSources().map((s) => s.x)).not.toEqual(before.map((s) => s.x));
+  });
+
+  it("measures again when the hand changes, since the script sets its letters elsewhere", () => {
+    const step = { value: 10 };
+    layout(step);
+    const { rerender } = render(<BloodEcho value="Anna Karenina" variant="signature" casing="none" hand="display" />);
+    const before = lastSources();
+    step.value = 12;
+    act(() => rerender(<BloodEcho value="Anna Karenina" variant="signature" casing="none" hand="script" />));
+    const after = lastSources();
+    expect(after.map((s) => s.key)).toEqual(before.map((s) => s.key));
+    expect(after.map((s) => s.x)).not.toEqual(before.map((s) => s.x));
+  });
+
+  it("has the canvas follow the layout once the drips are dry, and not while a new letter's drip must run", () => {
+    const { rerender } = render(<BloodEcho value="Anna" variant="signature" casing="none" />);
+    expect(canvas.followLayout.at(-1)).toBe(false);
+    act(() => canvas.settle?.());
+    // Dry: a late font or a rewrap redraws the dried drips where the letters now stand.
+    expect(canvas.followLayout.at(-1)).toBe(true);
+    // A new letter is wet again: its drip runs, it is not drawn dry.
+    act(() => rerender(<BloodEcho value="Annabel" variant="signature" casing="none" />));
+    expect(canvas.followLayout.at(-1)).toBe(false);
   });
 
   /** A ResizeObserver the test drives: `fire` is the box changing size. */

@@ -35,6 +35,16 @@ describe("the blood script (amended 2026-11-22, owner feedback: the guest's name
     expect(text).toHaveTextContent("Ada");
   });
 
+  it("lays the glyphs back over the pooled ink, wet and dry, so the threshold never takes a stroke or a diacritic away", () => {
+    for (const wet of [true, false]) {
+      const { container, unmount } = render(<BloodInk wet={wet}>Zoë Ångström</BloodInk>);
+      const nodes = [...container.querySelectorAll("filter > feMerge > feMergeNode")].map((n) => n.getAttribute("in"));
+      // The pooled ink first, the glyphs over it, and the sheen (wet only) on top.
+      expect(nodes).toEqual(wet ? ["goo", "SourceGraphic", "shineOn"] : ["goo", "SourceGraphic"]);
+      unmount();
+    }
+  });
+
   // Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored; Lights On is what stops the motion.
   it("is not drawn at Lights On: no filter, no sheen, no canvas", () => {
     fright.view = viewOf("lights-on");
