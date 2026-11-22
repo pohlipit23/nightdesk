@@ -25,6 +25,7 @@ import type { SoundCue } from "../../sound/sound-state";
 import { useFrightView } from "../../theme/fright";
 import { BOOKED_DEMO, BOOKED_DEMO_URL } from "./booked-demo";
 import EmailPreview from "./email-preview";
+import HotelLooks from "./hotel-looks";
 import { inertLinks } from "./preview-html";
 import SessionStates from "./session-states";
 import "./gallery.css";
@@ -567,6 +568,9 @@ export default function Gallery() {
       <HeaderControls />
       <RakedSection />
       <DeedSection />
+      <Section title="Hotel page looks">
+        <HotelLooks />
+      </Section>
       <Section title="Session and error states">
         <SessionStates />
       </Section>

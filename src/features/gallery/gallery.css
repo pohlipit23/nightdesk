@@ -127,3 +127,40 @@
   outline-offset: var(--nd-focus-offset);
   box-shadow: var(--nd-shadow-focus);
 }
+
+/* The hotel overview's three looks (owner review 2026-11-22): one link each to the fixture hotel. */
+[data-slot="gallery-looks"] {
+  display: grid;
+  gap: var(--nd-space-4);
+  margin: 0;
+  padding-inline-start: var(--nd-space-5);
+  max-inline-size: var(--nd-measure);
+}
+
+[data-slot="gallery-looks"] h3 {
+  margin: 0;
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-3);
+  font-weight: var(--nd-weight-bold);
+}
+
+[data-slot="gallery-looks"] [data-part="links"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-2) var(--nd-space-5);
+}
+
+[data-slot="gallery-looks"] a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--nd-target-min);
+  color: inherit;
+  font-weight: var(--nd-weight-semibold);
+  text-underline-offset: var(--nd-space-1);
+}
+
+[data-slot="gallery-looks"] p {
+  margin: var(--nd-space-1) 0 0;
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-body);
+}
