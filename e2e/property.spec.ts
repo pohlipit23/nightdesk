@@ -782,27 +782,36 @@ for (const level of ["witching-hour", "lights-on"] as const) {
       await expect(page.locator('[data-slot="photo-viewer"] [data-part="caption"] b')).toHaveText(/^Photograph 5/);
     });
 
-    test("phone: the large tile across, the rest two to a row, an odd one out across, and no sideways scroll", async ({ page }) => {
-      await page.setViewportSize({ width: 375, height: 812 });
-      await servePhotos(page, 6);
-      await page.goto(`${HOTEL}?${QUERY}`);
-      await expect(tilesOf(page)).toHaveCount(6, { timeout: 20_000 });
-      const grid = page.locator('[data-slot="photo-mosaic"]');
-      const g = (await grid.boundingBox())!;
-      const t = await tilesOf(page).evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
-      // The large tile spans the width, at 4:3.
-      expect(Math.abs(t[0]!.w - g.width)).toBeLessThan(1);
-      expect(Math.abs(t[0]!.w / t[0]!.h - 4 / 3)).toBeLessThan(0.02);
-      // Then two to a row: 2 and 3 side by side, 4 and 5 side by side, 6 (odd one out) across.
-      expect(t[1]!.y).toBeCloseTo(t[2]!.y, 0);
-      expect(t[2]!.x).toBeGreaterThan(t[1]!.x + t[1]!.w - 1);
-      expect(t[3]!.y).toBeCloseTo(t[4]!.y, 0);
-      expect(t[3]!.y).toBeGreaterThan(t[1]!.y + t[1]!.h - 1);
-      expect(Math.abs(t[5]!.w - g.width)).toBeLessThan(1);
-      expect(t[5]!.y).toBeGreaterThan(t[3]!.y + t[3]!.h - 1);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      expect(await axe(page), "phone mosaic").toEqual([]);
-    });
+    // Amended 2026-11-22 (owner: the photographs first on a phone, compact enough to reach the first rooms).
+    for (const [count, lastRow] of [[7, 3], [6, 2], [5, 1]] as const) {
+      test(`phone, ${count} photographs: the large tile across at 16:9, the rest three to a row, a last row of ${lastRow} across, and no sideways scroll`, async ({ page }) => {
+        await page.setViewportSize({ width: 375, height: 812 });
+        await servePhotos(page, count);
+        await page.goto(`${HOTEL}?${QUERY}`);
+        await expect(tilesOf(page)).toHaveCount(count, { timeout: 20_000 });
+        const grid = page.locator('[data-slot="photo-mosaic"]');
+        const g = (await grid.boundingBox())!;
+        const t = await tilesOf(page).evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
+        // The large tile spans the width, at 16:9.
+        expect(Math.abs(t[0]!.w - g.width)).toBeLessThan(1);
+        expect(Math.abs(t[0]!.w / t[0]!.h - 16 / 9)).toBeLessThan(0.02);
+        // Then three to a row (2, 3 and 4 side by side), every small tile as short as the first.
+        expect(t[1]!.y).toBeGreaterThan(t[0]!.y + t[0]!.h - 1);
+        expect(t[2]!.y).toBeCloseTo(t[1]!.y, 0);
+        expect(t[3]!.y).toBeCloseTo(t[1]!.y, 0);
+        expect(t[2]!.x).toBeGreaterThan(t[1]!.x + t[1]!.w - 1);
+        for (const tile of t.slice(1)) expect(Math.abs(tile.h - t[1]!.h)).toBeLessThan(6);
+        // The last row is shared out across the width: its tiles start at the left edge and end at the right.
+        const last = t.slice(count - lastRow);
+        for (const tile of last) expect(tile.y).toBeCloseTo(last[0]!.y, 0);
+        expect(Math.abs(last[0]!.x - g.x)).toBeLessThan(1);
+        expect(Math.abs(last.at(-1)!.x + last.at(-1)!.w - (g.x + g.width))).toBeLessThan(1);
+        // Compact: the whole mosaic is well under half the screen's height.
+        expect(g.height).toBeLessThan(812 / 2);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+        expect(await axe(page), "phone mosaic").toEqual([]);
+      });
+    }
 
     test("the wide layout: the photographs beside the rooms' column, large tile beside four small ones, the text under both", async ({ page }) => {
       await page.setViewportSize({ width: 1100, height: 900 });
@@ -917,18 +926,78 @@ test.describe("the overview's claw-marked door", () => {
     });
   }
 
-  test("phone: the rooms first, then the photographs, then the text, and no sideways scroll", async ({ page }) => {
+  // Amended 2026-11-22 (owner): on a phone the photographs come first, so they are on the first screen.
+  test("phone: the photographs first, on the first screen, then the rooms, then the text, and no sideways scroll", async ({ page }) => {
     test.setTimeout(60_000);
     await page.setViewportSize({ width: 375, height: 812 });
     await open(page, "witching-hour");
     await openDoor(page);
     const list = page.getByRole("region", { name: "Rooms and rates" });
     await expect(list).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
     const rooms = (await list.boundingBox())!;
     const mosaic = (await page.locator('[data-slot="photo-mosaic"]').boundingBox())!;
     const text = (await page.getByRole("region", { name: "Hotel details" }).boundingBox())!;
-    expect(mosaic.y).toBeGreaterThan(rooms.y + rooms.height - 1);
-    expect(text.y).toBeGreaterThan(mosaic.y + mosaic.height - 1);
+    expect(rooms.y).toBeGreaterThan(mosaic.y + mosaic.height - 1);
+    expect(text.y).toBeGreaterThan(rooms.y + rooms.height - 1);
+    // The first photograph is wholly inside the first viewport, and the rooms start soon after the photographs.
+    const first = (await page.locator('[data-slot="photo-mosaic"] [data-part="tile"]').first().boundingBox())!;
+    expect(first.y).toBeGreaterThanOrEqual(0);
+    expect(first.y + first.height).toBeLessThanOrEqual(812);
+    expect(rooms.y).toBeLessThan(812 * 1.5);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  });
+});
+
+// Amended 2026-11-22 (owner): the overview lists the first four rooms; "More behind this door" shows the rest in place.
+test.describe("the overview's first four rooms", () => {
+  const SIX = {
+    offers: Array.from({ length: 6 }, (_, i) => offer(`e2e-six-${i + 1}`, 20000 + i * 1000, {}, [{ id: `e2e-six-r${i + 1}`, name: `Room ${i + 1}` }])),
+    boardLabels: {},
+  };
+  const roomHeadings = (page: Page) => page.getByRole("region", { name: "Rooms and rates" }).getByRole("heading", { level: 3 });
+
+  for (const [label, size] of [["wide", { width: 1280, height: 900 }], ["phone", { width: 375, height: 812 }]] as const) {
+    test(`${label}: four rooms and the control; the keyboard shows the rest with focus on the fifth room and folds them with focus kept`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await page.setViewportSize(size);
+      await open(page, "witching-hour");
+      await page.route(/\/api\/search\/[^/]+\/rooms/, fulfillRooms(SIX));
+      await openDoor(page);
+      await expect(roomHeadings(page)).toHaveCount(4, { timeout: 20_000 });
+      const more = page.getByRole("button", { name: "More behind this door View more rooms (2 more)", exact: true });
+      await expect(more).toHaveAttribute("aria-expanded", "false");
+      // The text box sits right under the photographs and the four rooms.
+      const list = (await page.getByRole("region", { name: "Rooms and rates" }).boundingBox())!;
+      const text = (await page.getByRole("region", { name: "Hotel details" }).boundingBox())!;
+      expect(text.y).toBeGreaterThan(list.y + list.height - 1);
+      expect(await axe(page), "folded").toEqual([]);
+
+      await more.focus();
+      await page.keyboard.press("Enter");
+      await expect(roomHeadings(page)).toHaveCount(6);
+      await expect(page.getByRole("region", { name: "Rooms and rates" }).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 3, name: "Room 5", exact: true }) })).toBeFocused();
+      const fold = page.getByRole("button", { name: "Fold the rest away Show fewer rooms", exact: true });
+      await expect(fold).toHaveAttribute("aria-expanded", "true");
+      expect(await axe(page), "open").toEqual([]);
+      await fold.focus();
+      await page.keyboard.press("Enter");
+      await expect(roomHeadings(page)).toHaveCount(4);
+      await expect(more).toBeFocused();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    });
+  }
+
+  test("a key taken on a plate past the first four leaves that room listed on the overview", async ({ page }) => {
+    test.setTimeout(60_000);
+    await open(page, "witching-hour");
+    await page.route(/\/api\/search\/[^/]+\/rooms/, fulfillRooms(SIX));
+    await openDoor(page);
+    await page.getByRole("tab", { name: /^Room 6, sleeps / }).click({ timeout: 20_000 });
+    await bookable(page).first().click();
+    await page.getByRole("tab", { name: /^The house/ }).click();
+    await expect(roomHeadings(page)).toHaveCount(6);
+    await expect(page.getByRole("button", { name: /^Fold the rest away/ })).toHaveAttribute("aria-expanded", "true");
   });
 });

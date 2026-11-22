@@ -31,7 +31,7 @@ import type { SearchState } from "../../lib/handoff/search-url";
 import { useSound } from "../../sound/use-sound";
 import { mark } from "../../theme/tokens";
 import CheckRatesForm, { localTodayIso } from "./check-rates-form";
-import { actionsCopy, headerCopy, notices, tooManyStaysWait } from "./copy";
+import { actionsCopy, headerCopy, notices, tabsCopy, tooManyStaysWait } from "./copy";
 import type { NoticeText } from "./copy";
 import HouseGallery from "./house-gallery";
 import HousePanel from "./house-panel";
@@ -555,13 +555,15 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   );
 
   // The house overview (amended 2026-11-22, hotel overview): the rooms and their rates beside the photographs,
-  // the hotel's text in its box under both. The rooms' column comes first in the DOM, as on a phone (rates
-  // before photographs); on a wide door the grid (overview.css) sets the columns. While the offers load,
-  // the wait stands in the rooms' place, in the same column, so the rooms settle into it without moving the
-  // photographs or the text, and the door stays on the overview (no plate is opened for the guest).
+  // the hotel's text in its box under both. The photographs come first in the DOM, as on screen at every width
+  // (amended 2026-11-22, owner: on a phone the photographs, then the rooms, then the text; on a wide door the
+  // photographs on the left). While the offers load, the wait stands in the rooms' place, in the same column, so
+  // the rooms settle into it without moving the photographs or the text, and the door stays on the overview (no
+  // plate is opened for the guest).
   const housePanel = (instead: ReactNode = null, outcome: ReactNode = null, rooms: ReactNode = null) => (
     <div data-slot="door-panel" data-kind="house">
       <WallMarks />
+      {houseView}
       <div data-area="offers">
         <div data-slot="door-instead">
           <LateStatus data-part="outcome">{outcome}</LateStatus>
@@ -569,7 +571,6 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
         </div>
         {rooms}
       </div>
-      {houseView}
       <div data-area="text">
         <HousePanel content={content} failed={false} onRetry={data.content.retry} />
       </div>
@@ -807,10 +808,15 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   if (waiting) {
     roomsColumn = <RoomsWait nights={waitNights} guests={waitGuests} />;
   } else if (showTabs) {
+    // The room the overview must not fold away: the one whose key is in hand, else the one whose plate is open.
+    const keepShown =
+      (selected === null ? undefined : visibleGroups.find((g) => g.offers.some((v) => v.offer.id === selected.offer.id))?.key) ??
+      (page.tab === tabsCopy.houseValue ? null : page.tab);
     roomsColumn = (
       <RoomList
         groups={visibleGroups}
         lowest={lowest}
+        keepShown={keepShown}
         onOpenRoom={(groupKey) => openRoom(groupKey, null)}
         onTakeRate={(groupKey, offerId) => openRoom(groupKey, offerId)}
       />

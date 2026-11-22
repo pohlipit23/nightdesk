@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Offer } from "../../../shared/schemas/offer";
 import { toOfferView } from "./offer-view";
 import { groupOffers } from "./room-groups";
-import { RATES_ON_OVERVIEW, RoomList } from "./room-list";
+import { RATES_ON_OVERVIEW, ROOMS_ON_OVERVIEW, RoomList } from "./room-list";
 
 const NOW = Date.UTC(2026, 10, 1);
 
@@ -108,4 +108,75 @@ describe("RoomList", () => {
     for (const l of lists) expect(l).toHaveAttribute("role", "list");
   });
 
+  describe(`the first ${ROOMS_ON_OVERVIEW} rooms, and the rest behind "More behind this door"`, () => {
+    // Seven rooms, one rate each, cheapest first: Room 1 to Room 7.
+    const seven = () => groups(Array.from({ length: 7 }, (_, i) => offer(`s${i + 1}`, 10000 + i * 1000, { id: `room-${i + 1}`, name: `Room ${i + 1}` })));
+    const roomNames = () =>
+      screen
+        .getAllByRole("listitem")
+        .filter((li) => li.getAttribute("data-part") === "room")
+        .map((li) => within(li).getByRole("heading", { level: 3 }).textContent);
+    const more = () => screen.getByRole("button", { name: /^More behind this door/ });
+
+    it(`lists only the first ${ROOMS_ON_OVERVIEW} rooms, with a control that says how many more there are`, () => {
+      list(seven());
+      expect(roomNames()).toEqual(["Room 1", "Room 2", "Room 3", "Room 4"]);
+      // The accessible name is the visible words: the costume words, then the plain meaning.
+      expect(more()).toHaveAccessibleName("More behind this door View more rooms (3 more)");
+      expect(more()).toHaveAttribute("aria-expanded", "false");
+      expect(document.getElementById(more().getAttribute("aria-controls") ?? "")).toBe(document.querySelector('[data-part="rooms"]'));
+    });
+
+    it(`shows no control with ${ROOMS_ON_OVERVIEW} rooms or fewer`, () => {
+      list(groups(Array.from({ length: ROOMS_ON_OVERVIEW }, (_, i) => offer(`f${i}`, 10000 + i, { id: `f-${i}`, name: `Four ${i}` }))));
+      expect(roomNames()).toHaveLength(ROOMS_ON_OVERVIEW);
+      expect(screen.queryByRole("button", { name: /More behind this door|Fold the rest away/ })).toBeNull();
+    });
+
+    it("shows the rest in place and moves focus to the first room it showed; folding keeps focus on the control", async () => {
+      const user = userEvent.setup();
+      list(seven());
+      await user.click(more());
+      expect(roomNames()).toEqual(["Room 1", "Room 2", "Room 3", "Room 4", "Room 5", "Room 6", "Room 7"]);
+      const fifth = screen.getAllByRole("listitem").find((li) => li.getAttribute("data-part") === "room" && li.textContent?.includes("Room 5"));
+      expect(fifth).toHaveFocus();
+      // Never a Tab stop of its own.
+      expect(fifth).toHaveAttribute("tabindex", "-1");
+      const fold = screen.getByRole("button", { name: "Fold the rest away Show fewer rooms" });
+      expect(fold).toHaveAttribute("aria-expanded", "true");
+      fold.focus();
+      await user.keyboard("{Enter}");
+      expect(roomNames()).toHaveLength(ROOMS_ON_OVERVIEW);
+      expect(more()).toHaveFocus();
+      expect(more()).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("takes a rate from a room it showed", async () => {
+      const user = userEvent.setup();
+      const handlers = list(seven());
+      await user.click(more());
+      await user.click(screen.getByRole("button", { name: /^USD\s160\stotal/ }));
+      expect(handlers.onTakeRate).toHaveBeenCalledWith(seven()[6]!.key, "s7");
+    });
+
+    it(`starts open when the room to keep shown lies past the first ${ROOMS_ON_OVERVIEW}, and can still be folded`, async () => {
+      const user = userEvent.setup();
+      const gs = seven();
+      render(<RoomList groups={gs} lowest={null} onOpenRoom={vi.fn()} onTakeRate={vi.fn()} keepShown={gs[5]!.key} />);
+      expect(roomNames()).toHaveLength(7);
+      await user.click(screen.getByRole("button", { name: /^Fold the rest away/ }));
+      expect(roomNames()).toHaveLength(ROOMS_ON_OVERVIEW);
+    });
+
+    it("stays folded for a room to keep shown among the first, and opens when one past them is chosen later", () => {
+      const gs = seven();
+      const props = { groups: gs, lowest: null, onOpenRoom: vi.fn(), onTakeRate: vi.fn() };
+      const { rerender } = render(<RoomList {...props} keepShown={gs[1]!.key} />);
+      expect(roomNames()).toHaveLength(ROOMS_ON_OVERVIEW);
+      rerender(<RoomList {...props} keepShown={gs[6]!.key} />);
+      expect(roomNames()).toHaveLength(7);
+      // Nothing moved focus: the list opened for the guest's choice elsewhere, not for a press here.
+      expect(document.body).toHaveFocus();
+    });
+  });
 });

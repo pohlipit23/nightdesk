@@ -170,9 +170,10 @@ describe("PropertyPage", () => {
     const list = await screen.findByRole("region", { name: "Rooms and rates" });
     expect(screen.getByRole("tab", { name: /^The house/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: /^Garden Twin/ })).toHaveAttribute("aria-selected", "false");
-    // The overview's grid: the rooms, the photographs and the text, in that order in the DOM.
+    // The overview's grid: the photographs, the rooms and the text, in that order in the DOM (amended 2026-11-22,
+    // owner: the photographs first on a phone; on a wide door they are on the left).
     const panel = list.closest<HTMLElement>('[data-slot="door-panel"][data-kind="house"]')!;
-    expect([...panel.querySelectorAll(":scope > [data-area]")].map((el) => el.getAttribute("data-area"))).toEqual(["offers", "view", "text"]);
+    expect([...panel.querySelectorAll(":scope > [data-area]")].map((el) => el.getAttribute("data-area"))).toEqual(["view", "offers", "text"]);
     expect(within(panel).getByRole("region", { name: "Hotel details" }).closest('[data-area="text"]')).not.toBeNull();
     expect(within(list).getByRole("heading", { level: 3, name: "Garden Twin" })).toBeInTheDocument();
     expect(within(list).getByText("Rooms from USD 300")).toBeInTheDocument();
@@ -203,6 +204,24 @@ describe("PropertyPage", () => {
     expect(document.querySelector('[data-slot="door-panel"][data-kind="house"]')).toBe(house);
     expect(document.querySelector('[data-area="view"]')).toBe(gallery);
     expect(screen.getByRole("tab", { name: /^The house/ })).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("lists the first four rooms on the overview, and opens the list for a key taken in a room past them", async () => {
+    const user = userEvent.setup();
+    const { ports, api } = portsWith();
+    const six = Array.from({ length: 6 }, (_, i) => offer(`six-${i + 1}`, 10000 + i * 1000, {}, { id: `six-room-${i + 1}`, name: `Six Room ${i + 1}` }));
+    api.getRooms.mockReturnValue(Promise.resolve({ offers: six, boardLabels: {} }));
+    renderDoor(ports);
+    const list = await screen.findByRole("region", { name: "Rooms and rates" });
+    const shownRooms = () => within(screen.getByRole("region", { name: "Rooms and rates" })).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(shownRooms()).toEqual(["Six Room 1", "Six Room 2", "Six Room 3", "Six Room 4"]);
+    expect(within(list).getByRole("button", { name: "More behind this door View more rooms (2 more)" })).toHaveAttribute("aria-expanded", "false");
+    // The guest takes a key on the sixth room's own plate, then goes back to the overview: that room is listed.
+    await openRoom(user, /^Six Room 6/);
+    await user.click(keyOf(/USD\s150\stotal/));
+    await user.click(screen.getByRole("tab", { name: /^The house/ }));
+    expect(shownRooms()).toHaveLength(6);
+    expect(within(list).getByRole("button", { name: /^Fold the rest away/ })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("opens a room's plate from the overview, or takes a rate there with its key in hand", async () => {

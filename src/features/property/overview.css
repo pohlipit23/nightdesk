@@ -281,6 +281,46 @@
   box-shadow: var(--nd-shadow-focus);
 }
 
+/* "More behind this door" under the first rooms (amended 2026-11-22, owner): the costume words, then the plain
+   meaning in small type, on the same dark chip as "Open this room". */
+[data-slot="room-list"] [data-slot="button"][data-part="more-rooms"] {
+  justify-self: start;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--nd-space-2);
+  border: var(--nd-focus-width) solid var(--nd-brass-dim);
+  background: var(--nd-veil);
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-semibold);
+  letter-spacing: normal;
+  text-align: start;
+  box-shadow: none;
+}
+
+[data-slot="room-list"] [data-slot="button"][data-part="more-rooms"] small {
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-regular);
+  color: var(--nd-bone-dim);
+}
+
+[data-slot="room-list"] [data-slot="button"][data-part="more-rooms"]:is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
+  box-shadow: none;
+}
+
+[data-slot="room-list"] [data-slot="button"][data-part="more-rooms"]:focus-visible {
+  box-shadow: var(--nd-shadow-focus);
+}
+
+/* The first room the control showed takes focus (never a Tab stop): the page's focus ring marks where it went. */
+[data-slot="room-list"] [data-part="room"]:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+}
+
 /* ---- The wait in the rooms' place ---- */
 
 [data-slot="rooms-wait"] {
@@ -508,14 +548,15 @@ html[data-doc="hidden"] [data-slot="rooms-wait"] [data-part="scene"] * {
   padding: var(--nd-space-5);
 }
 
-/* ---- Narrow (below 768 px): rooms, then photographs, then text, in one column ---- */
+/* ---- Narrow (below 768 px): photographs, then rooms, then text, in one column (amended 2026-11-22, owner: the
+   photographs on the first screen) ---- */
 
 @media (width < 48rem) {
   [data-slot="door-panel"][data-kind="house"] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      "offers"
       "view"
+      "offers"
       "text";
   }
 
