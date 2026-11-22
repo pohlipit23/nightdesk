@@ -740,7 +740,7 @@
   [data-slot="search-door"] [data-part="picker"] {
     grid-template-columns: minmax(0, 1fr) var(--nd-target-min);
     /* The trigger follows Check-out in the tab order, so it sits beside Check-out. */
-    grid-template-areas: "echo-in ." "in ." "echo-out ." "out trigger";
+    grid-template-areas: "echo-in ." "label ." "in ." "echo-out ." "out trigger";
     column-gap: var(--nd-space-2);
   }
 
@@ -755,6 +755,11 @@
 
   [data-slot="search-door"] [data-part="date-echo"]:nth-child(2) {
     grid-area: echo-out;
+  }
+
+  /* The label sits between the first echo and Check-in, directly over the inputs. */
+  [data-slot="search-door"] [data-field="stay-dates"] [data-part="picker"] > [data-part="label"] {
+    grid-area: label;
   }
 
   [data-slot="search-door"] [data-part="dates"] > :nth-child(1) {
