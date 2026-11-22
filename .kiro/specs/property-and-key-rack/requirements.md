@@ -61,7 +61,7 @@ Constraints from workspace steering that apply to every requirement below:
 - **Property_Search**: A new search for the same dates and party whose purpose is fresh offers for this property only.
 - **Create_Stay_Port**: The function `createStay(input)` supplied by brief 06 that calls `POST /api/stays`.
 - **Presentation_Flag**: The `presentation` value (`plain` or `full`) from `useFrightView()` in `src/theme/fright.ts`. `plain` means Lights On.
-- **Motion_Flag**: The `motion` value (`reduced` or `full`) from `useFrightView()`. `reduced` at Lights On or under `prefers-reduced-motion: reduce`.
+- **Motion_Flag**: The `motion` value (`reduced` or `full`) from `useFrightView()`. `reduced` at Lights On or under `prefers-reduced-motion: reduce`. (Amended 2026-11-22, owner ruling "ignore the OS setting, always animate": superseded. The operating system's reduced-motion setting is ignored; motion follows the level alone and only Lights On has the motion-free profile. See ui-redesign R07.1.3 and R07.1.5.)
 - **Scenery_Flag**: The `scenery` value (`none`, `still` or `changing`) from `useFrightView()`.
 - **Scenery**: Any picture on the Room_Door that carries no data. Follows the scenery rules in `night-desk-design.md`.
 

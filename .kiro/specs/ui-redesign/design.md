@@ -40,9 +40,11 @@ Disjointness: W2 edits only the search door files (not the hall); W3 edits only 
 
 - `tokens.ts`: `FRIGHT_LEVELS = ['lights-on', 'witching-hour'] as const`, `DEFAULT_FRIGHT_LEVEL = 'witching-hour'`; `const dusk` is renamed `witchingHour`; `motionByLevel = { 'lights-on': ..., 'witching-hour': witchingHour }`; comments say "Witching Hour values".
 - `tokens.css`: the header comment lists `lights-on | witching-hour; no attribute means witching-hour`; the section "Motion: Dusk values" is renamed; the comment "Witching Hour keeps the Dusk motion values" is removed. `:root[data-fright="lights-on"]` and the reduced-motion block are unchanged. `motion.css` comment updated. Needs `THEME_CHANGE_APPROVED=true`.
+- (amended 2026-11-22, owner ruling: "ignore the OS setting, always animate") `tokens.css` loses its `@media (prefers-reduced-motion: reduce)` block; the `:root[data-motion="reduced"]` block stays as the Lights On motion profile and `fright.ts` writes `data-motion="reduced"` only at Lights On. `tokens.ts` drops `reducedMotion`. `fright.ts` reads no media query: `resolveLevel(stored)`, `viewOf(level)` and `profileOf(level)` take the level only, the store has no `reducedQuery` and no `getReduced`. Witching Hour always plays full motion; Lights On is the documented way to stop it, and the lamp's name says so ("Lights on, plain list, no motion"). Accessibility trade-off: a guest whose system asks for reduced motion gets the full motion at first visit and must use the lamp; every component keeps its motion-free path, now reached through Lights On.
 - `fright.ts`:
 
 ```ts
+// Superseded 2026-11-22 (owner ruling): resolveLevel(stored) takes no reduced-motion flag and falls back to Witching Hour.
 export function resolveLevel(stored: string | null, reduced: boolean): FrightLevel {
   if (stored === "dusk") return "witching-hour"; // migration (R07.1.2)
   if (isFrightLevel(stored)) return stored;
@@ -66,7 +68,7 @@ export default function BrandLamp() {
       <span aria-hidden="true">N<span data-part="i">ı<i data-part="tittle" data-on={on ? "" : undefined} /></span>ght Desk</span>
       <span data-part="plain-name">Night Desk</span>
       <button type="button" data-part="lamp" data-on={on ? "" : undefined}
-        aria-label={on ? "Lights off, the hall" : "Lights on, plain list"}
+        aria-label={on ? "Lights off, the hall" : "Lights on, plain list, no motion"}
         onClick={() => setFrightLevel(on ? "witching-hour" : "lights-on")} />
     </span>
   );
@@ -353,7 +355,7 @@ Merge W2, W3, W4 into main in that order (W3 before W4 if the `door-tap` cue is 
 
 1. Update `docs/design` notes and the steering that W0 amended so they describe what was built; update `status.md` and `docs/kiro-log.md`.
 2. Run `npm test`, `npm run test:worker`, `npm run typecheck`, `npm run lint` (including `lint:tokens`), `npm run build` (bundle check; apply Owner decision 2 only if needed), `npm run e2e`.
-3. Run axe at both levels on every page, a keyboard-only run through the whole flow, and reduced-motion runs in which every transition is a cut.
+3. Run axe at both levels on every page, a keyboard-only run through the whole flow, and Lights On runs in which every transition is a cut (amended 2026-11-22: reduced motion is Lights On only; a run with `prefers-reduced-motion: reduce` emulated shows Witching Hour still moving).
 4. Manual: preview build in the browser pane, a screenshot of each scene at Witching Hour and at Lights On, and at phone width.
 5. `ocr review --from main --audience agent` on the merged result; fix what applies.
 
@@ -361,7 +363,7 @@ Merge W2, W3, W4 into main in that order (W3 before W4 if the `door-tap` cue is 
 
 - Property tests (fast-check, at least 100 runs, tagged `// Feature: ui-redesign, Property N: <title>`, identifier in the title, seeds saved as `examples`): P07.1 to P07.9 in the Requirements.
 - Unit and component tests: blood engine, brand lamp, moon calendar keyboard, candle steppers, waiting hall states, camera timing, ledger hold-to-sign.
-- e2e (Playwright, fixture mode): search to confirmation at both levels; reduced motion cuts every transition; keyboard-only through the whole flow; the performance spec's contracts unchanged.
+- e2e (Playwright, fixture mode): search to confirmation at both levels; Lights On cuts every transition, and the OS reduced-motion setting cuts none (amended 2026-11-22); keyboard-only through the whole flow; the performance spec's contracts unchanged.
 - No test calls the live partner API; seeded generators, injected clock.
 
 ## Open for owner

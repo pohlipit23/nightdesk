@@ -60,7 +60,7 @@ These amendments are made on purpose and are recorded in steering as "(amended 2
 - **Hold_To_Sign**: The thumbprint button that replaces Continue to payment on the ledger at Witching Hour.
 - **Deed_Of_Stay**: The booking confirmation page and the same words in the HTML email.
 - **Booked_Demo**: The fixture-only "booked" stay used to show the Deed_Of_Stay in `/gallery`. (amended 2026-11-22, owner feedback: also the base of the demo confirmation reached by "Skip payment (demo)", filled with that stay's real details, R07.9.12, R07.10.12.)
-- **Motion_Flag**: `full` or `reduced`, from `useFrightView().motion`. Lights On and reduced motion are both `reduced`.
+- **Motion_Flag**: `full` or `reduced`, from `useFrightView().motion`. (amended 2026-11-22, owner ruling: "ignore the OS setting, always animate") The flag follows the level alone: `reduced` at Lights On, `full` at Witching Hour, whatever `prefers-reduced-motion` says. Wherever a criterion in this spec says "reduced motion" or "under reduced motion" it means the Motion_Flag is `reduced`, which is now only at Lights On; the operating system's setting never selects it. Lights On is the documented way to stop the motion.
 - **Scenery_Flag**: `none` at Lights On, `changing` at Witching Hour (no `still` value remains).
 
 ## Requirements
@@ -73,9 +73,9 @@ These amendments are made on purpose and are recorded in steering as "(amended 2
 
 1. THE SYSTEM SHALL define exactly two Fright_Levels, `lights-on` and `witching-hour`, in `FRIGHT_LEVELS` (`src/theme/tokens.ts`), with `DEFAULT_FRIGHT_LEVEL` equal to `witching-hour`. [R07.1.1]
 2. WHEN the stored value is `dusk` THE SYSTEM SHALL read it as `witching-hour` and write `witching-hour` back on the next `setFrightLevel`; no other unknown value is accepted (`isFrightLevel` stays strict, the migration is in `resolveLevel`). [R07.1.2]
-3. WHEN there is no stored value and `prefers-reduced-motion: reduce` matches THE SYSTEM SHALL start at `lights-on`; otherwise at `witching-hour`. [R07.1.3]
-4. THE SYSTEM SHALL remove the Dusk token block and the `dusk` motion profile: `:root` values are the Witching Hour values, `data-fright="lights-on"` and reduced motion override them as today. `motionByLevel` has two keys. [R07.1.4]
-5. THE SYSTEM SHALL map presentation as: Lights On is `plain` with scenery `none` and motion `reduced`; Witching Hour is `full` with scenery `changing` and motion `full` (`reduced` under reduced motion). The `still` scenery value and every branch on it are removed. [R07.1.5]
+3. (amended 2026-11-22, owner ruling: "ignore the OS setting, always animate") WHEN there is no stored value THE SYSTEM SHALL start at `witching-hour` with full motion, whether or not `prefers-reduced-motion: reduce` matches; the operating system's setting is not read at all. The earlier rule "reduced motion still starts at lights-on" is withdrawn. [R07.1.3]
+4. THE SYSTEM SHALL remove the Dusk token block and the `dusk` motion profile: `:root` values are the Witching Hour values, `data-fright="lights-on"` overrides them, with its `data-motion="reduced"` block (written only at Lights On; amended 2026-11-22, the `@media (prefers-reduced-motion: reduce)` block is removed). `motionByLevel` has two keys and `reducedMotion` is removed. [R07.1.4]
+5. THE SYSTEM SHALL map presentation as: Lights On is `plain` with scenery `none` and motion `reduced`; Witching Hour is `full` with scenery `changing` and motion `full`, always (amended 2026-11-22, owner ruling: no longer `reduced` under the operating system's reduced-motion setting; `viewOf`, `profileOf` and `resolveLevel` take the level only). The `still` scenery value and every branch on it are removed. [R07.1.5]
 6. THE SYSTEM SHALL remove the dusk gains from the sound state: Lights On is silent, Witching Hour keeps its cue and bed gains, and the sound default is on after the first gesture at Witching Hour. [R07.1.6]
 7. THE SYSTEM SHALL keep Witching Hour's page touches (`src/app/witching-hour.css`) and the hall's creep as the default presentation, still branching on the scenery flag only. [R07.1.7]
 
@@ -86,7 +86,7 @@ These amendments are made on purpose and are recorded in steering as "(amended 2
 #### Acceptance Criteria
 
 1. THE SYSTEM SHALL replace `FrightDial` in the Shell header with `BrandLamp`, which renders the name "Night Desk" as "N", a dotless i, then "ght Desk", with a real `<button>` positioned over the tittle of the i. The name stays one text string for assistive technology; the drawn letters are decoration. [R07.2.1]
-2. THE BrandLamp button SHALL have the accessible name "Lights on, plain list" while the level is `witching-hour` and "Lights off, the hall" while it is `lights-on`, no `aria-pressed` (the name already says the next action, so a pressed state would be read as "Lights off, the hall, pressed"), and a visible focus ring from the base `:focus-visible` rule. [R07.2.2]
+2. THE BrandLamp button SHALL have the accessible name "Lights on, plain list, no motion" (amended 2026-11-22: the name says the lamp also stops the motion, since it is the documented way to) while the level is `witching-hour` and "Lights off, the hall" while it is `lights-on`, no `aria-pressed` (the name already says the next action, so a pressed state would be read as "Lights off, the hall, pressed"), and a visible focus ring from the base `:focus-visible` rule. [R07.2.2]
 3. THE button SHALL be a real, focusable `<button>` in DOM order after the brand text and before the Sound control, activated by Enter, Space and pointer, with a hit area of at least 24 by 24 px. [R07.2.3]
 4. THE dot SHALL be dim at `witching-hour` and bright at `lights-on`; the state is also carried by the accessible name (and the `data-on` styling hook on the button), never by the dot alone. [R07.2.4]
 5. WHEN the button is activated THE SYSTEM SHALL call `setFrightLevel` with the other level and move no focus. The boundary allowance for writing `data-fright` moves from `fright-dial.tsx` to `brand-lamp.tsx` (`src/theme/fright-boundary.test.ts` updated). [R07.2.5]
@@ -259,7 +259,7 @@ These amendments are made on purpose and are recorded in steering as "(amended 2
 1. THE SYSTEM SHALL keep the flat list and keyboard path complete at both levels; every new costume sits over a real control and never blocks or slows the booking. [R07.12.1]
 2. THE SYSTEM SHALL use tokens only in `src/` (colour, spacing, radius, font, duration); the hall's geometry constants stay in their module. `npm run lint:tokens` passes. A token that is missing goes to `docs/handoff/token-requests.md` with a `TODO(token)` comment. [R07.12.2]
 3. THE SYSTEM SHALL animate `transform` and `opacity` only, except inside `src/components/blood/` where the canvas draws; every ambient layer pauses when the document is hidden and no more than one continuously animating full-viewport layer exists. [R07.12.3]
-4. THE SYSTEM SHALL pass axe with zero serious or critical violations on every page of the flow at both levels, a keyboard-only run through the whole flow, and a reduced-motion run in which every transition is a cut. [R07.12.4]
+4. THE SYSTEM SHALL pass axe with zero serious or critical violations on every page of the flow at both levels, a keyboard-only run through the whole flow, and a Lights On run in which every transition is a cut (amended 2026-11-22: and a run with `prefers-reduced-motion: reduce` emulated in which Witching Hour still plays its full motion). [R07.12.4]
 5. THE SYSTEM SHALL keep initial JS within the budget (200 KB gzip, or 215 KB by Owner decision 2 and only after R07.3.10), and CSS within its budgets. [R07.12.5]
 6. ALL tests SHALL run in fixture mode with injected clock and seeded generators. No test calls the live partner API. [R07.12.6]
 7. EVERY copy line SHALL follow `copy-voice.md` as amended: dry, exact, no exclamation marks, the plain meaning always present, errors say the fact then the next step. [R07.12.7]
@@ -268,7 +268,7 @@ These amendments are made on purpose and are recorded in steering as "(amended 2
 
 ## Properties
 
-- **P07.1** (R07.1.2, R07.1.3): for any stored string and reduced-motion flag, `resolveLevel` returns one of the two levels; `dusk` and `witching-hour` give `witching-hour`; no stored value gives `lights-on` iff reduced.
+- **P07.1** (R07.1.2, R07.1.3; amended 2026-11-22): for any stored string, `resolveLevel` returns one of the two levels; `dusk` and `witching-hour` give `witching-hour`; no stored value gives `witching-hour` (there is no reduced-motion input).
 - **P07.2** (R07.2.2, R07.2.4): for each level the lamp's accessible name and dot state (`data-on`) agree, and the lamp never carries `aria-pressed`.
 - **P07.3** (R07.3.2, R07.3.3): the planchette path for any destination string visits only board letters, in order, at most 12.
 - **P07.4** (R07.3.6): the candle count for any rooms, adults and children equals the sum of the values, within the limits.

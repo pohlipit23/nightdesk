@@ -37,7 +37,7 @@ Conventions that apply to every task:
     - In `src/theme/fright.test.ts`. Generate arbitrary strings, null and the reduced flag; assert `dusk` and `witching-hour` give `witching-hour`, unknown strings fall to the default or `lights-on` iff reduced, and the result is always a member of `FRIGHT_LEVELS`.
     - **Validates: Requirements R07.1.2, R07.1.3**
   - [x] 1.4 Build `BrandLamp`
-    - Create `src/components/brand-lamp.tsx` per the design: "N", a dotless i with a separate tittle element, a real `<button>` over the tittle (24 px hit area from tokens), accessible names "Lights on, plain list" / "Lights off, the hall" (no `aria-pressed`: the name already says the next action), dim and bright dot states (`data-on`), one visually hidden "Night Desk" text. Calls `setFrightLevel`.
+    - Create `src/components/brand-lamp.tsx` per the design: "N", a dotless i with a separate tittle element, a real `<button>` over the tittle (24 px hit area from tokens), accessible names "Lights on, plain list, no motion" (amended 2026-11-22) / "Lights off, the hall" (no `aria-pressed`: the name already says the next action), dim and bright dot states (`data-on`), one visually hidden "Night Desk" text. Calls `setFrightLevel`.
     - Replace `FrightDial` in `src/app/Shell.tsx`; keep DOM order skip link, brand, Sound; remove the `data-slot="fright-dial"` wrapper and its rules in `shell.css` and `header-controls.css`.
     - Delete `src/components/fright-dial.tsx`. Move the boundary allowance to `brand-lamp.tsx` in `src/theme/fright-boundary.test.ts`.
     - _Requirements: R07.2.1 to R07.2.8_
@@ -181,7 +181,7 @@ Conventions that apply to every task:
     - `npm test`, `npm run test:worker`, `npm run typecheck`, `npm run lint`, `npm run build` (bundle check; Owner decision 2 only if needed), `npm run e2e`.
     - _Requirements: R07.12.2, R07.12.5, R07.12.6_
   - [x] 5.4 Accessibility and motion runs
-    - axe at both levels on every page of the flow (zero serious or critical), a keyboard-only run from search to the deed demo, and reduced-motion runs asserting every transition is a cut and no ambient or canvas animation runs.
+    - axe at both levels on every page of the flow (zero serious or critical), a keyboard-only run from search to the deed demo, and Lights On runs asserting every transition is a cut and no ambient or canvas animation runs (amended 2026-11-22, owner ruling: the OS reduced-motion setting is ignored; one run emulates `reduce` and asserts Witching Hour still plays).
     - _Requirements: R07.12.1, R07.12.3, R07.12.4_
   - [ ] 5.5 Manual pass
     - Preview build in the browser pane, a screenshot of each scene at Witching Hour and at Lights On, and at phone width.
@@ -189,8 +189,17 @@ Conventions that apply to every task:
   - [x] 5.6 Review
     - `ocr review --from main --audience agent` on the merged result; fix what applies; record the outcome in `docs/kiro-log.md`.
 
+- [x] W6. Owner ruling 2026-11-22: ignore the OS reduced-motion setting, always animate
+  - [x] 6.1 Motion follows the level only
+    - `src/theme/fright.ts` reads no media query (`resolveLevel(stored)`, `viewOf(level)`, `profileOf(level)`); `data-motion="reduced"` is written only at Lights On; `tokens.css` loses its `@media (prefers-reduced-motion: reduce)` block; `tokens.ts` drops `reducedMotion`; a first visit starts at Witching Hour with full motion. Needs `THEME_CHANGE_APPROVED=true` (approved by the owner).
+    - The lamp's Lights On name becomes "Lights on, plain list, no motion".
+    - _Requirements: R07.1.3, R07.1.4, R07.1.5, R07.2.2_
+  - [x] 6.2 Tests
+    - Unit and e2e tests that asserted the OS rule now assert that Lights On cuts the motion; `e2e/hall-motion-visible.spec.ts` emulates `reduce` and asserts the Walker walks and Walk on runs the track's transform transition at Witching Hour.
+    - _Requirements: R07.12.4_
+
 ## Verification (from the plan)
 
 - Unit: blood engine (deterministic frames), brand lamp, moon calendar keyboard, candle steppers, waiting hall states, camera timing, ledger hold-to-sign.
-- e2e: search to confirmation at both levels; reduced motion cuts every transition; keyboard-only through the whole flow; the performance spec's contracts unchanged.
+- e2e: search to confirmation at both levels; Lights On cuts every transition and the OS reduced-motion setting cuts none (amended 2026-11-22); keyboard-only through the whole flow; the performance spec's contracts unchanged.
 - Manual: preview build in the browser pane, screenshots of each scene at Witching Hour and Lights On, phone width.

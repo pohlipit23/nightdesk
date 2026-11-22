@@ -48,7 +48,7 @@ These would read as a copy of a prior winning entry, or break the tone:
 - A flashlight cursor.
 - Escape-room puzzles or any mini-game beside the booking.
 - Jump scares, strobes, a red "RUN" flash, a skull favicon swap.
-- (amended 2026-11-21, UI redesign) A signature, print or page-turn flourish that blocks, delays or fakes a step. The hold-to-sign thumb must sign at once from the keyboard, and every page turn is a cut under reduced motion.
+- (amended 2026-11-21, UI redesign) A signature, print or page-turn flourish that blocks, delays or fakes a step. The hold-to-sign thumb must sign at once from the keyboard, and every page turn is a cut at Lights On (amended 2026-11-22: the OS reduced-motion setting is ignored; Lights On is the way to stop the motion).
 - Any gag where the UI blocks, traps or fakes the booking.
 - "You can never check out" jokes, guests called "souls", prices shown as "your soul".
 - Claiming a real named hotel is haunted. Any invented text about a place is labelled as fiction.
