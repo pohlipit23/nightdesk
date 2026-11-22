@@ -7,7 +7,8 @@ import Shell from "./Shell";
 const SearchPage = lazy(() => import("../features/search"));
 const HallStage = lazy(() => import("../features/search/hall-stage"));
 const ResultsPage = lazy(() => import("../features/search/results-page"));
-const PropertyPage = lazy(() => import("../features/property"));
+const loadPropertyPage = () => import("../features/property");
+const PropertyPage = lazy(loadPropertyPage);
 const LedgerPage = lazy(() => import("../features/ledger"));
 const PaymentPage = lazy(() => import("../features/payment"));
 const ConfirmationPage = lazy(() => import("../features/confirmation"));
@@ -25,8 +26,9 @@ export const routeObjects: RouteObject[] = [
     children: [
       { path: "/", element: <SearchPage /> },
       {
-        // The Hall_Stage keeps a frozen hall over the room for the length of the camera move (R07.5.1).
-        element: <HallStage />,
+        // The Hall_Stage keeps a frozen hall over the room for the length of the camera move (R07.5.1). It fetches
+        // the room's code while the hall is on screen, so opening a door does not wait on it (R07.5.3).
+        element: <HallStage preloadRoom={loadPropertyPage} />,
         children: [
           { path: "/results", element: <ResultsPage /> },
           { path: "/hotel/:id", element: <PropertyPage /> },

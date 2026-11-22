@@ -32,12 +32,38 @@ import { findHeldRun, heldRuns } from "./held-run";
 import { stayNights } from "./stay-nights";
 import type { HeldRun } from "./types";
 
-// The copy is code the room page does not need on a direct load: it loads the first time a move plays, by
-// which time the hall's own code is in the page.
-const HeldHallPreview = lazy(() => import("./held-hall-preview"));
+// The copy is code the room page does not need on a direct load. It is fetched while the hall is on screen at full
+// motion (below), so the move can start the moment the room is ready. Fetched on demand only, a first walk-in waited
+// on the room's code and then on the copy's in turn: the hall went, the screen stayed dark for about 400 ms and the
+// copy came in with the start of its move already gone (owner report, 2026-11-22).
+// Once fetched, the copy is drawn directly and not through `lazy`: a lazy component suspends on its first render even
+// when its code is already here, and React then holds the revealed copy back for its fallback throttle (about 300 ms),
+// which left the screen dark between the hall and the move just as the fetch itself did.
+const importHeldHall = () => import("./held-hall-preview");
+type HeldHallModule = Awaited<ReturnType<typeof importHeldHall>>;
+let heldHallChunk: Promise<HeldHallModule> | null = null;
+let heldHallLoaded: HeldHallModule["default"] | null = null;
+/** The copy's code, fetched once. A failed fetch is forgotten, so a later move can try again. */
+export function loadHeldHall(): Promise<HeldHallModule> {
+  heldHallChunk ??= importHeldHall().then(
+    (module) => {
+      heldHallLoaded = module.default;
+      return module;
+    },
+    (error: unknown) => {
+      heldHallChunk = null;
+      throw error;
+    },
+  );
+  return heldHallChunk;
+}
+const LazyHeldHallPreview = lazy(loadHeldHall);
 
 /** How long the frozen hall stays over the restored hall, so the real one has painted under it. */
 const HALL_PAINT_MS = 100;
+
+/** How long the hall is on screen before the code of the way in is fetched, so the hall's own first paint comes first. */
+export const PRELOAD_AFTER_MS = 600;
 
 /** The room's route, matched as the router matches it: not case-sensitive, and `id` decoded as `useParams` gives it. */
 const ROOM_ROUTES = [{ path: "/hotel/:id" }];
@@ -104,12 +130,28 @@ class MoveBoundary extends Component<{ onFail(): void; children: ReactNode }, { 
   }
 }
 
-export default function HallStage() {
+export interface HallStageProps {
+  /** Fetches the room page's code (the router's lazy import), while the hall is on screen. */
+  preloadRoom?: () => Promise<unknown>;
+}
+
+export default function HallStage({ preloadRoom }: HallStageProps = {}) {
   const location = useLocation();
   const navigationType = useNavigationType();
   const { motion } = useFrightView();
   const roomId = roomIdOf(location.pathname);
   const inRoom = roomId !== null;
+
+  // While the hall is on screen, the code a door leads to is fetched ahead: the room page, and at full motion the
+  // copy that plays the move. Nothing waits on it; a fetch that fails here is tried again when it is needed.
+  useEffect(() => {
+    if (inRoom) return;
+    const id = window.setTimeout(() => {
+      preloadRoom?.().catch(() => undefined);
+      if (motion === "full") loadHeldHall().catch(() => undefined);
+    }, PRELOAD_AFTER_MS);
+    return () => window.clearTimeout(id);
+  }, [inRoom, motion, preloadRoom]);
 
   // The move into a room, decided once per history entry, as the room page decides its own (walk-in.tsx).
   const decide = (): Move | null => {
@@ -222,6 +264,10 @@ export default function HallStage() {
   const live = back !== null && !backStale && (inRoom || back.holdsOver()) ? back : null;
   const active = live ?? (forwardPlays ? forward : null);
   const direction = live !== null ? "out" : "in";
+  // Chosen once per move: a copy that came in through `lazy` keeps that component until its move ends, so the code
+  // arriving partway never remounts it (and restarts its move).
+  const activeId = active?.id ?? null;
+  const HeldHallPreview = useMemo(() => (activeId === null ? null : (heldHallLoaded ?? LazyHeldHallPreview)), [activeId]);
   const failMove = () => {
     if (live === null) {
       endForward();
@@ -238,7 +284,7 @@ export default function HallStage() {
           <Outlet />
         </Suspense>
       </RoomReadyContext.Provider>
-      {active !== null && (
+      {active !== null && HeldHallPreview !== null && (
         <MoveBoundary key={active.id} onFail={failMove}>
           <Suspense fallback={null}>
             <HeldHallPreview
