@@ -21,6 +21,7 @@ vi.mock("./held-hall-preview", () => {
   return { default: () => <div data-slot="held-hall" /> };
 });
 
+import { LOOK_STORAGE_KEY } from "../property/look";
 import { useRoomReady } from "../property/stage-signals";
 import HallStage, { PRELOAD_AFTER_MS } from "./hall-stage";
 import { heldRuns, holdRun } from "./held-run";
@@ -148,5 +149,63 @@ describe("HallStage: the way in is ready before a door is opened", () => {
     });
     expect(screen.getByRole("heading", { name: "The room" })).toBeInTheDocument();
     expect(document.querySelector('[data-slot="held-hall"]')).not.toBeNull();
+  });
+  it("waits for the results to commit before counting down, so a cold hall's first paint has nothing to compete with", async () => {
+    vi.useFakeTimers();
+    let release: () => void = () => undefined;
+    const coming = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let arrived = false;
+    void coming.then(() => {
+      arrived = true;
+    });
+    /** The results page whose code is still coming: it suspends until the test lets it go. */
+    function ColdResults() {
+      if (!arrived) throw coming;
+      return <p>The hall page</p>;
+    }
+    const preloadRoom = vi.fn(() => Promise.resolve());
+    render(
+      <MemoryRouter initialEntries={["/results"]}>
+        <Routes>
+          <Route element={<HallStage preloadRoom={preloadRoom} />}>
+            <Route path="/results" element={<ColdResults />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PRELOAD_AFTER_MS * 3);
+    });
+    expect(preloadRoom).not.toHaveBeenCalled();
+    await act(async () => {
+      release();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByText("The hall page")).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(PRELOAD_AFTER_MS - 50);
+    });
+    expect(preloadRoom).not.toHaveBeenCalled();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(preloadRoom).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a look asked for in the hall's address for the session, so a pasted hall link reaches the door in that look", () => {
+    window.sessionStorage.removeItem(LOOK_STORAGE_KEY);
+    render(
+      <MemoryRouter initialEntries={["/results?look=c"]}>
+        <Routes>
+          <Route element={<HallStage />}>
+            <Route path="/results" element={<Results />} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(window.sessionStorage.getItem(LOOK_STORAGE_KEY)).toBe("register");
+    window.sessionStorage.removeItem(LOOK_STORAGE_KEY);
   });
 });

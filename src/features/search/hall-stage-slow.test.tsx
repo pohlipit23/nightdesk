@@ -1,12 +1,12 @@
-// The Hall_Stage's deadline (R07.5.4) belongs to the stage, not to the copy's lazy code: a copy that is slow to
-// load must never appear over a room that is already live.
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+// A copy whose code is still coming when the room is ready (a door opened before the hall's fetch ahead finished, or
+// a slow network) is not waited for: the move is a cut, so the room is never left dark and inert behind an empty
+// fallback, and a copy that arrives later never starts on its own clock over the live room.
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useLayoutEffect } from "react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HotelSummary } from "../../../shared/schemas/search";
 import type { FrightView } from "../../theme/fright";
-import { WALK_IN_MAX_MS } from "../property/walk-timing";
 
 const chunk = vi.hoisted(() => {
   let release: () => void = () => undefined;
@@ -82,7 +82,7 @@ beforeEach(() => {
 afterEach(() => heldRuns.entries.clear());
 
 describe("HallStage: a copy slow to load", () => {
-  it("ends the move at the stage's own deadline and never draws the copy over the live room", async () => {
+  it("cuts to the room at once, in the commit the room is ready, and never draws the copy when its code arrives", async () => {
     render(
       <MemoryRouter initialEntries={["/results"]}>
         <Routes>
@@ -93,13 +93,14 @@ describe("HallStage: a copy slow to load", () => {
         </Routes>
       </MemoryRouter>,
     );
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Open door 2" })));
-    expect(screen.getByTestId("moving")).toHaveTextContent("moving");
-    // The chunk has not arrived: no copy yet, and the room is still held inert by the move.
+    // The door is opened before the hall's fetch ahead has run (or finished): the copy's code is not here.
+    act(() => {
+      fireEvent.click(screen.getByRole("button", { name: "Open door 2" }));
+    });
+    // A cut, in the same act as the click: no wait for the copy, no dark gap.
+    expect(screen.getByTestId("moving")).toHaveTextContent("still");
     expect(document.querySelector('[data-slot="held-hall"]')).toBeNull();
-    // The deadline counts from the room's ready signal, with or without the copy.
-    await waitFor(() => expect(screen.getByTestId("moving")).toHaveTextContent("still"), { timeout: WALK_IN_MAX_MS + 1000 });
-    // The chunk arrives after the deadline: the move is over, so the copy is discarded and never mounts.
+    // The chunk arrives later: the move is over, so the copy never mounts over the live room.
     await act(async () => {
       chunk.release();
       await new Promise((resolve) => setTimeout(resolve, 50));

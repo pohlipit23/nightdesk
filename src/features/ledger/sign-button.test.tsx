@@ -497,6 +497,38 @@ describe("SignButton at reduced motion (R07.8.8)", () => {
     expect(press.style.insetInlineStart).toBe("30px");
     expect(press.style.insetBlockStart).toBe("20px");
   });
+
+  it("forgets a tap that was cancelled or released off the button: a later key leaves the print on the drawn one", () => {
+    const { button } = setup({ hold: false, onSign: vi.fn(() => new Promise<unknown>(() => undefined)) });
+    button.getBoundingClientRect = () => ({ left: 0, right: 160, top: 0, bottom: 120, width: 160, height: 120, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 1, clientX: 30, clientY: 20 });
+    fireEvent.pointerCancel(button, { pointerId: 1 });
+    // A tap released off the button has no click of its own either: the next click is a key's (detail 0).
+    fireEvent.pointerDown(button, { pointerType: "mouse", button: 0, pointerId: 2, clientX: 50, clientY: 40 });
+    fireEvent.pointerUp(document.body, { pointerId: 2 });
+    fireEvent.click(button, { detail: 0 });
+    const press = button.querySelector('[data-slot="thumb-press"]') as HTMLElement;
+    expect(press).toHaveAttribute("data-phase", "signed");
+    // jsdom lays nothing out, so the drawn print's centre is the origin.
+    expect(press.style.insetInlineStart).toBe("0px");
+    expect(press.style.insetBlockStart).toBe("0px");
+  });
+});
+
+describe("SignButton's stacking and states (stylesheet)", () => {
+  const css = readFileSync(join(process.cwd(), "src/features/ledger/sign.css"), "utf8");
+
+  it("does not bring the drawn print back on hover or focus while a thumb is pressed", () => {
+    expect(css).toMatch(/:is\(:hover, :focus-visible\):not\(\[data-disabled\], \[data-pressed\]\) \[data-part="sign-thumb"\] \{\s*opacity: 1;/);
+  });
+
+  it("steps the drawn print back under a press only where the press is drawn: not in forced colours, which hide it", () => {
+    expect(css).toMatch(/@media \(forced-colors: none\) \{\s*\[data-slot="ledger"\] \[data-slot="button"\]\[data-sign\]\[data-pressed\] \[data-part="sign-thumb"\] \{\s*opacity: 0;/);
+  });
+
+  it("keeps the words beside the print above a broad press that reaches past the button", () => {
+    expect(css).toMatch(/\[data-slot="ledger"\] \[data-part="sign-text"\] \{[^}]*position: relative;[^}]*z-index: var\(--nd-z-raised\);/);
+  });
 });
 
 describe("SignButton's words beside the print (amended 2026-11-22)", () => {

@@ -43,7 +43,8 @@ export function Thumbprint({ part, style, seed = 1 }: ThumbprintProps) {
           <stop offset="1" stopColor="currentColor" stopOpacity="0" />
         </radialGradient>
         <mask id={`${id}-pad`} style={{ maskType: "alpha" }} maskUnits="userSpaceOnUse" x="0" y="0" width={THUMB_BOX.w} height={THUMB_BOX.h}>
-          <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill={`url(#${id}-rim)`} />
+          {/* No stroke: the caller strokes the ridges on the outer svg, and a stroke inherited here would ring the mask. */}
+          <ellipse cx={cx} cy={cy} rx={rx} ry={ry} fill={`url(#${id}-rim)`} stroke="none" />
         </mask>
         {/* Skin is not a pen: the ridges wobble a little, and the ink takes in patches where the thumb pressed. */}
         <filter id={`${id}-skin`} x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">

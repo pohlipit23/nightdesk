@@ -5,7 +5,7 @@ import { stayCopy } from "../../components/stay/stay-copy";
 import { useFrightView } from "../../theme/fright";
 import { deedWords } from "../../../shared/deed";
 import type { DeedProps } from "../../../shared/deed";
-import { demoDeedOf } from "./demo-state";
+import { DEMO_CONFIRMATION_PATH, demoDeedOf } from "./demo-state";
 import "../../components/stay/stay.css";
 import "./confirmation.css";
 
@@ -21,7 +21,8 @@ import "./confirmation.css";
  */
 export default function ConfirmationRoute() {
   const location = useLocation();
-  const demo = demoDeedOf(location.state);
+  // Only the reserved demo address reads a demo deed: a real stay id never shows one, whatever its history entry holds.
+  const demo = location.pathname === DEMO_CONFIRMATION_PATH ? demoDeedOf(location.state) : null;
   return demo === null ? <NotConfirmed /> : <DemoConfirmation deed={demo} />;
 }
 
@@ -59,7 +60,8 @@ function DemoConfirmation({ deed }: { deed: DeedProps }) {
       <div ref={root} data-slot="confirmation" data-demo="" data-presentation={presentation}>
         <p data-part="demo-note">{deedWords.demo.note}</p>
         <DeedOfStay {...deed} demo />
-        <Link to="/" data-part="again">
+        {/* Replace this entry, so Back after starting again does not reopen the deed with the guest's name in it. */}
+        <Link to="/" replace data-part="again">
           {deedWords.demo.again}
         </Link>
       </div>

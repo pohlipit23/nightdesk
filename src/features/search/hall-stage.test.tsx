@@ -19,7 +19,7 @@ vi.mock("../../theme/fright", async (importOriginal) => ({
   useFrightView: () => state.view,
 }));
 
-import HallStage from "./hall-stage";
+import HallStage, { loadHeldHall } from "./hall-stage";
 import { forgetHallBox, rememberHallBox } from "./hall-box";
 import type { HallEntry } from "./hall-box";
 import { createHeldStore, heldRuns, holdRun, takeHeldRun } from "./held-run";
@@ -140,13 +140,13 @@ function app(initial: { pathname: string; state?: unknown } = { pathname: "/resu
 }
 
 const overlay = () => document.querySelector<HTMLElement>('[data-slot="held-hall"]');
-// The copy is lazy: the first test pays for loading the hall's code.
+// The copy's code is loaded up front (below), as the hall fetches it ahead.
 const appears = () => waitFor(() => expect(overlay()).not.toBeNull(), { timeout: 8000 });
 const open = (name = "Open door 2") => act(async () => fireEvent.click(screen.getByRole("button", { name })));
 
-// The frozen hall is a lazy chunk; load it once up front so no test waits on it.
+// The hall fetches the copy's code while it is on screen; a move whose code is not here is a cut, so load it up front.
 beforeAll(async () => {
-  await import("./held-hall-preview");
+  await loadHeldHall();
 }, 30_000);
 
 beforeEach(() => {

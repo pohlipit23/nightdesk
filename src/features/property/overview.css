@@ -238,7 +238,10 @@
   color: var(--nd-bone-dim);
 }
 
+/* Board labels are the partner's strings: a long unbroken one wraps inside the rate rather than widening the page. */
 [data-slot="room-list"] [data-part="rate-board"] {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   font-weight: var(--nd-weight-semibold);
 }
 
@@ -248,12 +251,10 @@
   color: var(--nd-bone-dim);
 }
 
-/* A rate that cannot be taken: struck through, as its key is on the room's plate. */
+/* A rate that cannot be taken: its total struck through and dimmed (large type, still past 3:1), as its key is on
+   the room's plate. The reason it cannot be taken is small type and stays at full contrast. */
 [data-slot="room-list"] [data-part="rate"][data-struck] [data-part="rate-total"] {
   text-decoration: line-through;
-}
-
-[data-slot="room-list"] [data-part="rate"][data-struck] {
   opacity: var(--nd-opacity-struck);
 }
 
@@ -763,6 +764,15 @@ html[data-doc="hidden"] [data-slot="rooms-wait"] [data-part="scene"] * {
 [data-look="register"] [data-slot="photo-mosaic"],
 [data-look="register"] [data-slot="house-gallery"] {
   color: var(--nd-ink);
+}
+
+/* The photo viewer keeps its own bone-coloured captions and arrows (photos.css), so in the register it hangs on a
+   dark backing pasted onto the sheet rather than on the parchment, where those would not read. */
+[data-look="register"] [data-area="view"] [data-slot="photo-viewer"] {
+  padding: var(--nd-space-3);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-ground-raised);
+  box-shadow: var(--nd-shadow-2);
 }
 
 [data-look="register"] [data-slot="house-gallery"] [data-slot="button"][data-part="browse-all"] {

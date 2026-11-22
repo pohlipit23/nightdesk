@@ -551,10 +551,16 @@
   letter-spacing: normal;
 }
 
-[data-slot="payment-page"] [data-slot="button"][data-part="skip-demo"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="payment-page"] [data-slot="button"][data-part="skip-demo"]:not([data-disabled]):is(:hover, [data-preview~="hover"]) {
   background: var(--nd-veil);
   box-shadow: none;
   color: var(--nd-bone);
+}
+
+/* Held while a price change waits, struck as Pay is; at full strength when focused, so the focus ring is not faded. */
+[data-slot="payment-page"] [data-part="skip-demo"][data-disabled]:not(:focus-visible) {
+  opacity: var(--nd-opacity-struck);
+  cursor: default;
 }
 
 [data-slot="payment-page"] [data-slot="button"][data-part="skip-demo"]:focus-visible {

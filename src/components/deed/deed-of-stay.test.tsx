@@ -148,6 +148,16 @@ describe("DeedOfStay as a demonstration (amended 2026-11-22, owner feedback: the
     }
   });
 
+  it("calls the total a quote and the code a sample, never 'Total charged', since nothing was charged", () => {
+    render(<DeedOfStay {...DEED} demo />);
+    const facts = document.querySelector('[data-part="facts"]') as HTMLElement;
+    const row = (term: string) => within(facts).getByText(term).nextElementSibling;
+    expect(row("Quoted total")).toHaveTextContent("USD 486");
+    expect(row("Sample booking code")).toHaveTextContent("ND-4F7K2Q");
+    expect(within(facts).queryByText("Total charged")).toBeNull();
+    expect(within(facts).queryByText("Booking code")).toBeNull();
+  });
+
   it("has no stamp when it is a real deed", () => {
     const { container } = render(<DeedOfStay {...DEED} />);
     expect(container.querySelector('[data-part="demo-stamp"]')).toBeNull();

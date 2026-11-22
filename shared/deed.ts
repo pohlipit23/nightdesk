@@ -46,6 +46,9 @@ export const deedWords = {
     plain: "Booking confirmation, demonstration",
     note: "A demonstration of the confirmation page, made from this stay's details. Nothing was booked and nothing was charged: card payment opens in the next release.",
     again: "Start a new search",
+    /** Nothing was charged, so the total is the quote and the code is a sample (the real deed's labels are unchanged). */
+    total: "Quoted total",
+    code: "Sample booking code",
   },
 } as const;
 

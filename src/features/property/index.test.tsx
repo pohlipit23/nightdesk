@@ -1,5 +1,5 @@
 // The room door assembled (tasks.md 5.3): the page with stub ports, a memory router and an injected clock.
-import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useNavigate, useParams } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +10,7 @@ import { ApiClientError } from "../../lib/api/client";
 import type { FrightView } from "../../theme/fright";
 import { DoorRoute, RoomDoor } from "./index";
 import type { DoorPorts } from "./index";
+import { LOOK_STORAGE_KEY } from "./look";
 
 const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => fright.view }));
@@ -619,6 +620,57 @@ describe("PropertyPage", () => {
     await user.click(screen.getByRole("button", { name: "Another entry" }));
     expect(await screen.findByRole("heading", { name: "Check rates" })).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).toBeNull();
+  });
+
+  it("keeps the plain door mounted through a Check rates search and its rooms request, naming the nights and guests asked for", async () => {
+    const user = userEvent.setup();
+    const search = deferred<{ kind: "found"; searchId: string; startedAt: number; location: typeof PLACE }>();
+    const rooms = deferred<RoomsResponse>();
+    const { ports, api } = portsWith({ runSearch: vi.fn(() => search.promise) });
+    api.getRooms.mockReturnValue(rooms.promise);
+    render(
+      <MemoryRouter initialEntries={[{ pathname: "/hotel/h1", search: QUERY }]}>
+        <Routes>
+          <Route path="/hotel/:id" element={<DoorRoute ports={ports} />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await user.click(await screen.findByRole("button", { name: "Check rates" }));
+    // The search by name runs: the wait names what the guest asked for, though no search is in force yet.
+    const wall = document.querySelector('[data-slot="door-wall"][data-kind="house-only"]');
+    const details = screen.getByRole("region", { name: "Hotel details" });
+    expect(wall).not.toBeNull();
+    expect(screen.getByText("For 3 nights and 2 guests. The house and its photographs are here meanwhile.")).toBeInTheDocument();
+    // It finds the hotel, and the rooms request runs: still the same door, the same details, no tabs yet.
+    await act(async () => search.resolve({ kind: "found", searchId: "s-door", startedAt: NOW, location: PLACE }));
+    await waitFor(() => expect(api.getRooms).toHaveBeenCalled());
+    expect(document.querySelector('[data-slot="rooms-wait"]')).not.toBeNull();
+    expect(document.querySelector('[data-slot="door-wall"][data-kind="house-only"]')).toBe(wall);
+    expect(screen.getByRole("region", { name: "Hotel details" })).toBe(details);
+    expect(screen.queryByRole("tablist")).toBeNull();
+    await act(async () => rooms.resolve(ROOMS));
+    expect(await screen.findByRole("tab", { name: /^Garden Twin/ })).toBeInTheDocument();
+  });
+
+  it("jingles once for a new key taken from the overview, and not for the key already in hand", async () => {
+    const user = userEvent.setup();
+    const { ports } = portsWith();
+    renderDoor(ports);
+    const list = await screen.findByRole("region", { name: "Rooms and rates" });
+    await user.click(within(list).getByRole("button", { name: /^USD\s412\stotal/ }));
+    expect(sound.play.mock.calls.filter(([cue]) => cue === "key-jingle")).toHaveLength(1);
+    await user.click(screen.getByRole("tab", { name: /^The house/ }));
+    await user.click(within(screen.getByRole("region", { name: "Rooms and rates" })).getByRole("button", { name: /^USD\s412\stotal/ }));
+    expect(sound.play.mock.calls.filter(([cue]) => cue === "key-jingle")).toHaveLength(1);
+  });
+
+  it("keeps a look the query asks for in the session only once the visit has committed", async () => {
+    sessionStorage.removeItem(LOOK_STORAGE_KEY);
+    const { ports } = portsWith();
+    renderDoor(ports, { search: `${QUERY}&look=b`, state: NAV });
+    await screen.findByRole("region", { name: "Rooms and rates" });
+    expect(sessionStorage.getItem(LOOK_STORAGE_KEY)).toBe("wall");
+    sessionStorage.removeItem(LOOK_STORAGE_KEY);
   });
 
   it("offers a non-refundable rate as a key that can be taken (owner, 2026-11-21)", async () => {

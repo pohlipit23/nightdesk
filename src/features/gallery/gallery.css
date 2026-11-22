@@ -128,7 +128,7 @@
   box-shadow: var(--nd-shadow-focus);
 }
 
-/* The hotel overview's three looks (owner review 2026-11-22): one link each to the fixture hotel. */
+/* The hotel overview's three looks (owner review 2026-11-22): each links to the fixture hall and to the fixture hotel. */
 [data-slot="gallery-looks"] {
   display: grid;
   gap: var(--nd-space-4);
@@ -156,6 +156,8 @@
   min-block-size: var(--nd-target-min);
   color: inherit;
   font-weight: var(--nd-weight-semibold);
+  /* Preflight takes the browser's underline off links; these two are plain text links, so they get it back. */
+  text-decoration: underline;
   text-underline-offset: var(--nd-space-1);
 }
 

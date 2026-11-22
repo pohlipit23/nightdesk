@@ -8,6 +8,7 @@ import { DeskSeal } from "./desk-seal";
 import { pressGeometry, ThumbPress, THUMB_PRESS_SIZE } from "./thumb-press";
 import type { ThumbPressState } from "./thumb-press";
 import { GUEST_THUMB, THUMB_BOX, THUMB_PAD, thumbRidges } from "./thumb-ridges";
+import { Thumbprint } from "./thumbprint";
 
 const fright = vi.hoisted(() => ({ view: null as FrightView | null }));
 vi.mock("../../theme/fright", async (importOriginal) => {
@@ -17,14 +18,31 @@ vi.mock("../../theme/fright", async (importOriginal) => {
 
 afterEach(() => {
   fright.view = null;
+  vi.unstubAllGlobals();
 });
 
-const press = (over: Partial<ThumbPressState> = {}): ThumbPressState => ({ id: 1, x: 30, y: 40, size: 62, depth: 0.5, turn: 4, phase: "pressing", ...over });
+/** The system's forced colours, on or off, as matchMedia reports them. */
+const forcedColours = (on: boolean) =>
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: on && query === "(forced-colors: active)",
+    media: query,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  }));
+
+const press =(over: Partial<ThumbPressState> = {}): ThumbPressState => ({ id: 1, x: 30, y: 40, size: 62, depth: 0.5, turn: 4, phase: "pressing", ...over });
 
 describe("thumbRidges (amended 2026-11-22, owner feedback: an actual thumb press)", () => {
   it("is the same thumb for the same seed, and another for another", () => {
     expect(thumbRidges(GUEST_THUMB)).toEqual(thumbRidges(GUEST_THUMB));
     expect(thumbRidges(GUEST_THUMB).ridges).not.toEqual(thumbRidges(GUEST_THUMB + 1).ridges);
+  });
+
+  it("masks the pad with a filled rim and no stroke, so the caller's ridge stroke never rings the mask", () => {
+    const { container } = render(<Thumbprint part="probe" seed={GUEST_THUMB} />);
+    const ellipse = container.querySelector("mask ellipse") as SVGEllipseElement;
+    expect(ellipse.getAttribute("fill")).toMatch(/^url\(#nd-thumb-.*-rim\)$/);
+    expect(ellipse).toHaveAttribute("stroke", "none");
   });
 
   it("draws a whorl, its arches and a few islands and forks, every point near the pad", () => {
@@ -91,9 +109,26 @@ describe("ThumbPress", () => {
     expect(container.querySelector('[data-slot="thumb-press"]')).toHaveAttribute("data-phase", "signed");
   });
 
+  it("keeps the drips through the fade of a print that did not go on, so they go with it", () => {
+    const { container, rerender } = render(<ThumbPress press={press({ phase: "signed" })} holdMs={900} />);
+    const canvas = container.querySelector('[data-part="press-drips"] canvas');
+    expect(canvas).not.toBeNull();
+    rerender(<ThumbPress press={press({ phase: "faded" })} holdMs={900} />);
+    expect(container.querySelector('[data-part="press-drips"] canvas')).toBe(canvas);
+  });
+
+  it("runs no canvas in forced colours, which hide the press", () => {
+    forcedColours(true);
+    const { container } = render(<ThumbPress press={press({ phase: "signed" })} holdMs={900} />);
+    expect(container.querySelector("canvas")).toBeNull();
+    expect(container.querySelector('[data-slot="thumb-press"]')).toHaveAttribute("data-phase", "signed");
+  });
+
   it("animates only transform and opacity, by tokens, and spreads its blood with a clip (stylesheet)", () => {
     const css = readFileSync(join(process.cwd(), "src/components/blood/thumb-press.css"), "utf8");
     expect(css).toMatch(/\[data-phase="pressing"\] \[data-part="press-blood"\] \{[^}]*clip-path: circle\(80%/);
+    // It mounts already pressing: the spread starts from nothing at the core, not fully inked.
+    expect(css).toMatch(/@starting-style \{\s*\[data-slot="thumb-press"\]\[data-phase="pressing"\] \[data-part="press-blood"\] \{\s*clip-path: circle\(0%/);
     expect(css).toMatch(/@keyframes nd-thumb-press \{\s*from \{[^}]*var\(--nd-motion-travel\)/);
     expect(css).toMatch(/@media \(forced-colors: active\)/);
   });
@@ -107,6 +142,19 @@ describe("DeskSeal (amended 2026-11-22, owner feedback: wax seal and blood dripp
     expect(seal.querySelector('[data-slot="desk-mark"]')).toHaveAttribute("data-wet");
     expect(seal.querySelector('[data-part="wax-seal"] [data-part="wax"]')).not.toBeNull();
     expect(seal.querySelector('[data-part="seal-drips"] canvas')).not.toBeNull();
+  });
+
+  it("runs no canvas in forced colours, which hide the whole seal", () => {
+    forcedColours(true);
+    const { container } = render(<DeskSeal />);
+    expect(container.querySelector('[data-slot="desk-seal"]')).not.toBeNull();
+    expect(container.querySelector("canvas")).toBeNull();
+  });
+
+  it("puts the wax under the scrawl on a sheet too narrow for both, and never shrinks the scrawl the drips are placed on", () => {
+    const css = readFileSync(join(process.cwd(), "src/components/blood/desk-seal.css"), "utf8");
+    expect(css).toMatch(/\[data-slot="desk-seal"\] \{[^}]*flex-wrap: wrap;[^}]*max-inline-size: 100%;/);
+    expect(css).toMatch(/\[data-slot="desk-seal"\] \[data-part="seal-mark"\] \{[^}]*flex: none;/);
   });
 
   // Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored; Lights On is what stops the motion.

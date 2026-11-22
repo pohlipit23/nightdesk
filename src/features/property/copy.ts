@@ -277,8 +277,6 @@ export const openRoomName = (groupName: string): string => `${roomListCopy.openR
 export const ratesCount = (n: number): string => counted(n, "rate", "rates");
 /** "and 3 more rates in the room": the keys of a room the overview does not list. */
 export const moreRatesInRoom = (n: number): string => `and ${counted(n, "more rate", "more rates")} in the room`;
-/** "2 rooms": how many rooms the door shows. */
-export const roomsCount = (n: number): string => counted(n, "room", "rooms");
 
 export const roomsWaitCopy = {
   /** The status line in the wait. The live region above announces the same words. */

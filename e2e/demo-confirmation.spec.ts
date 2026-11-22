@@ -102,6 +102,21 @@ test.describe("Skip payment (demo)", () => {
     await expect(demoHeading(page)).toBeFocused();
   });
 
+  test("Start a new search leaves no deed behind: Back does not reopen it with the guest's name", async ({ page }) => {
+    await open(page, "lights-on");
+    const ready = await toPrebook(page, TRIALS.happy);
+    await page.goto(`/payment/${ready.stayId}`);
+    await expect(paymentHeading(page)).toBeFocused();
+    await skipButton(page).click();
+    await expect(demoHeading(page)).toBeFocused();
+    await expect(page.locator('[data-slot="deed"]').getByText("Quoted total")).toBeVisible();
+    await page.getByRole("link", { name: "Start a new search" }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.goBack();
+    await expect(page).toHaveURL(new RegExp(`/payment/${ready.stayId}$`));
+    await expect(page.locator('[data-slot="deed"]')).toHaveCount(0);
+  });
+
   test("a demo confirmation link opened on its own is not a confirmation", async ({ page }) => {
     await open(page, "witching-hour");
     await page.goto("/confirmation/demo");

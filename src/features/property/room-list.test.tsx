@@ -88,6 +88,26 @@ describe("RoomList", () => {
     }
   });
 
+  it("says a rate is non-refundable even when it came with no cancellation terms", () => {
+    list(groups([offer("n", 30000, undefined, { refundable: false, freeCancellation: false, freeCancellationDeadline: null, cancellations: [] })]));
+    const rate = screen.getByRole("button", { name: /^USD\s300\stotal/ });
+    expect(rate).toHaveAccessibleName(/No cancellation terms were provided/);
+    expect(rate).toHaveAccessibleName(/Non-refundable/);
+  });
+
+  it("names a non-refundable rate once when that is its fob", () => {
+    list(groups([offer("n", 30000, undefined, { refundable: false, cancellations: [{ from: "2026-11-20T00:00:00Z", to: null, fee: { amount: 30000, currency: "USD" } }] })]));
+    const rate = screen.getByRole("button", { name: /^USD\s300\stotal/ });
+    expect(rate.textContent?.match(/Non-refundable/g)).toHaveLength(1);
+  });
+
+  it("keeps list semantics on the rooms and the rates, which are styled without markers (WebKit)", () => {
+    list();
+    const lists = document.querySelectorAll('[data-slot="room-list"] :is(ol, ul)');
+    expect(lists.length).toBeGreaterThan(0);
+    for (const l of lists) expect(l).toHaveAttribute("role", "list");
+  });
+
   it("draws the rates' tally only for a count it can draw, out of the accessibility tree", () => {
     list();
     const tallies = document.querySelectorAll('[data-part="tally"]');

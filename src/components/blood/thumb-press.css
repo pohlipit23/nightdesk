@@ -105,6 +105,15 @@
   transition-timing-function: linear;
 }
 
+/* A press mounts already pressing, so it has no earlier clip to transition from: it starts from nothing at the core,
+   and the spread runs for the length of the hold (set inline at full motion). */
+@starting-style {
+  [data-slot="thumb-press"][data-phase="pressing"] [data-part="press-blood"] {
+    clip-path: circle(0% at var(--press-core-x) var(--press-core-y));
+    stroke-width: 1;
+  }
+}
+
 /* Left on the sheet as the signature: the whole print in blood, dried to the colour the page keeps. */
 [data-slot="thumb-press"]:is([data-phase="signed"], [data-phase="faded"]) [data-part="press-blood"] {
   clip-path: circle(80% at var(--press-core-x) var(--press-core-y));

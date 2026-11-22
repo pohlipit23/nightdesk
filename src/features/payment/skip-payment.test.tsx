@@ -71,6 +71,30 @@ describe("Skip payment (demo) (amended 2026-11-22, owner feedback)", () => {
     expect(screen.queryByRole("button", { name: SKIP })).toBeNull();
   });
 
+  it("is held while a price change waits, as Pay is: a press makes no deed from the unaccepted total", async () => {
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/payment/:stayId",
+          element: (
+            <>
+              <p id="lock-note">The price changed. Answer the banner first.</p>
+              <PaymentPage now={() => NOW} view={readyView()} blocked lockNoteId="lock-note" />
+            </>
+          ),
+        },
+        { path: "/confirmation/:stayId", element: <h1>Confirmation</h1> },
+      ],
+      { initialEntries: [`/payment/${SAMPLE_STAY_ID}`] },
+    );
+    render(<RouterProvider router={router} />);
+    const skip = screen.getByRole("button", { name: SKIP });
+    expect(skip).toHaveAttribute("aria-disabled", "true");
+    expect(skip).toHaveAccessibleDescription(/^The price changed\. Answer the banner first\./);
+    await userEvent.click(skip);
+    expect(router.state.location.pathname).toBe(`/payment/${SAMPLE_STAY_ID}`);
+  });
+
   it("goes to the demo confirmation with this stay's own details, and makes no request at all", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const begin = vi.fn();

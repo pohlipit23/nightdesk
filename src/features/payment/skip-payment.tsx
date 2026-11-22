@@ -12,6 +12,13 @@ const copy = paymentCopy.demo;
 
 export interface SkipPaymentProps {
   view: StayView;
+  /**
+   * True while a price change waits for the guest's answer (R06.7.2): held, as Pay is, so no deed is made from a total
+   * the guest has not accepted. Still focusable and announced, with the gate's note linked.
+   */
+  blocked?: boolean;
+  /** The id of the gate's note saying why it is held. */
+  lockNoteId?: string;
 }
 
 /**
@@ -21,7 +28,7 @@ export interface SkipPaymentProps {
  * the stay already on the page and goes to the confirmation route under hands on the glass, as every later step does
  * (a cut at reduced motion and at Lights On).
  */
-export default function SkipPayment({ view }: SkipPaymentProps) {
+export default function SkipPayment({ view, blocked = false, lockNoteId }: SkipPaymentProps) {
   const noteId = useId();
   const navigate = useNavigate();
   const { turn } = usePageTurn();
@@ -31,7 +38,14 @@ export default function SkipPayment({ view }: SkipPaymentProps) {
   };
   return (
     <div data-part="demo">
-      <Button data-part="skip-demo" aria-label={copy.name} aria-describedby={noteId} onClick={skip}>
+      <Button
+        data-part="skip-demo"
+        aria-label={copy.name}
+        aria-describedby={blocked && lockNoteId ? `${lockNoteId} ${noteId}` : noteId}
+        disabled={blocked}
+        focusableWhenDisabled
+        onClick={blocked ? undefined : skip}
+      >
         {copy.text}
       </Button>
       <p id={noteId} data-part="demo-note">

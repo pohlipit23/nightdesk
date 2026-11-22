@@ -2,6 +2,7 @@ import { useFrightView } from "../../theme/fright";
 import BloodCanvas from "./blood-canvas";
 import type { Source } from "./blood-engine";
 import { DeskMark } from "./blood-marks";
+import { useForcedColors } from "./use-forced-colors";
 import "./blood.css";
 import "./desk-seal.css";
 
@@ -24,12 +25,14 @@ const SEAL_DRIPS: readonly Source[] = [
  */
 export function DeskSeal({ seed = 11 }: { seed?: number }) {
   const { presentation, motion } = useFrightView();
+  // Forced colours hide the whole seal (desk-seal.css): no canvas runs under it then.
+  const forced = useForcedColors();
   if (presentation === "plain") return null;
   return (
     <span data-slot="desk-seal" aria-hidden="true">
       <span data-part="seal-mark">
         <DeskMark motion={motion} />
-        {motion === "full" ? (
+        {motion === "full" && !forced ? (
           <span data-part="seal-drips">
             <BloodCanvas sources={SEAL_DRIPS} seed={seed} config={{ maxBeads: 8, drain: 9000, stick: 1400, gravity: 90 }} />
           </span>

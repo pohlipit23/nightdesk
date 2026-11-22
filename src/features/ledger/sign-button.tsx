@@ -184,6 +184,11 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
     end();
     setPhase("lifted");
   };
+  // A cancelled tap is no tap: its point is forgotten. (A leave is not: a touch tap fires its leave before its click.)
+  const onPointerCancel = (event: PointerEvent<HTMLButtonElement>) => {
+    tapAt.current = null;
+    onPointerAbort(event);
+  };
   // A finger on a touch screen is captured by the button, so sliding off it fires no pointerleave: check the bounds.
   // While it stays, a device that reports them changes the print as the contact spreads or the thumb presses harder.
   const onPointerMove = (event: PointerEvent<HTMLButtonElement>) => {
@@ -220,7 +225,7 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={onPointerAbort}
+        onPointerCancel={onPointerCancel}
         onPointerLeave={onPointerAbort}
         onContextMenu={(event) => {
           // A long press on a touch screen would open the menu in the middle of the hold.
@@ -236,10 +241,12 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
             // A completed hold clicks the button with detail 0 too, and its thumb is already on the sheet: keep it.
             return undefined;
           }
-          // The thumb that held is lifted and leaves its print; a key or a tap leaves one where it pressed.
-          if (press?.phase === "pressing") setPhase("signed");
-          else pressAt(tapAt.current ?? markCentre(), "signed");
+          // The thumb that held is lifted and leaves its print; a tap leaves one where it pressed, and a key (or a tap
+          // given up earlier, released off the button) leaves it on the drawn print.
+          const tap = event.detail > 0 ? tapAt.current : null;
           tapAt.current = null;
+          if (press?.phase === "pressing") setPhase("signed");
+          else pressAt(tap ?? markCentre(), "signed");
           return sign();
         }}
       >
