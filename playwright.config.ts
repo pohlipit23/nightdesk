@@ -22,8 +22,9 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
-  // Full motion unless a test asks for reduced motion itself: the host's own setting never decides (a Windows machine
-  // with Animation effects off reports `prefers-reduced-motion: reduce`, which cuts every move by design).
+  // No reduced motion unless a test emulates it itself: the host's own setting never decides (a Windows machine with
+  // Animation effects off reports `prefers-reduced-motion: reduce`). Since the owner's ruling of 2026-11-22 the site
+  // ignores that setting too; the tests that emulate it check that Witching Hour still plays.
   use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure", reducedMotion: "no-preference" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
