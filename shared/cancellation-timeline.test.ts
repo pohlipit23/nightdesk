@@ -9,6 +9,7 @@ import type { CancellationStep, Offer } from "./schemas/offer";
 type Terms = Pick<Offer, "freeCancellationDeadline" | "cancellations" | "total">;
 
 const usd = (amount: number): Money => ({ amount, currency: "USD" });
+const NBSP = "\u00a0";
 
 // nd-offer-1 of fixtures/partner/rooms.refundable.json after the Worker's normalisation, with the
 // cancellation entries in the order the fixture sends them (unordered, the zero-fee entry last).
@@ -158,6 +159,20 @@ describe("toTimeline", () => {
         text: `From 9 Dec 2026, 18:00 UTC to 10 Dec 2026, 15:00 UTC: ${formatMoney(usd(48600))}`,
       },
     ]);
+  });
+
+  it("writes the fee in whole units with { whole: true }, and exact cents by default (payment page)", () => {
+    const offer = {
+      total: usd(100000),
+      freeCancellationDeadline: null,
+      cancellations: [{ from: "2026-12-08T18:00:00Z", to: null, fee: usd(16250) }],
+    };
+    const exact = toTimeline(offer);
+    const whole = toTimeline(offer, { whole: true });
+    expect(exact[0]?.text).toBe(`From 8 Dec 2026, 18:00 UTC until check-in: USD${NBSP}162.50`);
+    expect(whole[0]?.text).toBe(`From 8 Dec 2026, 18:00 UTC until check-in: USD${NBSP}163`);
+    // The data behind the text is never rounded.
+    expect(whole[0]?.fee).toEqual(usd(16250));
   });
 
   it("writes a step with no end as running until check-in", () => {

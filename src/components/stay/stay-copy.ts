@@ -1,6 +1,6 @@
 // Copy and plain formatting for the stay pages (design "Copy"), in the night staff's voice (copy-voice.md).
 // Every costume line has its plain meaning beside it. Nothing here is built from a guest value.
-import { formatMoney } from "../../../shared/money";
+import { formatMoney, minorDigits, roundToWhole, WHOLE } from "../../../shared/money";
 import type { StayRoom, StayView } from "../../../shared/schemas/stay";
 import { moneyDiff } from "../../../shared/stay-money";
 import type { Money } from "../../../shared/schemas/search";
@@ -81,10 +81,21 @@ export function roomNames(view: Pick<StayView, "offer">): string[] {
   return view.offer.rooms.map((r) => (r.name.trim() === "" ? "Room name not given" : r.name.trim()));
 }
 
-/** "Up USD 24" or "Down USD 12, a saving" (R06.7.6); amounts by the shared formatMoney. */
-export function differenceText(current: Money, previous: Money): string {
+/**
+ * "Up USD 24" or "Down USD 12, a saving" (R06.7.6); amounts by the shared formatMoney. With `whole` (the ledger;
+ * the payment page keeps exact cents) the difference is the shown new total minus the shown old total, each
+ * rounded from its exact value, so the three figures on the notice always agree. When the totals differ by less
+ * than they round apart, the notice says so: "Up less than USD 1".
+ */
+export function differenceText(current: Money, previous: Money, whole = false): string {
   const diff = moneyDiff(current, previous);
   if (diff.direction === "same") return "No change";
-  const amount = formatMoney(diff.amount);
+  if (!whole) {
+    const amount = formatMoney(diff.amount);
+    return diff.direction === "up" ? `Up ${amount}` : `Down ${amount}, a saving`;
+  }
+  const shown = moneyDiff(roundToWhole(current), roundToWhole(previous)).amount;
+  const unit = formatMoney({ amount: 10 ** minorDigits(current.currency), currency: current.currency }, WHOLE);
+  const amount = shown.amount === 0 ? `less than ${unit}` : formatMoney(shown, WHOLE);
   return diff.direction === "up" ? `Up ${amount}` : `Down ${amount}, a saving`;
 }

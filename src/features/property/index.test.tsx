@@ -172,7 +172,7 @@ describe("PropertyPage", () => {
     const user = userEvent.setup();
     const { ports } = portsWith();
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
     expect(sound.play).toHaveBeenCalledWith("key-jingle");
     expect(screen.getByRole("heading", { name: /The curse clause/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Skeletons in the closet/ })).toHaveAttribute("aria-expanded", "false");
@@ -190,7 +190,7 @@ describe("PropertyPage", () => {
     const user = userEvent.setup();
     const { ports, api } = portsWith({ createStay: vi.fn(() => Promise.reject(apiError("offer_unavailable", 409))) });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     expect(await screen.findByText("That key has just been taken")).toBeInTheDocument();
     expect(api.getRooms).toHaveBeenCalledTimes(2);
@@ -202,7 +202,7 @@ describe("PropertyPage", () => {
     // The Worker answers 410 when the stay's dates, party or currency differ from the signed search.
     const { ports } = portsWith({ createStay: vi.fn(() => Promise.reject(apiError("search_expired", 410))) });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     expect(await screen.findByText("The night has moved on")).toBeInTheDocument();
     expect(screen.getByText("These prices have expired")).toBeInTheDocument();
@@ -217,7 +217,7 @@ describe("PropertyPage", () => {
     const createStay = vi.fn(() => stay.promise);
     const { ports, api } = portsWith({ createStay });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     // Another plate's bar while the first request runs: held, no second request.
     await user.click(screen.getByRole("tab", { name: /^Attic Single/ }));
@@ -236,7 +236,7 @@ describe("PropertyPage", () => {
     const stay = deferred<{ stayId: string }>();
     const { ports } = portsWith({ createStay: vi.fn(() => stay.promise) });
     const view = renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     view.unmount();
     await act(async () => stay.resolve({ stayId: "late" }));
@@ -248,7 +248,7 @@ describe("PropertyPage", () => {
     const error = new ApiClientError({ code: "too_many_stays", message: "x", correlationId: "t", retryAfter: 600 } as never, 429);
     const { ports } = portsWith({ createStay: vi.fn(() => Promise.reject(error)) });
     renderDoor(ports);
-    const key = await screen.findByRole("option", { name: /USD\s412\.37\stotal/ });
+    const key = await screen.findByRole("option", { name: /USD\s412\stotal/ });
     await user.click(key);
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     expect(await screen.findByText("The desk can only hold three rooms for you")).toBeInTheDocument();
@@ -288,7 +288,7 @@ describe("PropertyPage", () => {
     const user = userEvent.setup();
     const { ports, api } = portsWith();
     const view = renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: /Skeletons in the closet/ }));
     expect(document.querySelector('[data-drawn="true"]')).not.toBeNull();
     fright.view = { presentation: "plain", scenery: "none", motion: "reduced" };
@@ -301,7 +301,7 @@ describe("PropertyPage", () => {
     );
     expect(document.querySelector('[data-drawn="true"]')).toBeNull();
     expect(document.querySelector('[data-slot="door-scenery"]')).toBeNull();
-    expect(keyOf(/USD\s412\.37\stotal/)).toHaveAttribute("aria-selected", "true");
+    expect(keyOf(/USD\s412\stotal/)).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: /^Garden Twin/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("button", { name: /Skeletons in the closet/ })).toHaveAttribute("aria-expanded", "true");
     expect(api.getRooms).toHaveBeenCalledTimes(1);
@@ -360,7 +360,7 @@ describe("PropertyPage", () => {
     const createStay = vi.fn().mockRejectedValueOnce(limited()).mockReturnValueOnce(second.promise);
     const { ports } = portsWith({ createStay });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     const retry = await screen.findByRole("button", { name: "Try again" });
     expect(retry).toHaveFocus();
@@ -378,7 +378,7 @@ describe("PropertyPage", () => {
     const createStay = vi.fn(() => Promise.reject(new ApiClientError({ code: "rate_limited", message: "x", correlationId: "t", retryAfter: 0 } as never, 429)));
     const { ports } = portsWith({ createStay });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: /^Attic Single/ }));
@@ -410,7 +410,7 @@ describe("PropertyPage", () => {
     const createStay = vi.fn().mockRejectedValueOnce(new Error("turnstile_failed")).mockResolvedValueOnce({ stayId: "stay-2" });
     const { ports } = portsWith({ createStay });
     renderDoor(ports);
-    await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
     expect(await screen.findByRole("heading", { name: "The night clerk needs to see your face" })).toBeInTheDocument();
     expect(screen.queryByRole("tablist")).toBeNull();
@@ -429,7 +429,7 @@ describe("PropertyPage", () => {
       const createStay = vi.fn(() => Promise.reject(new ApiClientError({ code: "rate_limited", message: "x", correlationId: "t", retryAfter: 30 } as never, 429)));
       const { ports } = portsWith({ createStay, clock: { now: () => now } });
       renderDoor(ports);
-      await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+      await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
       await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
       expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
       now = NOW + SEARCH_LIFETIME_MS + 1;
@@ -451,7 +451,7 @@ describe("PropertyPage", () => {
       const stay = deferred<{ stayId: string }>();
       const { ports } = portsWith({ createStay: vi.fn(() => stay.promise), clock: { now: () => now } });
       renderDoor(ports);
-      await user.click(await screen.findByRole("option", { name: /USD\s412\.37\stotal/ }));
+      await user.click(await screen.findByRole("option", { name: /USD\s412\stotal/ }));
       await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
       now = NOW + SEARCH_LIFETIME_MS + 1;
       await act(async () => {
@@ -538,7 +538,7 @@ describe("PropertyPage", () => {
     await user.click(await screen.findByRole("button", { name: "Check rates" }));
     // The search replaced the entry with its token: the same door, now with the rooms it found.
     const plate = await screen.findByRole("tab", { name: /^Garden Twin/ });
-    await user.click(screen.getByRole("option", { name: /USD\s412\.37\stotal/ }));
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     expect(screen.getByRole("tab", { name: /^Garden Twin/ })).toBe(plate);
     // Another entry for the same hotel is another visit: Check rates again, nothing chosen carried over.
     await user.click(screen.getByRole("button", { name: "Another entry" }));

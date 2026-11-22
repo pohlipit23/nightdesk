@@ -2,7 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SUPPORTED_CURRENCIES } from "../../../shared/currency";
-import { formatMoney, majorWholeDigits, minorPart } from "../../../shared/money";
+import { formatMoney, majorWholeDigits, WHOLE } from "../../../shared/money";
 import type { Money } from "../../../shared/money";
 import type { Offer } from "../../../shared/schemas/offer";
 import { Listbox } from "../../components/listbox";
@@ -56,7 +56,7 @@ function viewOf(total: Money, reason: BlockedReason | null = null, patch: Partia
     selectable: blockedReason === null,
     blockedReason,
     termsNote,
-    label: `Garden Twin, breakfast included, 2 single beds, ${phrase}, ${formatMoney(total)} total`,
+    label: `Garden Twin, breakfast included, 2 single beds, ${phrase}, ${formatMoney(total, WHOLE)} total`,
     board: "Breakfast included",
     groupName: "Garden Twin",
     // As toOfferView words it: the deadline named only when the label says the window ended.
@@ -88,24 +88,23 @@ describe("RateOption", () => {
     renderKey(view);
     const option = screen.getByRole("option", { name: view.label });
     expect(option).not.toHaveAttribute("aria-disabled");
-    expect(option.querySelector('[data-part="label"]')?.textContent).toContain("USD\u00a0412.37 total");
+    expect(option.querySelector('[data-part="label"]')?.textContent).toContain("USD\u00a0412 total");
   });
 
-  it("rakes the whole units, types the currency and the minor part beside them, and hides the drawing", () => {
+  it("rakes the whole units rounded from the exact total, types the currency beside them, shows no minor part, and hides the drawing", () => {
     const { container } = renderKey(viewOf(usd(41237)));
     const drawing = container.querySelector('[data-slot="raked"][data-mode="drawn"]');
     expect(drawing).not.toBeNull();
     expect(drawing?.querySelector('[data-slot="raked-value"]')?.textContent).toBe("412");
     expect(drawing?.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
     expect(container.querySelector('[data-part="currency"]')?.textContent).toBe("USD");
-    expect(container.querySelector('[data-part="minor"]')?.textContent).toBe(".37");
     expect(container.querySelector('[data-part="key"]')).toHaveAttribute("data-drawn", "true");
   });
 
   it("types a negative amount rather than drawing it without its sign", () => {
     const { container } = renderKey(viewOf(usd(-1237)));
     expect(container.querySelector('[data-mode="drawn"]')).toBeNull();
-    expect(container.querySelector('[data-part="total-type"]')?.textContent).toBe(formatMoney(usd(-1237)));
+    expect(container.querySelector('[data-part="total-type"]')?.textContent).toBe(formatMoney(usd(-1237), WHOLE));
   });
 
   it("marks a long drawn total, so a narrow screen gives it the whole first row", () => {
@@ -120,10 +119,23 @@ describe("RateOption", () => {
     const { container } = renderKey(viewOf({ amount: 1_234_567_890_123_00, currency: "USD" }));
     expect(container.querySelector('[data-mode="drawn"]')).toBeNull();
     expect(container.querySelector('[data-part="key"]')).not.toHaveAttribute("data-long");
-    expect(container.querySelector('[data-part="total-type"]')?.textContent).toBe(formatMoney({ amount: 1_234_567_890_123_00, currency: "USD" }));
+    expect(container.querySelector('[data-part="total-type"]')?.textContent).toBe(formatMoney({ amount: 1_234_567_890_123_00, currency: "USD" }, WHOLE));
   });
 
-  it("has no minor part for a whole amount", () => {
+  it("rakes and types the same rounded figure: .49 rounds down, .50 up (amended 2026-11-22, whole-number prices)", () => {
+    for (const [amount, whole] of [[41249, "412"], [41250, "413"], [99950, "1000"]] as const) {
+      const { container, unmount } = renderKey(viewOf(usd(amount)));
+      expect(container.querySelector('[data-slot="raked-value"]')?.textContent).toBe(whole);
+      expect(container.querySelector('[data-part="label"]')?.textContent).toContain(`${whole.length > 3 ? "1,000" : whole} total`);
+      unmount();
+      const typed = renderKey(viewOf(usd(amount)), { drawn: false });
+      expect(typed.container.querySelector('[data-part="total-type"]')?.textContent).toMatch(/^USD.[\d,]+$/);
+      expect(typed.container.querySelector('[data-part="total-type"]')?.textContent?.replace(/[^\d]/g, "")).toBe(whole);
+      typed.unmount();
+    }
+  });
+
+  it("has no minor part, whole amount or not", () => {
     const { container } = renderKey(viewOf(usd(41200)));
     expect(container.querySelector('[data-part="minor"]')).toBeNull();
   });
@@ -186,7 +198,7 @@ describe("RateOption", () => {
   it("types the total when it is not one of the drawn keys", () => {
     const { container } = renderKey(viewOf(usd(41237)), { drawn: false });
     expect(container.querySelector('[data-slot="raked"]')).toBeNull();
-    expect(container.querySelector('[data-part="total-type"]')?.textContent).toBe("USD\u00a0412.37");
+    expect(container.querySelector('[data-part="total-type"]')?.textContent).toBe("USD\u00a0412");
     expect(container.querySelector('[data-part="key"]')).toHaveAttribute("data-drawn", "false");
   });
 
@@ -196,7 +208,7 @@ describe("RateOption", () => {
     const { container } = renderKey(view, { selected: true });
     expect(screen.getByRole("option", { name: view.label })).toBeInTheDocument();
     expect(container.querySelector('[data-mode="drawn"]')).toBeNull();
-    expect(container.querySelector('[data-part="total-type"]')?.textContent).toBe("USD\u00a0412.37");
+    expect(container.querySelector('[data-part="total-type"]')?.textContent).toBe("USD\u00a0412");
     expect(container.querySelector('[data-part="total-type"]')).toHaveAttribute("data-state", "chosen");
     expect(container.querySelector('[data-slot="door-scenery"]')).toBeNull();
   });
@@ -227,16 +239,16 @@ describe("RateOption", () => {
           const { container } = renderKey(view, { selected: selected && blocked === null, drawn });
           try {
             const key = container.querySelector('[data-part="key"]') as HTMLElement;
-            expect(key.querySelector('[data-part="label"]')?.textContent?.endsWith(`${formatMoney(total)} total`)).toBe(true);
+            expect(key.querySelector('[data-part="label"]')?.textContent?.endsWith(`${formatMoney(total, WHOLE)} total`)).toBe(true);
             const drawing = key.querySelector('[data-slot="raked"][data-mode="drawn"]');
             if (level !== "lights-on" && drawn) {
-              expect(drawing?.querySelector('[data-slot="raked-value"]')?.textContent).toBe(majorWholeDigits(total));
+              expect(drawing?.querySelector('[data-slot="raked-value"]')?.textContent).toBe(majorWholeDigits(total, WHOLE));
               expect(key.querySelector('[data-part="currency"]')?.textContent).toBe(total.currency);
-              expect(key.querySelector('[data-part="minor"]')?.textContent ?? null).toBe(minorPart(total));
+              expect(key.querySelector('[data-part="minor"]')).toBeNull();
               expect(key.querySelector('[data-part="total-type"]')).toBeNull();
             } else {
               expect(drawing).toBeNull();
-              expect(key.querySelector('[data-part="total-type"]')?.textContent).toBe(formatMoney(total));
+              expect(key.querySelector('[data-part="total-type"]')?.textContent).toBe(formatMoney(total, WHOLE));
             }
           } finally {
             cleanup();
@@ -259,10 +271,11 @@ describe("RateOption", () => {
               expect(svg).toHaveAttribute("aria-hidden", "true");
               expect(svg).toHaveAttribute("focusable", "false");
               const twin = drawing.querySelector('[data-slot="raked-value"]')?.textContent;
-              expect(twin).toBe(majorWholeDigits(total));
-              // The digits drawn plus the typeset minor part read as the formatted amount, never another one.
+              expect(twin).toBe(majorWholeDigits(total, WHOLE));
+              // The digits drawn read as the formatted whole amount, never another one, and no minor part is typed.
               const minor = container.querySelector('[data-part="minor"]')?.textContent ?? "";
-              expect(formatMoney(total).replace(/[^\d.]/g, "")).toBe(`${twin}${minor}`);
+              expect(minor).toBe("");
+              expect(formatMoney(total, WHOLE).replace(/[^\d.]/g, "")).toBe(twin);
               expect(drawing.getAttribute("data-state")).toBe(struck ? "struck" : selected ? "chosen" : "rest");
             }
           } finally {

@@ -44,7 +44,7 @@ describe("RoomTabs", () => {
     expect(screen.getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual([
       "The house, Photographs and details",
       "Attic Single, from USD\u00a0216",
-      "Garden Twin, sleeps 2, from USD\u00a0412.37",
+      "Garden Twin, sleeps 2, from USD\u00a0412",
       "Tower Suite, sleeps 4, no bookable rate",
     ]);
   });
@@ -54,7 +54,7 @@ describe("RoomTabs", () => {
     const [house, a, t, s] = screen.getAllByRole("tab");
     expect(house).toHaveTextContent("The house Photographs and details");
     expect(a).toHaveTextContent(/^Attic Single from USD\s216$/);
-    expect(t).toHaveTextContent(/^Garden Twin sleeps 2 from USD\s412\.37$/);
+    expect(t).toHaveTextContent(/^Garden Twin sleeps 2 from USD\s412$/);
     expect(s).toHaveTextContent(/^Tower Suite sleeps 4 no bookable rate$/);
     expect(a?.querySelector('[data-part="plate-occ"]')).toBeNull();
   });

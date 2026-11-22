@@ -968,7 +968,7 @@ P04.1 to P04.15 keep the identifiers of the requirements document. P04.16 to P04
 
 ### Property 14: Labels and signs show only present fields (P04.14)
 
-*For any* `HotelSummary`, `optionLabel` and `signLines` SHALL contain the stars part only when `stars` is present, the rating part only when `guestRating` is present, and the total as `formatTotal(hotel.total)`; neither SHALL contain "left", "sold out" or "unavailable".
+*For any* `HotelSummary`, `optionLabel` and `signLines` SHALL contain the stars part only when `stars` is present, the rating part only when `guestRating` is present, and the total as `formatTotal(hotel.total)` (amended 2026-11-22, whole-number prices): a whole-unit total, rounded to the nearest unit with halves up, never with a fraction; neither SHALL contain "left", "sold out" or "unavailable".
 
 **Validates: Requirements 7.2, 11.2**
 

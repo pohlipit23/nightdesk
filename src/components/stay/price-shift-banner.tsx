@@ -18,6 +18,8 @@ export interface PriceShiftBannerProps {
   acceptRef?: Ref<HTMLButtonElement>;
   busy?: boolean;
   now?: () => number;
+  /** Whole units (the ledger); the payment page leaves it off and keeps exact cents. */
+  whole?: boolean;
 }
 
 /**
@@ -26,7 +28,7 @@ export interface PriceShiftBannerProps {
  * same two answers. The dialog opens over it; Escape closes the dialog and leaves this. Its note tells the guest
  * why every forward action on the page is held.
  */
-export function PriceShiftBanner({ change, onAccept, onChoose, error, noteId, acceptRef, busy = false, now }: PriceShiftBannerProps) {
+export function PriceShiftBanner({ change, onAccept, onChoose, error, noteId, acceptRef, busy = false, now, whole = false }: PriceShiftBannerProps) {
   const nameId = useId();
   const nowId = useId();
   return (
@@ -37,7 +39,7 @@ export function PriceShiftBanner({ change, onAccept, onChoose, error, noteId, ac
           {copy.region}
         </span>
       </h2>
-      <PriceFigures change={change} compact nowId={nowId} />
+      <PriceFigures change={change} compact nowId={nowId} whole={whole} />
       <p id={noteId} data-part="lock-note">
         {copy.lockNote}
       </p>

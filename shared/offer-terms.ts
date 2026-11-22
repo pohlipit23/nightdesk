@@ -51,6 +51,12 @@ export interface ClosetBreakdownProps {
   onOpenChange(open: boolean): void;
   /** Base id for the panel that `aria-controls` names; a `useId()` value when absent. */
   id?: string;
+  /**
+   * Whole-unit amounts (amended 2026-11-22, whole-number prices). The room door sets it; the payment page
+   * leaves it off and keeps exact cents. The total and the taxes are rounded from their exact values and the
+   * room price is the shown total minus the shown taxes, so the three lines always add up on screen.
+   */
+  whole?: boolean;
 }
 
 /** Props of `CurseClause` (`src/components/curse-clause.tsx`). */
@@ -59,7 +65,6 @@ export interface CurseClauseProps {
   /** The heading level of "The curse clause" in the caller's outline. */
   headingLevel?: 2 | 3;
 }
-
 /** The words of the closet and the curse clause. Amounts and times arrive already formatted. */
 export const offerTermsCopy = {
   closet: {

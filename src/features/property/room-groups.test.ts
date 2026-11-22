@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { formatMoney } from "../../../shared/money";
+import { formatMoney, WHOLE } from "../../../shared/money";
 import type { Offer, OfferRoom } from "../../../shared/schemas/offer";
 import { tabsCopy } from "./copy";
 import { toOfferView } from "./offer-view";
@@ -175,7 +175,7 @@ describe("initialTab and revealBatches", () => {
 describe("plateLabel", () => {
   it("names the room, its occupancy and the lowest bookable total", () => {
     const [g] = groupOffers([view(offer("a", 41237))]);
-    expect(plateLabel(g as RoomGroup)).toBe(`Standard Double Room, sleeps 2, from ${formatMoney(usd(41237))}`);
+    expect(plateLabel(g as RoomGroup)).toBe(`Standard Double Room, sleeps 2, from ${formatMoney(usd(41237), WHOLE)}`);
     const [h] = groupOffers([expiredView(offer("b", 100, { rooms: [room({ occupancy: null })] }))]);
     expect(plateLabel(h as RoomGroup)).toBe("Standard Double Room, no bookable rate");
   });
@@ -362,7 +362,7 @@ describe("properties", () => {
             expect(label).toContain("no bookable rate");
             expect(label).not.toMatch(/\bfrom\b/);
           } else {
-            expect(label).toContain(`from ${formatMoney(g.fromTotal)}`);
+            expect(label).toContain(`from ${formatMoney(g.fromTotal, WHOLE)}`);
             expect(label).not.toContain("no bookable rate");
           }
           expect(label.startsWith(g.name)).toBe(true);

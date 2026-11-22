@@ -3,7 +3,7 @@ import { ListboxItem } from "../../components/listbox";
 import RakedText from "../../components/raked-text";
 import { MAX_RAKED_CHARS } from "../../components/raked-strokes";
 import { freeWindowEnd } from "../../../shared/cancellation-timeline";
-import { formatMoney, majorWholeDigits, minorPart } from "../../../shared/money";
+import { formatMoney, majorWholeDigits, WHOLE } from "../../../shared/money";
 import { formatPartnerTime } from "../../../shared/partner-time";
 import { useFrightView } from "../../theme/fright";
 import { blockedReasonText, freeToCancelFob, ratesCopy } from "./copy";
@@ -53,11 +53,12 @@ export default function RateOption({ view, selected, drawn, markHeight }: RateOp
   const { presentation } = useFrightView();
   const id = useId();
   const { offer, selectable } = view;
-  const total = formatMoney(offer.total);
-  const minor = minorPart(offer.total);
+  // Whole units everywhere on the room door (amended 2026-11-22): the typeset total and the raked digits are
+  // both the nearest whole unit of the exact total, so the drawing and the text never disagree.
+  const total = formatMoney(offer.total, WHOLE);
   // The drawing has no sign, so a negative amount (never expected) is typeset rather than drawn as positive.
   // So is an amount too long to draw, which RakedText would otherwise show as ungrouped digits.
-  const digits = majorWholeDigits(offer.total);
+  const digits = majorWholeDigits(offer.total, WHOLE);
   const raked = presentation === "full" && drawn && offer.total.amount >= 0 && digits.length <= MAX_RAKED_CHARS;
   const beds = bedSummary(offer.rooms);
   const fob = fobText(view);
@@ -86,7 +87,6 @@ export default function RateOption({ view, selected, drawn, markHeight }: RateOp
             <span data-part="currency">{offer.total.currency}</span>
             <span data-part="figure">
               <RakedText text={digits} height={markHeight} chosen={selected} struck={!selectable} />
-              {minor !== null && <span data-part="minor">{minor}</span>}
             </span>
           </>
         ) : (

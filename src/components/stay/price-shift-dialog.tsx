@@ -25,13 +25,15 @@ export interface PriceShiftDialogProps {
   /** Where focus goes when Escape closes the dialog: the banner's "Accept new price". */
   finalFocus?: () => HTMLElement | null;
   now?: () => number;
+  /** Whole units (the ledger); the payment page leaves it off and keeps exact cents. */
+  whole?: boolean;
 }
 
 /**
  * "The price has shifted" (R06.7.1): a parchment notice in the mock's `.d-notice` form over the scrim, with the
  * old total, the new one and the difference, and exactly two answers. Focus starts on "Accept new price".
  */
-export function PriceShiftDialog({ change, open, onDismiss, onAccept, onChoose, error, pending = false, announce = "", announceKey = 0, finalFocus, now }: PriceShiftDialogProps) {
+export function PriceShiftDialog({ change, open, onDismiss, onAccept, onChoose, error, pending = false, announce = "", announceKey = 0, finalFocus, now, whole = false }: PriceShiftDialogProps) {
   const accept = useRef<HTMLButtonElement>(null);
   const nowId = useId();
   return (
@@ -51,7 +53,7 @@ export function PriceShiftDialog({ change, open, onDismiss, onAccept, onChoose, 
       <AlertDialogContent data-part="price-shift" initialFocus={() => accept.current} {...(finalFocus ? { finalFocus } : {})}>
         <AlertDialogTitle data-part="title">{copy.title}</AlertDialogTitle>
         <AlertDialogDescription data-part="subtitle">{copy.subtitle}</AlertDialogDescription>
-        <PriceFigures change={change} nowId={nowId} />
+        <PriceFigures change={change} nowId={nowId} whole={whole} />
         <PriceActions
           acceptRef={accept}
           onAccept={onAccept}

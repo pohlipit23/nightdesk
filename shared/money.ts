@@ -43,17 +43,60 @@ function wholeFormatterFor(currency: string): Intl.NumberFormat | null {
 
 const groupedWhole = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 0 });
 
+/** Display options for `formatMoney`. */
+export interface FormatMoneyOptions {
+  /**
+   * Whole major units only, rounded to the nearest unit with halves away from zero ("USD 413" for 41250 USD,
+   * "USD 412" for 41249). Display only: the amount itself is never changed. Currencies with no minor unit
+   * are already whole. Every screen except the payment page shows prices this way (amended 2026-11-22).
+   */
+  whole?: boolean;
+}
+
+/** The options of every price outside the payment page. */
+export const WHOLE: FormatMoneyOptions = { whole: true };
+
+/**
+ * The amount rounded to the nearest whole major unit, halves away from zero, as the unit count and a sign.
+ * Integer arithmetic on the remainder, so the result is exact at any safe size. A negative amount that
+ * rounds to zero is not negative.
+ */
+function roundedMajor(m: Money): { major: number; negative: boolean } {
+  const factor = 10 ** minorDigits(m.currency);
+  const abs = Math.abs(m.amount);
+  const remainder = abs % factor;
+  const floor = (abs - remainder) / factor;
+  const major = remainder * 2 >= factor ? floor + 1 : floor;
+  return { major, negative: m.amount < 0 && major !== 0 };
+}
+
+/**
+ * The amount rounded to the nearest whole major unit as `Money` (a multiple of one major unit in minor
+ * units). Used where whole parts must add up on screen: round each from its exact value, then subtract.
+ * An amount whose rounded value would leave the safe integers is floored to its major unit instead.
+ */
+export function roundToWhole(m: Money): Money {
+  const factor = 10 ** minorDigits(m.currency);
+  const { major, negative } = roundedMajor(m);
+  const abs = Math.abs(m.amount);
+  const rounded = major * factor;
+  const safe = Number.isSafeInteger(rounded) ? rounded : abs - (abs % factor);
+  return { amount: negative ? -safe : safe, currency: m.currency };
+}
+
 /**
  * "USD 412", "USD 412.37", "JPY 41,237": `Intl.NumberFormat("en-GB")` with the currency code, and the
  * minor part left out when it is zero (the output of `trailingZeroDisplay: "stripIfInteger"` with the
  * currency's own fraction digits). The code and the number are joined by a no-break space (U+00A0), as
  * Intl writes it, so they never wrap apart. A currency code Intl rejects is written the same way by hand.
+ * With `{ whole: true }` the minor part is always left out and the amount is rounded to the nearest unit.
  */
-export function formatMoney(m: Money): string {
-  const whole = Number(majorWholeDigits(m));
-  const minor = minorPart(m);
+export function formatMoney(m: Money, options: FormatMoneyOptions = {}): string {
+  const rounded = options.whole === true ? roundedMajor(m) : null;
+  const whole = rounded !== null ? rounded.major : Number(majorWholeDigits(m));
+  const minor = rounded !== null ? null : minorPart(m);
   // `amount < 0` is false for -0, so a signed zero is shown as zero; -5 cents keeps its sign as "-0.05".
-  const negative = m.amount < 0;
+  const negative = rounded !== null ? rounded.negative : m.amount < 0;
   const formatter = wholeFormatterFor(m.currency);
   if (formatter === null) return `${negative ? "-" : ""}${m.currency}\u00a0${groupedWhole.format(whole)}${minor ?? ""}`;
   const parts = formatter.formatToParts(negative ? -whole : whole);
@@ -65,8 +108,12 @@ export function formatMoney(m: Money): string {
   });
   return parts.map((p, i) => (i === last ? p.value + minor : p.value)).join("");
 }
-/** The whole major units of the amount as digits only, with no sign and no separators: "412" for 41237 USD. */
-export function majorWholeDigits(m: Money): string {
+/**
+ * The whole major units of the amount as digits only, with no sign and no separators: "412" for 41237 USD.
+ * With `{ whole: true }` the units are rounded to the nearest one instead of cut: "413" for 41250 USD.
+ */
+export function majorWholeDigits(m: Money, options: FormatMoneyOptions = {}): string {
+  if (options.whole === true) return String(roundedMajor(m).major);
   const factor = 10 ** minorDigits(m.currency);
   const abs = Math.abs(m.amount);
   // Integer remainder and an exact division of a multiple: no floating point rounding at any size.

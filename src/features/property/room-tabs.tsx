@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useRef } from "react";
 import { Button } from "../../components/button";
 import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "../../components/tabs";
-import { formatMoney } from "../../../shared/money";
+import { formatMoney, WHOLE } from "../../../shared/money";
 import { plateFrom, sleepsText, tabsCopy } from "./copy";
 import { plateLabel } from "./room-groups";
 import type { RoomTabsProps } from "./types";
@@ -62,7 +62,7 @@ export default function RoomTabs({ visibleGroups, tab, onTab, hasMoreRooms, onSh
                 </>
               )}
               <span data-part="plate-from">
-                {group.fromTotal === null ? tabsCopy.noBookableRate : plateFrom(formatMoney(group.fromTotal))}
+                {group.fromTotal === null ? tabsCopy.noBookableRate : plateFrom(formatMoney(group.fromTotal, WHOLE))}
               </span>
             </TabsTab>
           ))}

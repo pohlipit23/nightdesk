@@ -1,7 +1,7 @@
 // Text for one hotel, shared by the list options, the blade signs and the status line, so every view says
 // the same thing. Each part appears only when the result has the field (P04.14). Nothing here says "left",
 // "sold out" or "unavailable" (R04.11.2). All text comes from copy.ts; this file only formats values.
-import { currencyExponent } from "../../../shared/currency";
+import { formatMoney, WHOLE } from "../../../shared/money";
 import type { HotelSummary, Money } from "../../../shared/schemas/search";
 import { parseIsoDate } from "../../../shared/search-request-rules";
 import { hotelCopy } from "./copy";
@@ -12,37 +12,14 @@ const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const counts = new Intl.NumberFormat("en-GB");
 const decimals = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 });
 
-const moneyFormats = new Map<string, { digits: number; whole: Intl.NumberFormat; exact: Intl.NumberFormat }>();
-
-function moneyFormat(currency: string) {
-  let format = moneyFormats.get(currency);
-  if (!format) {
-    const base = { style: "currency", currency, currencyDisplay: "code" } as const;
-    // The Worker's exponent, not Intl's, so a total reads back exactly as the Worker stored it.
-    const digits = currencyExponent(currency);
-    format = {
-      digits,
-      whole: new Intl.NumberFormat("en-GB", { ...base, minimumFractionDigits: 0, maximumFractionDigits: 0 }),
-      exact: new Intl.NumberFormat("en-GB", { ...base, minimumFractionDigits: digits, maximumFractionDigits: digits }),
-    };
-    moneyFormats.set(currency, format);
-  }
-  return format;
-}
-
 /**
- * A total for display: "USD 412", or "USD 412.50" when the amount is not whole. `amount` is in minor
- * units and is divided by the currency's own digits. A malformed currency code never throws.
+ * A total for display, in whole units: "USD 412" for 41237 and "USD 413" for 41250 (amended 2026-11-22,
+ * whole-number prices; nearest unit, halves up). `amount` stays in minor units, divided by the currency's own
+ * digits by `formatMoney`, which uses the Worker's exponent so a total reads back as the Worker stored it. A
+ * malformed currency code never throws.
  */
 export function formatTotal(money: Money): string {
-  try {
-    const { digits, whole, exact } = moneyFormat(money.currency);
-    const unit = 10 ** digits;
-    return (money.amount % unit === 0 ? whole : exact).format(money.amount / unit);
-  } catch {
-    const digits = currencyExponent(money.currency);
-    return `${money.currency} ${(money.amount / 10 ** digits).toFixed(digits)}`;
-  }
+  return formatMoney(money, WHOLE);
 }
 
 function dayMonth(iso: string): { day: number; month: (typeof MONTHS)[number] } | null {

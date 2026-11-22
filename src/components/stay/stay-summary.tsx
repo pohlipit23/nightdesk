@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { formatMoney } from "../../../shared/money";
+import { formatMoney, WHOLE } from "../../../shared/money";
 import type { StayView } from "../../../shared/schemas/stay";
 import { Button } from "../button";
 import { HoldBadge } from "./hold-badge";
@@ -27,7 +27,7 @@ export function StaySummary({ view, now }: StaySummaryProps) {
   const box = useRef<HTMLElement>(null);
   const hotel = view.hotel.name ?? copy.noName;
   const rooms = roomNames(view);
-  const total = formatMoney(view.total);
+  const total = formatMoney(view.total, WHOLE);
   const badge = <HoldBadge expiresAt={view.expiresAt} {...(now ? { now } : {})} />;
 
   // The pinned bar's real height, for the page's scroll clearance (stay.css), so a focused line is never under it

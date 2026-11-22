@@ -46,7 +46,7 @@ Conventions that apply to every task:
     - _Requirements: 4.6, 4.10, 8.8, 8.9_
 
   - [x] 0.6 Implement the hotel text formatters
-    - Create `src/features/search/hotel-text.ts` with `formatTotal(money)` (`Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "code" })`, minor units divided by the currency's digits, fraction shown only when not whole), `optionLabel(hotel, now)`, `signLines(hotel)`, `statusLine(index, count, hotel)`, `cancellationLine(hotel, now)` ("Free cancellation until 29 Oct" when the deadline is in the future, else "See cancellation terms") and `echoDate(iso)` ("12 DEC").
+    - Create `src/features/search/hotel-text.ts` with `formatTotal(money)` (`Intl.NumberFormat("en-GB", { style: "currency", currency, currencyDisplay: "code" })`, minor units divided by the currency's digits, fraction shown only when not whole (amended 2026-11-22, whole-number prices): now `formatMoney(money, { whole: true })` from `shared/money.ts`, the nearest whole unit with halves up and never a fraction, so a door, a list row and the status line show "USD 313" for 312.50), `optionLabel(hotel, now)`, `signLines(hotel)`, `statusLine(index, count, hotel)`, `cancellationLine(hotel, now)` ("Free cancellation until 29 Oct" when the deadline is in the future, else "See cancellation terms") and `echoDate(iso)` ("12 DEC").
     - Each part appears only when the result has the field; nothing says "left", "sold out" or "unavailable".
     - _Requirements: 7.2, 7.3, 7.4, 7.5, 11.2, 11.9_
 

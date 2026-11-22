@@ -86,6 +86,16 @@ describe("PaymentPage", () => {
     expect(entry("email")).toHaveTextContent("ada.thornfield@example.com");
   });
 
+  it("keeps exact cents on the payment page, in the total, the Pay control, the average and the closet (amended 2026-11-22)", () => {
+    const view = readyView({ total: { amount: 48649, currency: "USD" } });
+    show({}, { ...view, offer: { ...view.offer, total: { amount: 48649, currency: "USD" }, tax: { amount: 5837, currency: "USD" } } });
+    expect(screen.getAllByText("USD 486.49").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("button", { name: "Pay the ferryman, pay USD 486.49 and book" })).toBeInTheDocument();
+    expect(screen.getByText("USD 243.25 average per night, 2 nights")).toBeInTheDocument();
+    expect(screen.getByText("Taxes").nextElementSibling).toHaveTextContent("USD 58.37");
+    expect(screen.getByText("Room price before tax").nextElementSibling).toHaveTextContent("USD 428.12");
+  });
+
   it("shows the email the Worker resolved, not a value it guesses from the contact keys", () => {
     show({}, readyView({ contact: { values: { email_address: "ada@example.com", booking_email: "edmund@example.com" } }, contactEmail: "edmund@example.com" }));
     expect(entry("email")).toHaveTextContent("edmund@example.com");

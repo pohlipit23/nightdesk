@@ -21,6 +21,15 @@ describe("StaySummary", () => {
     expect(await seriousViolations()).toEqual([]);
   });
 
+  it("shows the total in whole units, rounded from the exact total (amended 2026-11-22, whole-number prices)", () => {
+    const { rerender } = render(<StaySummary view={sampleStayView({ total: { amount: 48649, currency: "USD" } })} now={() => SAMPLE_NOW} />);
+    const amounts = () => [...document.querySelectorAll('[data-part="amount"]')].map((n) => n.textContent);
+    expect(amounts()).toEqual(["USD\u00a0486", "USD\u00a0486"]);
+    rerender(<StaySummary view={sampleStayView({ total: { amount: 48650, currency: "USD" } })} now={() => SAMPLE_NOW} />);
+    expect(amounts()).toEqual(["USD\u00a0487", "USD\u00a0487"]);
+    expect(document.body.textContent).not.toMatch(/USD.\d+\.\d/);
+  });
+
   it("never invents a hotel name the stay does not have", () => {
     render(<StaySummary view={sampleStayView({ hotel: { id: "nd-h-1", name: null } })} now={() => SAMPLE_NOW} />);
     expect(screen.getAllByText(/Name not available/).length).toBeGreaterThan(0);
@@ -56,6 +65,24 @@ describe("copy", () => {
   it("states dates and the party plainly", () => {
     expect(stayDates({ checkIn: "2026-12-12", checkOut: "2026-12-14", nights: 2 })).toBe("12 Dec to 14 Dec, 2 nights");
     expect(partyText([{ adults: 2, children: [7] }, { adults: 1, children: [] }])).toBe("3 adults, 1 child, 2 rooms");
+  });
+});
+
+describe("differenceText whole (amended 2026-11-22, whole-number prices)", () => {
+  const usd = (amount: number) => ({ amount, currency: "USD" });
+
+  it("is the shown new total minus the shown old total, so the three figures agree", () => {
+    // 412.40 -> 412 and 436.60 -> 437: the exact difference 24.20 would say 24, the shown figures say 25.
+    expect(differenceText(usd(43660), usd(41240), true)).toBe("Up USD\u00a025");
+    expect(differenceText(usd(41240), usd(43660), true)).toBe("Down USD\u00a025, a saving");
+    expect(differenceText(usd(43660), usd(41240))).toBe("Up USD\u00a024.20");
+  });
+
+  it("says less than one unit when the totals round to the same figure", () => {
+    expect(differenceText(usd(41260), usd(41240), true)).toBe("Up USD\u00a01");
+    expect(differenceText(usd(41220), usd(41240), true)).toBe("Down less than USD\u00a01, a saving");
+    expect(differenceText(usd(41230), usd(41210), true)).toBe("Up less than USD\u00a01");
+    expect(differenceText(usd(41230), usd(41230), true)).toBe("No change");
   });
 });
 

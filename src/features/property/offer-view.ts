@@ -1,7 +1,7 @@
 // One offer as one key: whether it can be taken, why not, and its full accessible label (R05.3.2, R05.3.4).
 // Pure; the clock arrives as `nowMs`.
 import { freeWindowStatus } from "../../../shared/cancellation-timeline";
-import { formatMoney } from "../../../shared/money";
+import { formatMoney, WHOLE } from "../../../shared/money";
 import { formatPartnerTime } from "../../../shared/partner-time";
 import type { Offer, OfferRoom } from "../../../shared/schemas/offer";
 import { joinWithAnd, keyLabel, labelPhrases } from "./copy";
@@ -102,7 +102,7 @@ function labelOf(offer: Offer, groupName: string, board: string | null, nowMs: n
     board,
     bedSummary(offer.rooms),
     cancellationPhrase(offer, nowMs),
-    labelPhrases.total(formatMoney(offer.total)),
+    labelPhrases.total(formatMoney(offer.total, WHOLE)),
   ]);
 }
 

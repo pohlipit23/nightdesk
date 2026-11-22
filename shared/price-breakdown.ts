@@ -5,7 +5,7 @@
 //
 // Every amount is integer minor units. The one rounding rule is the per-night average: half up to a whole
 // minor unit. Due-at-hotel lines are text from the partner and are never added to any amount.
-import { subtractMoney } from "./money";
+import { minorDigits, roundToWhole, subtractMoney } from "./money";
 import type { Money } from "./money";
 import { offerTermsCopy } from "./offer-terms";
 import type { PriceBreakdown } from "./offer-terms";
@@ -24,14 +24,47 @@ const safeNights = (nights: number): number => (Number.isInteger(nights) && nigh
  * the safe integers, for negative totals too.
  */
 export function perNightAverage(total: Money, nights: number): Money {
-  const n = safeNights(nights);
-  let r = total.amount % n;
-  let q = (total.amount - r) / n;
+  return { amount: divideHalfUp(total.amount, safeNights(nights)), currency: total.currency };
+}
+
+/**
+ * `amount / d` rounded half up to a whole number, from the floored quotient and remainder (see
+ * `perNightAverage`). `d` is a positive integer.
+ */
+function divideHalfUp(amount: number, d: number): number {
+  let r = amount % d;
+  let q = (amount - r) / d;
   if (r < 0) {
-    r += n;
+    r += d;
     q -= 1;
   }
-  return { amount: r >= Math.ceil(n / 2) ? q + 1 : q, currency: total.currency };
+  return r >= Math.ceil(d / 2) ? q + 1 : q;
+}
+
+/**
+ * The average per night in whole major units (amended 2026-11-22, whole-number prices): the exact total
+ * divided by the nights and by one major unit, rounded half up once, so it is never rounded twice (a
+ * rounded-to-cents average rounded again to units could land a unit away from the exact one). A money
+ * amount in minor units that is a multiple of one major unit.
+ */
+export function perNightAverageWhole(total: Money, nights: number): Money {
+  const factor = 10 ** minorDigits(total.currency);
+  return { amount: divideHalfUp(total.amount, safeNights(nights) * factor) * factor, currency: total.currency };
+}
+
+/**
+ * The three amounts of a closet in whole units (amended 2026-11-22, whole-number prices). The total and the
+ * taxes are each rounded to the nearest unit from their exact values, and the room price before tax is the
+ * shown total minus the shown taxes, so the lines always add up on screen ("USD 11 = USD 5 + USD 6", never
+ * "USD 11 = USD 6 + USD 6"). The room price can therefore sit one unit away from its own nearest unit; the
+ * total, which is what the guest pays, is always the nearest unit of the exact total. The breakdown itself
+ * is not changed.
+ */
+export function wholeClosetLines(breakdown: Pick<PriceBreakdown, "beforeTax" | "tax" | "total">): Pick<PriceBreakdown, "beforeTax" | "tax" | "total"> {
+  const total = roundToWhole(breakdown.total);
+  if (breakdown.tax === null) return { beforeTax: null, tax: null, total };
+  const tax = roundToWhole(breakdown.tax);
+  return { beforeTax: breakdown.beforeTax === null ? null : subtractMoney(total, tax), tax, total };
 }
 
 const lines = (values: readonly string[]): string[] => values.map((v) => v.trim()).filter((v) => v !== "");

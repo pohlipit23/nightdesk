@@ -44,14 +44,17 @@ describe("formatTotal", () => {
     expect(formatTotal({ amount: 123456700, currency: "GBP" })).toBe(`GBP${NBSP}1,234,567`);
   });
 
-  it("shows the fraction only when the amount is not whole", () => {
-    expect(formatTotal({ amount: 41250, currency: "EUR" })).toBe(`EUR${NBSP}412.50`);
-    expect(formatTotal({ amount: 5, currency: "USD" })).toBe(`USD${NBSP}0.05`);
+  it("never shows a fraction: the nearest whole unit, halves up (amended 2026-11-22, whole-number prices)", () => {
+    expect(formatTotal({ amount: 41250, currency: "EUR" })).toBe(`EUR${NBSP}413`);
+    expect(formatTotal({ amount: 41249, currency: "EUR" })).toBe(`EUR${NBSP}412`);
+    expect(formatTotal({ amount: 5, currency: "USD" })).toBe(`USD${NBSP}0`);
+    expect(formatTotal({ amount: 41237, currency: "USD" })).toBe(`USD${NBSP}412`);
   });
 
   it("divides by the currency's own digits", () => {
     expect(formatTotal({ amount: 412, currency: "JPY" })).toBe(`JPY${NBSP}412`);
-    expect(formatTotal({ amount: 41250, currency: "KWD" })).toBe(`KWD${NBSP}41.250`);
+    expect(formatTotal({ amount: 41250, currency: "KWD" })).toBe(`KWD${NBSP}41`);
+    expect(formatTotal({ amount: 41500, currency: "KWD" })).toBe(`KWD${NBSP}42`);
   });
 
   it("uses the Worker's exponent, not Intl's, for a partner currency outside the allowlist", () => {
@@ -60,7 +63,7 @@ describe("formatTotal", () => {
   });
 
   it("never throws for a malformed currency code", () => {
-    expect(formatTotal({ amount: 41250, currency: "US$" })).toBe("US$ 412.50");
+    expect(formatTotal({ amount: 41250, currency: "US$" })).toBe(`US$${NBSP}413`);
   });
 });
 

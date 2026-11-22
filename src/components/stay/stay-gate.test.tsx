@@ -163,6 +163,16 @@ describe("the price shift", () => {
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Accept new price" })).toHaveFocus());
   });
 
+  it("shows whole-number prices on the ledger, the difference being the shown new total minus the shown old one (amended 2026-11-22)", async () => {
+    // 486.00 -> 510.60: shown 486 -> 511, so the difference is 25 (the exact one, 24.60, would also read 25 here).
+    setup(priceView("held", 51060));
+    const dialog = await screen.findByRole("alertdialog", { name: "The price has shifted" });
+    expect(within(dialog).getByText("USD 486")).toBeInTheDocument();
+    expect(within(dialog).getByText("USD 511")).toBeInTheDocument();
+    expect(within(dialog).getByText("Up USD 25")).toBeInTheDocument();
+    expect(dialog.textContent).not.toMatch(/\d\.\d/);
+  });
+
   it("calls a lower price a saving (R06.7.6)", async () => {
     setup(priceView("held", 47400));
     const dialog = await screen.findByRole("alertdialog");
