@@ -38,7 +38,7 @@ describe("BrandLamp", () => {
   it("is named for what it does and the dot is lit only while the lights are on", () => {
     render(<BrandLamp />);
     expect(screen.getByRole("button", { name: LAMP_NAME_LIGHTS_ON })).not.toHaveAttribute("data-on");
-    expect(LAMP_NAME_LIGHTS_ON).toBe("Lights on, plain list");
+    expect(LAMP_NAME_LIGHTS_ON).toBe("Lights on, plain list, no motion");
     act(() => setFrightLevel("lights-on"));
     expect(screen.getByRole("button", { name: LAMP_NAME_LIGHTS_OFF })).toHaveAttribute("data-on");
     expect(LAMP_NAME_LIGHTS_OFF).toBe("Lights off, the hall");

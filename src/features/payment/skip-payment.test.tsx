@@ -14,7 +14,7 @@ import type { PaymentProvider } from "./payment-provider";
 const fright = vi.hoisted(() => ({ view: null as FrightView | null }));
 vi.mock("../../theme/fright", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../theme/fright")>();
-  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour", false), getFrightView: () => fright.view ?? actual.viewOf("witching-hour", false) };
+  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour"), getFrightView: () => fright.view ?? actual.viewOf("witching-hour") };
 });
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z");
@@ -109,8 +109,8 @@ describe("Skip payment (demo) (amended 2026-11-22, owner feedback)", () => {
     }
   });
 
-  it("is a cut with no cover at reduced motion and at Lights On", async () => {
-    for (const view of [viewOf("witching-hour", true), viewOf("lights-on", false)]) {
+  it("is a cut with no cover at Lights On", async () => {
+    for (const view of [viewOf("lights-on")]) {
       fright.view = view;
       const unmount = pageTurns.mount();
       const start = vi.spyOn(pageTurns, "start");

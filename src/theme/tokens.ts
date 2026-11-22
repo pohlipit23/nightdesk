@@ -247,17 +247,12 @@ const lightsOn: MotionProfile = {
 };
 
 /**
- * What tokens.css resolves to at each level. Reduced motion uses the Lights On
- * motion values at every level and keeps that level's photo grade:
- * `{ ...motionByLevel[level], ...reducedMotion }`.
+ * What tokens.css resolves to at each level. Lights On is the only motion-free
+ * profile. Amended 2026-11-22 (owner ruling): the operating system's
+ * reduced-motion setting is ignored, so Witching Hour always resolves to its own
+ * full motion values.
  */
 export const motionByLevel: Readonly<Record<FrightLevel, MotionProfile>> = {
   'lights-on': lightsOn,
   'witching-hour': witchingHour,
-};
-
-export const reducedMotion: Readonly<Pick<MotionProfile, 'durMs' | 'ambientState' | 'travel'>> = {
-  durMs: lightsOn.durMs,
-  ambientState: lightsOn.ambientState,
-  travel: lightsOn.travel,
 };

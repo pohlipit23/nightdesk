@@ -59,7 +59,7 @@ Constraints from workspace steering that apply to every requirement below:
 - **Door_Signal**: The `DoorOpened` event emitted when a guest opens a Door, read by brief 05.
 - **Fright_Level**: One of `lights-on`, `dusk`, `witching-hour`, set by the fright dial.
 - **Presentation_Flag**: The `presentation` value (`plain` or `full`) from `useFrightView()` in `src/theme/fright.ts`.
-- **Reduced_Motion**: The state where `prefers-reduced-motion: reduce` applies. The `motion` value of `useFrightView()` is `reduced`.
+- **Reduced_Motion**: The state where `prefers-reduced-motion: reduce` applies. The `motion` value of `useFrightView()` is `reduced`. (Amended 2026-11-22, owner ruling "ignore the OS setting, always animate": superseded. The operating system's reduced-motion setting is ignored; motion follows the level alone and only Lights On has the motion-free profile. See ui-redesign R07.1.3 and R07.1.5.)
 - **Hotel_Summary**: The normalized search result for one hotel, defined in `shared/schemas/search.ts`.
 - **Api_Error**: The error body `{ code, message, retryAfter?, correlationId }` defined in `shared/errors.ts`.
 - **Scenery**: Any picture in the Hall that carries no data. Follows the scenery rules in `night-desk-design.md`.

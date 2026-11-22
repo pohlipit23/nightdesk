@@ -72,8 +72,8 @@ One Playwright suite walks the main flow in fixture mode: session, destination, 
 
 - Run it at each fright level: `lights-on`, `witching-hour` (amended 2026-11-21, UI redesign): Dusk is removed).
 - Run axe on every page of the flow at every level. Zero serious or critical violations.
-- Run it once with `prefers-reduced-motion: reduce` and assert no ambient animation is running.
-- (amended 2026-11-21, UI redesign) At reduced motion and at Lights On also assert no canvas loop runs and every page turn and the hall camera move are cuts. A guard test fails if `getContext(` or `requestAnimationFrame` appears under `src/` outside `src/components/blood/` and its short list of existing allowances.
+- (amended 2026-11-22, owner ruling: "ignore the OS setting, always animate") Run it once at Lights On and assert no ambient animation is running, and once with `prefers-reduced-motion: reduce` emulated at Witching Hour and assert the motion still plays (the Walker walks, Walk on runs the track's transform transition). The OS setting never selects the motion-free profile; only Lights On does.
+- (amended 2026-11-21, UI redesign) At Lights On (the only reduced-motion state since 2026-11-22) also assert no canvas loop runs and every page turn and the hall camera move are cuts. A guard test fails if `getContext(` or `requestAnimationFrame` appears under `src/` outside `src/components/blood/` and its short list of existing allowances.
 - Complete the whole flow by keyboard only in one test.
 - The axe run and the keyboard-only run must both pass with the hall at Witching Hour and with the flat list at Lights On (amended 2026-11-21, UI redesign)).
 - Assert that every raked value on the page has an equal text twin.

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { DEFAULT_FRIGHT_LEVEL, FRIGHT_LEVELS, motionByLevel, reducedMotion } from "./tokens";
+import { DEFAULT_FRIGHT_LEVEL, FRIGHT_LEVELS, motionByLevel } from "./tokens";
 import type { FrightLevel, MotionProfile } from "./tokens";
 
 export type Presentation = "plain" | "full";
@@ -34,17 +34,21 @@ export function migrateStoredLevel(stored: string | null): FrightLevel | null {
   return null;
 }
 
-export function resolveLevel(stored: string | null, reduced: boolean): FrightLevel {
-  const migrated = migrateStoredLevel(stored);
-  if (migrated) return migrated;
-  return reduced ? "lights-on" : DEFAULT_FRIGHT_LEVEL;
+/**
+ * A valid stored level wins, else Witching Hour. Amended 2026-11-22 (owner ruling): the operating system's
+ * reduced-motion setting is ignored, so a first visit always starts at Witching Hour with full motion. Lights On,
+ * behind the brand lamp, is the documented way to stop the motion.
+ */
+export function resolveLevel(stored: string | null): FrightLevel {
+  return migrateStoredLevel(stored) ?? DEFAULT_FRIGHT_LEVEL;
 }
 
-export function viewOf(level: FrightLevel, reduced: boolean): FrightView {
+/** Presentation, scenery and motion all follow the level alone: Lights On is plain, still and motion-free. */
+export function viewOf(level: FrightLevel): FrightView {
   return {
     presentation: level === "lights-on" ? "plain" : "full",
     scenery: level === "lights-on" ? "none" : "changing",
-    motion: level === "lights-on" || reduced ? "reduced" : "full",
+    motion: level === "lights-on" ? "reduced" : "full",
   };
 }
 
@@ -53,8 +57,8 @@ const GAINS: Readonly<Record<FrightLevel, { cueGain: number; bedGain: number }>>
   "witching-hour": { cueGain: 1, bedGain: 0.4 },
 };
 
-export function profileOf(level: FrightLevel, reduced: boolean): FrightProfile {
-  const motion = reduced ? { ...motionByLevel[level], ...reducedMotion } : motionByLevel[level];
+export function profileOf(level: FrightLevel): FrightProfile {
+  const motion = motionByLevel[level];
   return {
     durMs: motion.durMs,
     ambientState: motion.ambientState,
@@ -67,13 +71,11 @@ export interface FrightEnv {
   root: Pick<HTMLElement, "setAttribute" | "removeAttribute"> | null;
   readStored: () => string | null;
   writeStored: (level: FrightLevel) => void;
-  reducedQuery: Pick<MediaQueryList, "matches" | "addEventListener" | "removeEventListener"> | null;
   doc: Pick<Document, "hidden" | "addEventListener" | "removeEventListener"> | null;
 }
 
 export interface FrightStore {
   getLevel: () => FrightLevel;
-  getReduced: () => boolean;
   getView: () => FrightView;
   setLevel: (level: FrightLevel) => void;
   subscribe: (listener: () => void) => () => void;
@@ -81,22 +83,16 @@ export interface FrightStore {
 }
 
 export function createFrightStore(env: FrightEnv): FrightStore {
-  const snapshots = new Map<string, FrightView>();
-  for (const level of FRIGHT_LEVELS) {
-    for (const reduced of [false, true]) {
-      snapshots.set(`${level}:${reduced}`, Object.freeze(viewOf(level, reduced)));
-    }
-  }
+  const snapshots = new Map<FrightLevel, FrightView>();
+  for (const level of FRIGHT_LEVELS) snapshots.set(level, Object.freeze(viewOf(level)));
 
-  const stored = env.readStored();
-  let hasStored = migrateStoredLevel(stored) !== null;
-  let reduced = env.reducedQuery?.matches ?? false;
-  let level = resolveLevel(stored, reduced);
+  let level = resolveLevel(env.readStored());
   const listeners = new Set<() => void>();
 
+  // data-motion="reduced" marks the motion-free profile, which only Lights On selects (the OS setting is ignored).
   const writeAttributes = () => {
     env.root?.setAttribute("data-fright", level);
-    if (reduced) env.root?.setAttribute("data-motion", "reduced");
+    if (viewOf(level).motion === "reduced") env.root?.setAttribute("data-motion", "reduced");
     else env.root?.removeAttribute("data-motion");
   };
   const writeDoc = () => {
@@ -106,25 +102,15 @@ export function createFrightStore(env: FrightEnv): FrightStore {
     for (const listener of [...listeners]) listener();
   };
 
-  const onQueryChange = (event: { matches: boolean }) => {
-    reduced = event.matches;
-    if (!hasStored) level = resolveLevel(null, reduced);
-    writeAttributes();
-    notify();
-  };
-
   writeAttributes();
   writeDoc();
-  env.reducedQuery?.addEventListener("change", onQueryChange);
   env.doc?.addEventListener("visibilitychange", writeDoc);
 
   return {
     getLevel: () => level,
-    getReduced: () => reduced,
-    getView: () => snapshots.get(`${level}:${reduced}`) as FrightView,
+    getView: () => snapshots.get(level) as FrightView,
     setLevel(next) {
       level = next;
-      hasStored = true;
       writeAttributes();
       env.writeStored(next);
       notify();
@@ -136,7 +122,6 @@ export function createFrightStore(env: FrightEnv): FrightStore {
       };
     },
     destroy() {
-      env.reducedQuery?.removeEventListener("change", onQueryChange);
       env.doc?.removeEventListener("visibilitychange", writeDoc);
       listeners.clear();
     },
@@ -145,7 +130,7 @@ export function createFrightStore(env: FrightEnv): FrightStore {
 
 function browserEnv(): FrightEnv {
   if (typeof document === "undefined") {
-    return { root: null, readStored: () => null, writeStored: () => {}, reducedQuery: null, doc: null };
+    return { root: null, readStored: () => null, writeStored: () => {}, doc: null };
   }
   return {
     root: document.documentElement,
@@ -163,7 +148,6 @@ function browserEnv(): FrightEnv {
         // Blocked storage: the level lives in memory for the visit.
       }
     },
-    reducedQuery: typeof window.matchMedia === "function" ? window.matchMedia("(prefers-reduced-motion: reduce)") : null,
     doc: document,
   };
 }

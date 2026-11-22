@@ -86,8 +86,13 @@ test.describe("Skip payment (demo)", () => {
   test("goes to the confirmation under hands on the glass at Witching Hour", async ({ page }) => {
     await open(page, "witching-hour");
     const ready = await toPrebook(page, TRIALS.happy);
+    // The stage is a lazy chunk, fetched in the idle a few seconds after a turn route opens. A guest who skips at once
+    // fetches it on the press, and a stage that arrives after the smear has started plays nothing by design; under a
+    // loaded full suite that made this test flaky, so it waits for the chunk as a guest who reads the page would.
+    const stage = page.waitForResponse(/\/page-turn-stage-[^/]*\.js$/, { timeout: 15_000 });
     await page.goto(`/payment/${ready.stayId}`);
     await expect(paymentHeading(page)).toBeFocused();
+    await stage;
     await skipButton(page).click();
     const cover = page.locator('[data-slot="page-turn"]');
     await expect(cover).toBeAttached({ timeout: 8000 });
@@ -130,9 +135,9 @@ test.describe("Skip payment (demo)", () => {
     expect(writes).toEqual([]);
   });
 
-  test("reduced motion: the demo confirmation is still, with nothing running", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page, "witching-hour");
+  // Amended 2026-11-22 (owner ruling): Lights On, not the OS reduced-motion setting, is what stops the motion.
+  test("Lights On: the demo confirmation is still, with nothing running", async ({ page }) => {
+    await open(page, "lights-on");
     const ready = await toPrebook(page, TRIALS.happy);
     await page.goto(`/payment/${ready.stayId}`);
     await expect(paymentHeading(page)).toBeFocused();

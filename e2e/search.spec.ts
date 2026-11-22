@@ -379,18 +379,17 @@ test.describe("talking board door", () => {
     expect(await axe(page), "/ plain, calendar open").toEqual([]);
   });
 
-  test("reduced motion at witching-hour: the planchette jumps with no glide, and the candle flames are paused", async ({ page }) => {
+  // Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored, so Witching Hour keeps its motion;
+  // Lights On (the plain boxed form above) is what stops it.
+  test("witching-hour with the OS asking for reduced motion: the planchette still glides, and the candle flames burn", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "witching-hour");
     await page.goto("/");
-    await expect(board(page)).toHaveAttribute("data-glide", "off");
-    await page.getByRole("combobox", { name: /destination/i }).click();
-    await page.keyboard.type("Bri");
-    await expect(lit(page)).toHaveText("I");
+    await expect(board(page)).toHaveAttribute("data-glide", "on");
     const planchette = page.locator('[data-slot="talking-board"] [data-part="planchette"]');
-    expect(await planchette.evaluate((el) => getComputedStyle(el).transitionProperty)).toBe("none");
+    expect(await planchette.evaluate((el) => getComputedStyle(el).transitionProperty)).not.toBe("none");
     const flame = page.locator('[data-slot="candelabra"] [data-part="flame"]').first();
-    expect(await flame.evaluate((el) => getComputedStyle(el).animationPlayState)).toBe("paused");
+    expect(await flame.evaluate((el) => getComputedStyle(el).animationPlayState)).toBe("running");
   });
 });
 
@@ -534,9 +533,9 @@ test("rate limited: the countdown retries once by itself, then offers Knock agai
   await expect(page.getByRole("heading", { level: 2 })).toContainText("Too many searches right now.");
 });
 
-test("reduced motion: nothing animates on /results", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await open(page, "witching-hour");
+// Amended 2026-11-22 (owner ruling): Lights On, not the OS reduced-motion setting, is what stops the motion.
+test("Lights On: nothing animates on /results", async ({ page }) => {
+  await open(page, "lights-on");
   await page.goto(resultsUrl());
   await expect(plateBox(page)).toContainText("8 hotels found");
   const running = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running").length);

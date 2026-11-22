@@ -9,7 +9,7 @@ import Countersign from "./countersign";
 const fright = vi.hoisted(() => ({ view: null as FrightView | null }));
 vi.mock("../../theme/fright", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../theme/fright")>();
-  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour", false) };
+  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour") };
 });
 
 afterEach(() => {
@@ -32,16 +32,11 @@ describe("Countersign, the contract's foot (R07.9.1)", () => {
     expect(parts).toEqual(["signed", "desk"]);
   });
 
-  it("is dried and still at reduced motion: no running blood anywhere in it", () => {
-    fright.view = viewOf("witching-hour", true);
+  // Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored; Lights On is what stops the motion.
+  it("keeps the same two lines of words at Lights On, with neither mark drawn and no running blood", () => {
+    fright.view = viewOf("lights-on");
     const { container } = render(<Countersign />);
     expect(container.querySelector("canvas, [data-slot='blood-canvas'], [data-slot='blood-echo']")).toBeNull();
-    expect(container.querySelector('[data-slot="desk-mark"]')).not.toHaveAttribute("data-wet");
-  });
-
-  it("keeps the same two lines of words at Lights On, with neither mark drawn", () => {
-    fright.view = viewOf("lights-on", false);
-    const { container } = render(<Countersign />);
     expect(screen.getByText("Signed by the lead guest")).toBeVisible();
     expect(screen.getByText("Countersigned by the night desk")).toBeVisible();
     expect(container.querySelector("svg")).toBeNull();

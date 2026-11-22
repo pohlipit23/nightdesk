@@ -39,7 +39,7 @@ Every themed label keeps its plain meaning right beside it or in its accessible 
 | "Balance owing" (the payment page's total, amended 2026-11-22) | Beside it: "Total charged now"; the amount itself is plain |
 | "Skip payment (demo)" (amended 2026-11-22, owner feedback) | Accessible name: "Skip payment (demo), show a demonstration confirmation"; its note says nothing is booked and nothing is charged. The Deed it shows is headed "Deed of stay" with "Booking confirmation, demonstration" and stamped "Demonstration - not a booking". |
 | "Name", "Letters to", "With" (the contract sheet's rows, amended 2026-11-22) | Accessible names: "Name: Given name", "Letters to: Email address" (the row's words first, WCAG 2.5.3); "With Adult 2" reads as it shows. On the payment page the plain meanings "lead guest" and "contact email" follow in text for assistive technology. |
-| "Lights on" and "Lights off" (the brand lamp) (amended 2026-11-21, UI redesign) | Accessible names: "Lights on, plain list" and "Lights off, the hall" |
+| "Lights on" and "Lights off" (the brand lamp) (amended 2026-11-21, UI redesign) | Accessible names: "Lights on, plain list, no motion" (amended 2026-11-22: Lights On is the documented way to stop the motion) and "Lights off, the hall" |
 
 Money, dates, deadlines and policy terms are never themed. "Free cancellation until 28 Nov, 6:00 pm" stays exactly that.
 

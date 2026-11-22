@@ -7,8 +7,8 @@
  * src/theme/tokens.ts mirrors every name and value here; keep the two in step.
  *
  * Per-level values: the fright level is data-fright on <html>
- * (lights-on | witching-hour; no attribute means witching-hour). Reduced motion is
- * data-motion="reduced" on <html> or prefers-reduced-motion: reduce. Components
+ * (lights-on | witching-hour; no attribute means witching-hour). The motion-free
+ * profile is data-motion="reduced" on <html>, set only at Lights On. Components
  * never branch on the level for motion or photo grading: they use the tokens and
  * the blocks at the end of this file change the values.
  */
@@ -204,7 +204,10 @@
 /* Witching Hour is the :root motion profile above; Lights On is the only override. */
 
 /*
- * Reduced motion forces the Lights On motion profile at every level.
+ * data-motion="reduced" is the Lights On motion profile. fright.ts writes it only at
+ * Lights On: the operating system's reduced-motion setting is ignored (amended
+ * 2026-11-22, owner ruling), so Witching Hour always plays its full motion and the
+ * brand lamp is the documented way to stop it.
  * Presentation (photo grading) is not a motion value and does not change here.
  * A 0s duration is a cut: do not wait for transitionend or animationend when it is 0s.
  */
@@ -215,15 +218,4 @@
   --nd-dur-walk: 0s;
   --nd-ambient-state: paused;
   --nd-motion-travel: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root,
-  :root[data-fright] {
-    --nd-dur-2: var(--nd-dur-1);
-    --nd-dur-3: var(--nd-dur-1);
-    --nd-dur-walk: 0s;
-    --nd-ambient-state: paused;
-    --nd-motion-travel: 0;
-  }
 }

@@ -19,7 +19,7 @@ import type { PaymentProvider } from "./payment-provider";
 const fright = vi.hoisted(() => ({ view: null as FrightView | null }));
 vi.mock("../../theme/fright", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../theme/fright")>();
-  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour", false) };
+  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour") };
 });
 
 const NOW = Date.parse("2026-11-20T12:00:00.000Z");
@@ -276,7 +276,7 @@ describe("PaymentPage", () => {
   });
 
   it.each(FRIGHT_LEVELS)("has no serious or critical axe violations at %s", async (level) => {
-    fright.view = viewOf(level, false);
+    fright.view = viewOf(level);
     show();
     const root = document.querySelector('[data-slot="payment-page"]');
     expect(root).toHaveAttribute("data-presentation", level === "lights-on" ? "plain" : "full");
@@ -294,7 +294,7 @@ describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () 
   });
 
   it("covers the step when the provider's start is followed in the app", async () => {
-    fright.view = viewOf("witching-hour", false);
+    fright.view = viewOf("witching-hour");
     const off = pageTurns.mount();
     show(available(() => true));
     await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
@@ -304,7 +304,7 @@ describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () 
   });
 
   it("follows a hosted checkout by a full page load with no cover, because no in-memory turn survives it", async () => {
-    fright.view = viewOf("witching-hour", false);
+    fright.view = viewOf("witching-hour");
     const off = pageTurns.mount();
     const handoff = vi.fn(() => true);
     // The default: a redirect or form hand-off leaves the app.
@@ -315,8 +315,8 @@ describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () 
     off();
   });
 
-  it("reads the motion preference again when the start arrives: reduced motion chosen while it was pending means no cover", async () => {
-    fright.view = viewOf("witching-hour", false);
+  it("reads the motion preference again when the start arrives: Lights On rendered while it was pending means no cover", async () => {
+    fright.view = viewOf("witching-hour");
     const off = pageTurns.mount();
     let resolve: (s: typeof start) => void = () => undefined;
     const begin = () => new Promise<typeof start>((r) => (resolve = r));
@@ -336,7 +336,7 @@ describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () 
       <RouterProvider router={createMemoryRouter([{ path: "*", element: <Harness /> }], { initialEntries: [`/payment/${SAMPLE_STAY_ID}`] })} />,
     );
     await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
-    fright.view = viewOf("witching-hour", true);
+    fright.view = viewOf("lights-on");
     await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
     await act(async () => resolve(start));
     expect(handoff).toHaveBeenCalledTimes(1);
@@ -346,7 +346,7 @@ describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () 
 
   it("asks the fright store when the start resolves, not the last render: Lights On chosen in the same tick means no cover", async () => {
     // The rendered view stays full motion: nothing re-renders the page between the choice and the resolution.
-    fright.view = viewOf("witching-hour", false);
+    fright.view = viewOf("witching-hour");
     const off = pageTurns.mount();
     let resolve: (s: typeof start) => void = () => undefined;
     const begin = () => new Promise<typeof start>((r) => (resolve = r));
@@ -372,7 +372,7 @@ describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () 
   });
 
   it("does not cover a start that was not followed", async () => {
-    fright.view = viewOf("witching-hour", false);
+    fright.view = viewOf("witching-hour");
     const off = pageTurns.mount();
     show(available(() => false));
     await userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
@@ -384,7 +384,7 @@ describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () 
 
 describe("countersigned (R07.9)", () => {
   it("shows the guest's thumbprint and the desk's countersignature at the foot of the sheet at Witching Hour, drawn and hidden from assistive technology", () => {
-    fright.view = viewOf("witching-hour", false);
+    fright.view = viewOf("witching-hour");
     show();
     const foot = document.querySelector('[data-part="countersign"]') as HTMLElement;
     expect(foot).not.toBeNull();
@@ -397,16 +397,9 @@ describe("countersigned (R07.9)", () => {
     expect(foot.querySelector('[data-slot="desk-mark"]')).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("draws it once and still at reduced motion: dried, no canvas, nothing running", () => {
-    fright.view = viewOf("witching-hour", true);
-    show();
-    expect(document.querySelector('[data-slot="blood-canvas"], canvas')).toBeNull();
-    expect(document.querySelector('[data-part="countersign"] svg[data-part="signed-thumb"]')).not.toBeNull();
-    expect(document.querySelector('[data-slot="desk-mark"]')).not.toHaveAttribute("data-wet");
-  });
-
+  // Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored; Lights On is what stops the motion.
   it("keeps the same two lines at Lights On with nothing drawn: plain words, no blood", () => {
-    fright.view = viewOf("lights-on", false);
+    fright.view = viewOf("lights-on");
     show();
     const foot = document.querySelector('[data-part="countersign"]') as HTMLElement;
     expect(within(foot).getByText("Countersigned by the night desk")).toBeVisible();
@@ -416,7 +409,7 @@ describe("countersigned (R07.9)", () => {
   });
 
   it("keeps Pay inactive with its note, and never puts money, dates or terms in blood", async () => {
-    fright.view = viewOf("witching-hour", false);
+    fright.view = viewOf("witching-hour");
     show();
     const pay = screen.getByRole("button", { name: PAY_NAME });
     expect(pay).toHaveAttribute("aria-disabled", "true");
@@ -486,7 +479,7 @@ describe("the book of accounts by candlelight (amended 2026-11-22, owner feedbac
   });
 
   it("has no candle and no notes at Lights On", () => {
-    fright.view = viewOf("lights-on", false);
+    fright.view = viewOf("lights-on");
     show();
     expect(document.querySelector('[data-part="candlelight"], [data-part="marginalia"]')).toBeNull();
   });

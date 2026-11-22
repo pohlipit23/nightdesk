@@ -235,16 +235,16 @@ Section references such as "plan section 10" refer to `docs/handoff/00-plan.md`.
 
 1. THE SPA SHALL provide a Fright_Dial with the three levels Lights On, Dusk and Witching Hour, reachable from every screen.
 2. THE SPA SHALL persist the chosen Fright_Dial level in browser storage.
-3. WHEN no stored Fright_Dial level exists AND the browser reports `prefers-reduced-motion: reduce`, THE SPA SHALL select Lights On.
-4. WHEN no stored Fright_Dial level exists AND the browser does not report `prefers-reduced-motion: reduce`, THE SPA SHALL select Dusk.
+3. WHEN no stored Fright_Dial level exists AND the browser reports `prefers-reduced-motion: reduce`, THE SPA SHALL select Lights On. (Amended 2026-11-22, owner ruling "ignore the OS setting, always animate": superseded. The operating system's reduced-motion setting is ignored; motion follows the level alone and only Lights On has the motion-free profile. See ui-redesign R07.1.3 and R07.1.5.)
+4. WHEN no stored Fright_Dial level exists AND the browser does not report `prefers-reduced-motion: reduce`, THE SPA SHALL select Dusk. (Amended 2026-11-22, owner ruling "ignore the OS setting, always animate": superseded. The operating system's reduced-motion setting is ignored; motion follows the level alone and only Lights On has the motion-free profile. See ui-redesign R07.1.3 and R07.1.5.)
 5. WHILE the Fright_Dial is at Lights On, THE SPA SHALL render no decorative animation and no ambient sound.
-6. WHILE the browser reports `prefers-reduced-motion: reduce`, THE SPA SHALL render no decorative animation at any Fright_Dial level.
+6. WHILE the browser reports `prefers-reduced-motion: reduce`, THE SPA SHALL render no decorative animation at any Fright_Dial level. (Amended 2026-11-22, owner ruling "ignore the OS setting, always animate": superseded. The operating system's reduced-motion setting is ignored; motion follows the level alone and only Lights On has the motion-free profile. See ui-redesign R07.1.3 and R07.1.5.)
 7. THE SPA SHALL keep every booking control usable and unobstructed at every Fright_Dial level.
 8. THE SPA SHALL render no flashing content at a rate above three flashes per second at any Fright_Dial level.
 9. WHILE the Fright_Dial is at Lights On, THE SPA SHALL use the plain presentation: the Results_List instead of the Hall, typeset prices and search values instead of Raked_Marks, whole ungraded photographs, no Scenery and no blood. (new 2026-11-19)
 10. WHILE the Fright_Dial is at Dusk, THE SPA SHALL show the Search_Door, the Hall, the Raked_Marks and the photographs through the gashes in the room door, and SHALL keep the Scenery still. (new 2026-11-19)
 11. WHILE the Fright_Dial is at Witching Hour, THE SPA SHALL present as at Dusk and MAY change the Scenery while the light is down or the guest is looking elsewhere. (new 2026-11-19)
-12. WHILE the browser reports `prefers-reduced-motion: reduce`, THE SPA SHALL apply the Lights On motion profile at every Fright_Dial level, and walking in the Hall and walking into a room SHALL be cuts. Reduced motion SHALL NOT change the presentation. (new 2026-11-19)
+12. WHILE the browser reports `prefers-reduced-motion: reduce`, THE SPA SHALL apply the Lights On motion profile at every Fright_Dial level, and walking in the Hall and walking into a room SHALL be cuts. Reduced motion SHALL NOT change the presentation. (new 2026-11-19) (Amended 2026-11-22, owner ruling "ignore the OS setting, always animate": superseded. The operating system's reduced-motion setting is ignored; motion follows the level alone and only Lights On has the motion-free profile. See ui-redesign R07.1.3 and R07.1.5.)
 13. THE SPA SHALL expose the Fright_Dial level to components as a presentation flag with the values plain and full in exactly one module, and no feature SHALL read the `data-fright` attribute itself. (new 2026-11-19)
 14. THE SPA SHALL store and set the Fright_Dial level as one of the values `lights-on`, `dusk` and `witching-hour`. (new 2026-11-19)
 

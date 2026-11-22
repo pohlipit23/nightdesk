@@ -178,9 +178,9 @@ All fonts are open-licensed and self-hosted (no third-party font requests).
 
 ### Motion per level
 
-`tokens.css` changes these values by `data-fright` and by reduced motion. Components use the tokens and never check the level.
+`tokens.css` changes these values by `data-fright` (and the `data-motion="reduced"` block, which `fright.ts` writes only at Lights On; amended 2026-11-22, owner ruling: there is no `prefers-reduced-motion` block any more). Components use the tokens and never check the level.
 
-| Token | Witching Hour (amended 2026-11-21, UI redesign) | Lights On, and reduced motion at any level |
+| Token | Witching Hour (amended 2026-11-21, UI redesign; whatever the OS motion setting, amended 2026-11-22) | Lights On (the only motion-free profile, amended 2026-11-22) |
 |---|---|---|
 | `--nd-dur-1` | 120ms | 120ms |
 | `--nd-dur-2` | 240ms | 120ms |
@@ -189,7 +189,7 @@ All fonts are open-licensed and self-hosted (no third-party font requests).
 | `--nd-ambient-state` | `running` | `paused`. Use as `animation-play-state` on every ambient animation. |
 | `--nd-motion-travel` | 1 | 0. Multiply every movement distance by it, so Lights On is opacity only. |
 
-`tokens.ts` exports the same values as numbers for timers in `motionByLevel` and `reducedMotion`.
+`tokens.ts` exports the same values as numbers for timers in `motionByLevel` (amended 2026-11-22: `reducedMotion` is removed; Lights On's profile is the motion-free one).
 
 (amended 2026-11-21, UI redesign) Motion audit: movement is still `transform` and `opacity` only, with one exception. Canvas animation is allowed in `src/components/blood/` only, and only while the motion flag is `full` and the document is visible; it is still and absent under reduced motion and at Lights On. A guard test keeps `getContext(` and `requestAnimationFrame` out of the rest of `src/`.
 
@@ -258,9 +258,9 @@ Set as `data-fright` on `<html>`. There are two levels, Lights On and Witching H
 | Witching Hour (default) | `witching-hour` | The hall, the raked marks, the gashes, and the scenery changes, on every page (amended 2026-11-21, owner UAT). The hall: the figure stands nearer from the first door with its eyes clearly lit, steps nearer while the guest is idle and the fog closes in behind it (doors beyond it are not drawn); one bare lamp near the figure, not a door's Lamp, dies once. The room door, the ledger and the payment page: a guttering lamp glow and a darker edge on the scene; the room door's photographs take a deeper grade; the ledger and payment paper is aged at the edge and scratched in its margin; parchment notices are scorched at the edge. The chosen mark runs. | Slow ambient light, cycle of 4s or longer. Control transitions up to `--nd-dur-2`. Scene moves use `--nd-dur-walk`. Plus the changes above. Every glow cycle and fade takes at least a second; all of it is still under reduced motion. | On after first gesture |
 
 - (amended 2026-11-21, owner UAT) The Witching Hour page touches are scenery: decoration only, never over content or a control, absent at Lights On. They branch on the scenery flag, which the Shell mirrors as `data-scenery` on `<main>`, in one stylesheet (`src/app/witching-hour.css`); the hall's own changes live in the hall. The ledger and payment pages stay typeset: nothing on them is raked.
-- `prefers-reduced-motion: reduce` forces the Lights On motion profile at every level. Walking and walking in become cuts.
+- (amended 2026-11-22, owner ruling: "ignore the OS setting, always animate") The operating system's reduced-motion setting is ignored. `prefers-reduced-motion: reduce` changes nothing: a first visit starts at Witching Hour with full motion, and Witching Hour always plays its motion. Lights On, behind the brand lamp, is the documented way to stop the motion: it is the only level with the motion-free profile, where walking and walking in become cuts. Accessibility trade-off, accepted by the owner: a guest whose system asks for reduced motion sees the full motion until they turn the lights on; the lamp's name says it stops the motion. Wherever this document says "under reduced motion" it now means at Lights On (the motion flag is `reduced` only there).
 - At every level: nothing flashes more than once per second, no full-screen brightness change faster than half a second, no sudden loud sound, nothing appears unprompted over the content.
-- The brand lamp and a mute control are always in the header. (amended 2026-11-21, UI redesign): the lamp is a real `<button>` over the dot of the i in "Night Desk", named "Lights on, plain list" at Witching Hour and "Lights off, the hall" at Lights On (the name says the next action, so it has no `aria-pressed`; the dot is lit through `data-on`). It is hidden in plain sight (a drawn dot) but always in the tab order, always focusable, and never removed. There is no segmented dial.
+- The brand lamp and a mute control are always in the header. (amended 2026-11-21, UI redesign): the lamp is a real `<button>` over the dot of the i in "Night Desk", named "Lights on, plain list, no motion" at Witching Hour (amended 2026-11-22: the name says it also stops the motion) and "Lights off, the hall" at Lights On (the name says the next action, so it has no `aria-pressed`; the dot is lit through `data-on`). It is hidden in plain sight (a drawn dot) but always in the tab order, always focusable, and never removed. There is no segmented dial.
 - The hall is one view of the results list. The flat list is the same data and the same controls, and is what keyboard and screen reader users operate at every level.
 
 ## Styling UI SDK parts
