@@ -229,3 +229,159 @@ test.describe("performance budgets (spec 04 task 5.3)", () => {
     expect(Math.min(...tries)).toBeLessThanOrEqual(BUDGET.restore);
   });
 });
+
+// The hall's motion (owner report, 2026-11-22: "the hall animation has gone, it jumps from door to door"). The
+// budgets above only time how soon a walk starts; none of them says the walk is a walk. These do: the track's
+// `transform` must run as a transition that takes about a walk duration and passes through values between its two
+// ends, when the guest first walks into the hall and on every step after (Walk on, the arrow keys, after Back).
+// A test that only saw `--current` change, or a `transitionrun` that ended at once, would pass a hall that cuts.
+
+/** Runs in the page before the app: every transform transition of the hall's track, and the track's transform each frame. */
+function watchTrack() {
+  type Sample = [time: number, z: number];
+  const w = window as unknown as { __ndTrack: { runs: number[]; ends: number[]; cancels: number[]; samples: Sample[] } };
+  w.__ndTrack = { runs: [], ends: [], cancels: [], samples: [] };
+  const onTrack = (event: Event) =>
+    event.target instanceof Element &&
+    event.target.matches('[data-slot="hall"] [data-part="track"]') &&
+    (event as TransitionEvent).propertyName === "transform";
+  const record = (name: "transitionrun" | "transitionend" | "transitioncancel", into: number[]) =>
+    document.addEventListener(name, (event) => onTrack(event) && into.push(performance.now()), true);
+  record("transitionrun", w.__ndTrack.runs);
+  record("transitionend", w.__ndTrack.ends);
+  record("transitioncancel", w.__ndTrack.cancels);
+  const sample = () => {
+    const track = document.querySelector('[data-slot="hall"] [data-part="track"]');
+    if (track) {
+      const m = /matrix3d\((.*)\)/.exec(getComputedStyle(track).transform);
+      const z = m?.[1]?.split(",")[14];
+      if (z !== undefined) w.__ndTrack.samples.push([performance.now(), Number(z)]);
+    }
+    requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+}
+
+interface TrackWalk {
+  /** How long the transition ran, from `transitionrun` to `transitionend`. */
+  ran: number;
+  /** The track's z at the start and at the end of the walk. */
+  from: number;
+  to: number;
+  /** Frames seen strictly between the two ends while it ran: a cut has none. */
+  between: number;
+}
+
+/** Forgets what the page has recorded, so the next step is read on its own. */
+const forgetTrack = (page: Page) =>
+  page.evaluate(() => {
+    const t = (window as unknown as { __ndTrack: { runs: number[]; ends: number[]; cancels: number[]; samples: unknown[] } }).__ndTrack;
+    t.runs.length = 0;
+    t.ends.length = 0;
+    t.cancels.length = 0;
+    t.samples.length = 0;
+  });
+
+/** The first walk the track has made since the page was last cleared, once it has ended. */
+async function readTrackWalk(page: Page, what: string): Promise<TrackWalk> {
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { __ndTrack: { ends: number[] } }).__ndTrack.ends.length), { message: `${what}: the track's transform transition ends`, timeout: 15_000 })
+    .toBeGreaterThan(0);
+  const seen = await page.evaluate(() => (window as unknown as { __ndTrack: { runs: number[]; ends: number[]; cancels: number[]; samples: Array<[number, number]> } }).__ndTrack);
+  const run = seen.runs[0];
+  const end = seen.ends[0];
+  expect(run, `${what}: a transform transition ran on the track`).toBeDefined();
+  expect(end).toBeDefined();
+  const inside = seen.samples.filter(([t]) => t >= (run ?? 0) && t <= (end ?? 0));
+  const before = seen.samples.filter(([t]) => t < (run ?? 0)).at(-1) ?? seen.samples[0];
+  const after = seen.samples.filter(([t]) => t > (end ?? 0))[0] ?? seen.samples.at(-1);
+  const from = before?.[1] ?? Number.NaN;
+  const to = after?.[1] ?? Number.NaN;
+  const lo = Math.min(from, to);
+  const hi = Math.max(from, to);
+  return { ran: (end ?? 0) - (run ?? 0), from, to, between: inside.filter(([, z]) => z > lo + 1 && z < hi - 1).length };
+}
+
+/** A walk, not a cut: it moved, it took about a walk duration (1 s at Witching Hour), and it showed frames on the way. */
+function expectWalked(walk: TrackWalk, what: string) {
+  expect(walk.from, `${what}: the track moved`).not.toBe(walk.to);
+  expect(walk.ran, `${what}: the walk took about a walk duration, not a cut`).toBeGreaterThanOrEqual(800);
+  expect(walk.between, `${what}: the track passed through values between its two ends (z ${walk.from} to ${walk.to})`).toBeGreaterThan(0);
+  console.log(`[motion] ${what}: z ${walk.from} to ${walk.to} in ${Math.round(walk.ran)} ms, ${walk.between} frames between`);
+}
+
+const hallView = (page: Page) => page.locator('[data-slot="hall"] [data-part="view"]');
+
+test.describe("the hall's motion: a walk, not a jump", () => {
+  test.describe.configure({ mode: "default", timeout: 90_000 });
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  test("walking into the hall, then Walk on and the arrow keys, each run as a transition", async ({ page }) => {
+    await open(page, watchTrack);
+    await page.goto(`/results?${QUERY}`);
+    await expect(plate(page)).toContainText("hotels found", { timeout: 20_000 });
+
+    // The way in: the eye stands in the mouth until the first hotel answers, then walks to its door.
+    expectWalked(await readTrackWalk(page, "walking into the hall"), "walking into the hall");
+    // Let the hall settle: a step taken while the last is under way is a cut by design.
+    await page.waitForTimeout(400);
+
+    const walkOn = page.getByRole("button", { name: /next hotel/i });
+    await expect(walkOn).toBeEnabled();
+    await forgetTrack(page);
+    await walkOn.click();
+    expectWalked(await readTrackWalk(page, "Walk on"), "Walk on");
+    await page.waitForTimeout(400);
+
+    // The arrow keys act on the hall's scene: Down steps back a door, Up walks on.
+    await hallView(page).focus();
+    await forgetTrack(page);
+    await page.keyboard.press("ArrowDown");
+    expectWalked(await readTrackWalk(page, "Arrow Down"), "Arrow Down");
+    await page.waitForTimeout(400);
+    await forgetTrack(page);
+    await page.keyboard.press("ArrowUp");
+    expectWalked(await readTrackWalk(page, "Arrow Up"), "Arrow Up");
+  });
+
+  test("after Back from a room, the restored hall is shown at once and Walk on still walks", async ({ page }) => {
+    await open(page, watchTrack);
+    await page.goto(`/results?${QUERY}`);
+    await expect(plate(page)).toContainText("hotels found", { timeout: 20_000 });
+    await readTrackWalk(page, "walking into the hall");
+
+    await hotels(page).first().focus();
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/hotel\//);
+    await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
+    await page.getByRole("button", { name: "Back to the hall, back to results" }).click();
+    await page.waitForURL(/\/results/);
+    await expect(hallView(page)).toBeAttached();
+    await expect(page.getByRole("button", { name: /next hotel/i })).toBeEnabled();
+    // The restored hall is a new hall, drawn at its door with no walk replayed (R04.12.7); let any move over it end.
+    await page.waitForTimeout(1500);
+
+    await forgetTrack(page);
+    await page.getByRole("button", { name: /next hotel/i }).click();
+    expectWalked(await readTrackWalk(page, "Walk on after Back"), "Walk on after Back");
+  });
+
+  test("under reduced motion the same steps are cuts", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, watchTrack);
+    await page.goto(`/results?${QUERY}`);
+    await expect(plate(page)).toContainText("hotels found", { timeout: 20_000 });
+    await expect(page.locator("html")).toHaveAttribute("data-motion", "reduced");
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--nd-dur-walk").trim())).toBe("0s");
+
+    await page.waitForTimeout(500);
+    const z = () => page.evaluate(() => getComputedStyle(document.querySelector('[data-slot="hall"] [data-part="track"]') as Element).transform);
+    const before = await z();
+    await forgetTrack(page);
+    await page.getByRole("button", { name: /next hotel/i }).click();
+    await expect.poll(z).not.toBe(before);
+    await page.waitForTimeout(500);
+    const seen = await page.evaluate(() => (window as unknown as { __ndTrack: { runs: number[] } }).__ndTrack.runs.length);
+    expect(seen, "no transform transition runs on the track under reduced motion").toBe(0);
+  });
+});
