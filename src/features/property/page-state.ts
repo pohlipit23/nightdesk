@@ -14,6 +14,8 @@ export interface PageState {
   expandedGroups: ReadonlySet<string>;
   /** Gallery key ("house" or a group key) to its current photograph, from 1. */
   photoPage: Readonly<Record<string, number>>;
+  /** The House_Tab's Photo_Viewer under the mosaic is open (amended 2026-11-22, image mosaic). */
+  housePhotosOpen: boolean;
   notice: "taken" | "reserve_failed" | null;
   /** True once the guest picked a tab; offers loads then leave the tab alone. */
   tabChosenByGuest: boolean;
@@ -31,6 +33,7 @@ export type PageEvent =
   | { type: "show_more_rooms" }
   | { type: "show_more_rates"; group: string }
   | { type: "photo"; gallery: string; page: number }
+  | { type: "house_photos"; open: boolean }
   /** System: the outcome of a reserve press, or null to clear it. */
   | { type: "notice"; notice: PageState["notice"] };
 
@@ -44,6 +47,7 @@ export function initialPageState(): PageState {
     revealedBatches: 1,
     expandedGroups: new Set(),
     photoPage: {},
+    housePhotosOpen: false,
     notice: null,
     tabChosenByGuest: false,
     selectableIds: NO_IDS,
@@ -85,6 +89,8 @@ export function pageReducer(state: PageState, event: PageEvent): PageState {
     case "photo":
       if (!Number.isInteger(event.page) || event.page < 1 || photoPageOf(state, event.gallery) === event.page) return state;
       return { ...state, photoPage: { ...state.photoPage, [event.gallery]: event.page } };
+    case "house_photos":
+      return state.housePhotosOpen === event.open ? state : { ...state, housePhotosOpen: event.open };
     case "notice":
       return state.notice === event.notice ? state : { ...state, notice: event.notice };
   }

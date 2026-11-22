@@ -129,7 +129,7 @@ test.describe("Witching Hour differs from Lights On", () => {
     await settles(page, door, "::after", 1);
     expect(await pseudo(page, door, "::after", "animation-name")).toBe("nd-witching-gutter");
     expect((await witchingAnimations(page)).some((a) => a.state === "running")).toBe(true);
-    const photo = page.locator('[data-slot="photo-viewer"] [data-part="photo"] img').first();
+    const photo = page.locator('[data-slot="photo-viewer"] [data-part="photo"] img, [data-slot="photo-mosaic"] [data-part="tile"] img').first();
     if ((await photo.count()) > 0) {
       await expect.poll(() => photo.evaluate((el) => getComputedStyle(el).filter)).toContain("saturate(0.7)");
     }

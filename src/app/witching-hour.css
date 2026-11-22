@@ -108,7 +108,7 @@
 /* ---- The room door's photographs: a deeper grade. The full-size dialog stays whole and ungraded. ---- */
 
 /* The fade both ways is in photos.css, beside the photo grade, on the same travel-scaled timing as here. */
-[data-shell="main"][data-scenery="changing"] [data-slot="photo-viewer"] :is([data-part="photo"], [data-part="thumb"]) img {
+[data-shell="main"][data-scenery="changing"] :is([data-slot="photo-viewer"] :is([data-part="photo"], [data-part="thumb"]), [data-slot="photo-mosaic"] [data-part="tile"]) img {
   filter: var(--nd-photo-grade) saturate(0.7) brightness(0.82);
 }
 

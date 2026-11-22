@@ -66,7 +66,9 @@ export function HousePanel({ content, failed, onRetry }: HousePanelProps) {
         )}
       </div>
       {content !== null && any && (
-        <div data-part="notice">
+        // A short scroll box: focusable, so a keyboard guest can read on, and named, so it is not an anonymous stop.
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region must take focus so the keys can scroll it (axe scrollable-region-focusable).
+        <div data-part="notice" role="region" aria-label={houseCopy.details} tabIndex={0}>
           <DescriptionSections descriptions={content.descriptions} />
           <ListSection heading={houseCopy.amenities} lines={amenities} />
           <ListSection heading={houseCopy.policies} lines={policies} />

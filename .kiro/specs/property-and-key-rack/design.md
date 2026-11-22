@@ -23,7 +23,7 @@ Source: `docs/handoff/05-property-and-key-rack.md`. Visual authority: `docs/desi
 | Non-selectable keys use `ListboxItem disabled`. | The SDK sets `aria-disabled` and `data-disabled` and keeps the option in the accessibility tree (R05.3.4). Arrow keys skip it (SDK behaviour); its reason stays readable in browse mode and in the option text. A manual screen reader check is a task. |
 | Each key carries the full label of R05.3.2 as visually hidden text (`<span class="sr-only" data-part="label">`), not as an `aria-label`, and a visually hidden formatted total inside it. (Amended 2026-11-21: an `aria-label` that does not contain the visible text fails axe.) | The accessible name never depends on the drawing (R05.3.13, P05.8). |
 | `RakedText` draws only the whole major units as digits ("412"); a non-zero minor part (".37") is typeset beside it. | `RakedText` drops characters it cannot draw, so "412.37" would rake as "41237". A drawn value must never read as a different amount. |
-| Lights On branches in exactly three components: `RateOption` (typeset total), `PhotoViewer` (`data-frame="gashes"` or `"plain"`), `DoorScenery` (rendered or not; `RateOption` mounts it inside the selected key, and the page mounts no other, amended 2026-11-21). | Steering rule 6 and R05.10.4. Grading comes from `--nd-photo-grade` (already `none` at Lights On), motion from duration tokens. |
+| Lights On branches in exactly four components: `RateOption` (typeset total), `PhotoViewer` (`data-frame="gashes"` or `"plain"`), `PhotoMosaic` (the same two values, amended 2026-11-22, image mosaic), `DoorScenery` (rendered or not; `RateOption` mounts it inside the selected key, and the page mounts no other, amended 2026-11-21). | Steering rule 6 and R05.10.4. Grading comes from `--nd-photo-grade` (already `none` at Lights On), motion from duration tokens. |
 | Walk-in and walk-out are drawn by `WalkIn` itself: its own copy of the door over the page. | The hall unmounts on route change, and front-desk-search draws no walk-in (R04.12.2). This settles the shared open question: no view transition, no shared layout. (amended 2026-11-21, UI redesign): "no page morph" stays true, since the room is still its own page and nothing morphs between pages. The walk-in, though, is now the hall's own camera move, and the route changes under it: a pathless layout route (`HallStage`) keeps a frozen, inert copy of the hall for the length of the move. `WalkIn` below remains only as the fallback for a PUSH with no held hall. See `.kiro/specs/ui-redesign/` (R07.5, W3). |
 | Phase durations: the turn takes `var(--nd-dur-walk)`, the push through `calc(var(--nd-dur-walk) * 0.6)`. | 1 s + 0.6 s = 1.6 s, the R05.9.1 cap. At Lights On and under reduced motion `--nd-dur-walk` is `0s`, and `WalkIn` is not mounted at all (cut). |
 | Requests start from `src/app/door-preload.ts`, which subscribes to `DoorOpened` at app start and calls `preloadProperty` with the signal's `propertyId`, `searchId` and `currency`. | The property route is lazy-loaded; the subscription must exist before the hall emits (R05.9.1). `src/app/` is the composition root and may import features. |
@@ -194,6 +194,7 @@ Every file, its lane (tasks.md "Parallel work lanes") and its job. Tests are col
 | `src/features/property/house-panel.tsx` | C | Descriptions, amenities, policies, due at hotel |
 | `src/features/property/description-sections.tsx` | C | Ordered headed sections |
 | `src/features/property/photo-viewer.tsx` | C | Carousel, caption row, thumbnails; the frame branch |
+| `src/features/property/photo-mosaic.tsx`, `mosaic-layout.ts`, `house-gallery.tsx` | C | (amended 2026-11-22, image mosaic) The House_Tab's mosaic of tiles, its pure slot assignment, and the gallery that puts the mosaic first with the Photo_Viewer behind a disclosure |
 | `src/features/property/photo-gashes.tsx`, `gash-geometry.ts` | C | Clip paths and raw edge |
 | `src/features/property/photo-dialog.tsx` | C | Full size dialog |
 | `src/features/property/walk-in.tsx`, `walk-timing.ts` | C | Walk-in and walk-out |
@@ -333,7 +334,7 @@ At Lights On `RateOption` renders the formatted total in one typeset `<span data
 
 - **Wide (768 px and up):** top strip; plate row across the top; panel grid as in the token table. The offers column is `position: sticky; top: 0` with `max-height: 100dvh` and its own scroll (`overflow-y: auto`), and the reserve bar sits in the `foot` area below it with `position: sticky; bottom: 0`, so the total and button stay visible while the rates scroll (R05.6.6). As built (amended 2026-11-21): the photographs column sticks and the page itself scrolls; the offers column has no scroll of its own, and the `foot` grid item itself is `position: sticky; bottom: 0`, so the reserve bar stays at the foot while the rates scroll past. R05.6.6 is still met.
 - **Narrow (below 768 px):** one column, areas `"offers" "view" "foot"` for room panels, so the rates come before the photographs. The reserve bar is `position: sticky; bottom: 0` at the foot of the viewport. A sticky element keeps its own place in the flow, so it never covers the last content of the page and needs no padding trick (R05.6.6). The plate row scrolls sideways. As built (amended 2026-11-21): `door.css` adds scroll padding for the reserve bar so focused content is not hidden under it; on phones "Back to the hall" sits beside the hotel name; below 1024 px the fobs drop their letter spacing.
-- **House panel:** areas `"view offers"` wide (photos left, house notice right), `"offers" "view"` narrow; its foot shows "Rooms from <lowest Selectable total>" when offers exist, else nothing.
+- **House panel:** areas `"view offers"` wide (photos left, house notice right), `"offers" "view"` narrow; its foot shows "Rooms from <lowest Selectable total>" when offers exist, else nothing. (amended 2026-11-22, image mosaic): from 768 px the house panel's columns are `1.7fr 1fr`, so the photographs have the wider column. The house notice is the Details_Box: `max-block-size: calc(var(--nd-space-8) * 4)` (256 px), `overflow-y: auto`, `role="region"`, `aria-label="Hotel details"`, `tabindex="0"` (so a keyboard guest can scroll it, as axe `scrollable-region-focusable` asks), with its own focus ring. It was as tall as its text (573 px for the fixture hotel at 1100 px, over 2000 px for a long description), so the photographs and the keys sat far below the fold.
 - **Container widths** are read from the viewport, not from a container query, so the 768 px breakpoint matches front-desk-search. The breakpoint is the one media query `@media (width < 48rem)` (rem, not px), repeated in the four stylesheets that need it.
 
 ### Photo viewer
@@ -369,6 +370,31 @@ At Lights On `RateOption` renders the formatted total in one typeset `<span data
 - Image failure: `onError` adds the image id to a `failed` set held by `use-property-data`; failed images are filtered out of the list, so numbering stays contiguous (R05.2.6). A gallery with zero images renders a neutral placeholder (`--nd-ground-sunken` box with the reserved aspect ratio, `alt=""`).
 - Paging: `onPageChange(page)` checks `loaded - page <= 3 && hasMore && !loadingNext` and requests the next page (R05.2.3).
 - At Lights On `data-frame="plain"`: no clip, no edge, plain rectangular thumbnails 64 by 48 (`--nd-space-8` by `--nd-space-7`), `--nd-radius-1`.
+
+### Image mosaic (amended 2026-11-22, image mosaic)
+
+The owner asked for less text and more images on the overview. The House_Tab's first view of the photographs is now a mosaic; the carousel above stays for room panels and as "Browse every photograph" on the house.
+
+```html
+<div data-slot="house-gallery">
+  <div data-slot="photo-mosaic" data-frame="gashes|plain" data-count="7" role="group" aria-label="Photographs of <hotel>">
+    <button data-part="tile" data-area="a" data-hero="true" aria-label="Full size, <alt>"><img src=md alt=caption width=800 height=600 loading=eager fetchpriority=high /></button>
+    <button data-part="tile" data-area="b" aria-label="Full size, <alt>"><img src=md alt=caption width=400 height=300 loading=lazy /></button>   <!-- up to g -->
+  </div>
+  <Button data-part="browse-all" aria-expanded aria-controls>Browse every photograph</Button>   <!-- only with more to browse -->
+  <div data-part="viewer" hidden> <PhotoViewer galleryKey="house" /> </div>                       <!-- mounted while open -->
+</div>
+```
+
+- `mosaic-layout.ts` (pure) turns a count N into `min(N, 7)` slots in gallery order, area names `a` to `g`, `a` the large one (property tests; `hidden` is what the viewer adds). The templates are in `photos.css`, one per `data-count`, and a test checks that each names exactly the areas the module assigns.
+- Templates at 768 px and up (columns by rows; the container's `aspect-ratio` reserves its height before any image loads): 1 `a` (1 by 1, 4:3); 2 `a a b` (3 by 1, 2:1); 3 `a a b / a a c` (3 by 2, 2:1); 4 `a a b c / a a d d` (4 by 2, 2:1); 5 `a a b c / a a d e` (4 by 2, 2:1); 6 `a a b / a a c / d e f` (3 by 3, 4:3); 7 `a a b c / a a d e / f f g g` (4 by 3, rows 1, 1 and 1.3, 13:8). The large tile is two columns by two rows from 4 photographs up, and every template has one cell per photograph, so there is no empty frame.
+- Below 768 px: two columns, the large tile across (4:3), the rest two to a row (4:3), an odd one out across at 2:1 (`:nth-child(even):last-child`). `grid-area` is `auto` there.
+- A tile is a `button` with the photograph filling it from inside (`position: absolute; inset: 0; object-fit: cover`), so the image never sizes the tile. The `width` and `height` attributes are 4:3 hints only. Hover draws a brass outline inside the tile; focus draws the usual ring outside it.
+- Witching Hour (`data-frame="gashes"`): the tile's ground is `--nd-raw-edge` with `--nd-shadow-2` under it, the photograph is inset by `--nd-space-1` and clipped at its corners by one of three small polygons (percentages, so raw wood shows at the clipped corners), and the photograph takes `--nd-photo-grade`, deepened by the same rule as the viewer's (`witching-hour.css`). Nothing is drawn into or over the photograph. Lights On: whole rectangles at `--nd-radius-1`, no grade, no edge.
+- The grade's transition is `calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel))`: zero at Lights On and under reduced motion. The mosaic has no other animation.
+- Pressing a tile opens `PhotoDialog` on that photograph (the opener is the tile, so Escape returns focus to it) and sets the house gallery's current photograph, so the viewer behind "Browse every photograph" stands on it. Whether the viewer is open is `PageState.housePhotosOpen`, so a tab or dial change leaves it as the guest had it (R05.10.3).
+- Failure and emptiness are the viewer's: `onError` goes to the same failed set, the mosaic closes up, and no photographs means the viewer's placeholder (no mosaic).
+- The templates are written as `grid-template-areas`, `-columns` and `-rows` longhands; the `grid-template` shorthand did not take effect in Chrome with this build's CSS.
 
 ### Walk-in and walk-out
 
@@ -561,6 +587,7 @@ export interface PageState {
   revealedBatches: number;              // 1 at first
   expandedGroups: ReadonlySet<string>;  // groups whose "Show more rates" was pressed
   photoPage: Readonly<Record<string, number>>;  // gallery key -> page from 1
+  housePhotosOpen: boolean;             // the viewer under the house mosaic is open (amended 2026-11-22, image mosaic)
   notice: "taken" | "reserve_failed" | null;
   tabChosenByGuest: boolean;
   selectableIds: ReadonlySet<string>;   // from the last offers_loaded; empty while Expired
@@ -569,7 +596,7 @@ export type PageEvent =
   | { type: "offers_loaded"; initialTab: string; selectableIds: ReadonlySet<string> }   // sets the tab only if the guest has not chosen one; drops a selection that is no longer selectable
   | { type: "tab"; tab: string } | { type: "select"; offerId: string } | { type: "clear_selection" }
   | { type: "closet"; open: boolean } | { type: "show_more_rooms" } | { type: "show_more_rates"; group: string }
-  | { type: "photo"; gallery: string; page: number } | { type: "notice"; notice: PageState["notice"] };
+  | { type: "photo"; gallery: string; page: number } | { type: "house_photos"; open: boolean } /* amended 2026-11-22, image mosaic */ | { type: "notice"; notice: PageState["notice"] };
 export function pageReducer(state: PageState, event: PageEvent): PageState;   // ignores select of a non-selectable id
 
 // reserve.ts
@@ -597,6 +624,8 @@ export function runPropertySearch(input: PropertySearchInput, port: SearchPort, 
 | `HousePanel` | `content: PropertyContent \| null; failed: boolean; onRetry(): Promise<void>` | Parchment notice, `DescriptionSections`, lists |
 | `DescriptionSections` | `descriptions: Record<string, string>` | Known keys first in the fixed order, then others |
 | `PhotoViewer` | `galleryKey: string; name: string; photos: Photo[]; page: number; onPage(page): void; hasMore: boolean; onNeedMore(): void; onFailed(id): void; onFullSize(photo, opener): void` | The one branch for the frame on `presentation` |
+| `PhotoMosaic` (amended 2026-11-22, image mosaic) | `name: string; photos: Photo[]; onFailed(id): void; onFullSize(photo, opener): void` | The House_Tab's tiles; the frame branch for the mosaic. Renders nothing for no photographs |
+| `HouseGallery` (amended 2026-11-22, image mosaic) | `PhotoViewer`'s props without `galleryKey`, plus `open: boolean; onOpenChange(open): void` | Mosaic first, "Browse every photograph" and the viewer behind it; the viewer's placeholder for no photographs |
 | `PhotoDialog` | `photo: Photo \| null; onClose(): void` | `Dialog`, returns focus to the opener (SDK default) |
 | `WalkIn` | `hotelName: string; doorIndex: number; onDone(): void` | Mounted only per the rule above |
 | `CheckRatesForm` | `initial: Partial<SearchContext> \| null; onSubmit(values): Promise<void>` (as built: `initial: Partial<SearchState>`, `values: CheckRatesValues`) | Date Picker range, rooms, adults, child ages; `validateSearchRequest` |

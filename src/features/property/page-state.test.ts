@@ -47,6 +47,17 @@ describe("pageReducer", () => {
     expect([...s.selectableIds]).toEqual([]);
   });
 
+  it("keeps the viewer under the house mosaic shut until it is opened, and the same state for a repeat (amended 2026-11-22)", () => {
+    const s = initialPageState();
+    expect(s.housePhotosOpen).toBe(false);
+    expect(pageReducer(s, { type: "house_photos", open: false })).toBe(s);
+    const open = pageReducer(s, { type: "house_photos", open: true });
+    expect(open.housePhotosOpen).toBe(true);
+    expect(pageReducer(open, { type: "house_photos", open: true })).toBe(open);
+    // A tab change does not shut it, so it is as the guest left it on coming back to the house.
+    expect(run([{ type: "tab", tab: "g1" }, { type: "tab", tab: "house" }], open).housePhotosOpen).toBe(true);
+  });
+
   it("sets the initial tab on offers_loaded until the guest picks a tab", () => {
     let s = run([{ type: "offers_loaded", initialTab: "g1", selectableIds: ids("a") }]);
     expect(s.tab).toBe("g1");
@@ -143,6 +154,7 @@ const guestEventArb: fc.Arbitrary<PageEvent> = fc.oneof(
   fc.constant({ type: "show_more_rooms" as const }),
   fc.record({ type: fc.constant("show_more_rates" as const), group: groupArb }),
   fc.record({ type: fc.constant("photo" as const), gallery: groupArb, page: fc.integer({ min: 1, max: 40 }) }),
+  fc.record({ type: fc.constant("house_photos" as const), open: fc.boolean() }),
 );
 
 const eventsArb = fc.array(fc.oneof(systemEventArb, guestEventArb), { maxLength: 40 });
@@ -208,7 +220,7 @@ describe("properties", () => {
       fc.property(eventsArb, (events) => {
         const keys = Object.keys(run(events)).sort();
         expect(keys).toEqual(
-          ["closetOpen", "expandedGroups", "notice", "photoPage", "revealedBatches", "selectableIds", "selectedOfferId", "tab", "tabChosenByGuest"].sort(),
+          ["closetOpen", "expandedGroups", "housePhotosOpen", "notice", "photoPage", "revealedBatches", "selectableIds", "selectedOfferId", "tab", "tabChosenByGuest"].sort(),
         );
       }),
       { numRuns: 100 },
