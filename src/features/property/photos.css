@@ -449,11 +449,10 @@
   display: block;
 }
 
-/* Witching Hour (amended 2026-11-22, hotel overview): each photograph peeks through an opening in the surface the
-   look lays over the mosaic. The tile itself is that surface (the door's wood shows through it), the photograph
-   is clipped to the opening (peek-geometry.ts), and the opening's rim is the wrapper's drop shadow of the clipped
-   photograph: a raw wood edge in the door, a paper edge on the wall, an inked edge in the register (overview.css
-   sets --peek-rim). Nothing is drawn over the photograph. */
+/* Witching Hour (amended 2026-11-22, hotel overview): each photograph peeks through an opening in the door. The
+   tile itself is that surface (the door's wood shows through it), the photograph is clipped to the opening
+   (peek-geometry.ts), and the opening's rim is the wrapper's drop shadow of the clipped photograph, a raw wood
+   edge. Nothing is drawn over the photograph. */
 [data-slot="photo-mosaic"]:not([data-frame="plain"]) [data-part="tile"] {
   --peek-rim: var(--nd-raw);
   border-radius: 0;
@@ -493,26 +492,38 @@
   box-shadow: var(--nd-shadow-focus);
 }
 
+/* A phone (amended 2026-11-22, owner: the photographs first, compact enough that the first rooms are reached
+   without much scrolling): the large tile across at 16:9, the rest three to a row in short 4:3 tiles. A last row of
+   one or two is shared out across the width at the same height, so it has no gap beside it. Six tracks, so a tile
+   spans two (three to a row), three (two to a row) or six (one). */
 @media (width < 48rem) {
   [data-slot="photo-mosaic"][data-count] {
     grid-template-areas: none;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     grid-template-rows: none;
     aspect-ratio: auto;
   }
 
   [data-slot="photo-mosaic"] [data-part="tile"][data-area] {
     grid-area: auto;
+    grid-column: span 2;
     aspect-ratio: 4 / 3;
   }
 
   [data-slot="photo-mosaic"] [data-part="tile"][data-hero] {
     grid-column: 1 / -1;
+    aspect-ratio: 16 / 9;
   }
 
-  /* An odd one out takes the whole row, so the last row has no gap beside it. */
-  [data-slot="photo-mosaic"] [data-part="tile"]:nth-of-type(even):last-of-type:not([data-hero]) {
+  /* One small tile left over in the last row (2 or 5 photographs): it takes the row. */
+  [data-slot="photo-mosaic"]:is([data-count="2"], [data-count="5"]) [data-part="tile"]:last-of-type:not([data-hero]) {
     grid-column: 1 / -1;
+    aspect-ratio: 4 / 1;
+  }
+
+  /* Two left over (3 or 6 photographs): they share the row. */
+  [data-slot="photo-mosaic"]:is([data-count="3"], [data-count="6"]) [data-part="tile"]:nth-last-of-type(-n + 2):not([data-hero]) {
+    grid-column: span 3;
     aspect-ratio: 2 / 1;
   }
 }

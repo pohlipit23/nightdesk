@@ -21,7 +21,6 @@ vi.mock("./held-hall-preview", () => {
   return { default: () => <div data-slot="held-hall" /> };
 });
 
-import { LOOK_STORAGE_KEY } from "../property/look";
 import { useRoomReady } from "../property/stage-signals";
 import HallStage, { PRELOAD_AFTER_MS } from "./hall-stage";
 import { heldRuns, holdRun } from "./held-run";
@@ -192,20 +191,5 @@ describe("HallStage: the way in is ready before a door is opened", () => {
       await vi.advanceTimersByTimeAsync(100);
     });
     expect(preloadRoom).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps a look asked for in the hall's address for the session, so a pasted hall link reaches the door in that look", () => {
-    window.sessionStorage.removeItem(LOOK_STORAGE_KEY);
-    render(
-      <MemoryRouter initialEntries={["/results?look=c"]}>
-        <Routes>
-          <Route element={<HallStage />}>
-            <Route path="/results" element={<Results />} />
-          </Route>
-        </Routes>
-      </MemoryRouter>,
-    );
-    expect(window.sessionStorage.getItem(LOOK_STORAGE_KEY)).toBe("register");
-    window.sessionStorage.removeItem(LOOK_STORAGE_KEY);
   });
 });

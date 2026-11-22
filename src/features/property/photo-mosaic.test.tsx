@@ -151,9 +151,9 @@ describe("PhotoMosaic", () => {
     }
   });
 
-  it("clips each photograph to its own opening at Witching Hour, the look's kind of opening, and none at Lights On", () => {
-    const { unmount } = mosaic(4, { peek: "scratches" });
-    expect(document.querySelector('[data-slot="photo-mosaic"]')).toHaveAttribute("data-frame", "scratches");
+  it("clips each photograph to its own opening at Witching Hour, claw gashes and torn holes, and none at Lights On", () => {
+    const { unmount } = mosaic(4);
+    expect(document.querySelector('[data-slot="photo-mosaic"]')).toHaveAttribute("data-frame", "gashes");
     const clips = screen.getAllByRole("img").map((img) => img.style.clipPath);
     expect(new Set(clips).size).toBe(4);
     for (const clip of clips) {
@@ -167,7 +167,7 @@ describe("PhotoMosaic", () => {
     expect(document.querySelector('[data-part="peek-defs"]')).toHaveAttribute("aria-hidden", "true");
     unmount();
     state.view = PLAIN;
-    mosaic(4, { peek: "scratches" });
+    mosaic(4);
     expect(document.querySelector('[data-part="peek-defs"]')).toBeNull();
     for (const img of screen.getAllByRole("img")) expect(img.style.clipPath).toBe("");
   });

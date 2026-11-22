@@ -3,10 +3,9 @@
 // a Button that opens the Full_Size_Dialog at its photograph; the tiles' sizes come from the grid and its
 // aspect ratios (photos.css), never from the images, so nothing moves while they load.
 //
-// While the Presentation_Flag is `full` each photograph peeks through an opening in the surface the look lays
-// over it (amended 2026-11-22, hotel overview: the room door's scratched, peeking-through treatment brought back):
-// the large one behind claw gashes, the small ones through torn holes, or rips in wallpaper, or rakes through a
-// sheet (peek-geometry.ts). The opening is a clip of the photograph, never anything drawn over it, and its rim is
+// While the Presentation_Flag is `full` each photograph peeks through an opening in the door's wood (amended
+// 2026-11-22, hotel overview: the room door's scratched, peeking-through treatment brought back): the large one
+// behind claw gashes, the small ones through torn holes (peek-geometry.ts). The opening is a clip of the photograph, never anything drawn over it, and its rim is
 // a drop shadow of the clipped photograph (photos.css). At Lights On the tiles are whole, ungraded rectangles.
 // That frame is the one branch on the flag here, as in the Photo_Viewer (R05.10.1).
 import { useId } from "react";
@@ -14,7 +13,6 @@ import { useFrightView } from "../../theme/fright";
 import { fullSizeOf, mosaicOf } from "./copy";
 import { mosaicLayout } from "./mosaic-layout";
 import { peekId, peekShapeOf } from "./peek-geometry";
-import type { PeekFrame } from "./peek-geometry";
 import { altOf } from "./photo-viewer";
 import type { Photo } from "./types";
 import "./photos.css";
@@ -28,8 +26,6 @@ export interface PhotoMosaicProps {
   onFailed(id: string): void;
   /** `opener` gets focus back when the dialog closes. */
   onFullSize(photo: Photo, opener: HTMLElement): void;
-  /** The openings the photographs peek through at full presentation; the look picks them. */
-  peek?: PeekFrame;
 }
 
 // Size hints for the image elements. The tile's box is the grid's, so these only say which shape the image
@@ -38,20 +34,20 @@ export interface PhotoMosaicProps {
 const HERO_SIZE = { width: 800, height: 600 } as const;
 const TILE_SIZE = { width: 400, height: 300 } as const;
 
-export function PhotoMosaic({ name, photos, onFailed, onFullSize, peek = "gashes" }: PhotoMosaicProps) {
+export function PhotoMosaic({ name, photos, onFailed, onFullSize }: PhotoMosaicProps) {
   const { presentation } = useFrightView();
   const rawId = useId();
   const { shown, slots } = mosaicLayout(photos.length);
   if (shown === 0) return null;
   const peeking = presentation === "full";
   return (
-    <div data-slot="photo-mosaic" data-frame={peeking ? peek : "plain"} data-count={shown} role="group" aria-label={mosaicOf(name)}>
+    <div data-slot="photo-mosaic" data-frame={peeking ? "gashes" : "plain"} data-count={shown} role="group" aria-label={mosaicOf(name)}>
       {peeking && (
         <svg data-part="peek-defs" width="0" height="0" aria-hidden="true" focusable="false">
           <defs>
             {slots.map((slot) => (
               <clipPath key={slot.index} id={peekId(rawId, slot.index)} clipPathUnits="objectBoundingBox">
-                {peekShapeOf(peek, slot.index).map((d) => (
+                {peekShapeOf(slot.index).map((d) => (
                   <path key={d} d={d} />
                 ))}
               </clipPath>

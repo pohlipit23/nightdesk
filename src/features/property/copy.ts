@@ -269,7 +269,16 @@ export const roomListCopy = {
   openRoom: "Open this room",
   /** The visible state beside a rate's total. */
   total: "total",
+  /**
+   * The control under the first rooms (amended 2026-11-22, owner: the list is capped). Costume words, then the plain
+   * meaning in small type; the accessible name is the visible words, so it starts with them (WCAG 2.5.3).
+   */
+  moreRooms: "More behind this door",
+  fewerRooms: { text: "Fold the rest away", small: "Show fewer rooms" },
 } as const;
+
+/** "View more rooms (6 more)": the plain meaning of the control that shows the rooms past the first ones. */
+export const moreRoomsSmall = (n: number): string => `View more rooms (${n} more)`;
 
 /** "Open this room, Garden Twin": the room button's accessible name, its visible words first (WCAG 2.5.3). */
 export const openRoomName = (groupName: string): string => `${roomListCopy.openRoom}, ${groupName}`;

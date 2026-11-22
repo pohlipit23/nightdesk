@@ -3,42 +3,31 @@
 // and its lowest bookable total, and its first rates, cheapest first. A rate that can be taken is a button
 // that opens the room's plate with that key in hand; one that cannot is struck, with its reason. "Open this
 // room" opens the plate on all its keys. Nothing here is raked or themed past the heading: money, boards and
-// cancellation terms are plain type, whole units as everywhere off the payment page. The look (overview.css)
-// decides how the entries hang: tags on hooks, scraps on a papered wall, or the lines of a register.
+// cancellation terms are plain type, whole units as everywhere off the payment page. At Witching Hour each entry
+// hangs on the door as a brass tag on a hook, its rates on fobs under it (overview.css).
+//
+// Only the first rooms are listed (amended 2026-11-22, owner: a long list pushed the photographs and the hotel's
+// text down); a control under them shows the rest in place and folds them away again. A room that must be seen,
+// the one whose key is in hand or whose plate is open, is never left folded away: when it lies past the first
+// rooms the list starts open, and opens when such a room is chosen elsewhere (its plate, the tabs).
+import { useEffect, useId, useRef, useState } from "react";
 import { formatMoney, WHOLE } from "../../../shared/money";
 import { Button } from "../../components/button";
 import CostumeHeading from "../../components/costume-heading";
-import { moreRatesInRoom, openRoomName, plateFrom, ratesCopy, ratesCount, roomListCopy, roomsFrom, sleepsText, tabsCopy } from "./copy";
+import { moreRatesInRoom, moreRoomsSmall, openRoomName, plateFrom, ratesCopy, ratesCount, roomListCopy, roomsFrom, sleepsText, tabsCopy } from "./copy";
 import { fobText } from "./rate-option";
 import type { Money } from "../../../shared/money";
 import type { RoomGroup } from "./types";
 
-/** The most rates a room's scratched tally counts; past it the tally is not drawn (the words still say how many). */
-const TALLY_MAX = 10;
-
-/**
- * The room's rates scratched into the wall as a tally (the papered wall's look shows it; overview.css hides it
- * elsewhere): the true count of its keys, gates of five, decoration beside the words that say it.
- */
-function TallyScratch({ count }: { count: number }) {
-  if (count < 1 || count > TALLY_MAX) return null;
-  const gates = Math.ceil(count / 5);
-  const strokes: string[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const gate = Math.floor(i / 5);
-    const x0 = gate * 46;
-    const k = i % 5;
-    strokes.push(k < 4 ? `M${x0 + 8 + k * 7} ${4 + (k % 2)}l${k % 2 === 0 ? 1 : -1} 24` : `M${x0 + 3} 22L${x0 + 35} 8`);
-  }
-  return (
-    <svg data-part="tally" viewBox={`0 0 ${gates * 46} 32`} aria-hidden="true" focusable="false">
-      <path d={strokes.join("")} />
-    </svg>
-  );
-}
-
 /** How many rates of a room the overview lists; the rest are one press away on the room's plate. */
 export const RATES_ON_OVERVIEW = 3;
+
+/** How many rooms the overview lists before "More behind this door"; with this many or fewer there is no control. */
+export const ROOMS_ON_OVERVIEW = 4;
+
+/** True when the room `key` is one of `groups` and lies past the first rooms (folded away until the list opens). */
+const isFolded = (groups: readonly RoomGroup[], key: string | null): boolean =>
+  key !== null && groups.findIndex((g) => g.key === key) >= ROOMS_ON_OVERVIEW;
 
 export interface RoomListProps {
   /** The rooms of the revealed runs, in plate order. */
@@ -49,9 +38,36 @@ export interface RoomListProps {
   onOpenRoom(groupKey: string): void;
   /** Opens a room's plate with one of its keys in hand. Only ever called for a key that can be taken. */
   onTakeRate(groupKey: string, offerId: string): void;
+  /** The room that must be shown (the key in hand, or the plate open), or null; past the first rooms it opens the list. */
+  keepShown?: string | null;
 }
 
-export function RoomList({ groups, lowest, onOpenRoom, onTakeRate }: RoomListProps) {
+export function RoomList({ groups, lowest, onOpenRoom, onTakeRate, keepShown = null }: RoomListProps) {
+  const listId = useId();
+  // The room to keep shown, while it lies past the first rooms; null otherwise.
+  const mustShow = isFolded(groups, keepShown) ? keepShown : null;
+  const [expanded, setExpanded] = useState(mustShow !== null);
+  // Such a room opens the list once each time it changes, so the guest can still fold the list again afterwards.
+  // Applied while rendering (React's pattern for state that follows a prop), so no frame hides it.
+  const [seenMustShow, setSeenMustShow] = useState(mustShow);
+  if (mustShow !== seenMustShow) {
+    setSeenMustShow(mustShow);
+    if (mustShow !== null) setExpanded(true);
+  }
+  // After "More behind this door" focus moves to the first room it showed; after folding, it stays on the control.
+  const focusFirstShown = useRef(false);
+  const firstShown = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (!focusFirstShown.current) return;
+    focusFirstShown.current = false;
+    firstShown.current?.focus();
+  }, [expanded]);
+  const folded = groups.length - ROOMS_ON_OVERVIEW;
+  const shown = expanded || folded <= 0 ? groups : groups.slice(0, ROOMS_ON_OVERVIEW);
+  const toggle = () => {
+    focusFirstShown.current = !expanded;
+    setExpanded(!expanded);
+  };
   return (
     <section data-slot="room-list" aria-label={roomListCopy.heading.plain}>
       <div data-part="head">
@@ -59,15 +75,21 @@ export function RoomList({ groups, lowest, onOpenRoom, onTakeRate }: RoomListPro
         {lowest !== null && <p data-part="rooms-from">{roomsFrom(formatMoney(lowest, WHOLE))}</p>}
       </div>
       {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari and VoiceOver drop list semantics from a list with list-style: none unless the role is explicit. */}
-      <ol data-part="rooms" role="list">
-        {groups.map((group) => {
+      <ol id={listId} data-part="rooms" role="list">
+        {shown.map((group, index) => {
           const listed = group.offers.slice(0, RATES_ON_OVERVIEW);
           const rest = group.offers.length - listed.length;
           return (
-            <li key={group.key} data-part="room" data-bookable={group.fromTotal !== null ? "true" : "false"}>
+            <li
+              key={group.key}
+              ref={index === ROOMS_ON_OVERVIEW ? firstShown : undefined}
+              // The first room the control shows takes focus (programmatic only, never a Tab stop).
+              tabIndex={index === ROOMS_ON_OVERVIEW ? -1 : undefined}
+              data-part="room"
+              data-bookable={group.fromTotal !== null ? "true" : "false"}
+            >
               <div data-part="room-head">
                 <h3 data-part="room-name">{group.name}</h3>
-                <TallyScratch count={group.offers.length} />
                 <p data-part="room-facts">
                   {group.occupancy !== null && <span>{sleepsText(group.occupancy)}</span>}
                   <span>{ratesCount(group.offers.length)}</span>
@@ -132,6 +154,13 @@ export function RoomList({ groups, lowest, onOpenRoom, onTakeRate }: RoomListPro
           );
         })}
       </ol>
+      {folded > 0 && (
+        <Button data-part="more-rooms" aria-expanded={expanded} aria-controls={listId} onClick={toggle}>
+          {/* The space keeps the costume words and the plain meaning apart in the accessible name. */}
+          <span data-part="costume">{expanded ? roomListCopy.fewerRooms.text : roomListCopy.moreRooms}</span>{" "}
+          <small data-part="plain">{expanded ? roomListCopy.fewerRooms.small : moreRoomsSmall(folded)}</small>
+        </Button>
+      )}
     </section>
   );
 }

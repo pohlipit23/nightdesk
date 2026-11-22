@@ -25,7 +25,6 @@ import type { HallReverse, HallStageApi } from "../../app/hall-stage-context";
 import { RouteLoading } from "../../app/route-loading";
 import { readHotelNavState } from "../../lib/handoff/hotel-nav-state";
 import { useFrightView } from "../../theme/fright";
-import { askedLook, rememberLook } from "../property/look";
 import { RoomReadyContext } from "../property/stage-signals";
 import type { ReverseSignals } from "../property/stage-signals";
 import { markWalked, shouldWalkIn, WALK_IN_MAX_MS } from "../property/walk-timing";
@@ -168,13 +167,6 @@ export default function HallStage({ preloadRoom }: HallStageProps = {}) {
     }, PRELOAD_AFTER_MS);
     return () => window.clearTimeout(id);
   }, [hallShown, motion, preloadRoom]);
-
-  // A look for the hotel overview asked for in the hall's address (the gallery's links, or the same link pasted into
-  // a new tab) is kept for the session, so the door opened from this hall shows it (look.ts).
-  const hallLook = inRoom ? null : askedLook(location.search);
-  useEffect(() => {
-    if (hallLook !== null) rememberLook(hallLook);
-  }, [hallLook]);
 
   // The move into a room, decided once per history entry, as the room page decides its own (walk-in.tsx).
   const decide = (): Move | null => {
