@@ -325,6 +325,8 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
     setDoorShown(false);
   }, []);
 
+  // Knock in place with a changed search. The door walks back by itself when nothing changed (owner ruling
+  // 2026-11-22: one button in place), so the same key here is only a safety net and searches afresh.
   const knockAgain = useCallback(
     (next: SearchState): Promise<SearchOutcome> => {
       focusNext.current = "heading";

@@ -108,13 +108,27 @@ test.describe("from the search door", () => {
       await expect(hotelOption(page, 2)).toBeFocused();
       expect(streams.length).toBe(before);
 
-      // The search door in place over the results, and back with no new search.
+      // The search door in place over the results, with one Knock as at `/` (owner ruling 2026-11-22).
+      // Nothing changed: Knock goes back to the hall with no new search.
       await plate(page).click();
       await expect(page.getByRole("heading", { level: 2, name: /search hotels/i })).toBeFocused();
       expect(await axe(page), "door in place").toEqual([]);
-      await page.getByRole("button", { name: /show results/i }).click();
+      const door = page.locator('[data-slot="search-door"]');
+      await expect(door.locator('[data-part="go"]').getByRole("button")).toHaveCount(1);
+      await expect(page.getByRole("button", { name: /walk the hall|show results|knock again/i })).toHaveCount(0);
+      await door.getByRole("button", { name: "Knock, search hotels" }).click();
       await expect(plate(page)).toBeFocused();
       expect(streams.length).toBe(before);
+      expect(new URL(page.url()).search).toBe(query);
+
+      // A changed party: the same Knock runs the new search.
+      await plate(page).click();
+      await expect(page.getByRole("heading", { level: 2, name: /search hotels/i })).toBeFocused();
+      await door.getByRole("button", { name: "Increase adults in room 1" }).click();
+      await door.getByRole("button", { name: "Knock, search hotels" }).click();
+      await expect(door).toHaveCount(0);
+      await expect.poll(() => new URLSearchParams(new URL(page.url()).search).get("rooms")).not.toBe(new URLSearchParams(query).get("rooms"));
+      await expect.poll(() => streams.length).toBeGreaterThan(before);
     });
   }
 });

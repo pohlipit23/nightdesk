@@ -94,8 +94,8 @@ flowchart TB
 flowchart LR
   D["Search door at /"] -->|Knock| H["Hall at /results"]
   H -->|brass plate| E["Search door, in place"]
-  E -->|Walk the hall, Escape| H
-  E -->|Knock again| H
+  E -->|Knock, search unchanged; Escape| H
+  E -->|Knock, search changed| H
   H -->|Open the door| R["Room door, brief 05"]
   R -->|Back to the hall, browser back| H
 ```
@@ -119,9 +119,11 @@ stateDiagram-v2
   error --> searching: rate-limit countdown elapsed, or Knock again
   timed_out --> searching: Knock again
   stopped --> searching: Knock again
-  complete --> searching: sort, filter or search changed, Knock again
-  empty --> searching: filter or search changed, Knock again
+  complete --> searching: sort, filter or search changed, then Knock in place
+  empty --> searching: filter or search changed, then Knock in place
 ```
+
+(amended 2026-11-22, owner ruling 2026-11-22: one button in place, same as the search door.) The door in place has one Button, Knock, as at `/`. Knock with the search unchanged walks back to the hall with no search, as Escape does; Knock with a changed search runs it. "Knock again" is now only the notices' action (R04.4.9).
 
 ### Opening a door and coming back
 
@@ -345,7 +347,7 @@ export interface HotelSearch {
   restored: "no" | "fresh" | "expired";  // how this mount began
   restoredDoor: number | null;           // held current door when restored is "fresh" (added 2026-11-21)
   moreError: boolean;                    // last Show more request failed (added 2026-11-21)
-  restart(): Promise<SearchOutcome>;     // Knock again, Search again; also when nothing changed
+  restart(): Promise<SearchOutcome>;     // the notices' Knock again (Search again); also when nothing changed
   showMore(): Promise<void>;
   hold(currentDoor: number): void;       // called by useOpenDoor; stops a running search first
 }
@@ -354,7 +356,7 @@ export function useHotelSearch(state: SearchState, deps?: Partial<HotelSearchDep
 
 Behaviour:
 
-- On mount and whenever `searchKey(state)` changes: try `takeHeldRun`. `fresh` dispatches `restore` (no request, R04.12.4). `expired` starts a search and sets `restored: "expired"` (R04.12.6). `none` starts a search. A sort or filter change, and Knock or Knock again, skip the held run and search afresh from page 1 (R04.8.3; noted 2026-11-21).
+- On mount and whenever `searchKey(state)` changes: try `takeHeldRun`. `fresh` dispatches `restore` (no request, R04.12.4). `expired` starts a search and sets `restored: "expired"` (R04.12.6). `none` starts a search. A sort or filter change, Knock with a changed search (at `/` or in place) and the notices' Knock again skip the held run and search afresh from page 1 (R04.8.3; noted 2026-11-21).
 - Start: abort any previous run (one search in flight per page), dispatch `start`, arm the 45 s timer from `now()`, call `streamSearch`. Each frame dispatches an event. The first `results`, `done` or `error` calls `reportOutcome(key, ...)` for the Knock Promise.
 - Fallback (R04.6.2 as amended): on `StreamUnavailableError` before the first frame, poll `fetchSearchPage(toSearchRequest(state, 1, PAGE_SIZE))`; the next poll starts `POLL_INTERVAL_MS` (2000 ms; amended 2026-11-21 from 1500 ms, which tripped `RL_SEARCH` 6 per 10 s) after the previous one started, while `progress < 1`. A failed poll ends the run with its Api_Error.
 - Timeout: at 45 s without completion, abort and dispatch `timeout` (status `timed_out`, hotels kept).
@@ -431,9 +433,9 @@ export interface HotelListProps {
 export type SearchDoorProps =
   | { mode: "page"; initial: Partial<SearchState>; invalid: SearchParam[] }
   | { mode: "in-place"; state: SearchState; countText: string; focus: "heading" | "stay-dates";
-      onKnockAgain(next: SearchState): Promise<SearchOutcome>;
+      onKnockAgain(next: SearchState): Promise<SearchOutcome>;   // Knock with a changed search
       onSortOrFilterChange(next: SearchState): void;
-      onWalkTheHall(): void };
+      onWalkTheHall(): void };                                   // Knock with the search unchanged, or Escape
 ```
 
 DOM (both modes; the mock's `.s-board > .s-door`):
@@ -456,7 +458,7 @@ DOM (both modes; the mock's `.s-board > .s-door`):
       <CostumeHeading level=3 costume="Only show the doors that" plain="Filters" />
       <div data-part="grid"> <SortAndFilters /> </div>
       <p data-part="count">8 hotels found with your filters</p>   in-place only, plain type
-      <div data-part="go"> Knock | Knock again + Walk the hall </div>
+      <div data-part="go"> Knock </div>               one Button in both modes (owner ruling 2026-11-22)
       <ul data-part="reasons" id="knock-reasons">  why Knock is disabled, plain type
     </form>
   </div>
@@ -497,7 +499,7 @@ Opening the calendar from the inputs (R04.2.8, amended 2026-11-21, owner UAT). T
 Actions:
 
 - Page mode: `Button variant="primary"` with visible "Knock" and small "Search hotels", `aria-label="Knock, search hotels"` (amended 2026-11-21), `focusableWhenDisabled`, `aria-describedby="knock-reasons"` while disabled. `onClick` returns `expectOutcome(key)` and then calls `navigate(resultsHref(state))` (R04.4.1, R04.4.6).
-- In place: "Knock again" (small "Search again", `aria-label="Knock again, search again"`, plain variant) calls `onKnockAgain(next)` and returns its Promise; "Walk the hall" (small "Show results", `aria-label="Walk the hall, show results"`, primary variant; both names amended 2026-11-21) calls `onWalkTheHall` (R04.4.8, R04.10.4). Order and variants follow the mock's `.s-go`.
+- In place: the same one Knock as page mode (visible "Knock", small "Search hotels", `aria-label="Knock, search hotels"`, primary variant, half the row, disabled with its reasons the same way). Its `onClick` compares `searchKey(next)` with `searchKey(current)`: unchanged, it calls `onWalkTheHall()` and starts no search; changed, it calls `onKnockAgain(next)` and returns its Promise (R04.4.8, R04.10.4). (amended 2026-11-22, owner ruling 2026-11-22: one button in place, same as the search door. Before it, the door in place had "Knock again" (small "Search again", plain variant) beside "Walk the hall" (small "Show results", primary variant), and the variants swapped once the search was edited; the owner found two buttons confusing.)
 - Escape on the door (in place): if the event was handled by a popup (`event.defaultPrevented`) or any `[data-open]` element is inside the door, do nothing; else `onWalkTheHall()` (Requirement 10.5, 10.6).
 - Disabled reasons (plain type, one line each): "Choose a destination from the list.", "Choose check-in and check-out dates.", "Stay dates - <range rule>.", "Enter the age of child M in room N."
 
@@ -768,7 +770,7 @@ Lights On has no hall. The results page there is: the `h1` (visible, `--nd-font-
 | A lit lamp in the mouth segment | A wall sconce of a different form at the mouth, outside the Lamp row and never counted | Requirement 11.22 |
 | Tap target at every width | Below 768 px only | R04.11.6 |
 | Status line as `role="status"` | Plain text; the page's one live region announces | R04.5.6 (one live region) |
-| "Show 7 doors" under Walk the hall | "Show results" | Accessible name of R04.10.4; avoids a second count |
+| "Show 7 doors" under Walk the hall | "Show results" | Accessible name of R04.10.4; avoids a second count. (amended 2026-11-22, owner ruling 2026-11-22: one button in place, same as the search door. "Walk the hall" is removed; the door in place shows only Knock, small "Search hotels") |
 | Plate small text "Tell it where" | "Search hotels" | Plain meaning of the heading (`copy-voice.md` rule 1) |
 | Focus ring `#ffd27a` 3 px | `--nd-ecto` 2 px with `--nd-shadow-focus` | Steering accessibility rule |
 
@@ -832,7 +834,7 @@ walkTo(index):
 | `ignoredFilters` not empty | none | "The booking system ignored this filter: Stars." (the partner's names `priceMax` and `name` keep their plain names in `FILTER_NAMES`, in case the partner reports them) | Stays until the next restart |
 | Next page failed | none | "More hotels could not be loaded." | "Show more hotels" stays available |
 | Places lookup failed | none | "Destination - the place list could not be loaded." | "Try again" repeats the lookup with the current text |
-| `session_required` that the client cannot recover, `session_rejected` | as the app shell's `ApiErrorState` | as the app shell's | as the app shell's; the live region also announces the matching `sessionAnnouncements` line from `copy.ts`, with a "Walk the hall" variant while the door is shown in place (added 2026-11-21) |
+| `session_required` that the client cannot recover, `session_rejected` | as the app shell's `ApiErrorState` | as the app shell's | as the app shell's; the live region also announces the matching `sessionAnnouncements` line from `copy.ts`, with a variant while the door is shown in place (added 2026-11-21) that tells the guest to press Knock to return to the results, then Try again or Reload (amended 2026-11-22, owner ruling 2026-11-22: one button in place, same as the search door; it said "choose Walk the hall") |
 
 Every "Knock again" here is a `Button` with visible "Knock again" and `aria-label="Knock again, search again"` (R04.4.9, amended 2026-11-21). Notices keep the brass plate working (R04.9.3). No message blames the guest, and none is raked.
 
@@ -870,7 +872,7 @@ Vitest with fast-check, `numRuns` at least 100, seeds recorded as regression `ex
 - `ClawMarks`: renders nothing at `presentation === "plain"`, is `aria-hidden`, has an empty value, and draws through `RakedDrawing` only.
 - `DoorScenery`: "COME IN" exists at Dusk and Witching Hour inside an `aria-hidden` box and does not exist at Lights On.
 - `useOpenDoor`: for every entry point, the order signal, then navigation with `HotelNavState`, then nothing awaited; a second open is ignored.
-- `SearchDoor`: Knock disabled with the right reasons; Knock's `onClick` Promise settles on the reported outcome or after 30 s with `{ kind: "error" }`; Escape closes only an open popup; Walk the hall restores destination, dates and party and keeps sort and filters; at Lights On no `[data-slot="raked"]` exists on the door. `StayDatesField` (R04.2.8, amended 2026-11-21, owner UAT): focus or a click on Check-in or Check-out opens the calendar with focus left in the input and typing still committing; Escape closes it and it stays closed; Tab out of the field closes it; Alt+Down moves focus into the calendar; picking the end date closes it and it does not reopen. No price or name field exists on the door.
+- `SearchDoor`: Knock disabled with the right reasons; Knock's `onClick` Promise settles on the reported outcome or after 30 s with `{ kind: "error" }`; Escape closes only an open popup; Escape otherwise restores destination, dates and party and keeps sort and filters; in place there is one Knock, which walks back with no search when the search is unchanged and searches when it changed (amended 2026-11-22, owner ruling 2026-11-22: one button in place, same as the search door); at Lights On no `[data-slot="raked"]` exists on the door. `StayDatesField` (R04.2.8, amended 2026-11-21, owner UAT): focus or a click on Check-in or Check-out opens the calendar with focus left in the input and typing still committing; Escape closes it and it stays closed; Tab out of the field closes it; Alt+Down moves focus into the calendar; picking the end date closes it and it does not reopen. No price or name field exists on the door.
 
 ### End-to-end (`e2e/search.spec.ts`, Playwright with axe, fixture mode)
 
@@ -1065,7 +1067,7 @@ Coordinator decision (owner review), WCAG 2.5.3:
 
 Lane A, search door (tasks 3.1 to 3.11; P04.5, P04.15 to P04.17):
 
-- Names "Knock, search hotels", "Knock again, search again", "Walk the hall, show results"; field labels "Where, Destination" and "Cost under, Maximum total price" through the new `costume-label.tsx` (owner review). The price field was later removed (amended 2026-11-21, owner UAT).
+- Names "Knock, search hotels", "Knock again, search again", "Walk the hall, show results"; field labels "Where, Destination" and "Cost under, Maximum total price" through the new `costume-label.tsx` (owner review). The price field was later removed (amended 2026-11-21, owner UAT). The door in place later lost "Knock again" and "Walk the hall" for the one Knock of `/` (amended 2026-11-22, owner ruling 2026-11-22: one button in place, same as the search door); "Knock again, search again" remains the notices' action.
 - The heading at `/` reads "Night Desk Search hotels" on screen, with `aria-label="Night Desk, Search hotels"` (check in the final design review).
 - Echo sizes follow the mock: destination glyphs `--nd-mark-3` wide and `--nd-mark-2` narrow, a long word scaled below the 40 px minimum; dates, tally and price at `--nd-mark-1`; the price field has no steppers; the date echoes appear only once both dates are chosen (Component 11, Open questions).
 - `TODO(token)` for `--nd-nail-size` stays open (Open questions). The stepper names moved into `copy.ts` in the polish pass.

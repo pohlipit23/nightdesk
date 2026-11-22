@@ -64,9 +64,9 @@ export const doorCopy = {
   sort: { costume: "In the order", label: "Sort by" },
   clearFilters: "Clear filters",
   // Each name begins with the visible costume words, then the plain meaning (WCAG 2.5.3 label in name).
+  // The one action at `/` and in place (owner ruling 2026-11-22): in place, an unchanged search goes back
+  // to the hall already shown.
   knock: { text: "Knock", small: "Search hotels", name: "Knock, search hotels" } satisfies CostumeButton,
-  knockAgain: { text: "Knock again", small: "Search again", name: "Knock again, search again" } satisfies CostumeButton,
-  walkTheHall: { text: "Walk the hall", small: "Show results", name: "Walk the hall, show results" } satisfies CostumeButton,
   reasons: {
     chooseDestination: "Choose a destination from the list.",
     chooseDates: "Choose check-in and check-out dates.",
@@ -156,7 +156,8 @@ export const resultsCopy = {
   moreFailed: "More hotels could not be loaded.",
   changeDates: "Change dates",
   clearFilters: "Clear filters",
-  knockAgain: doorCopy.knockAgain,
+  /** The notices' "Search again" action (R04.4.9). */
+  knockAgain: { text: "Knock again", small: "Search again", name: "Knock again, search again" } satisfies CostumeButton,
   searching: "Searching for hotels",
 } as const;
 
@@ -240,10 +241,13 @@ export function errorNotice(error: Pick<ApiError, "code">): NoticeText | null {
  */
 export const sessionAnnouncements = {
   session_rejected: "The night clerk could not verify you are human - press Try again.",
-  /** While the search door is shown in place, Try again and Reload are behind it, in the hall. */
-  session_rejected_door_open: "The night clerk could not verify you are human - choose Walk the hall, then press Try again.",
+  /**
+   * While the search door is shown in place, Try again and Reload are behind it, in the hall. Knock with the
+   * search unchanged goes back there with no new search (owner ruling 2026-11-22: one button in place).
+   */
+  session_rejected_door_open: "The night clerk could not verify you are human - press Knock to return to the results, then press Try again.",
   session_required: "Your room key has gone cold. The search needs a new session - reload the page to get one.",
-  session_required_door_open: "Your room key has gone cold. The search needs a new session - choose Walk the hall, then press Reload.",
+  session_required_door_open: "Your room key has gone cold. The search needs a new session - press Knock to return to the results, then press Reload.",
 } as const;
 
 /** The announcement for a session error, or null for any other error. */

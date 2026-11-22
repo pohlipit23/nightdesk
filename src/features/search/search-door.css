@@ -521,9 +521,10 @@
   margin-block-start: var(--nd-space-2);
 }
 
-/* The door's Buttons (mock `.s-go .h-btn`): Newsreader, a small plain line under the costume text. */
+/* Knock (mock `.s-go .h-btn`): Newsreader, a small plain line under the costume text. It is the door's one
+   Button, at `/` and in place alike (owner ruling 2026-11-22), and takes half the row. */
 [data-slot="search-door"] [data-part="go"] [data-slot="button"] {
-  flex: 1 1 calc(var(--nd-space-8) * 2 + var(--nd-space-4));
+  flex: 0 1 calc(50% - var(--nd-space-1));
   flex-direction: column;
   gap: 0;
   min-block-size: calc(var(--nd-target-min) + var(--nd-space-3));
@@ -531,26 +532,6 @@
   font-size: var(--nd-text-2);
   font-weight: var(--nd-weight-semibold);
   letter-spacing: 0;
-}
-
-[data-slot="search-door"] [data-part="go"] [data-slot="button"]:not([data-variant="primary"], [data-disabled]) {
-  background: var(--nd-ground-raised);
-  color: var(--nd-bone);
-  box-shadow: inset 0 0 0 1px var(--nd-brass);
-}
-
-[data-slot="search-door"] [data-part="go"] [data-slot="button"]:not([data-variant="primary"], [data-disabled]):hover {
-  background: color-mix(in srgb, var(--nd-brass) 18%, var(--nd-ground-raised));
-  box-shadow: inset 0 0 0 1px var(--nd-brass-bright);
-}
-
-[data-slot="search-door"] [data-part="go"] [data-slot="button"]:not([data-variant="primary"], [data-disabled]):focus-visible {
-  box-shadow: var(--nd-shadow-focus), inset 0 0 0 1px var(--nd-brass);
-}
-
-/* At `/` Knock is alone: it keeps the width it has beside Walk the hall in place (mock `.s-go`). */
-[data-slot="search-door"][data-mode="page"] [data-part="go"] [data-slot="button"] {
-  flex: 0 1 calc(50% - var(--nd-space-1));
 }
 
 [data-slot="search-door"] [data-part="go"] [data-slot="button"] small {
@@ -804,7 +785,7 @@
     grid-column: 1 / -1;
   }
 
-  [data-slot="search-door"][data-mode="page"] [data-part="go"] [data-slot="button"] {
+  [data-slot="search-door"] [data-part="go"] [data-slot="button"] {
     flex-basis: 100%;
   }
 
