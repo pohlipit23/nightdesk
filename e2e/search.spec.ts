@@ -217,6 +217,56 @@ test.describe("stay dates", () => {
   });
 });
 
+// The dates label sits directly over the inputs, under the raked date echoes (the order top to bottom: echoes,
+// label, inputs), at both levels and both widths. Self-contained so it merges cleanly beside other stay-dates tests.
+test.describe("stay dates label sits over the inputs", () => {
+  test.use({ locale: "en-GB" });
+
+  for (const level of ["witching-hour", "lights-on"] as const) {
+    for (const width of [1100, 375]) {
+      test(`${level} at ${width}px: the label is within 8px of Check-in${level === "witching-hour" ? " and the echo is above it" : ""}`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await open(page, level);
+        await page.goto("/");
+        const field = page.locator('[data-field="stay-dates"]');
+        const label = field.locator('[data-part="label"]');
+        const checkIn = page.getByRole("textbox", { name: "Check-in" });
+        const gap = async () => {
+          const l = await label.boundingBox();
+          const c = await checkIn.boundingBox();
+          expect(l && c).toBeTruthy();
+          return c && l ? c.y - (l.y + l.height) : Number.NaN;
+        };
+        await expect(checkIn).toBeVisible();
+        expect(await gap()).toBeGreaterThanOrEqual(0);
+        expect(await gap()).toBeLessThanOrEqual(8);
+        // The page may scroll when the calendar opens, so the label is compared by its place in the document.
+        const top = async () => ((await label.boundingBox())?.y ?? Number.NaN) + (await page.evaluate(() => window.scrollY));
+        const before = await top();
+
+        await checkIn.click();
+        await page.keyboard.type(typed(20));
+        await page.keyboard.press("Tab");
+        await page.keyboard.type(typed(23));
+        await page.keyboard.press("Enter");
+        await expect(field.locator('[data-part="nights"]')).toHaveText("3 nights");
+        expect(await gap()).toBeLessThanOrEqual(8);
+        // The echo space is reserved: choosing dates does not move the label.
+        expect(await top()).toBeCloseTo(before, 0);
+
+        if (level === "witching-hour") {
+          const echo = field.locator('[data-part="date-echo"]').first();
+          await expect(echo.locator('[data-part="echo"]')).toBeVisible();
+          const e = await echo.boundingBox();
+          const l = await label.boundingBox();
+          expect(e && l).toBeTruthy();
+          if (e && l) expect(e.y + e.height).toBeLessThanOrEqual(l.y + 1);
+        }
+      });
+    }
+  }
+});
+
 // The talking board costume over the door (R07.3): arrives after first paint at Witching Hour, never at Lights On.
 test.describe("talking board door", () => {
   test.use({ locale: "en-GB" });

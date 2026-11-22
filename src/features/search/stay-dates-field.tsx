@@ -142,7 +142,6 @@ export function StayDatesField({ range, showError, today, onRangeChange, onInval
   const { controller, onOpenChange, onFocus, onBlur, onClick, onKeyDown } = useOpenOnFocus(fieldRef);
   return (
     <div data-part="cell" data-field="stay-dates" ref={fieldRef}>
-      <CostumeLabel costume={copy.costume} plain={copy.label} as={(children) => <span id="stay-label">{children}</span>} />
       <DatePicker
         mode="range"
         role="group"
@@ -180,6 +179,9 @@ export function StayDatesField({ range, showError, today, onRangeChange, onInval
               <span data-part="date-echo">{range && <SearchEcho kind="text" text={echoDate(range[0])} height={ECHO} />}</span>
               <span data-part="date-echo">{range && <SearchEcho kind="text" text={echoDate(range[1])} height={ECHO} />}</span>
             </div>
+            {/* The label sits between the raked echoes and the inputs, as WHERE sits under its raked word; the
+                echoes are aria-hidden, so the group still reads label first, then Check-in and Check-out. */}
+            <CostumeLabel costume={copy.costume} plain={copy.label} as={(children) => <span id="stay-label">{children}</span>} />
             <div data-part="dates">
               <DatePickerInput ref={checkInRef} aria-label={copy.checkIn} placeholder={copy.checkIn} aria-describedby={describedBy} />
               <DatePickerInput ref={checkOutRef} end aria-label={copy.checkOut} placeholder={copy.checkOut} aria-describedby={describedBy} />
