@@ -346,9 +346,9 @@ test("a direct load of a room plays no camera move and no overlay", async ({ pag
   expect(await page.locator('[data-slot="room-door"]').evaluate((el) => (el as HTMLElement).inert)).toBe(false);
 });
 
-test("reduced motion: no walk-in and nothing running on the room door", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await open(page, "witching-hour");
+// Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored; Lights On is what stops the motion.
+test("Lights On: no walk-in and nothing running on the room door", async ({ page }) => {
+  await open(page, "lights-on");
   await openDoor(page);
   await expect(h1(page)).toBeFocused();
   await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0);
@@ -365,10 +365,13 @@ test("reduced motion: no walk-in and nothing running on the room door", async ({
 
 for (const level of ["witching-hour", "lights-on"] as const) {
   test(`${level}: keyboard only from the h1 through a plate, a key, the closet and Take this key`, async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, level);
     await openDoor(page);
     await expect(h1(page)).toBeFocused();
+    // The door opens on the house overview while the rooms are checked; the rooms' plates join the house's plate only
+    // when they answer, so wait for them before browsing the plates (else the arrow wraps back to the house).
+    await expect(page.getByRole("region", { name: "Rooms and rates" })).toBeVisible({ timeout: 20_000 });
+    await expect.poll(() => page.getByRole("tab").count()).toBeGreaterThan(1);
     await page.keyboard.press("Tab");
     await expect(page.getByRole("tab", { selected: true })).toBeFocused();
     await expect(page.getByRole("tab", { selected: true })).toHaveAccessibleName(/^The house/);
@@ -406,16 +409,19 @@ for (const level of ["witching-hour", "lights-on"] as const) {
 
 test("phone: the reserve bar stays at the foot of the viewport while the panel runs on below", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page, "witching-hour");
   await openDoor(page);
   await openFirstRoom(page);
   await expect(keys(page).first()).toBeVisible();
   const panelBottom = await page.locator('[data-slot="door-panel"][data-kind="room"]').first().evaluate((el) => el.getBoundingClientRect().bottom);
   expect(panelBottom).toBeGreaterThan(844);
-  const bar = await reserveButton(page).boundingBox();
-  expect(bar).not.toBeNull();
-  expect((bar?.y ?? 0) + (bar?.height ?? 0)).toBeLessThanOrEqual(844);
+  // Opening a room moves focus to its plate, and the browser scrolls it into view; a loaded machine may take a frame or
+  // two to settle the scroll, so the pinned bar is polled rather than read once.
+  const barBottom = async () => {
+    const bar = await reserveButton(page).boundingBox();
+    return bar === null ? Number.POSITIVE_INFINITY : bar.y + bar.height;
+  };
+  await expect.poll(barBottom).toBeLessThanOrEqual(844);
   // The rates come before the photographs on a phone, in the DOM as on screen.
   const order = await page.evaluate(() => {
     const panel = document.querySelector('[data-slot="door-panel"][data-kind="room"]');
@@ -427,10 +433,6 @@ test("phone: the reserve bar stays at the foot of the viewport while the panel r
 });
 
 test.describe("unhappy paths", () => {
-  test.beforeEach(async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-  });
-
   test("mixed offers: every rate can be taken with its terms on the fob, two plates, a multi-room plate, Show more rates", async ({ page }) => {
     await open(page, "witching-hour");
     await page.route(/\/api\/search\/[^/]+\/rooms/, fulfillRooms(MIXED));
@@ -593,7 +595,6 @@ const tilesOf = (page: Page) => page.locator('[data-slot="photo-mosaic"] [data-p
 for (const level of ["witching-hour", "lights-on"] as const) {
   test.describe(`${level}: the house mosaic`, () => {
     test.beforeEach(async ({ page }) => {
-      await page.emulateMedia({ reducedMotion: "reduce" });
       await open(page, level);
     });
 
@@ -647,6 +648,9 @@ for (const level of ["witching-hour", "lights-on"] as const) {
           const r = el.getBoundingClientRect();
           return [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100);
         }));
+      // The hotel's name swaps to the display face when it loads, which shifts the heading and the panel under it (seen in
+      // the full suite); that is not the photographs, so the shift is counted from after the faces are in.
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
       // Nothing has arrived: the boxes are already their size.
       expect(await page.evaluate(() => [...document.querySelectorAll("img")].some((i) => i.closest('[data-slot="photo-mosaic"]') && i.naturalWidth > 0))).toBe(false);
       const before = await measure();
@@ -826,9 +830,8 @@ for (const level of ["witching-hour", "lights-on"] as const) {
   });
 }
 
-test("reduced motion: nothing on the mosaic is moving", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await open(page, "witching-hour");
+test("Lights On: nothing on the mosaic is moving", async ({ page }) => {
+  await open(page, "lights-on");
   await page.goto(`${HOTEL}?${QUERY}`);
   await expect(tilesOf(page)).toHaveCount(6, { timeout: 20_000 });
   await page.waitForTimeout(400);
@@ -845,7 +848,6 @@ test("reduced motion: nothing on the mosaic is moving", async ({ page }) => {
 for (const level of ["witching-hour", "lights-on"] as const) {
   test(`${level}: the wait in the rooms' place while the rates load, then the rooms in that place, with nothing moved`, async ({ page }) => {
     test.setTimeout(90_000);
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, level);
     let release!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
@@ -899,7 +901,6 @@ test.describe("the overview's three looks", () => {
     for (const level of ["witching-hour", "lights-on"] as const) {
       test(`look ${letter} (${look}) at ${level}: rooms beside the photographs, the text under both, axe clean`, async ({ page }) => {
         test.setTimeout(60_000);
-        await page.emulateMedia({ reducedMotion: "reduce" });
         await open(page, level);
         await page.addInitScript((value) => window.sessionStorage.setItem("nd-hotel-look", value), look);
         await openDoor(page);
@@ -923,7 +924,6 @@ test.describe("the overview's three looks", () => {
   }
 
   test("a look asked for in the query is kept for the session", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "witching-hour");
     await page.goto(`/hotel/nd-h-1001?${QUERY}&look=c`);
     await expect(page.locator('[data-slot="room-door"]')).toHaveAttribute("data-look", "register", { timeout: 20_000 });
@@ -934,7 +934,6 @@ test.describe("the overview's three looks", () => {
   test("phone: every look keeps the rooms first, then the photographs, then the text, and no sideways scroll", async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize({ width: 375, height: 812 });
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "witching-hour");
     for (const look of ["door", "wall", "register"] as const) {
       await page.evaluate((value) => window.sessionStorage.setItem("nd-hotel-look", value), look).catch(() => undefined);

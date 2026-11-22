@@ -5,7 +5,9 @@ import type { Page } from "@playwright/test";
 // The hall's three motions as a guest sees them, fixture mode, Witching Hour, full motion (owner report, 2026-11-22:
 // the light under the doors, the glide from door to door and the walk into the room were all "missing"):
 // - the suite itself runs at full motion whatever the machine says (the owner's Windows has Animation effects off,
-//   so every browser on it reports `prefers-reduced-motion: reduce`, and the spec then cuts all three by design);
+//   so every browser on it reports `prefers-reduced-motion: reduce`);
+// - amended 2026-11-22 (owner ruling): the site ignores that setting too, so with `reduce` emulated Witching Hour still
+//   draws the Walker and walks the track; Lights On, behind the lamp, is the documented way to stop the motion;
 // - the waiting hall's Walker and strips are drawn while a search runs;
 // - Walk on starts a real `transform` transition on the track, of one walk duration, read from the animation itself
 //   (not from frames, which a busy machine may not paint);
@@ -87,70 +89,79 @@ test.describe("the hall's motion, as a guest sees it", () => {
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--nd-dur-walk").trim())).toBe("1s");
   });
 
-  test("while the search runs, the waiting hall draws its six strips and a Walker that walks", async ({ page }) => {
-    await open(page);
-    let release: () => void = () => undefined;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(/\/api\/search\/stream/, async (route) => {
-      await gate;
-      await route.continue().catch(() => undefined);
-    });
-    await page.goto(`/results?${QUERY}`);
-    try {
-      await expect(page.locator(`${LIVE_HALL}[data-waiting]`)).toBeAttached({ timeout: 20_000 });
-      await expect(page.locator(`${LIVE_HALL} [data-part="strip"]`)).toHaveCount(6);
-      await expect(page.locator(`${LIVE_HALL} [data-part="walker"]`)).toHaveCount(1);
-      const running = await page.evaluate(() =>
-        document
-          .getAnimations()
-          .filter((a) => a.playState === "running")
-          .map((a) => (a as CSSAnimation).animationName),
-      );
-      expect(running, "the Walker paces and its feet step").toEqual(expect.arrayContaining(["hall-pace", "hall-step"]));
-      for (const part of ["strip", "foot"]) {
-        const boxes = await page.locator(`${LIVE_HALL} [data-part="${part}"]`).evaluateAll((els) =>
-          els.map((el) => {
-            const r = el.getBoundingClientRect();
-            let o = 1;
-            for (let n: Element | null = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
-            return { w: r.width, h: r.height, o };
-          }),
+  // Amended 2026-11-22 (owner ruling: ignore the OS setting, always animate): each runs again with `reduce` emulated, and
+  // Witching Hour still plays. Lights On, behind the lamp, is the documented way to stop the motion.
+  for (const reduced of [false, true]) {
+    const os = reduced ? ", with the OS asking for reduced motion" : "";
+    test(`while the search runs, the waiting hall draws its six strips and a Walker that walks${os}`, async ({ page }) => {
+      if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+      await open(page);
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      await page.route(/\/api\/search\/stream/, async (route) => {
+        await gate;
+        await route.continue().catch(() => undefined);
+      });
+      await page.goto(`/results?${QUERY}`);
+      try {
+        await expect(page.locator(`${LIVE_HALL}[data-waiting]`)).toBeAttached({ timeout: 20_000 });
+        await expect(page.locator(`${LIVE_HALL} [data-part="strip"]`)).toHaveCount(6);
+        await expect(page.locator(`${LIVE_HALL} [data-part="walker"]`)).toHaveCount(1);
+        const running = await page.evaluate(() =>
+          document
+            .getAnimations()
+            .filter((a) => a.playState === "running")
+            .map((a) => (a as CSSAnimation).animationName),
         );
-        for (const b of boxes) {
-          expect(b.w * b.h, `a ${part} has an area on screen`).toBeGreaterThan(0);
-          expect(b.o, `a ${part} is not faded out`).toBeGreaterThan(0.5);
+        expect(running, "the Walker paces and its feet step").toEqual(expect.arrayContaining(["hall-pace", "hall-step"]));
+        for (const part of ["strip", "foot"]) {
+          const boxes = await page.locator(`${LIVE_HALL} [data-part="${part}"]`).evaluateAll((els) =>
+            els.map((el) => {
+              const r = el.getBoundingClientRect();
+              let o = 1;
+              for (let n: Element | null = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity);
+              return { w: r.width, h: r.height, o };
+            }),
+          );
+          for (const b of boxes) {
+            expect(b.w * b.h, `a ${part} has an area on screen`).toBeGreaterThan(0);
+            expect(b.o, `a ${part} is not faded out`).toBeGreaterThan(0.5);
+          }
         }
+      } finally {
+        release();
       }
-    } finally {
-      release();
-    }
-  });
+    });
 
-  test("Walk on runs the track's transform as a transition of one walk duration", async ({ page }) => {
-    await open(page);
-    await page.goto(`/results?${QUERY}`);
-    await expect(page.locator('[data-slot="brass-plate"]')).toContainText("hotels found", { timeout: 20_000 });
-    await page.waitForTimeout(1500);
-    await page.getByRole("button", { name: /next hotel/i }).click();
-    const transition = await page.evaluate(
-      () =>
-        new Promise<{ property: string; duration: number; state: string } | null>((resolve) => {
-          const look = (tries: number) => {
-            const track = document.querySelector('[data-slot="results"] [data-slot="hall"] [data-part="track"]');
-            const t = track?.getAnimations().find((a) => (a as CSSTransition).transitionProperty === "transform") as CSSTransition | undefined;
-            if (t) resolve({ property: t.transitionProperty, duration: Number(t.effect?.getComputedTiming().duration ?? 0), state: t.playState });
-            else if (tries > 0) setTimeout(() => look(tries - 1), 10);
-            else resolve(null);
-          };
-          look(30);
-        }),
-    );
-    expect(transition, "a transform transition starts on the track within 300 ms of Walk on").not.toBeNull();
-    expect(transition?.duration).toBe(1000);
-    expect(transition?.state).toBe("running");
-  });
+    test(`Walk on runs the track's transform as a transition of one walk duration${os}`, async ({ page }) => {
+      if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+      await open(page);
+      await page.goto(`/results?${QUERY}`);
+      expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(reduced);
+      await expect(page.locator("html")).not.toHaveAttribute("data-motion", /.*/);
+      await expect(page.locator('[data-slot="brass-plate"]')).toContainText("hotels found", { timeout: 20_000 });
+      await page.waitForTimeout(1500);
+      await page.getByRole("button", { name: /next hotel/i }).click();
+      const transition = await page.evaluate(
+        () =>
+          new Promise<{ property: string; duration: number; state: string } | null>((resolve) => {
+            const look = (tries: number) => {
+              const track = document.querySelector('[data-slot="results"] [data-slot="hall"] [data-part="track"]');
+              const t = track?.getAnimations().find((a) => (a as CSSTransition).transitionProperty === "transform") as CSSTransition | undefined;
+              if (t) resolve({ property: t.transitionProperty, duration: Number(t.effect?.getComputedTiming().duration ?? 0), state: t.playState });
+              else if (tries > 0) setTimeout(() => look(tries - 1), 10);
+              else resolve(null);
+            };
+            look(30);
+          }),
+      );
+      expect(transition, "a transform transition starts on the track within 300 ms of Walk on").not.toBeNull();
+      expect(transition?.duration).toBe(1000);
+      expect(transition?.state).toBe("running");
+    });
+  }
 
   test("the walk-in: the frozen hall takes over in the same frame, covers the window, plays the camera and the swing, then goes", async ({ page }) => {
     await open(page, watchHandover);

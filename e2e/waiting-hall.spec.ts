@@ -268,11 +268,20 @@ test.describe("the waiting hall at Witching Hour (R07.4)", () => {
     }
   });
 
-  test("reduced motion: the strips still show, there is no Walker", async ({ page }) => {
+  // Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored. Witching Hour keeps its Walker; Lights
+  // On, which has no hall at all, is what stops the motion.
+  test("with the OS asking for reduced motion: the strips show and the Walker still walks", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     const { release } = await openWaiting(page);
     try {
-      await expect(page.locator(`${HALL} [data-part="walker"]`)).toHaveCount(0);
+      await expect(page.locator(`${HALL} [data-part="walker"]`)).toHaveCount(1);
+      const running = await page.evaluate(() =>
+        document
+          .getAnimations()
+          .filter((a) => a.playState === "running")
+          .map((a) => (a as CSSAnimation).animationName),
+      );
+      expect(running, "the Walker paces and its feet step").toEqual(expect.arrayContaining(["hall-pace", "hall-step"]));
       const strips = await look(page, `${HALL} [data-part="strip"]`);
       expect(strips).toHaveLength(6);
       strips.forEach((s, i) => {
@@ -307,7 +316,8 @@ test.describe("the waiting hall at Witching Hour (R07.4)", () => {
     );
     expect(kept.length, "the waiting doors became the hotels' doors on the same elements").toBeGreaterThanOrEqual(6);
     expect(await page.locator(`${HALL} [data-part="walker"]`).count()).toBe(0);
-    expect(await page.locator(`${HALL} [data-part="strip"][data-warm]`).count()).toBe(6);
+    // Waited for, not read once: under a loaded full suite the last strips can warm a few frames after the Walker goes.
+    await expect(page.locator(`${HALL} [data-part="strip"][data-warm]`)).toHaveCount(6);
     const strips = await look(page, `${HALL} [data-part="strip"]`);
     strips.forEach((s, i) => expect(s.opacity, `strip ${i} still shows after the handover`).toBeGreaterThan(0));
   });
