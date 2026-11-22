@@ -63,7 +63,7 @@ export function createSoundEngine(deps: EngineDeps): SoundEngine {
 
   const bedTarget = () => {
     const g = effectiveGains(level, !muted);
-    return g.master > 0 ? profileOf(level, false).bedGain : 0;
+    return g.master > 0 ? profileOf(level).bedGain : 0;
   };
 
   const applyGains = (rampSec: number) => {
@@ -74,7 +74,7 @@ export function createSoundEngine(deps: EngineDeps): SoundEngine {
     master.gain.cancelScheduledValues(now);
     master.gain.setValueAtTime(master.gain.value, now);
     master.gain.linearRampToValueAtTime(g.master, now + (g.master === 0 ? MUTE_RAMP_S : rampSec));
-    cueBus.gain.setValueAtTime(profileOf(level, false).cueGain, now);
+    cueBus.gain.setValueAtTime(profileOf(level).cueGain, now);
     bedBus.gain.cancelScheduledValues(now);
     bedBus.gain.setValueAtTime(bedBus.gain.value, now);
     bedBus.gain.linearRampToValueAtTime(hidden || !ambient ? 0 : bedTarget(), now + rampSec);

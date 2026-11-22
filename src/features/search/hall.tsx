@@ -53,8 +53,8 @@ export function Hall({
   // Also only the copy's, and only on the way in: the corridor the live hall had when the door was opened.
   const frozenLayout = useContext(HallFrozenLayoutContext);
   // The creep runs only where the scenery changes (Witching Hour) with full motion; that level's motion
-  // profile gives its timing. Everywhere else it is off, so no other level's profile is needed.
-  const profile = profileOf("witching-hour", view.motion === "reduced");
+  // profile gives its timing. The motion-free profile is Lights On's (the OS reduced-motion setting is ignored).
+  const profile = profileOf(view.motion === "reduced" ? "lights-on" : "witching-hour");
 
   const doors = toDoors(hotels, lit);
   // The hall waits while the search runs with fewer than six hotels: the slots without a hotel are drawn as

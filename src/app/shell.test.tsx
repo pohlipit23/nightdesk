@@ -59,7 +59,7 @@ describe("shell", () => {
     expect(header?.querySelector('[data-slot="fright-dial"]')).toBeNull();
     // The lamp is a real button on the dot of the i, inside the brand, and the only fright control.
     const lamp = header?.querySelector('[data-part="brand"] button');
-    expect(lamp).toBe(screen.getByRole("button", { name: "Lights on, plain list" }));
+    expect(lamp).toBe(screen.getByRole("button", { name: "Lights on, plain list, no motion" }));
     // Its name says the next action, so it carries no pressed state a reader would add to it.
     expect(lamp).not.toHaveAttribute("aria-pressed");
     expect(header?.querySelector('[role="radiogroup"]')).toBeNull();
@@ -75,7 +75,7 @@ describe("shell", () => {
     await screen.findByRole("link", { name: "Back to the front desk" });
     const main = document.querySelector('[data-shell="main"]') as HTMLElement;
     expect(main).toHaveAttribute("data-scenery", "changing");
-    await userEvent.click(screen.getByRole("button", { name: "Lights on, plain list" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lights on, plain list, no motion" }));
     expect(main).toHaveAttribute("data-scenery", "none");
     await userEvent.click(screen.getByRole("button", { name: "Lights off, the hall" }));
     expect(main).toHaveAttribute("data-scenery", "changing");

@@ -3,9 +3,10 @@
  *
  * Per-level motion is not set here. tokens.css already changes --nd-dur-2,
  * --nd-dur-3, --nd-dur-walk, --nd-ambient-state, --nd-motion-travel and
- * --nd-photo-grade for the Lights On level and for reduced motion, and the
- * Witching Hour level uses the :root values. tokens.ts motionByLevel and
- * reducedMotion carry the same numbers. This file only uses the tokens.
+ * --nd-photo-grade for the Lights On level (data-fright="lights-on" and its
+ * data-motion="reduced"), and the Witching Hour level uses the :root values
+ * whatever the operating system's reduced-motion setting says. tokens.ts
+ * motionByLevel carries the same numbers. This file only uses the tokens.
  * A 0s duration is a cut: nothing waits for transitionend or animationend.
  */
 

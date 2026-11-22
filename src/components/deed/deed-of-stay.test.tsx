@@ -10,7 +10,7 @@ import type { DeedProps } from "./deed-of-stay";
 const fright = vi.hoisted(() => ({ view: null as FrightView | null }));
 vi.mock("../../theme/fright", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../theme/fright")>();
-  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour", false) };
+  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour") };
 });
 
 const DEED: DeedProps = {
@@ -94,16 +94,9 @@ describe("DeedOfStay signatures (R07.10.2, R07.10.9)", () => {
     expect(document.querySelector('[data-slot="desk-mark"]')).toBeNull();
   });
 
-  it("is still at reduced motion: dried, no canvas", () => {
-    fright.view = viewOf("witching-hour", true);
-    render(<DeedOfStay {...DEED} />);
-    expect(document.querySelector('[data-part="signed"] [data-slot="blood-echo"]')).toHaveAttribute("data-dry");
-    expect(document.querySelector("canvas")).toBeNull();
-    expect(document.querySelector('[data-slot="desk-mark"]')).not.toHaveAttribute("data-wet");
-  });
-
+  // Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored; Lights On is what stops the motion.
   it("is plain ink at Lights On: no blood, no canvas, no mark, and the name is still there as text", () => {
-    fright.view = viewOf("lights-on", false);
+    fright.view = viewOf("lights-on");
     render(<DeedOfStay {...DEED} />);
     const echo = document.querySelector('[data-slot="blood-echo"]') as HTMLElement;
     expect(echo).toHaveAttribute("data-presentation", "plain");
@@ -124,14 +117,9 @@ describe("DeedOfStay with a long lead guest name (R07.10.2)", () => {
     expect(signed.querySelectorAll("[data-ch]")).toHaveLength(LONG.length);
   });
 
-  it("signs the whole name at reduced motion", () => {
-    fright.view = viewOf("witching-hour", true);
-    render(<DeedOfStay {...DEED} leadGuest={LONG} />);
-    expect(document.querySelector('[data-part="signed"] [data-slot="blood-echo"]')?.textContent).toBe(LONG);
-  });
 
   it("signs the whole name in plain ink at Lights On", () => {
-    fright.view = viewOf("lights-on", false);
+    fright.view = viewOf("lights-on");
     render(<DeedOfStay {...DEED} leadGuest={LONG} />);
     const echo = document.querySelector('[data-part="signed"] [data-slot="blood-echo"]') as HTMLElement;
     expect(echo).toHaveAttribute("data-presentation", "plain");
@@ -141,7 +129,7 @@ describe("DeedOfStay with a long lead guest name (R07.10.2)", () => {
 
 describe("DeedOfStay accessibility", () => {
   it.each(FRIGHT_LEVELS)("has no serious or critical axe violations at %s", async (level) => {
-    fright.view = viewOf(level, false);
+    fright.view = viewOf(level);
     render(<DeedOfStay {...DEED} />);
     const result = await axe.run(document.body, { rules: { "color-contrast": { enabled: false } } });
     expect(result.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
@@ -151,7 +139,7 @@ describe("DeedOfStay accessibility", () => {
 describe("DeedOfStay as a demonstration (amended 2026-11-22, owner feedback: the demo confirmation)", () => {
   it("says it is a demonstration in its heading and with a stamp, at every level, and is otherwise the same deed", () => {
     for (const level of FRIGHT_LEVELS) {
-      fright.view = viewOf(level, false);
+      fright.view = viewOf(level);
       const { unmount } = render(<DeedOfStay {...DEED} demo />);
       expect(screen.getByRole("heading", { level: 1, name: "Deed of stay Booking confirmation, demonstration" })).toBeInTheDocument();
       expect(screen.getByText("Demonstration - not a booking")).toBeVisible();

@@ -87,9 +87,9 @@ test.describe("Payment page", () => {
     });
   }
 
-  test("reduced motion: nothing animates on the page", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page, "witching-hour");
+  // Amended 2026-11-22 (owner ruling): Lights On, not the OS reduced-motion setting, is what stops the motion.
+  test("Lights On: nothing animates on the page", async ({ page }) => {
+    await open(page, "lights-on");
     const view = await toPrebook(page, TRIALS.happy);
     await page.goto(`/payment/${view.stayId}`);
     await expect(payButton(page)).toBeVisible();

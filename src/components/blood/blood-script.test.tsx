@@ -11,7 +11,7 @@ import { BloodInk } from "./blood-ink";
 const fright = vi.hoisted(() => ({ view: null as FrightView | null }));
 vi.mock("../../theme/fright", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../theme/fright")>();
-  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour", false) };
+  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour") };
 });
 
 afterEach(() => {
@@ -35,11 +35,11 @@ describe("the blood script (amended 2026-11-22, owner feedback: the guest's name
     expect(text).toHaveTextContent("Ada");
   });
 
-  it("is dried at reduced motion: the same hand and filter, no sheen, no canvas", () => {
-    fright.view = viewOf("witching-hour", true);
+  // Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored; Lights On is what stops the motion.
+  it("is not drawn at Lights On: no filter, no sheen, no canvas", () => {
+    fright.view = viewOf("lights-on");
     const { container } = render(<BloodEcho value="Ada" casing="none" hand="script" />);
-    expect(container.querySelector("filter feSpecularLighting")).toBeNull();
-    expect(container.querySelector("filter feColorMatrix")).not.toBeNull();
+    expect(container.querySelector("filter")).toBeNull();
     expect(container.querySelector("canvas")).toBeNull();
   });
 
@@ -56,7 +56,7 @@ describe("the blood script (amended 2026-11-22, owner feedback: the guest's name
     expect(ink.closest('[aria-hidden="true"]')).toBeNull();
     expect(screen.getByText("Ada Lantern")).toHaveAttribute("data-part", "ink-text");
     expect(container.querySelector("filter feSpecularLighting")).toBeNull();
-    fright.view = viewOf("lights-on", false);
+    fright.view = viewOf("lights-on");
     rerender(<BloodInk>Ada Lantern</BloodInk>);
     expect(container.querySelector('[data-slot="blood-ink"], filter')).toBeNull();
     expect(container.textContent).toBe("Ada Lantern");

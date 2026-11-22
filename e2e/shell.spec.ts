@@ -69,7 +69,7 @@ for (const level of FRIGHT_LEVELS) {
 
       // The lamp on the dot of the i: visible, at least 24 by 24, inside the header and on the brand's letters.
       const lamp = header(page).locator('[data-slot="brand-lamp"]');
-      await expect(header(page).getByRole("button", { name: level === "lights-on" ? "Lights off, the hall" : "Lights on, plain list" })).toBeVisible();
+      await expect(header(page).getByRole("button", { name: level === "lights-on" ? "Lights off, the hall" : "Lights on, plain list, no motion" })).toBeVisible();
       await expect(lamp).toBeVisible();
       const lampBox = await lamp.boundingBox();
       const headerBox = await header(page).boundingBox();
@@ -131,7 +131,7 @@ test("320 px: the header shrinks again when the Lights On note goes, and the sce
   await expect.poll(measured).toBe(`${Math.round(tall)}px`);
   // The lamp leaves Lights On: Sound has its sound back and the note goes.
   await header(page).getByRole("button", { name: "Lights off, the hall" }).click();
-  await expect(header(page).getByRole("button", { name: "Lights on, plain list" })).toBeVisible();
+  await expect(header(page).getByRole("button", { name: "Lights on, plain list, no motion" })).toBeVisible();
   await expect(header(page).locator('[data-slot="sound-note"]')).toHaveCount(0);
   await expect.poll(async () => (await header(page).boundingBox())?.height ?? 0).toBeLessThanOrEqual(ONE_ROW + 1);
   const short = (await header(page).boundingBox())?.height ?? 0;
@@ -141,9 +141,9 @@ test("320 px: the header shrinks again when the Lights On note goes, and the sce
   // The 404 scene fills the rest of the viewport exactly: no scroll.
   expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(640);
 });
-test("reduced motion: the loading notice is simply there, with no movement", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await open(page, "witching-hour");
+// Amended 2026-11-22 (owner ruling): Lights On, not the OS reduced-motion setting, is what stops the motion.
+test("Lights On: the loading notice is simply there, with no movement", async ({ page }) => {
+  await open(page, "lights-on");
   const release = await holdRouteCode(page, "/ledger/s1");
   const notice = page.locator('[data-slot="shell-notice"][data-kind="loading"]');
   await expect(notice).toHaveText("One moment. Loading the guest details");

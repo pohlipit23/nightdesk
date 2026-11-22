@@ -12,7 +12,7 @@ import { GUEST_THUMB, THUMB_BOX, THUMB_PAD, thumbRidges } from "./thumb-ridges";
 const fright = vi.hoisted(() => ({ view: null as FrightView | null }));
 vi.mock("../../theme/fright", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../theme/fright")>();
-  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour", false) };
+  return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour") };
 });
 
 afterEach(() => {
@@ -73,19 +73,19 @@ describe("ThumbPress", () => {
     expect(el.querySelector('[data-part="dent"]')).not.toBeNull();
   });
 
-  it("spreads the blood over exactly the hold while pressing at full motion, and not at reduced motion", () => {
+  it("spreads the blood over exactly the hold while pressing at full motion, and not at Lights On", () => {
     const { container, rerender } = render(<ThumbPress press={press()} holdMs={900} />);
     const blood = () => container.querySelector('[data-part="press-blood"]') as SVGElement;
     expect(blood().style.transitionDuration).toBe("900ms");
-    fright.view = viewOf("witching-hour", true);
+    fright.view = viewOf("lights-on");
     rerender(<ThumbPress press={press()} holdMs={900} />);
     expect(blood().style.transitionDuration).toBe("");
   });
 
-  it("lets blood run from a signed print at full motion only: still at reduced motion, no canvas", () => {
+  it("lets blood run from a signed print at full motion only: still at Lights On, no canvas", () => {
     const { container, rerender } = render(<ThumbPress press={press({ phase: "signed" })} holdMs={900} />);
     expect(container.querySelector('[data-part="press-drips"] canvas')).not.toBeNull();
-    fright.view = viewOf("witching-hour", true);
+    fright.view = viewOf("lights-on");
     rerender(<ThumbPress press={press({ phase: "signed" })} holdMs={900} />);
     expect(container.querySelector("canvas")).toBeNull();
     expect(container.querySelector('[data-slot="thumb-press"]')).toHaveAttribute("data-phase", "signed");
@@ -109,14 +109,11 @@ describe("DeskSeal (amended 2026-11-22, owner feedback: wax seal and blood dripp
     expect(seal.querySelector('[data-part="seal-drips"] canvas')).not.toBeNull();
   });
 
-  it("is still at reduced motion, dried and with nothing running, and absent at Lights On", () => {
-    fright.view = viewOf("witching-hour", true);
-    const { container, rerender } = render(<DeskSeal />);
+  // Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored; Lights On is what stops the motion.
+  it("is absent at Lights On, so nothing runs", () => {
+    fright.view = viewOf("lights-on");
+    const { container } = render(<DeskSeal />);
     expect(container.querySelector("canvas")).toBeNull();
-    expect(container.querySelector('[data-slot="desk-mark"]')).not.toHaveAttribute("data-wet");
-    expect(container.querySelector('[data-part="wax-seal"]')).not.toBeNull();
-    fright.view = viewOf("lights-on", false);
-    rerender(<DeskSeal />);
     expect(container.innerHTML).toBe("");
   });
 });

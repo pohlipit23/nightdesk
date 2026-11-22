@@ -4,8 +4,8 @@ import { TRIALS, iso, ledgerHeading, open, paymentHeading, toLedger, toPrebook }
 
 // Witching Hour against Lights On (amended 2026-11-21, owner UAT: D11, R02.3.11, R02.3.12), fixture mode. Each
 // page shows its Witching Hour touches at Witching Hour and none at Lights On; moving the lamp on the brand
-// changes the page within two seconds without a reload; and under reduced motion every Witching Hour movement
-// is paused.
+// changes the page within two seconds without a reload; and the OS reduced-motion setting changes none of it
+// (amended 2026-11-22, owner ruling): only Lights On stops the motion.
 
 const QUERY = new URLSearchParams({ loc: "nd-place-brindle", lt: "place_id", ln: "Brindle Bay", in: iso(20), out: iso(23), rooms: "2" }).toString();
 const WITCHING_ANIMATIONS = ["nd-witching-gutter", "hall-lamp-dies"];
@@ -54,9 +54,9 @@ async function settles(page: Page, selector: string, which: "::before" | "::afte
 }
 
 const main = (page: Page) => page.locator('[data-shell="main"]');
-// The lamp on the dot of the i in the brand: "Lights on, plain list" while at Witching Hour, "Lights off, the
+// The lamp on the dot of the i in the brand: "Lights on, plain list, no motion" while at Witching Hour, "Lights off, the
 // hall" while at Lights On.
-const toLightsOn = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Lights on, plain list" });
+const toLightsOn = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Lights on, plain list, no motion" });
 const toWitchingHour = (page: Page) => page.getByRole("banner").getByRole("button", { name: "Lights off, the hall" });
 
 async function toResults(page: Page) {
@@ -175,7 +175,10 @@ test.describe("Witching Hour differs from Lights On", () => {
   }
 });
 
-test.describe("Witching Hour under reduced motion", () => {
+// Amended 2026-11-22 (owner ruling): the operating system's reduced-motion setting is ignored. Witching Hour plays its
+// full motion whatever the OS says (a Windows machine with Animation effects off reports `reduce`); Lights On, behind
+// the lamp, is the documented way to stop the motion (the describe above shows Lights On runs none of it).
+test.describe("Witching Hour with the OS asking for reduced motion", () => {
   test.describe.configure({ timeout: 90_000 });
 
   test.beforeEach(async ({ page }) => {
@@ -183,21 +186,12 @@ test.describe("Witching Hour under reduced motion", () => {
     await open(page, "witching-hour");
   });
 
-  test("the hall keeps its still parts and moves nothing: the lamp stays lit, the figure never creeps", async ({ page }) => {
+  test("the hall still moves: the lamp dies and nothing is held still", async ({ page }) => {
     await toResults(page);
-    await expect(page.locator("html")).toHaveAttribute("data-motion", "reduced");
-    // The lamp is there and lit, with no animation to run.
-    await expect(page.locator('[data-slot="hall"] [data-part="dying-lamp"]')).toHaveAttribute("data-still", "");
-    expect(await pseudo(page, '[data-slot="hall"] [data-part="dying-lamp"]', "::after", "opacity")).toBe("1");
-    expect((await witchingAnimations(page)).filter((a) => a.state === "running")).toEqual([]);
-    const figure = () => page.locator('[data-slot="hall"] [data-part="figure"]').evaluate((el) => (el as HTMLElement).style.getPropertyValue("--figure"));
-    const start = await figure();
-    // Longer than the creep's idle wait (4.5 s) and its dip.
-    await page.waitForTimeout(6500);
-    await expect(page.locator('[data-slot="hall"]')).not.toHaveAttribute("data-creeping");
-    await expect(page.locator('[data-slot="hall"] [data-part="dip"]')).not.toHaveAttribute("data-dip");
-    expect(await figure()).toBe(start);
-    expect((await witchingAnimations(page)).filter((a) => a.state === "running")).toEqual([]);
+    expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
+    await expect(page.locator("html")).not.toHaveAttribute("data-motion", /.*/);
+    await expect(page.locator('[data-slot="hall"] [data-part="dying-lamp"]')).not.toHaveAttribute("data-still");
+    await expect.poll(async () => (await witchingAnimations(page)).filter((a) => a.state === "running").map((a) => a.name)).toContain("hall-lamp-dies");
   });
 
   for (const [name, goTo] of [
@@ -205,19 +199,15 @@ test.describe("Witching Hour under reduced motion", () => {
     ["the ledger", toLedgerPage],
     ["the payment page", toPaymentPage],
   ] as const) {
-    test(`${name}: the glow does not gutter`, async ({ page }) => {
+    test(`${name}: the glow still gutters, and Lights On stops it`, async ({ page }) => {
       await goTo(page);
-      await expect(page.locator("html")).toHaveAttribute("data-motion", "reduced");
-      const animations = await witchingAnimations(page);
-      expect(animations.map((a) => a.name)).toContain("nd-witching-gutter");
-      expect(animations.filter((a) => a.state === "running")).toEqual([]);
-      // A lamp change is made at once: no fade to wait for under reduced motion.
-      const scene = name === "the room door" ? '[data-slot="room-door"]' : '[data-slot="stay-scene"]';
-      expect(await pseudo(page, scene, "::before", "opacity")).toBe("1");
+      await expect(page.locator("html")).not.toHaveAttribute("data-motion", /.*/);
+      await expect.poll(async () => (await witchingAnimations(page)).filter((a) => a.state === "running").map((a) => a.name)).toContain("nd-witching-gutter");
       await toLightsOn(page).click();
       await expect(main(page)).toHaveAttribute("data-scenery", "none");
-      expect(await pseudo(page, scene, "::before", "opacity")).toBe("0");
-      expect(await pseudo(page, scene, "::after", "opacity")).toBe("0");
+      await expect(page.locator("html")).toHaveAttribute("data-motion", "reduced");
+      const scene = name === "the room door" ? '[data-slot="room-door"]' : '[data-slot="stay-scene"]';
+      await expect.poll(() => pseudo(page, scene, "::after", "animation-name")).toBe("none");
     });
   }
 });

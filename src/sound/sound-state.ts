@@ -23,7 +23,7 @@ export function soundStateOf(level: FrightLevel, choice: SoundChoice | null): So
 
 export function effectiveGains(level: FrightLevel, audible: boolean): { master: number; cue: number; bed: number } {
   const master = audible ? MASTER_CAP : 0;
-  const profile = profileOf(level, false);
+  const profile = profileOf(level);
   return { master, cue: master * profile.cueGain, bed: master * profile.bedGain };
 }
 

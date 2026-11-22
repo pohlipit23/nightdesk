@@ -366,22 +366,20 @@ test.describe("the hall's motion: a walk, not a jump", () => {
     expectWalked(await readTrackWalk(page, "Walk on after Back"), "Walk on after Back");
   });
 
-  test("under reduced motion the same steps are cuts", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
+  // Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored (the hall still walks with `reduce`
+  // emulated, see hall-motion-visible.spec.ts); Lights On is what stops the motion, and it has no hall to walk.
+  test("at Lights On nothing walks: the plain list, a 0s walk token and no track transition", async ({ page }) => {
     await open(page, watchTrack);
+    await page.addInitScript(() => window.localStorage.setItem("nd-fright", "lights-on"));
     await page.goto(`/results?${QUERY}`);
     await expect(plate(page)).toContainText("hotels found", { timeout: 20_000 });
+    await expect(page.locator("html")).toHaveAttribute("data-fright", "lights-on");
     await expect(page.locator("html")).toHaveAttribute("data-motion", "reduced");
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--nd-dur-walk").trim())).toBe("0s");
-
+    await expect(page.locator('[data-slot="results"]')).toHaveAttribute("data-presentation", "list");
+    await expect(page.locator('[data-slot="hall"]')).toHaveCount(0);
     await page.waitForTimeout(500);
-    const z = () => page.evaluate(() => getComputedStyle(document.querySelector('[data-slot="hall"] [data-part="track"]') as Element).transform);
-    const before = await z();
-    await forgetTrack(page);
-    await page.getByRole("button", { name: /next hotel/i }).click();
-    await expect.poll(z).not.toBe(before);
-    await page.waitForTimeout(500);
-    const seen = await page.evaluate(() => (window as unknown as { __ndTrack: { runs: number[] } }).__ndTrack.runs.length);
-    expect(seen, "no transform transition runs on the track under reduced motion").toBe(0);
+    const seen = await page.evaluate(() => (window as unknown as { __ndTrack?: { runs: number[] } }).__ndTrack?.runs.length ?? 0);
+    expect(seen, "no transform transition runs on a track at Lights On").toBe(0);
   });
 });

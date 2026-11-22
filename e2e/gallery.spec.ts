@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
-import { FRIGHT_LEVELS, motionByLevel, reducedMotion } from "../src/theme/tokens";
+import { FRIGHT_LEVELS, motionByLevel } from "../src/theme/tokens";
 import type { FrightLevel } from "../src/theme/tokens";
 
 const FLAGS: Record<FrightLevel, { presentation: string; scenery: string; motion: string }> = {
@@ -156,7 +156,8 @@ for (const level of FRIGHT_LEVELS) {
     });
 
     for (const reduced of [false, true]) {
-      test(`resolves the motion tokens${reduced ? " under reduced motion" : ""}`, async ({ page }) => {
+      // Amended 2026-11-22 (owner ruling): the OS reduced-motion setting is ignored, so the tokens are the level's own either way.
+      test(`resolves the motion tokens${reduced ? ", the same with the OS asking for reduced motion" : ""}`, async ({ page }) => {
         if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
         await openGallery(page, level);
         const read = await page.evaluate(() => {
@@ -171,7 +172,7 @@ for (const level of FRIGHT_LEVELS) {
             grade: get("--nd-photo-grade"),
           };
         });
-        const profile = reduced ? { ...motionByLevel[level], ...reducedMotion } : motionByLevel[level];
+        const profile = motionByLevel[level];
         expect(toMs(read.dur2)).toBe(profile.durMs.dur2);
         expect(toMs(read.dur3)).toBe(profile.durMs.dur3);
         expect(toMs(read.walk)).toBe(profile.durMs.walk);
@@ -184,10 +185,10 @@ for (const level of FRIGHT_LEVELS) {
   });
 }
 
-test("runs no ambient or stroke animation under reduced motion", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await openGallery(page, "witching-hour");
-  await expect(page.locator('[data-slot="raked"][data-mode="drawn"]').first()).toBeVisible();
+// Amended 2026-11-22 (owner ruling): Lights On, not the OS reduced-motion setting, is what stops the motion.
+test("runs no ambient or stroke animation at Lights On", async ({ page }) => {
+  await openGallery(page, "lights-on");
+  await expect(page.locator('[data-slot="raked"]').first()).toBeVisible();
   expect(await page.locator("[data-arrive], [data-run]").count()).toBe(0);
   const running = await page.evaluate(() =>
     document
@@ -198,10 +199,14 @@ test("runs no ambient or stroke animation under reduced motion", async ({ page }
   expect(running).toEqual([]);
 });
 
-test("animates the strokes at Witching Hour when motion is allowed", async ({ page }) => {
-  await openGallery(page, "witching-hour");
-  await expect(page.locator('[data-slot="raked"][data-arrive]').first()).toBeVisible();
-});
+for (const reduced of [false, true]) {
+  test(`animates the strokes at Witching Hour${reduced ? ", even with the OS asking for reduced motion" : ""}`, async ({ page }) => {
+    if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+    await openGallery(page, "witching-hour");
+    await expect(page.locator('[data-slot="raked"][data-arrive]').first()).toBeVisible();
+    await expect(page.locator("html")).not.toHaveAttribute("data-motion", /.*/);
+  });
+}
 
 test("shows no trails until the scenery changes", async ({ page }) => {
   await openGallery(page, "lights-on");
@@ -301,7 +306,7 @@ test("keeps the stored sound choice through Lights On", async ({ page }) => {
   await openGallery(page, "witching-hour");
   const sound = header(page).getByRole("button", { name: "Sound" });
   await expect(sound).toHaveAttribute("aria-pressed", "true");
-  await header(page).getByRole("button", { name: "Lights on, plain list" }).click();
+  await header(page).getByRole("button", { name: "Lights on, plain list, no motion" }).click();
   await expect(sound).toHaveAttribute("aria-pressed", "false");
   await expect(sound).toHaveAttribute("aria-disabled", "true");
   expect(await page.evaluate(() => window.localStorage.getItem("nd-sound"))).toBe("on");

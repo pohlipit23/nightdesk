@@ -283,9 +283,9 @@ test.describe("Ledger scenarios", () => {
     await expect(paymentHeading(page)).toBeFocused();
   });
 
-  test("reduced motion: the step to payment is a cut, with no cover", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page, "witching-hour");
+  // Amended 2026-11-22 (owner ruling): Lights On, not the OS reduced-motion setting, is what stops the motion.
+  test("Lights On: the step to payment is a cut, with no cover", async ({ page }) => {
+    await open(page, "lights-on");
     const stayId = await toLedger(page, TRIALS.happy);
     await fillLead(page);
     await pressContinue(page);
@@ -303,11 +303,10 @@ test.describe("Ledger scenarios", () => {
     await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
   });
 
-  test("reduced motion: nothing runs on the ledger", async ({ page }) => {
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page, "witching-hour");
+  test("Lights On: nothing runs on the ledger", async ({ page }) => {
+    await open(page, "lights-on");
     await toLedger(page, TRIALS.happy);
-    // Valid entries draw the pen stroke and an empty save marks errors: neither may animate under reduced motion.
+    // Valid entries draw the pen stroke and an empty save marks errors: neither may animate at Lights On.
     await fillLead(page);
     await line(page, "lead.email").locator("input").fill("");
     await pressContinue(page);
