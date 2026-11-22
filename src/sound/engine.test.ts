@@ -223,6 +223,26 @@ describe("engine", () => {
     expect(last.time - 10).toBeCloseTo(MUTE_RAMP_S);
   });
 
+  it("moves the master gain and the cues with each mute and unmute, from either start", () => {
+    for (const startsMuted of [true, false]) {
+      const { engine, ctx, time } = build();
+      engine.setMuted(startsMuted);
+      engine.unlock();
+      const master = ctx?.masterGain() as FakeParam;
+      let muted = startsMuted;
+      for (let click = 1; click <= 3; click++) {
+        expect(master.value).toBe(muted ? 0 : 0.5);
+        const before = ctx?.created.length ?? 0;
+        time.now += 1000;
+        engine.play("door-knock");
+        expect((ctx?.created.length ?? 0) > before).toBe(!muted);
+        muted = !muted;
+        engine.setMuted(muted);
+      }
+      expect(master.value).toBe(muted ? 0 : 0.5);
+    }
+  });
+
   it("keeps the master gain at 0 at Lights On even when unmuted", () => {
     const { engine, ctx } = build();
     engine.unlock();
