@@ -26,6 +26,7 @@ function setup(opts: { level?: FrightLevel; stored?: string | null; status?: "lo
   };
   const state = { level: opts.level ?? "witching-hour", stored: opts.stored ?? null, levelListeners: new Set<() => void>() };
   const target = new EventTarget();
+  const storage = new EventTarget();
   const deps: SoundBridgeDeps = {
     engine,
     readChoice: () => state.stored,
@@ -39,13 +40,14 @@ function setup(opts: { level?: FrightLevel; stored?: string | null; status?: "lo
       return () => void state.levelListeners.delete(l);
     },
     gestureTarget: target,
+    storageTarget: storage,
   };
   const bridge = createSoundBridge(deps);
   const setLevel = (level: FrightLevel) => {
     state.level = level;
     state.levelListeners.forEach((l) => l());
   };
-  return { bridge, engine, state, target, setLevel, calls };
+  return { bridge, engine, state, target, storage, setLevel, calls };
 }
 
 describe("sound bridge", () => {
@@ -121,6 +123,89 @@ describe("sound bridge", () => {
   it("swallows storage failures", () => {
     const { bridge } = setup({ throwing: true });
     expect(() => bridge.toggle()).not.toThrow();
+  });
+
+  describe("toggle", () => {
+    // From each starting state at Witching Hour: no stored choice (default on), "on" and "off". One click
+    // flips the control, the stored choice and the engine's mute together, and the next click flips them back.
+    it.each([
+      { stored: null, startsPressed: true },
+      { stored: "on", startsPressed: true },
+      { stored: "off", startsPressed: false },
+    ] as const)("flips on, off and on again from stored=$stored", ({ stored, startsPressed }) => {
+      const { bridge, engine, state } = setup({ stored });
+      expect(bridge.getSnapshot().pressed).toBe(startsPressed);
+      let pressed = startsPressed;
+      for (let click = 1; click <= 3; click++) {
+        bridge.toggle();
+        pressed = !pressed;
+        expect(bridge.getSnapshot().pressed).toBe(pressed);
+        expect(state.stored).toBe(pressed ? "on" : "off");
+        expect(engine.setMuted).toHaveBeenLastCalledWith(!pressed);
+      }
+    });
+
+    it("notifies subscribers on every click", () => {
+      const { bridge } = setup();
+      const listener = vi.fn();
+      bridge.subscribe(listener);
+      for (let click = 1; click <= 3; click++) {
+        listener.mockClear();
+        bridge.toggle();
+        expect(listener).toHaveBeenCalled();
+      }
+    });
+
+    it("takes effect on the click that is also the first gesture", () => {
+      const { bridge, target, engine } = setup();
+      // The first gesture is the click on Sound: pointerdown unlocks, then the click toggles.
+      target.dispatchEvent(new Event("pointerdown"));
+      expect(engine.unlock).toHaveBeenCalledTimes(1);
+      bridge.toggle();
+      expect(bridge.getSnapshot().pressed).toBe(false);
+      expect(engine.setMuted).toHaveBeenLastCalledWith(true);
+    });
+
+    // With storage blocked (cookies off, a private window) a write is lost and a read gives nothing: the
+    // choice still holds for the visit, so one click still flips the control and the engine.
+    it.each([{ level: "witching-hour" as const, startsPressed: true }])("still flips with storage blocked", ({ level, startsPressed }) => {
+      const { bridge, engine, state } = setup({ level, throwing: true });
+      let pressed = startsPressed;
+      for (let click = 1; click <= 3; click++) {
+        bridge.toggle();
+        pressed = !pressed;
+        expect(bridge.getSnapshot().pressed).toBe(pressed);
+        expect(engine.setMuted).toHaveBeenLastCalledWith(!pressed);
+      }
+      expect(state.stored).toBeNull();
+    });
+
+    it("keeps the visit's choice through Lights On when storage is blocked", () => {
+      const { bridge, setLevel } = setup({ throwing: true });
+      bridge.toggle();
+      setLevel("lights-on");
+      bridge.toggle();
+      expect(bridge.getSnapshot()).toMatchObject({ pressed: false, silentHere: true });
+      setLevel("witching-hour");
+      expect(bridge.getSnapshot().pressed).toBe(false);
+    });
+
+    it("takes another tab's change of the stored choice over this visit's", () => {
+      const { bridge, state, storage } = setup();
+      bridge.toggle();
+      expect(bridge.getSnapshot().pressed).toBe(false);
+      state.stored = "on";
+      storage.dispatchEvent(Object.assign(new Event("storage"), { key: "nd-sound" }));
+      expect(bridge.getSnapshot().pressed).toBe(true);
+    });
+
+    it("ignores another tab's change to some other key", () => {
+      const { bridge, state, storage } = setup({ throwing: true });
+      bridge.toggle();
+      state.stored = "on";
+      storage.dispatchEvent(Object.assign(new Event("storage"), { key: "unrelated" }));
+      expect(bridge.getSnapshot().pressed).toBe(false);
+    });
   });
 
   it("stops listening after dispose", () => {

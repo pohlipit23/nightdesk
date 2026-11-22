@@ -40,8 +40,13 @@ export function createSoundBridge(deps: SoundBridgeDeps): SoundBridge {
   const listeners = new Set<() => void>();
   let snapshot: SoundSnapshot = { status: engine.getStatus(), pressed: false, silentHere: false };
 
+  // The guest's choice for this visit. Storage is where it is remembered, not the only place it lives: with
+  // storage blocked (cookies off, a private window) a write is lost and a read gives nothing, so the control
+  // would never move. Another tab's change clears this and storage speaks again.
+  let visitChoice: SoundChoice | null = null;
+
   const compute = () => {
-    const state = soundStateOf(deps.getLevel(), parseChoice(deps.readChoice()));
+    const state = soundStateOf(deps.getLevel(), visitChoice ?? parseChoice(deps.readChoice()));
     return { state, status: engine.getStatus() };
   };
 
@@ -70,7 +75,13 @@ export function createSoundBridge(deps: SoundBridgeDeps): SoundBridge {
     sync();
   };
   for (const type of UNLOCK_GESTURES) deps.gestureTarget?.addEventListener(type, unlock, true);
-  deps.storageTarget?.addEventListener("storage", sync);
+  const onStorage = (event: Event) => {
+    const key = (event as StorageEvent).key;
+    if (key !== null && key !== undefined && key !== SOUND_STORAGE_KEY) return;
+    visitChoice = null;
+    sync();
+  };
+  deps.storageTarget?.addEventListener("storage", onStorage);
   const offLevel = deps.subscribeLevel(sync);
   const offEngine = engine.subscribe(sync);
   sync();
@@ -87,16 +98,18 @@ export function createSoundBridge(deps: SoundBridgeDeps): SoundBridge {
     toggle() {
       const { state, status } = compute();
       if (state.silentHere || status === "unavailable") return;
+      const next: SoundChoice = state.audible ? "off" : "on";
+      visitChoice = next;
       try {
-        deps.writeChoice(state.audible ? "off" : "on");
+        deps.writeChoice(next);
       } catch {
-        return;
+        // Blocked storage: the choice holds for this visit but is not remembered.
       }
       sync();
     },
     dispose() {
       removeGestureListeners();
-      deps.storageTarget?.removeEventListener("storage", sync);
+      deps.storageTarget?.removeEventListener("storage", onStorage);
       offLevel();
       offEngine();
       listeners.clear();
