@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from "react";
 import { Link, Navigate, useNavigate } from "react-router";
 import type { Money } from "../../../shared/schemas/search";
-import { formatMoney } from "../../../shared/money";
+import { formatMoney, WHOLE } from "../../../shared/money";
 import type { PriceChange, StayView } from "../../../shared/schemas/stay";
 import { ApiErrorState } from "../../app/api-error-state";
 import type { ApiErrorKind } from "../../app/api-error-kind";
@@ -224,6 +224,8 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
   if (target !== expect) return <Navigate to={stayPagePath(target, view.stayId)} replace />;
 
   const change = status === "price" ? view.priceChange : null;
+  // Whole-unit prices on every page but payment, which keeps exact cents (amended 2026-11-22).
+  const whole = expect !== "payment";
   const key = changeKey(change);
   const locked = change !== null;
   const dialogOpen = locked && dismissed !== key;
@@ -281,6 +283,7 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
           acceptRef={bannerAccept}
           busy={busy}
           now={d.now}
+          whole={whole}
         />
       ) : null}
       {children(view, apply, gate)}
@@ -293,20 +296,21 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
           onChoose={choose}
           error={dialogOpen ? shownError : null}
           pending={busy}
-          announce={refusedAnnouncement(refused, key, change)}
+          announce={refusedAnnouncement(refused, key, change, whole)}
           announceKey={refused.n}
           finalFocus={() => bannerAccept.current}
           now={d.now}
+          whole={whole}
         />
       ) : null}
     </Scene>
   );
 }
 
-function refusedAnnouncement(refused: { key: string | null; n: number }, key: string | null, change: PriceChange): string {
+function refusedAnnouncement(refused: { key: string | null; n: number }, key: string | null, change: PriceChange, whole: boolean): string {
   // The same quote still waiting is said by the price actions' own note and alert; only a newer quote is said here.
   if (refused.n === 0 || refused.key === key) return "";
-  return `${stayCopy.price.changedAgain} ${formatMoney(change.current)}.`;
+  return `${stayCopy.price.changedAgain} ${whole ? formatMoney(change.current, WHOLE) : formatMoney(change.current)}.`;
 }
 
 /** The document title for the lapse page, from the same variant as its heading: no hold lapsed when none was placed. */

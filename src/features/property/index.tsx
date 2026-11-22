@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
-import { formatMoney } from "../../../shared/money";
+import { formatMoney, WHOLE } from "../../../shared/money";
 import type { Money } from "../../../shared/money";
 import { breakDown } from "../../../shared/price-breakdown";
 import { toTimeline } from "../../../shared/cancellation-timeline";
@@ -554,7 +554,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
       {houseView}
       {lowest !== null && (
         <div data-area="foot">
-          <p data-part="rooms-from">{roomsFrom(formatMoney(lowest))}</p>
+          <p data-part="rooms-from">{roomsFrom(formatMoney(lowest, WHOLE))}</p>
         </div>
       )}
     </div>
@@ -566,8 +566,9 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
     const terms =
       inGroup && selected !== null ? (
         <>
-          <CurseClause steps={toTimeline(selected.offer)} headingLevel={3} />
+          <CurseClause steps={toTimeline(selected.offer, WHOLE)} headingLevel={3} />
           <ClosetBreakdown
+            whole
             breakdown={breakDown(selected.offer, content, nights)}
             open={page.closetOpen}
             onOpenChange={(open) => dispatch({ type: "closet", open })}

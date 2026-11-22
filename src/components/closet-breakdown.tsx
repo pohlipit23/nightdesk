@@ -1,7 +1,9 @@
 import { useId } from "react";
-import { formatMoney } from "../../shared/money";
+import { formatMoney, WHOLE } from "../../shared/money";
+import type { Money } from "../../shared/money";
 import { offerTermsCopy } from "../../shared/offer-terms";
 import type { ClosetBreakdownProps } from "../../shared/offer-terms";
+import { wholeClosetLines } from "../../shared/price-breakdown";
 import { Button } from "./button";
 import "./offer-terms.css";
 
@@ -12,10 +14,12 @@ const copy = offerTermsCopy.closet;
  * hotel (R05.4). Everything is typeset; nothing here is raked (R05.4.8). Controlled, so the page keeps the
  * open state when another key is selected. Brief 06 renders it on the payment page.
  */
-export function ClosetBreakdown({ breakdown, open, onOpenChange, id }: ClosetBreakdownProps) {
+export function ClosetBreakdown({ breakdown, open, onOpenChange, id, whole = false }: ClosetBreakdownProps) {
   const generated = useId();
   const panelId = `${id ?? generated}-panel`;
-  const { beforeTax, tax, total } = breakdown;
+  // Exact on the payment page; whole units elsewhere, rounded so the three lines still add up.
+  const { beforeTax, tax, total } = whole ? wholeClosetLines(breakdown) : breakdown;
+  const show = (m: Money) => (whole ? formatMoney(m, WHOLE) : formatMoney(m));
 
   return (
     <div data-slot="closet">
@@ -34,17 +38,17 @@ export function ClosetBreakdown({ breakdown, open, onOpenChange, id }: ClosetBre
             <>
               <div>
                 <dt>{copy.beforeTax}</dt>
-                <dd>{formatMoney(beforeTax)}</dd>
+                <dd>{show(beforeTax)}</dd>
               </div>
               <div>
                 <dt>{copy.taxes}</dt>
-                <dd>{formatMoney(tax)}</dd>
+                <dd>{show(tax)}</dd>
               </div>
             </>
           )}
           <div>
             <dt>{copy.totalNow}</dt>
-            <dd>{formatMoney(total)}</dd>
+            <dd>{show(total)}</dd>
           </div>
         </dl>
         {tax === null && <p data-part="no-breakdown">{copy.noBreakdown}</p>}

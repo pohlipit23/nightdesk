@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { freeWindowEnd, freeWindowStatus } from "../../../shared/cancellation-timeline";
-import { formatMoney } from "../../../shared/money";
+import { formatMoney, WHOLE } from "../../../shared/money";
 import { certainlyNotBefore, formatPartnerTime, partnerInstant, UNZONED_LABEL } from "../../../shared/partner-time";
 import type { Offer, OfferRoom } from "../../../shared/schemas/offer";
 import { createClock } from "../../../shared/testing/helpers";
@@ -220,7 +220,7 @@ describe("properties", () => {
         const view = toOfferView(o, nowMs, expired, BOARD_LABELS);
         expect(view.groupName).not.toBe("");
         expect(view.label.startsWith(`${view.groupName}, `)).toBe(true);
-        expect(view.label.endsWith(`, ${formatMoney(o.total)} total`)).toBe(true);
+        expect(view.label.endsWith(`, ${formatMoney(o.total, WHOLE)} total`)).toBe(true);
         expect(/free cancellation|non-refundable/.test(view.label)).toBe(true);
         expect(view.label.includes("non-refundable")).toBe(!o.refundable);
         // The label promises a free window exactly when a refundable rate's window is certainly open now.

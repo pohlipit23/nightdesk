@@ -2,6 +2,7 @@
 // rendered by `src/components/curse-clause.tsx` on the room door (brief 05) and the payment page (brief 06).
 // Pure, with no DOM, so the Worker may use it too.
 import { formatMoney } from "./money";
+import type { FormatMoneyOptions } from "./money";
 import { offerTermsCopy } from "./offer-terms";
 import type { TimelineStep } from "./offer-terms";
 import {
@@ -105,9 +106,14 @@ function clampFee(fee: CancellationStep["fee"], total: Offer["total"]): Cancella
  * The steps of the curse clause (P05.5): the free step first when there is a free window, then one step
  * per entry with a fee above zero, ordered by start, then end (null last), then fee, then arrival. Zero-fee
  * entries are folded into the free step. No fee is above the offer total. Every text is typeset as sent
- * (`formatPartnerTime`, `formatMoney`); an empty list means "No cancellation terms were provided".
+ * (`formatPartnerTime`, `formatMoney`); an empty list means "No cancellation terms were provided". Fee
+ * amounts are exact by default (the payment page) and in whole units with `{ whole: true }` (amended
+ * 2026-11-22, whole-number prices); the `fee` field of a step is always the exact amount.
  */
-export function toTimeline(offer: Pick<Offer, "freeCancellationDeadline" | "cancellations" | "total">): TimelineStep[] {
+export function toTimeline(
+  offer: Pick<Offer, "freeCancellationDeadline" | "cancellations" | "total">,
+  options: FormatMoneyOptions = {},
+): TimelineStep[] {
   const copy = offerTermsCopy.curseClause;
   const steps: TimelineStep[] = [];
   const end = freeWindowEnd(offer);
@@ -139,7 +145,7 @@ export function toTimeline(offer: Pick<Offer, "freeCancellationDeadline" | "canc
       from: entry.from,
       to,
       fee,
-      text: copy.feeStep(formatPartnerTime(entry.from), to === null ? null : formatPartnerTime(to), formatMoney(fee)),
+      text: copy.feeStep(formatPartnerTime(entry.from), to === null ? null : formatPartnerTime(to), formatMoney(fee, options)),
     });
   }
   return steps;

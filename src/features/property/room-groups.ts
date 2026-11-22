@@ -1,6 +1,6 @@
 // Keys grouped into room plates, the plates' order, the first tab, and which plates are shown at first
 // (R05.3.1, R05.3.3, R05.3.8, R05.3.10 to R05.3.12). Pure; every sort is stable.
-import { formatMoney } from "../../../shared/money";
+import { formatMoney, WHOLE } from "../../../shared/money";
 import type { Money } from "../../../shared/money";
 import type { Offer } from "../../../shared/schemas/offer";
 import { keyLabel, plateFrom, sleepsText, tabsCopy } from "./copy";
@@ -139,7 +139,7 @@ export function plateLabel(group: RoomGroup): string {
   return [
     group.name,
     group.occupancy === null ? null : sleepsText(group.occupancy),
-    group.fromTotal === null ? tabsCopy.noBookableRate : plateFrom(formatMoney(group.fromTotal)),
+    group.fromTotal === null ? tabsCopy.noBookableRate : plateFrom(formatMoney(group.fromTotal, WHOLE)),
   ]
     .filter((part): part is string => part !== null && part !== "")
     .join(", ");

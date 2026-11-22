@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { SUPPORTED_CURRENCIES } from "./currency";
-import { addMoney, formatMoney, majorWholeDigits, minorDigits, minorPart, subtractMoney } from "./money";
+import { addMoney, formatMoney, majorWholeDigits, minorDigits, minorPart, roundToWhole, subtractMoney } from "./money";
 import type { Money } from "./money";
 
 const NBSP = "\u00a0";
@@ -75,6 +75,95 @@ describe("majorWholeDigits and minorPart", () => {
   it("carry no sign for a negative amount", () => {
     expect(majorWholeDigits(usd(-41237))).toBe("412");
     expect(minorPart(usd(-41237))).toBe(".37");
+  });
+});
+
+describe("formatMoney with { whole: true } (amended 2026-11-22, whole-number prices)", () => {
+  const whole = { whole: true } as const;
+
+  it("never shows a minor part", () => {
+    expect(formatMoney(usd(41200), whole)).toBe(`USD${NBSP}412`);
+    expect(formatMoney(usd(41237), whole)).toBe(`USD${NBSP}412`);
+    expect(formatMoney(usd(123456750), whole)).toBe(`USD${NBSP}1,234,568`);
+  });
+
+  it("rounds to the nearest unit, halves away from zero: .49 down, .50 up", () => {
+    expect(formatMoney(usd(41249), whole)).toBe(`USD${NBSP}412`);
+    expect(formatMoney(usd(41250), whole)).toBe(`USD${NBSP}413`);
+    expect(formatMoney(usd(41251), whole)).toBe(`USD${NBSP}413`);
+    expect(formatMoney(usd(49), whole)).toBe(`USD${NBSP}0`);
+    expect(formatMoney(usd(50), whole)).toBe(`USD${NBSP}1`);
+    expect(formatMoney(usd(99999), whole)).toBe(`USD${NBSP}1,000`);
+  });
+
+  it("rounds negatives away from zero on a half, and never shows a negative zero", () => {
+    expect(formatMoney(usd(-41250), whole)).toBe(`-USD${NBSP}413`);
+    expect(formatMoney(usd(-41249), whole)).toBe(`-USD${NBSP}412`);
+    expect(formatMoney(usd(-49), whole)).toBe(`USD${NBSP}0`);
+    expect(formatMoney(usd(-0), whole)).toBe(`USD${NBSP}0`);
+  });
+
+  it("groups large numbers and stays exact at the largest safe amount", () => {
+    expect(formatMoney(usd(100_000_000_000), whole)).toBe(`USD${NBSP}1,000,000,000`);
+    expect(formatMoney(usd(Number.MAX_SAFE_INTEGER), whole)).toBe(`USD${NBSP}90,071,992,547,410`);
+    expect(formatMoney(usd(Number.MAX_SAFE_INTEGER - 42), whole)).toBe(`USD${NBSP}90,071,992,547,409`);
+  });
+
+  it("leaves a currency with no minor unit as it is, and uses the exponent of a three-digit one", () => {
+    expect(formatMoney({ amount: 41237, currency: "JPY" }, whole)).toBe(`JPY${NBSP}41,237`);
+    expect(formatMoney({ amount: 1499, currency: "KWD" }, whole)).toBe(`KWD${NBSP}1`);
+    expect(formatMoney({ amount: 1500, currency: "KWD" }, whole)).toBe(`KWD${NBSP}2`);
+  });
+
+  it("writes a code Intl rejects by hand, whole", () => {
+    expect(formatMoney({ amount: 123456, currency: "X1" }, whole)).toBe(`X1${NBSP}1,235`);
+    expect(formatMoney({ amount: -500, currency: "X1" }, whole)).toBe(`-X1${NBSP}5`);
+  });
+
+  it("is exact by default, so the payment page keeps its cents", () => {
+    expect(formatMoney(usd(41237))).toBe(`USD${NBSP}412.37`);
+    expect(formatMoney(usd(41237), {})).toBe(`USD${NBSP}412.37`);
+    expect(formatMoney(usd(41237), { whole: false })).toBe(`USD${NBSP}412.37`);
+  });
+
+  it("does not change the amount: the data is exact and only the text is rounded", () => {
+    const m = usd(41237);
+    formatMoney(m, whole);
+    roundToWhole(m);
+    expect(m).toEqual({ amount: 41237, currency: "USD" });
+  });
+
+  it("majorWholeDigits rounds with the option and cuts without it", () => {
+    expect(majorWholeDigits(usd(41250))).toBe("412");
+    expect(majorWholeDigits(usd(41250), whole)).toBe("413");
+    expect(majorWholeDigits(usd(41249), whole)).toBe("412");
+    expect(majorWholeDigits(usd(99950), whole)).toBe("1000");
+  });
+
+  it("roundToWhole gives a whole number of units in the same currency", () => {
+    expect(roundToWhole(usd(41250))).toEqual(usd(41300));
+    expect(roundToWhole(usd(41249))).toEqual(usd(41200));
+    expect(roundToWhole(usd(-41250))).toEqual(usd(-41300));
+    expect(roundToWhole({ amount: 1500, currency: "KWD" })).toEqual({ amount: 2000, currency: "KWD" });
+    expect(roundToWhole({ amount: 7, currency: "JPY" })).toEqual({ amount: 7, currency: "JPY" });
+  });
+
+  it("the formatted whole text is the nearest unit of the exact amount, for every currency", () => {
+    const currency = fc.constantFrom(...CURRENCIES);
+    fc.assert(
+      fc.property(currency, fc.integer({ min: 0, max: Number.MAX_SAFE_INTEGER }), (c, amount) => {
+        const m = { amount, currency: c };
+        const factor = 10 ** minorDigits(c);
+        const text = formatMoney(m, whole);
+        expect(text.slice(c.length + 1)).not.toContain(".");
+        expect(text.slice(c.length + 1).replaceAll(",", "")).toBe(majorWholeDigits(m, whole));
+        // The exact distance to the shown unit is at most half a unit.
+        const shown = BigInt(majorWholeDigits(m, whole)) * BigInt(factor);
+        const diff = shown > BigInt(amount) ? shown - BigInt(amount) : BigInt(amount) - shown;
+        expect(diff * 2n <= BigInt(factor)).toBe(true);
+      }),
+      { numRuns: 300 },
+    );
   });
 });
 

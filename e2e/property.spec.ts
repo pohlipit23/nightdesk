@@ -154,7 +154,7 @@ for (const level of FRIGHT_LEVELS) {
       await expect(page.locator('[data-frame="gashes"]').first()).toBeAttached();
     }
     for (const key of await keys(page).all()) {
-      await expect(key.locator('[data-part="label"]')).toHaveText(/USD\s[\d,]+(\.\d\d)? total$/);
+      await expect(key.locator('[data-part="label"]')).toHaveText(/USD\s[\d,]+ total$/);
     }
     expect(await axe(page), "room door").toEqual([]);
 

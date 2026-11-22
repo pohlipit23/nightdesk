@@ -22,7 +22,7 @@ Source: `docs/handoff/05-property-and-key-rack.md`. Visual authority: `docs/desi
 | Listbox `activation="manual"`. | Arrow keys must not select (and must not jingle) on every step; selection is deliberate (R05.3.5). |
 | Non-selectable keys use `ListboxItem disabled`. | The SDK sets `aria-disabled` and `data-disabled` and keeps the option in the accessibility tree (R05.3.4). Arrow keys skip it (SDK behaviour); its reason stays readable in browse mode and in the option text. A manual screen reader check is a task. |
 | Each key carries the full label of R05.3.2 as visually hidden text (`<span class="sr-only" data-part="label">`), not as an `aria-label`, and a visually hidden formatted total inside it. (Amended 2026-11-21: an `aria-label` that does not contain the visible text fails axe.) | The accessible name never depends on the drawing (R05.3.13, P05.8). |
-| `RakedText` draws only the whole major units as digits ("412"); a non-zero minor part (".37") is typeset beside it. | `RakedText` drops characters it cannot draw, so "412.37" would rake as "41237". A drawn value must never read as a different amount. |
+| `RakedText` draws only the whole major units as digits ("412"); a non-zero minor part (".37") is typeset beside it. (amended 2026-11-22, whole-number prices): there is no minor part on screen any more; the drawn digits and the typeset total are both the nearest whole unit of the exact total (`majorWholeDigits(m, { whole: true })`), so a drawing never reads as a different amount than its text. | `RakedText` drops characters it cannot draw, so "412.37" would rake as "41237". A drawn value must never read as a different amount. |
 | Lights On branches in exactly three components: `RateOption` (typeset total), `PhotoViewer` (`data-frame="gashes"` or `"plain"`), `DoorScenery` (rendered or not; `RateOption` mounts it inside the selected key, and the page mounts no other, amended 2026-11-21). | Steering rule 6 and R05.10.4. Grading comes from `--nd-photo-grade` (already `none` at Lights On), motion from duration tokens. |
 | Walk-in and walk-out are drawn by `WalkIn` itself: its own copy of the door over the page. | The hall unmounts on route change, and front-desk-search draws no walk-in (R04.12.2). This settles the shared open question: no view transition, no shared layout. (amended 2026-11-21, UI redesign): "no page morph" stays true, since the room is still its own page and nothing morphs between pages. The walk-in, though, is now the hall's own camera move, and the route changes under it: a pathless layout route (`HallStage`) keeps a frozen, inert copy of the hall for the length of the move. `WalkIn` below remains only as the fallback for a PUSH with no held hall. See `.kiro/specs/ui-redesign/` (R07.5, W3). |
 | Phase durations: the turn takes `var(--nd-dur-walk)`, the push through `calc(var(--nd-dur-walk) * 0.6)`. | 1 s + 0.6 s = 1.6 s, the R05.9.1 cap. At Lights On and under reduced motion `--nd-dur-walk` is `0s`, and `WalkIn` is not mounted at all (cut). |
@@ -262,12 +262,12 @@ Key (one `ListboxItem`, the mockup's `.d-rate` in `.k-r`):
 
 ```html
 <ListboxItem data-part="key" data-drawn="true|false">        <!-- amended 2026-11-21: data-part, no aria-label -->
-  <span class="sr-only" data-part="label">Garden Twin, breakfast included, 2 single beds, free cancellation until 12 Dec 2026, 18:00 UTC, USD 412.37 total</span>
+  <span class="sr-only" data-part="label">Garden Twin, breakfast included, 2 single beds, free cancellation until 12 Dec 2026, 18:00 UTC, USD 412 total</span>
   <span data-part="total">                                     <!-- grid-area num -->
     <span data-part="currency">USD</span>                      <!-- <i>EUR</i>, small caps above -->
     <RakedText text="412" height={mark-3 or mark-2} chosen={selected} struck={!selectable} />
     <span data-part="minor">.37</span>                         <!-- typeset, only when non-zero -->
-    <span class="sr-only">USD 412.37</span>                    <!-- the real text total, R05.3.13 -->
+    <span class="sr-only">USD 412</span>                    <!-- the real text total, R05.3.13 -->
     <span data-part="state">total | in your hand</span>        <!-- <small> -->
   </span>
   <b data-part="name">Breakfast included</b>                   <!-- grid-area name; board basis, else room name -->
@@ -403,8 +403,8 @@ As built (amended 2026-11-21): the page mounts one door per history entry (the d
 ```ts
 // shared/money.ts
 export function minorDigits(currency: string): number;          // Intl resolvedOptions().maximumFractionDigits
-export function formatMoney(m: Money): string;                  // Intl "en-GB", style currency, currencyDisplay "code", trailingZeroDisplay "stripIfInteger"; e.g. "USD 412", "USD 412.37"; U+00A0 between code and number (as built)
-export function majorWholeDigits(m: Money): string;             // "412" for 41237 USD; digits only, no separators
+export function formatMoney(m: Money, options?: { whole?: boolean }): string; // Intl "en-GB", style currency, currencyDisplay "code", trailingZeroDisplay "stripIfInteger"; e.g. "USD 412", "USD 412.37"; U+00A0 between code and number (as built). (amended 2026-11-22, whole-number prices): `{ whole: true }` (the `WHOLE` constant) rounds to the nearest whole unit, halves away from zero, and never shows a minor part ("USD 412" for 41237, "USD 413" for 41250). Every screen but the payment page uses it; the payment page calls `formatMoney(m)` and keeps exact cents. `roundToWhole(m)` gives the rounded `Money`; `perNightAverageWhole`, `wholeClosetLines` (shared/price-breakdown.ts) keep the sums consistent.
+export function majorWholeDigits(m: Money, options?: { whole?: boolean }): string; // "412" for 41237 USD; digits only, no separators; with `{ whole: true }` rounded, "413" for 41250 USD
 export function minorPart(m: Money): string | null;             // ".37", or null when zero or the currency has no minor unit
 export function addMoney(a: Money, b: Money): Money;            // throws on currency mismatch
 export function subtractMoney(a: Money, b: Money): Money;

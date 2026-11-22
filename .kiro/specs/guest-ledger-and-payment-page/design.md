@@ -196,7 +196,7 @@ export function moneyEquals(a: Money, b: Money): boolean;     // same currency a
 export function moneyDiff(next: Money, prev: Money): { direction: "up" | "down" | "same"; amount: Money };
 ```
 
-Formatting is not duplicated: every amount on these pages goes through `formatMoney` from `shared/money.ts`, which the property-and-key-rack spec owns (its lane 0: `formatMoney`, `minorDigits`, `addMoney`, `subtractMoney`; `en-GB`, currency code shown, for example "USD 412"). `moneyDiff` uses `subtractMoney` from the same file when it exists.
+Formatting is not duplicated: every amount on these pages goes through `formatMoney` from `shared/money.ts`, which the property-and-key-rack spec owns (its lane 0: `formatMoney`, `minorDigits`, `addMoney`, `subtractMoney`; `en-GB`, currency code shown, for example "USD 412" (amended 2026-11-22, whole-number prices): `formatMoney(m)` stays exact, with cents, and is what the payment page calls. The ledger (the stay summary and the price shift notice, through `StayGate` with `expect="ledger"`) calls `formatMoney(m, { whole: true })` and shows whole units; the price shift difference there is the shown new total minus the shown old total, and "less than <one unit>" when both round to the same figure. The payment page and its price shift notice keep exact cents). `moneyDiff` uses `subtractMoney` from the same file when it exists.
 
 ### Internal record (`worker/stay/store.ts`)
 

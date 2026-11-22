@@ -69,6 +69,31 @@ describe("ClosetBreakdown", () => {
     expect(screen.queryByText("None reported")).not.toBeInTheDocument();
   });
 
+  it("with whole shows no cents, rounded from the exact total, and the three lines add up (amended 2026-11-22)", () => {
+    // 412.37 = 360.00 + 52.37 exactly; shown whole: 412 total, 52 taxes, so the room price is 360.
+    render(<ClosetBreakdown breakdown={withTax} open onOpenChange={() => {}} whole />);
+    const rows = within(document.querySelector("dl") as HTMLElement)
+      .getAllByRole("term")
+      .map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
+    expect(rows).toEqual(["Room price before tax: USD\u00a0360", "Taxes: USD\u00a052", "Total charged now: USD\u00a0412"]);
+  });
+
+  it("with whole, shows the room price as the shown total minus the shown taxes, never two halves rounded up", () => {
+    // 21.00 total, 10.50 taxes, 10.50 room price: rounded alone both show 11 and the lines read 11 + 11 = 21.
+    const half: PriceBreakdown = { ...withTax, beforeTax: usd(1050), tax: usd(1050), total: usd(2100) };
+    render(<ClosetBreakdown breakdown={half} open onOpenChange={() => {}} whole />);
+    const rows = within(document.querySelector("dl") as HTMLElement)
+      .getAllByRole("term")
+      .map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
+    expect(rows).toEqual(["Room price before tax: USD\u00a010", "Taxes: USD\u00a011", "Total charged now: USD\u00a021"]);
+  });
+
+  it("without whole keeps exact cents (the payment page)", () => {
+    const half: PriceBreakdown = { ...withTax, beforeTax: usd(1050), tax: usd(1050), total: usd(2100) };
+    render(<ClosetBreakdown breakdown={half} open onOpenChange={() => {}} />);
+    expect(document.querySelector("dl")?.textContent).toContain("USD\u00a010.50");
+  });
+
   it("without a tax amount shows the total and the no-breakdown line, and no computed tax row", () => {
     render(<ClosetBreakdown breakdown={{ ...withTax, beforeTax: null, tax: null }} open onOpenChange={() => {}} />);
     expect(screen.queryByText("Room price before tax")).not.toBeInTheDocument();

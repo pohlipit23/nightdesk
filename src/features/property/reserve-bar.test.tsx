@@ -25,7 +25,7 @@ const view: OfferView = {
   selectable: true,
   blockedReason: null,
   termsNote: null,
-  label: "Garden Twin, breakfast included, free cancellation until 8 Dec 2026, 18:00 UTC, USD\u00a0412.37 total",
+  label: "Garden Twin, breakfast included, free cancellation until 8 Dec 2026, 18:00 UTC, USD\u00a0412 total",
   board: "Breakfast included",
   groupName: "Garden Twin",
   endedDeadline: null,
@@ -90,9 +90,9 @@ describe("ReserveBar", () => {
 
   it("with a key chosen shows its total typeset, the plain line and the average per night", () => {
     const { container } = bar({ selected: view, breakdown, groupName: "Garden Twin" });
-    expect(container.querySelector('[data-part="total"]')?.textContent).toBe("USD\u00a0412.37");
+    expect(container.querySelector('[data-part="total"]')?.textContent).toBe("USD\u00a0412");
     expect(container.querySelector('[data-part="plain"]')?.textContent).toBe(
-      "Garden Twin, Breakfast included. Charged now for 3 nights, 2 guests. An average of USD\u00a0137.46 per night.",
+      "Garden Twin, Breakfast included. Charged now for 3 nights, 2 guests. An average of USD\u00a0137 per night.",
     );
     expect(button()).not.toHaveAttribute("aria-disabled");
     expect(screen.queryByText("Choose a key first")).not.toBeInTheDocument();
@@ -116,7 +116,7 @@ describe("ReserveBar", () => {
 
   it("works out the average per night itself when no breakdown is given", () => {
     const { container } = bar({ selected: view, breakdown: null });
-    expect(container.querySelector('[data-part="plain"]')?.textContent).toContain("An average of USD\u00a0137.46 per night.");
+    expect(container.querySelector('[data-part="plain"]')?.textContent).toContain("An average of USD\u00a0137 per night.");
   });
 
   it("returns the reserve Promise from the press, so the button is pending until it settles", async () => {

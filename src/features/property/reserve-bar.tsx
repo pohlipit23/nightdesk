@@ -1,8 +1,8 @@
 import { useId } from "react";
 import { Button } from "../../components/button";
-import { formatMoney } from "../../../shared/money";
+import { formatMoney, WHOLE } from "../../../shared/money";
 import type { Money } from "../../../shared/money";
-import { perNightAverage } from "../../../shared/price-breakdown";
+import { perNightAverageWhole } from "../../../shared/price-breakdown";
 import { averagePerNight, closetCopy, reserveCopy, reservePlainLine, roomsFrom } from "./copy";
 import type { ReserveBarProps } from "./types";
 import "./rates.css";
@@ -29,8 +29,10 @@ export default function ReserveBar({ selected, breakdown, fromTotal, groupName, 
   // "Choose a key first" only when there is a key to choose; any other hold is the page's to explain.
   const reason = chosen === null && fromTotal !== null;
   let average: Money | null = null;
-  if (chosen !== null) average = breakdown?.perNightAverage ?? null;
-  if (chosen !== null && average === null && nights > 0) average = perNightAverage(chosen.offer.total, nights);
+  // The average is rounded once, from the exact total (never from the cents average), so it is the nearest
+  // whole unit of total / nights (amended 2026-11-22, whole-number prices).
+  const averageNights = breakdown?.nights ?? nights;
+  if (chosen !== null && averageNights > 0) average = perNightAverageWhole(chosen.offer.total, averageNights);
 
   return (
     <div data-slot="reserve-bar">
@@ -38,11 +40,11 @@ export default function ReserveBar({ selected, breakdown, fromTotal, groupName, 
         <>
           <p data-part="total-line">
             <span data-part="total-label">{closetCopy.totalNow}</span>
-            <b data-part="total">{formatMoney(chosen.offer.total)}</b>
+            <b data-part="total">{formatMoney(chosen.offer.total, WHOLE)}</b>
           </p>
           <p data-part="plain">
             {reservePlainLine(groupName ?? chosen.groupName, chosen.board, nights, guests)}
-            {average !== null && ` ${averagePerNight(formatMoney(average))}.`}
+            {average !== null && ` ${averagePerNight(formatMoney(average, WHOLE))}.`}
           </p>
         </>
       ) : (
@@ -50,7 +52,7 @@ export default function ReserveBar({ selected, breakdown, fromTotal, groupName, 
           <>
             <p data-part="total-line">
               <span data-part="total-label">{roomsFromLabel}</span>
-              <b data-part="total">{formatMoney(fromTotal)}</b>
+              <b data-part="total">{formatMoney(fromTotal, WHOLE)}</b>
             </p>
             <p data-part="plain">{reserveCopy.chooseToSee}</p>
           </>
