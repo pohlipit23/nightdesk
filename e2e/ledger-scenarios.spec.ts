@@ -224,6 +224,14 @@ test.describe("Ledger scenarios", () => {
     expect(Math.abs(centre.x - x)).toBeLessThan(3);
     expect(Math.abs(centre.y - y)).toBeLessThan(3);
     await page.waitForTimeout(300);
+    // Partway through the hold the blood has spread part of the way from the core, not inked the whole print at once.
+    const radius = await press
+      .locator('[data-part="press-blood"]')
+      .evaluate((el) => Number(/circle\(([\d.]+)%/.exec(getComputedStyle(el).clipPath)?.[1] ?? Number.NaN));
+    expect(radius).toBeGreaterThan(2);
+    expect(radius).toBeLessThan(70);
+    // The pointer is over the button the whole hold, and still the drawn print stays stepped back under the thumb.
+    await expect.poll(() => sign.locator('svg[data-part="sign-thumb"]').evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
     await page.mouse.up();
     // Lifted early: the thumb takes its print with it and nothing is signed.
     await expect(press).toHaveAttribute("data-phase", "lifted");
@@ -239,6 +247,26 @@ test.describe("Ledger scenarios", () => {
     held.release();
     await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`), { timeout: 5000 });
     await expect(paymentHeading(page)).toBeFocused();
+  });
+
+  // The desk's seal on the payment sheet (amended 2026-11-22, owner feedback): on the narrowest phone the wax goes under
+  // the scrawl instead of past the paper's edge, and the scrawl keeps the size its drips are placed on.
+  test("the sealed countersignature stays on the sheet at 320 px", async ({ page }) => {
+    await open(page, "witching-hour", "narrow");
+    const stayId = await toLedger(page, TRIALS.happy);
+    await fillLead(page);
+    await pressContinue(page);
+    await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
+    await page.setViewportSize({ width: 320, height: 720 });
+    const sheet = page.locator('[data-slot="payment-page"] [data-part="sheet"]');
+    const seal = sheet.locator('[data-slot="desk-seal"]');
+    await seal.scrollIntoViewIfNeeded();
+    const edge = await sheet.evaluate((el) => el.getBoundingClientRect().right);
+    for (const part of ['[data-part="seal-mark"]', '[data-part="wax-seal"]']) {
+      const right = await seal.locator(part).evaluate((el) => el.getBoundingClientRect().right);
+      expect(right, part).toBeLessThanOrEqual(edge);
+    }
+    expect(await seal.locator('[data-part="seal-mark"]').evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(95);
   });
 
   // The press follows what a touch screen reports: the contact's size and its pressure (PointerEvent.width, height and

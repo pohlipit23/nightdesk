@@ -122,9 +122,3 @@ export function thumbRidges(seed = 1): ThumbRidges {
   }
   return { ridges, minutiae };
 }
-
-/** The pad's outline as a path, for a clip or a mask. */
-export const THUMB_PAD_PATH = (() => {
-  const { cx, cy, rx, ry } = THUMB_PAD;
-  return `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0Z`;
-})();

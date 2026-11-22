@@ -5,6 +5,7 @@ import BloodCanvas from "./blood-canvas";
 import type { Source } from "./blood-engine";
 import { GUEST_THUMB, THUMB_BOX, THUMB_CORE } from "./thumb-ridges";
 import { Thumbprint } from "./thumbprint";
+import { useForcedColors } from "./use-forced-colors";
 import "./blood.css";
 import "./thumb-press.css";
 
@@ -84,7 +85,9 @@ export function ThumbPress({ press, holdMs }: ThumbPressProps) {
     "--press-core-x": `${(THUMB_CORE.x / THUMB_BOX.w) * 100}%`,
     "--press-core-y": `${(THUMB_CORE.y / THUMB_BOX.h) * 100}%`,
   } as CSSProperties;
-  // The blood spreads for the length of the hold, and only while the thumb is down at full motion.
+  const forced = useForcedColors();
+  // The blood spreads for the length of the hold, and only while the thumb is down at full motion. The print mounts
+  // already pressing; its starting style (thumb-press.css) is where the spread begins.
   const spread = phase === "pressing" && motion === "full" ? ({ transitionDuration: `${holdMs}ms` } as CSSProperties) : undefined;
   // Where the blood runs from: two places low on the pad, in the drip box's own pixels (the box is the print's width
   // and 1.12 times its height, so a drip runs a little way below it and stops short of the word under it).
@@ -101,7 +104,9 @@ export function ThumbPress({ press, holdMs }: ThumbPressProps) {
       <Thumbprint part="press-ridges" seed={GUEST_THUMB} />
       <Thumbprint part="press-blood" seed={GUEST_THUMB} style={spread} />
       <Thumbprint part="press-smudge" seed={GUEST_THUMB} />
-      {phase === "signed" && motion === "full" ? (
+      {/* The drips stay through the fade, so they go with the rest of the print and not a frame before it. Forced
+          colours hide the whole press (thumb-press.css): no canvas runs under it then. */}
+      {(phase === "signed" || phase === "faded") && motion === "full" && !forced ? (
         <span data-part="press-drips">
           <BloodCanvas sources={drips} seed={press.id} config={{ maxBeads: 6, drain: 4000 }} />
         </span>

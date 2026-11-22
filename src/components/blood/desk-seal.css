@@ -2,16 +2,21 @@
    beside it. Decoration only; it never takes a press. Colours are tokens: the wax is the old blood of the house, its
    rim and die pressed darker, with the lamp's light caught on its raised edge. */
 
+/* On a narrow sheet the seal goes under the scrawl rather than past the paper's edge; the scrawl keeps its size, since
+   the drips are placed in its pixels. */
 [data-slot="desk-seal"] {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--nd-space-3);
+  max-inline-size: 100%;
   pointer-events: none;
 }
 
 [data-slot="desk-seal"] [data-part="seal-mark"] {
   position: relative;
   display: inline-block;
+  flex: none;
 }
 
 /* The drips run from the scrawl down past the rule it sits on: a box as wide as the mark and twice as tall. */

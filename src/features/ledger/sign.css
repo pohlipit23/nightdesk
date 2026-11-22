@@ -85,14 +85,17 @@
   transition: opacity var(--nd-dur-2) var(--nd-ease-out);
 }
 
-[data-slot="ledger"] [data-slot="button"][data-sign]:is(:hover, :focus-visible):not([data-disabled]) [data-part="sign-thumb"] {
+[data-slot="ledger"] [data-slot="button"][data-sign]:is(:hover, :focus-visible):not([data-disabled], [data-pressed]) [data-part="sign-thumb"] {
   opacity: 1;
 }
 
 /* While a real thumb is on the sheet (the press, src/components/blood/thumb-press.css), the drawn print steps back so
-   the two never read as one. The progress is the blood spreading from the pressed thumb's ridges (amended 2026-11-22). */
-[data-slot="ledger"] [data-slot="button"][data-sign][data-pressed] [data-part="sign-thumb"] {
-  opacity: 0;
+   the two never read as one. The progress is the blood spreading from the pressed thumb's ridges (amended 2026-11-22).
+   Forced colours hide the press, so there the drawn print stays. */
+@media (forced-colors: none) {
+  [data-slot="ledger"] [data-slot="button"][data-sign][data-pressed] [data-part="sign-thumb"] {
+    opacity: 0;
+  }
 }
 
 /* The word stays over the pressed thumb and its drips: a drip never runs across what the control says. */
@@ -101,8 +104,11 @@
   z-index: var(--nd-z-raised);
 }
 
-/* Beside the print: what to do, and under it, in smaller type, the control's description. */
+/* Beside the print: what to do, and under it, in smaller type, the control's description. A broad thumb pressed near
+   the button's edge can reach past it: these words stay over the print too. */
 [data-slot="ledger"] [data-part="sign-text"] {
+  position: relative;
+  z-index: var(--nd-z-raised);
   display: grid;
   flex: 1 1 12rem;
   gap: var(--nd-space-1);
