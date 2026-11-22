@@ -310,8 +310,17 @@
 }
 
 /* ---- Witching Hour: the entry is written in blood. ---- */
+/* The guest's name is signed in the blood script (amended 2026-11-22, owner feedback), one weight, never synthesised.
+   The real control takes the same hand, so its clear glyphs and its caret stand exactly under the blood. */
 [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-entry="name"] {
-  --entry-font: var(--nd-weight-bold) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-display);
+  --entry-font: var(--nd-weight-regular) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-script);
+  font-synthesis: none;
+}
+
+/* A tall capital or a long tail of the script keeps its stroke above and below the rule; only the end of a long name is cut. */
+[data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-entry="name"] [data-slot="blood-echo"] [data-part="text"] {
+  overflow-x: clip;
+  overflow-y: visible;
 }
 
 [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-entry="email"] {
@@ -506,7 +515,7 @@
   }
 
   [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-entry="name"] {
-    --entry-font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+    --entry-font: var(--nd-weight-regular) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-script);
   }
 
   /* Narrow: the title and the given name share a line, the family name takes the next. */
@@ -524,5 +533,13 @@
 
   [data-slot="ledger"] [data-part="line"][data-key$=".family"] > [data-part="ink"] {
     flex-basis: 100%;
+  }
+}
+
+/* Last, so it wins at every width: in forced colours the control's own text is the entry, so the name is set in the
+   display face, not the script. */
+@media (forced-colors: active) {
+  [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-entry="name"] {
+    --entry-font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
   }
 }

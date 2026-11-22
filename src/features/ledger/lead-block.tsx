@@ -56,6 +56,8 @@ export function LeadBlock({ inputs, line, disabled = false, onChange, onCommit }
         disabled={disabled}
         {...(input.field.autocomplete ? { autoComplete: input.field.autocomplete } : {})}
         {...(input.role === "email" ? { notice: ledgerCopy.emailNotice } : {})}
+        // The guest's name is written in the blood script; the email stays in the display face (amended 2026-11-22).
+        hand={NAME_ROLES.includes(input.role) ? "script" : "display"}
         onChange={(v) => onChange(input.key, v)}
         onCommit={(v) => onCommit(input.key, v)}
       />

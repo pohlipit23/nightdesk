@@ -23,6 +23,8 @@ export interface LedgerFieldProps {
   autoComplete?: string;
   /** Said under the field's own description, for the email notice (R06.4.7). */
   notice?: ReactNode;
+  /** The hand the blood echo writes in: the Name row is signed in the script (amended 2026-11-22, owner feedback). */
+  hand?: "display" | "script";
   onChange(value: string): void;
   /** The line is done with for now: blur, or a choice on a list. Carries the value at that moment. */
   onCommit(value: string): void;
@@ -107,7 +109,7 @@ function ListControl({ field, value, autoComplete, onChange, onCommit }: ListPro
  * technology, the row first. The field's own label and the word "required" show as a faint caption while the line is
  * empty. An error is a dried-brown margin note under the rule, linked by aria-describedby, with the words carrying it.
  */
-export function LedgerField({ input, value, error, good, disabled = false, group, autoComplete, notice, onChange, onCommit }: LedgerFieldProps) {
+export function LedgerField({ input, value, error, good, disabled = false, group, autoComplete, notice, hand = "display", onChange, onCommit }: LedgerFieldProps) {
   const { field } = input;
   const invalid = error !== undefined;
   const state = lineState(invalid, good);
@@ -133,7 +135,7 @@ export function LedgerField({ input, value, error, good, disabled = false, group
           </span>
         ) : null}
         {/* What was written, written again in blood on the rule, with drips from its letters: decoration, hidden from assistive technology (R07.8.2). */}
-        <BloodEcho value={entry} casing="none" />
+        <BloodEcho value={entry} casing="none" hand={hand} />
         {field.type === "select" ? (
           <ListControl field={field} value={value} {...(autoComplete ? { autoComplete } : {})} onChange={onChange} onCommit={onCommit} />
         ) : (

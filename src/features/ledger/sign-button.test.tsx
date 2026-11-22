@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { THUMB_PRESS_SIZE } from "../../components/blood/thumb-press";
 import { SignButton } from "./sign-button";
 import type { SignButtonProps } from "./sign-button";
 import { SIGN_HOLD_MS } from "./sign-gate";
@@ -72,13 +73,56 @@ describe("SignButton, held with a pointer (R07.8.4)", () => {
     expect(onSign).not.toHaveBeenCalled();
   });
 
-  it("fills the thumbprint itself for the length of the hold, with a clip and never a width", () => {
+  it("presses a thumb in at the contact point and spreads the blood from its ridges for the length of the hold, with a clip and never a width (amended 2026-11-22)", () => {
     const { button } = setup();
-    const fill = button.querySelector('[data-part="sign-fill"]') as HTMLElement;
-    expect(fill.style.transitionDuration).toBe("");
-    down(button);
-    expect(fill.style.transitionDuration).toBe(`${SIGN_HOLD_MS}ms`);
-    expect(fill.style.width).toBe("");
+    expect(button.querySelector('[data-slot="thumb-press"]')).toBeNull();
+    button.getBoundingClientRect = () => ({ left: 100, right: 260, top: 50, bottom: 170, width: 160, height: 120, x: 100, y: 50, toJSON: () => ({}) });
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 1, clientX: 140, clientY: 95 });
+    const press = button.querySelector('[data-slot="thumb-press"]') as HTMLElement;
+    expect(press).toHaveAttribute("data-phase", "pressing");
+    expect(press).toHaveAttribute("aria-hidden", "true");
+    // Where the thumb went down, inside the button.
+    expect(press.style.insetInlineStart).toBe("40px");
+    expect(press.style.insetBlockStart).toBe("45px");
+    const blood = press.querySelector('[data-part="press-blood"]') as SVGElement;
+    expect(blood.style.transitionDuration).toBe(`${SIGN_HOLD_MS}ms`);
+    expect(blood.style.width).toBe("");
+    // The drawn print at rest steps back while a thumb is on it.
+    expect(button).toHaveAttribute("data-pressed");
+  });
+
+  it("sizes the print from the contact the device reports and presses it as deep as the pressure", () => {
+    const { button } = setup();
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 1, width: 40, height: 50, pressure: 0.8 });
+    const press = () => button.querySelector('[data-slot="thumb-press"]') as HTMLElement;
+    expect(press().style.getPropertyValue("--press-size")).toBe("65px");
+    expect(press().style.getPropertyValue("--press-depth")).toBe("0.8");
+    // Pressing harder, or lighter, while it is held changes the print.
+    fireEvent.pointerMove(button, { pointerId: 1, width: 40, height: 50, pressure: 0.3 });
+    expect(press().style.getPropertyValue("--press-depth")).toBe("0.3");
+  });
+
+  it("gives a mouse, which reports no contact or pressure, an average thumb pressed evenly", () => {
+    const { button } = setup();
+    fireEvent.pointerDown(button, { pointerType: "mouse", button: 0, pointerId: 1, width: 1, height: 1, pressure: 0.5 });
+    const press = button.querySelector('[data-slot="thumb-press"]') as HTMLElement;
+    expect(press.style.getPropertyValue("--press-size")).toBe(`${THUMB_PRESS_SIZE}px`);
+    expect(press.style.getPropertyValue("--press-depth")).toBe("0.5");
+  });
+
+  it("lifts the thumb and its print on an early release, and leaves the print, smudged, when the hold signs", async () => {
+    const { button, wait } = setup();
+    const press = () => button.querySelector('[data-slot="thumb-press"]');
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 1 });
+    wait(300);
+    fireEvent.pointerUp(button, { pointerId: 1 });
+    expect(press()).toHaveAttribute("data-phase", "lifted");
+    expect(button).not.toHaveAttribute("data-pressed");
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 2 });
+    expect(press()).toHaveAttribute("data-phase", "pressing");
+    wait(SIGN_HOLD_MS);
+    expect(press()).toHaveAttribute("data-phase", "signed");
+    expect(press()?.querySelector('[data-part="press-smudge"]')).not.toBeNull();
   });
 
   it("ignores a quick click from a pointer: it is not a signature", () => {
@@ -186,15 +230,17 @@ describe("SignButton, one path for every signature (R07.8.4, R07.8.5)", () => {
     expect(onSign).not.toHaveBeenCalled();
   });
 
-  it("cancels the hold and resets the fill when motion becomes reduced mid-hold", () => {
+  it("cancels the hold and lifts the thumb when motion becomes reduced mid-hold", () => {
     const { button, onSign, wait, rerender, playThumb } = setup();
-    const fill = () => button.querySelector('[data-part="sign-fill"]') as SVGElement;
+    const press = () => button.querySelector('[data-slot="thumb-press"]') as HTMLElement;
+    const blood = () => press().querySelector('[data-part="press-blood"]') as SVGElement;
     down(button);
     wait(300);
-    expect(fill().style.transitionDuration).toBe(`${SIGN_HOLD_MS}ms`);
+    expect(blood().style.transitionDuration).toBe(`${SIGN_HOLD_MS}ms`);
     rerender(<SignButton onSign={onSign} pending={false} held={false} hold={false} playThumb={playThumb} now={() => 300} />);
     expect(button).not.toHaveAttribute("data-holding");
-    expect(fill().style.transitionDuration).toBe("");
+    expect(press()).toHaveAttribute("data-phase", "lifted");
+    expect(blood().style.transitionDuration).toBe("");
     wait(SIGN_HOLD_MS * 2);
     expect(onSign).not.toHaveBeenCalled();
   });
@@ -335,13 +381,17 @@ describe("the fill's contrast (R07.8.11)", () => {
   const mix = (a: Rgb, b: Rgb, share: number): Rgb => a.map((v, i) => v * (1 - share) + (b[i] as number) * share) as Rgb;
   const parchment = parse(color["--nd-parchment"]);
   const css = readFileSync(join(process.cwd(), "src/features/ledger/sign.css"), "utf8");
+  const pressCss = readFileSync(join(process.cwd(), "src/components/blood/thumb-press.css"), "utf8");
 
-  it("draws the print twice, as the same concentric ridges: the bare print and the blood copy that fills it", () => {
+  it("draws a thumb pad's ridges at rest, and the pressed thumb is the same thumb: its ink and its blood follow those ridges", () => {
     const { button } = setup();
-    const bare = [...(button.querySelector('[data-part="sign-thumb"]') as SVGElement).querySelectorAll("path")];
-    const fill = [...(button.querySelector('[data-part="sign-fill"]') as SVGElement).querySelectorAll("path")];
-    expect(bare.length).toBeGreaterThanOrEqual(5);
-    expect(fill.map((p) => p.getAttribute("d"))).toEqual(bare.map((p) => p.getAttribute("d")));
+    const ridges = (part: string) => [...(button.querySelector(`[data-part="${part}"]`) as SVGElement).querySelectorAll("path")].map((p) => p.getAttribute("d"));
+    const rest = ridges("sign-thumb");
+    // A whorl, its arches and its worn places: many ridges, not a few rings.
+    expect(rest.length).toBeGreaterThanOrEqual(12);
+    down(button);
+    expect(ridges("press-ridges")).toEqual(rest);
+    expect(ridges("press-blood")).toEqual(rest);
     // The print sits on the parchment itself (amended 2026-11-22), so no ridge needs an edge of its own.
     expect(button.querySelector("[data-edge]")).toBeNull();
     expect(button.querySelector('[data-part="sign-mark"]')).toHaveAttribute("aria-hidden", "true");
@@ -349,7 +399,7 @@ describe("the fill's contrast (R07.8.11)", () => {
 
   it("keeps the progress (wet blood) at least 3:1 against the parchment it is drawn on", () => {
     expect(contrast(parse(color["--nd-blood-wet"]), parchment)).toBeGreaterThanOrEqual(3);
-    expect(css).toMatch(/\[data-part="sign-fill"\] \{[^}]*stroke: var\(--nd-blood-wet\);/);
+    expect(pressCss).toMatch(/\[data-slot="thumb-press"\] \[data-part="press-blood"\] \{[^}]*stroke: var\(--nd-blood-wet\);/);
   });
 
   it("keeps the bare print at least 3:1 against the parchment at its struck weight, so the control is seen before it is held", () => {
@@ -377,6 +427,25 @@ describe("SignButton, by key and by assistive technology (R07.8.5)", () => {
     const { button, onSign } = setup();
     fireEvent.click(button, { detail: 0 });
     expect(onSign).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the same print, signed, where the drawn one is when signed by key (amended 2026-11-22)", async () => {
+    const { button } = setup({ onSign: vi.fn(() => new Promise<unknown>(() => undefined)) });
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+    const press = button.querySelector('[data-slot="thumb-press"]');
+    expect(press).toHaveAttribute("data-phase", "signed");
+    expect(press?.querySelector('[data-part="press-blood"]')).not.toBeNull();
+  });
+
+  it("fades the print from the sheet when the step did not go on, so the guest can sign again", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    const { button } = setup({ onSign: vi.fn(() => new Promise<unknown>((resolve) => (finish = resolve))) });
+    fireEvent.click(button, { detail: 0 });
+    const press = () => button.querySelector('[data-slot="thumb-press"]');
+    expect(press()).toHaveAttribute("data-phase", "signed");
+    await act(async () => finish(false));
+    expect(press()).toHaveAttribute("data-phase", "faded");
   });
 
   it("is described by the hint, and by the held note while it is held", () => {
@@ -413,6 +482,20 @@ describe("SignButton at reduced motion (R07.8.8)", () => {
     expect(screen.getByText("Press your thumb here to sign and go to payment")).toBeInTheDocument();
     await userEvent.click(button);
     expect(onSign).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the print where the tap went down, signed at once and still", () => {
+    const { button } = setup({ hold: false });
+    button.getBoundingClientRect = () => ({ left: 0, right: 160, top: 0, bottom: 120, width: 160, height: 120, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.pointerDown(button, { pointerType: "touch", button: 0, pointerId: 1, clientX: 30, clientY: 20 });
+    // No hold at reduced motion: nothing presses in until the tap signs.
+    expect(button.querySelector('[data-slot="thumb-press"]')).toBeNull();
+    fireEvent.pointerUp(button, { pointerId: 1 });
+    fireEvent.click(button, { detail: 1 });
+    const press = button.querySelector('[data-slot="thumb-press"]') as HTMLElement;
+    expect(press).toHaveAttribute("data-phase", "signed");
+    expect(press.style.insetInlineStart).toBe("30px");
+    expect(press.style.insetBlockStart).toBe("20px");
   });
 });
 

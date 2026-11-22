@@ -1,8 +1,8 @@
-/* The hold-to-sign control (R07.8.4), drawn as the foot of the contract sheet (amended 2026-11-22): a thumbprint of
-   concentric ridges that forms in blood while it is held, with the words that say what to do beside it. The progress is
-   on the print itself: it is drawn twice, the second copy in wet blood and clipped from the bottom up by clip-path
-   (inset), so the ridges fill and nothing else moves. The hold's length is set in script from SIGN_HOLD_MS. Wet blood
-   is a mark colour here, used for the strokes only. Typeset at every level. */
+/* The hold-to-sign control (R07.8.4), drawn as the foot of the contract sheet (amended 2026-11-22): a thumb pad's print
+   at rest, with the words that say what to do beside it. A real thumb press (amended 2026-11-22, owner feedback) is
+   drawn by src/components/blood/thumb-press.tsx at the contact point: the pad presses in, the paper dents, blood spreads
+   from the ridges over the hold (its length set in script from SIGN_HOLD_MS) and a smudged print is left when it signs.
+   Typeset at every level. */
 
 /* The control is the print on the paper: no plate, no fill, no bevel of its own. */
 [data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign] {
@@ -76,34 +76,29 @@
   stroke-linecap: round;
 }
 
-/* The bare print: ink ridges, quiet until the blood is on them (the same struck weight as a raked mark that cannot be chosen). */
+/* The print at rest, where the thumb goes: a thumb pad's ridges in ink, quiet until a thumb is on them (the same struck
+   weight as a raked mark that cannot be chosen). */
 [data-slot="ledger"] [data-part="sign-thumb"] {
   stroke: var(--nd-ink);
-  stroke-width: 1.8;
+  stroke-width: 1.7;
   opacity: var(--nd-opacity-struck);
+  transition: opacity var(--nd-dur-2) var(--nd-ease-out);
 }
 
 [data-slot="ledger"] [data-slot="button"][data-sign]:is(:hover, :focus-visible):not([data-disabled]) [data-part="sign-thumb"] {
   opacity: 1;
 }
 
-/* The same print in wet blood, thicker, clipped to nothing and opened from the bottom up. Released early it drains back
-   down. Wet blood against the parchment is about 5:1, so the progress reads without an edge of its own. */
-[data-slot="ledger"] [data-part="sign-fill"] {
-  stroke: var(--nd-blood-wet);
-  stroke-width: 3;
-  clip-path: inset(100% 0 0 0);
-  transition: clip-path var(--nd-dur-2) var(--nd-ease-out);
+/* While a real thumb is on the sheet (the press, src/components/blood/thumb-press.css), the drawn print steps back so
+   the two never read as one. The progress is the blood spreading from the pressed thumb's ridges (amended 2026-11-22). */
+[data-slot="ledger"] [data-slot="button"][data-sign][data-pressed] [data-part="sign-thumb"] {
+  opacity: 0;
 }
 
-/* While held it fills evenly over SIGN_HOLD_MS (the duration is set inline). */
-[data-slot="ledger"] [data-slot="button"][data-holding] [data-part="sign-fill"] {
-  clip-path: inset(0);
-  transition-timing-function: linear;
-}
-
+/* The word stays over the pressed thumb and its drips: a drip never runs across what the control says. */
 [data-slot="ledger"] [data-part="sign-label"] {
   position: relative;
+  z-index: var(--nd-z-raised);
 }
 
 /* Beside the print: what to do, and under it, in smaller type, the control's description. */
