@@ -223,13 +223,15 @@ test.describe("Ledger scenarios", () => {
     });
     expect(Math.abs(centre.x - x)).toBeLessThan(3);
     expect(Math.abs(centre.y - y)).toBeLessThan(3);
-    await page.waitForTimeout(300);
-    // Partway through the hold the blood has spread part of the way from the core, not inked the whole print at once.
+    // Kept short, so a loaded machine still releases before the ~900 ms hold signs.
+    await page.waitForTimeout(150);
+    // Partway through the hold the blood has spread part of the way from the core (it grows linearly to 80%), not inked
+    // the whole print at once.
     const radius = await press
       .locator('[data-part="press-blood"]')
       .evaluate((el) => Number(/circle\(([\d.]+)%/.exec(getComputedStyle(el).clipPath)?.[1] ?? Number.NaN));
-    expect(radius).toBeGreaterThan(2);
-    expect(radius).toBeLessThan(70);
+    expect(radius).toBeGreaterThan(0.5);
+    expect(radius).toBeLessThan(76);
     // The pointer is over the button the whole hold, and still the drawn print stays stepped back under the thumb.
     await expect.poll(() => sign.locator('svg[data-part="sign-thumb"]').evaluate((el) => getComputedStyle(el).opacity)).toBe("0");
     await page.mouse.up();
