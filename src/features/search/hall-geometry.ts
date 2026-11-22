@@ -127,7 +127,7 @@ export const DARK_UNLIT = 0.93;
  * the waiting cap applies. That cap is lower than DARK_LIT_MAX, so a far waiting door is LESS dark than a far lit one,
  * never so dark it cannot be seen. Tuning the two caps must keep that order.
  */
-export const DARK_WAITING_MAX = 0.7;
+export const DARK_WAITING_MAX = 0.55;
 
 /** Parallax tilt, in degrees, for a pointer at the edge of the hall (`pointermove`): rotateY, rotateX. */
 export const TILT_Y_DEG = 5;
@@ -233,14 +233,14 @@ export const TAIL_SEGMENTS = 3;
  * of STRIP_GLOW round it. The Walker is a pair of feet shadows on the carpet: each FOOT_W by FOOT_H, FOOT_GAP
  * apart, taking a stride of STEP_Z either way of its place.
  */
-export const STRIP_H = 7;
-export const STRIP_GLOW = 22;
-export const FOOT_W = 34;
-export const FOOT_H = 86;
-export const FOOT_GAP = 70;
-export const STEP_Z = 34;
+export const STRIP_H = 12;
+export const STRIP_GLOW = 34;
+export const FOOT_W = 60;
+export const FOOT_H = 150;
+export const FOOT_GAP = 120;
+export const STEP_Z = 80;
 /** How far the floor spill of a warm door reaches across the carpet, as a share of its width. */
-export const SPILL_REACH = "62%";
+export const SPILL_REACH = "100%";
 
 /**
  * The camera walk-in (R07.5). The eye walks to the opened door (its middle is STAND_BACK plus half a segment

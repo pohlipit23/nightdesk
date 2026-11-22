@@ -771,8 +771,10 @@
   inset-block-end: 0;
   z-index: var(--nd-z-scenery);
   block-size: var(--hall-strip-h);
-  /* Cold: a dim bar, just enough to show that a door is there with nothing behind it yet. */
-  background: color-mix(in srgb, var(--nd-bone-dim) 30%, var(--nd-ground-sunken));
+  /* Cold: a pale bar with a faint halo, so a guest sees at once that a door is there with nothing behind it yet.
+     At 30% bone it read as a grey sliver on the dark leaf and the waiting hall looked empty. */
+  background: color-mix(in srgb, var(--nd-bone) 62%, var(--nd-ground-sunken));
+  box-shadow: 0 0 var(--hall-strip-glow) color-mix(in srgb, var(--nd-bone-dim) 38%, transparent);
 }
 
 [data-slot="hall"] [data-part="strip"]::before {
@@ -794,22 +796,33 @@
   inset-block-start: var(--hall-door-x);
   block-size: var(--hall-door-w);
   inline-size: var(--hall-spill-reach);
+  --spill-at: 0%;
+  /* Cold: a pale pool, so the Walker's shadow has light to cross while the hall waits. The warm pool is the
+     ::before layer above it and fades in by opacity once the hotel has answered. */
+  background: radial-gradient(ellipse 100% 70% at var(--spill-at) 50%, color-mix(in srgb, var(--nd-bone-dim) 34%, transparent), transparent 80%);
+}
+
+[data-slot="hall"] [data-part="spill"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  /* A soft pool, brightest at the wall under the door and gone before its own edges. */
+  background: radial-gradient(ellipse 100% 70% at var(--spill-at) 50%, color-mix(in srgb, var(--nd-lamp) 42%, transparent), transparent 72%);
   opacity: 0;
   transition: opacity calc(var(--nd-dur-3) * var(--nd-motion-travel)) linear;
 }
 
-/* A soft pool, brightest at the wall under the door and gone before its own edges. */
 [data-slot="hall"] [data-part="spill"][data-side="left"] {
   inset-inline-start: 0;
-  background: radial-gradient(ellipse 100% 70% at 0% 50%, color-mix(in srgb, var(--nd-lamp) 42%, transparent), transparent 72%);
+  --spill-at: 0%;
 }
 
 [data-slot="hall"] [data-part="spill"][data-side="right"] {
   inset-inline-end: 0;
-  background: radial-gradient(ellipse 100% 70% at 100% 50%, color-mix(in srgb, var(--nd-lamp) 42%, transparent), transparent 72%);
+  --spill-at: 100%;
 }
 
-[data-slot="hall"] [data-part="spill"][data-warm] {
+[data-slot="hall"] [data-part="spill"][data-warm]::before {
   opacity: 1;
 }
 
@@ -822,7 +835,7 @@
 }
 
 [data-slot="hall"] [data-part="walker"]:not([data-paced]) {
-  animation: hall-pace calc(var(--nd-dur-ambient) * 2) var(--nd-ease-in-out) infinite alternate;
+  animation: hall-pace calc(var(--nd-dur-ambient) * 1.5) var(--nd-ease-in-out) infinite alternate;
   animation-play-state: var(--nd-ambient-state);
 }
 
@@ -833,8 +846,8 @@
   inline-size: var(--hall-foot-w);
   block-size: var(--hall-foot-h);
   border-radius: var(--nd-radius-pill);
-  background: color-mix(in srgb, var(--nd-shade) 82%, transparent);
-  box-shadow: 0 0 var(--nd-space-3) color-mix(in srgb, var(--nd-shade) 70%, transparent);
+  background: color-mix(in srgb, var(--nd-shade) 94%, transparent);
+  box-shadow: 0 0 var(--nd-space-4) color-mix(in srgb, var(--nd-shade) 85%, transparent);
   transform: translate3d(var(--foot-x), 0, 0) rotateX(90deg);
   animation: hall-step var(--nd-dur-walk) var(--nd-ease-in-out) infinite alternate;
   animation-play-state: var(--nd-ambient-state);
