@@ -895,59 +895,40 @@ for (const level of ["witching-hour", "lights-on"] as const) {
   });
 }
 
-// The three looks of the overview (owner review 2026-11-22), chosen with ?look= or kept for the session.
-test.describe("the overview's three looks", () => {
-  for (const [letter, look] of [["a", "door"], ["b", "wall"], ["c", "register"]] as const) {
-    for (const level of ["witching-hour", "lights-on"] as const) {
-      test(`look ${letter} (${look}) at ${level}: rooms beside the photographs, the text under both, axe clean`, async ({ page }) => {
-        test.setTimeout(60_000);
-        await open(page, level);
-        await page.addInitScript((value) => window.sessionStorage.setItem("nd-hotel-look", value), look);
-        await openDoor(page);
-        await expect(page.locator('[data-slot="room-door"]')).toHaveAttribute("data-look", look);
-        const list = page.getByRole("region", { name: "Rooms and rates" });
-        await expect(list).toBeVisible({ timeout: 20_000 });
-        const rooms = (await list.boundingBox())!;
-        const mosaic = (await page.locator('[data-slot="photo-mosaic"]').boundingBox())!;
-        const text = (await page.getByRole("region", { name: "Hotel details" }).boundingBox())!;
-        // Side by side (the papered wall puts the rooms on the left), the text box under both.
-        const beside = look === "wall" ? rooms.x + rooms.width <= mosaic.x + 1 : mosaic.x + mosaic.width <= rooms.x + 1;
-        expect(beside).toBe(true);
-        expect(text.y).toBeGreaterThan(Math.max(rooms.y + rooms.height, mosaic.y + mosaic.height) - 1);
-        const frame = await page.locator('[data-slot="photo-mosaic"]').getAttribute("data-frame");
-        expect(frame).toBe(level === "lights-on" ? "plain" : { door: "gashes", wall: "tears", register: "scratches" }[look]);
-        await expect(page.locator('[data-slot="wall-marks"]')).toHaveCount(level === "lights-on" ? 0 : 1);
-        expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-        expect(await axe(page), `look ${letter}`).toEqual([]);
-      });
-    }
-  }
-
-  test("a look asked for in the query is kept for the session", async ({ page }) => {
-    await open(page, "witching-hour");
-    await page.goto(`/hotel/nd-h-1001?${QUERY}&look=c`);
-    await expect(page.locator('[data-slot="room-door"]')).toHaveAttribute("data-look", "register", { timeout: 20_000 });
-    await openDoor(page);
-    await expect(page.locator('[data-slot="room-door"]')).toHaveAttribute("data-look", "register");
-  });
-
-  test("phone: every look keeps the rooms first, then the photographs, then the text, and no sideways scroll", async ({ page }) => {
-    test.setTimeout(90_000);
-    await page.setViewportSize({ width: 375, height: 812 });
-    await open(page, "witching-hour");
-    for (const look of ["door", "wall", "register"] as const) {
-      await page.evaluate((value) => window.sessionStorage.setItem("nd-hotel-look", value), look).catch(() => undefined);
-      await page.addInitScript((value) => window.sessionStorage.setItem("nd-hotel-look", value), look);
+// The overview as the claw-marked door (the owner's pick of three looks, 2026-11-22; the others were removed).
+test.describe("the overview's claw-marked door", () => {
+  for (const level of ["witching-hour", "lights-on"] as const) {
+    test(`at ${level}: rooms beside the photographs, the text under both, axe clean`, async ({ page }) => {
+      test.setTimeout(60_000);
+      await open(page, level);
       await openDoor(page);
       const list = page.getByRole("region", { name: "Rooms and rates" });
       await expect(list).toBeVisible({ timeout: 20_000 });
-      await expect(page.locator('[data-slot="room-door"]')).toHaveAttribute("data-look", look);
       const rooms = (await list.boundingBox())!;
       const mosaic = (await page.locator('[data-slot="photo-mosaic"]').boundingBox())!;
       const text = (await page.getByRole("region", { name: "Hotel details" }).boundingBox())!;
-      expect(mosaic.y).toBeGreaterThan(rooms.y + rooms.height - 1);
-      expect(text.y).toBeGreaterThan(mosaic.y + mosaic.height - 1);
+      // The photographs on the left, the rooms beside them on the right, the text box under both.
+      expect(mosaic.x + mosaic.width).toBeLessThanOrEqual(rooms.x + 1);
+      expect(text.y).toBeGreaterThan(Math.max(rooms.y + rooms.height, mosaic.y + mosaic.height) - 1);
+      await expect(page.locator('[data-slot="photo-mosaic"]')).toHaveAttribute("data-frame", level === "lights-on" ? "plain" : "gashes");
+      await expect(page.locator('[data-slot="wall-marks"]')).toHaveCount(level === "lights-on" ? 0 : 1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-    }
+      expect(await axe(page), level).toEqual([]);
+    });
+  }
+
+  test("phone: the rooms first, then the photographs, then the text, and no sideways scroll", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await open(page, "witching-hour");
+    await openDoor(page);
+    const list = page.getByRole("region", { name: "Rooms and rates" });
+    await expect(list).toBeVisible({ timeout: 20_000 });
+    const rooms = (await list.boundingBox())!;
+    const mosaic = (await page.locator('[data-slot="photo-mosaic"]').boundingBox())!;
+    const text = (await page.getByRole("region", { name: "Hotel details" }).boundingBox())!;
+    expect(mosaic.y).toBeGreaterThan(rooms.y + rooms.height - 1);
+    expect(text.y).toBeGreaterThan(mosaic.y + mosaic.height - 1);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   });
 });

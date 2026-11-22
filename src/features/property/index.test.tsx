@@ -10,7 +10,6 @@ import { ApiClientError } from "../../lib/api/client";
 import type { FrightView } from "../../theme/fright";
 import { DoorRoute, RoomDoor } from "./index";
 import type { DoorPorts } from "./index";
-import { LOOK_STORAGE_KEY } from "./look";
 
 const fright = vi.hoisted(() => ({ view: { presentation: "full", scenery: "changing", motion: "full" } as FrightView }));
 vi.mock("../../theme/fright", () => ({ useFrightView: () => fright.view }));
@@ -224,12 +223,6 @@ describe("PropertyPage", () => {
     expect(screen.getByRole("button", { name: "Take this key, reserve this room" })).not.toHaveAttribute("aria-disabled", "true");
   });
 
-  it("sets the look from the query on the door", async () => {
-    const { ports } = portsWith();
-    renderDoor(ports, { search: `${QUERY}&look=c`, state: NAV });
-    await screen.findByRole("region", { name: "Rooms and rates" });
-    expect(document.querySelector('[data-slot="room-door"]')).toHaveAttribute("data-look", "register");
-  });
   it("shows the curse clause and the closet for the chosen key, and goes to the ledger once the stay is made", async () => {
     const user = userEvent.setup();
     const { ports } = portsWith();
@@ -662,15 +655,6 @@ describe("PropertyPage", () => {
     await user.click(screen.getByRole("tab", { name: /^The house/ }));
     await user.click(within(screen.getByRole("region", { name: "Rooms and rates" })).getByRole("button", { name: /^USD\s412\stotal/ }));
     expect(sound.play.mock.calls.filter(([cue]) => cue === "key-jingle")).toHaveLength(1);
-  });
-
-  it("keeps a look the query asks for in the session only once the visit has committed", async () => {
-    sessionStorage.removeItem(LOOK_STORAGE_KEY);
-    const { ports } = portsWith();
-    renderDoor(ports, { search: `${QUERY}&look=b`, state: NAV });
-    await screen.findByRole("region", { name: "Rooms and rates" });
-    expect(sessionStorage.getItem(LOOK_STORAGE_KEY)).toBe("wall");
-    sessionStorage.removeItem(LOOK_STORAGE_KEY);
   });
 
   it("offers a non-refundable rate as a key that can be taken (owner, 2026-11-21)", async () => {

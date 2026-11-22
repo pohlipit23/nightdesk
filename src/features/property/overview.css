@@ -1,22 +1,14 @@
 /* The house overview (amended 2026-11-22, hotel overview): the rooms and their rates beside the photographs, the
-   hotel's text in its box under both, the wait in the rooms' place while the offers load, and the three looks the
-   owner chooses between (look.ts, `data-look` on the door):
+   hotel's text in its box under both, and the wait in the rooms' place while the offers load, as the claw-marked
+   door (the owner's pick of three looks, 2026-11-22; the papered wall and the night register were removed):
+   photographs cut through the wood (claw gashes, torn holes), the rooms hang on the right as brass tags with their
+   rates on fobs, the text is a parchment notice nailed under.
 
-   - door:     the claw-marked door. Photographs cut through the wood (claw gashes, torn holes), the rooms hang
-               on the right as brass tags with their rates on fobs, the text is a parchment notice nailed under.
-   - wall:     the papered wall. Damask wallpaper over the door, the rooms on the left on torn scraps of paper
-               with their rates scratched up as tallies, the photographs behind rips in the paper, a dragged
-               handprint, the text on a long torn strip pasted under.
-   - register: the night register. One parchment sheet, as the ledger and payment pages are: the photographs
-               pasted under the sheet and scratched through, the rooms as numbered register entries with dotted
-               leaders, the text as the house particulars under a heavy rule.
+   Lights On keeps the composition and drops everything that is not reading: no tags, no rotation, no marks,
+   whole photographs, plain boxes. The decoration hangs off the shell's [data-scenery="changing"] (Witching Hour;
+   witching-hour.css does the same), never a level name. Every value is a token. */
 
-   Lights On keeps each look's composition and drops everything that is not reading: no wallpaper, no scraps,
-   no rotation, no marks, whole photographs, plain boxes. The decoration hangs off the shell's
-   [data-scenery="changing"] (Witching Hour; witching-hour.css does the same), never a level name. Every value is
-   a token. */
-
-/* ---- Composition shared by the looks ---- */
+/* ---- Composition ---- */
 
 [data-slot="door-panel"][data-kind="house"] {
   position: relative;
@@ -187,11 +179,6 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* The tally is the papered wall's (below); the other looks and Lights On draw none. */
-[data-slot="room-list"] [data-part="tally"] {
-  display: none;
-}
-
 [data-slot="room-list"] [data-part="rate"] {
   display: flex;
   flex-wrap: wrap;
@@ -338,8 +325,6 @@
   color: var(--nd-bone-dim);
 }
 
-/* The parts of the scene: each look uses some of them and hides the rest (below). */
-
 /* A shut door leaf in its frame: two faint sunken panels and a knob, the text of the wait on its lower rail. */
 [data-slot="rooms-wait"] [data-part="panel"] {
   --leaf-shade: color-mix(in srgb, var(--nd-shade) 30%, transparent);
@@ -376,14 +361,6 @@
   animation-play-state: var(--nd-ambient-state);
 }
 
-/* Lamplight pressing on the paper from behind (the papered wall's wait). */
-[data-slot="rooms-wait"] [data-part="glow"] {
-  inset: 10% 15% 35%;
-  background: radial-gradient(ellipse 50% 50% at 50% 50%, color-mix(in srgb, var(--nd-lamp) 30%, transparent), transparent 70%);
-  animation: nd-wait-press calc(var(--nd-dur-ambient) * 1.25) var(--nd-ease-in-out) infinite alternate;
-  animation-play-state: var(--nd-ambient-state);
-}
-
 /* The shadow of two feet passing behind the door, now and then, slowly: transform only. */
 [data-slot="rooms-wait"] [data-part="walker"] {
   inset-inline-start: 0;
@@ -410,33 +387,6 @@
   animation-direction: alternate-reverse;
 }
 
-/* The clerk ruling the register's lines (the register's wait), one after another. */
-[data-slot="rooms-wait"] [data-part="rule"] {
-  inset-inline: var(--nd-space-5);
-  block-size: var(--nd-focus-width);
-  background: var(--nd-blood-dry);
-  transform-origin: 0 50%;
-  transform: scaleX(calc(1 - var(--nd-motion-travel)));
-  animation: nd-wait-rule calc(var(--nd-dur-ambient) * 1.5) var(--nd-ease-in-out) infinite;
-  animation-play-state: var(--nd-ambient-state);
-}
-
-[data-slot="rooms-wait"] [data-part="rule"][data-n="1"] {
-  inset-block-start: 22%;
-}
-
-[data-slot="rooms-wait"] [data-part="rule"][data-n="2"] {
-  inset-block-start: 36%;
-  animation-delay: calc(var(--nd-dur-ambient) / 4);
-  animation-play-state: var(--nd-ambient-state);
-}
-
-[data-slot="rooms-wait"] [data-part="rule"][data-n="3"] {
-  inset-block-start: 50%;
-  animation-delay: calc(var(--nd-dur-ambient) / 2);
-  animation-play-state: var(--nd-ambient-state);
-}
-
 html[data-doc="hidden"] [data-slot="rooms-wait"] [data-part="scene"] * {
   animation-play-state: paused;
 }
@@ -447,17 +397,6 @@ html[data-doc="hidden"] [data-slot="rooms-wait"] [data-part="scene"] * {
   }
   to {
     opacity: 1;
-  }
-}
-
-@keyframes nd-wait-press {
-  from {
-    opacity: 0.5;
-    transform: scale(calc(1 - 0.06 * var(--nd-motion-travel)));
-  }
-  to {
-    opacity: 1;
-    transform: scale(calc(1 + 0.04 * var(--nd-motion-travel)));
   }
 }
 
@@ -489,22 +428,6 @@ html[data-doc="hidden"] [data-slot="rooms-wait"] [data-part="scene"] * {
   }
 }
 
-@keyframes nd-wait-rule {
-  0% {
-    opacity: 1;
-    transform: scaleX(calc(1 - var(--nd-motion-travel)));
-  }
-  40%,
-  80% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-    transform: none;
-  }
-}
-
 /* Lights On: the wait is its two lines in a plain box (the scene is not rendered). */
 [data-slot="rooms-wait"][data-presentation="plain"] {
   align-content: start;
@@ -514,21 +437,15 @@ html[data-doc="hidden"] [data-slot="rooms-wait"] [data-part="scene"] * {
   background: var(--nd-veil);
 }
 
-/* =========================================================================================================
-   Look: the door (default)
-   ========================================================================================================= */
-
-[data-look="door"] [data-slot="rooms-wait"] :is([data-part="glow"], [data-part="rule"]) {
-  display: none;
-}
+/* ---- The claw-marked door (the owner's pick, 2026-11-22) ---- */
 
 /* Each room is a brass tag hung on a hook in the door, its rates on fobs under it. */
-[data-scenery="changing"] [data-look="door"] [data-slot="room-list"] [data-part="room"] {
+[data-scenery="changing"] [data-slot="room-list"] [data-part="room"] {
   padding: 0 0 0 var(--nd-space-5);
   border-inline-start: var(--nd-focus-width) dashed var(--nd-brass-dim);
 }
 
-[data-scenery="changing"] [data-look="door"] [data-slot="room-list"] [data-part="room"]::before {
+[data-scenery="changing"] [data-slot="room-list"] [data-part="room"]::before {
   content: "";
   position: absolute;
   inset-block-start: calc(var(--nd-space-1) * -1);
@@ -540,7 +457,7 @@ html[data-doc="hidden"] [data-slot="rooms-wait"] [data-part="scene"] * {
   box-shadow: var(--nd-shadow-1);
 }
 
-[data-scenery="changing"] [data-look="door"] [data-slot="room-list"] [data-part="room-head"] {
+[data-scenery="changing"] [data-slot="room-list"] [data-part="room-head"] {
   padding: var(--nd-space-2) var(--nd-space-4);
   border-radius: var(--nd-radius-1);
   background:
@@ -551,39 +468,39 @@ html[data-doc="hidden"] [data-slot="rooms-wait"] [data-part="scene"] * {
   rotate: -0.8deg;
 }
 
-[data-scenery="changing"] [data-look="door"] [data-slot="room-list"] [data-part="room"]:nth-child(2n) [data-part="room-head"] {
+[data-scenery="changing"] [data-slot="room-list"] [data-part="room"]:nth-child(2n) [data-part="room-head"] {
   rotate: 0.6deg;
 }
 
-[data-scenery="changing"] [data-look="door"] [data-slot="room-list"] [data-part="room-head"] :is([data-part="room-facts"], [data-part="room-from"]) {
+[data-scenery="changing"] [data-slot="room-list"] [data-part="room-head"] :is([data-part="room-facts"], [data-part="room-from"]) {
   color: var(--nd-ink);
 }
 
-[data-scenery="changing"] [data-look="door"] [data-slot="room-list"] [data-part="rate"] {
+[data-scenery="changing"] [data-slot="room-list"] [data-part="rate"] {
   border-block-start-color: color-mix(in srgb, var(--nd-brass-dim) 45%, transparent);
 }
 
 /* The claw marks raked into the door round the rooms. */
-[data-slot="wall-marks"][data-look="door"] [data-part="claws"] {
+[data-slot="wall-marks"] [data-part="claws"] {
   position: absolute;
   color: var(--nd-gouge);
   opacity: 0.75;
 }
 
-[data-slot="wall-marks"][data-look="door"] [data-part="claws"][data-n="1"] {
+[data-slot="wall-marks"] [data-part="claws"][data-n="1"] {
   inset-block-start: var(--nd-space-2);
   inset-inline-end: var(--nd-space-2);
   rotate: 12deg;
 }
 
-[data-slot="wall-marks"][data-look="door"] [data-part="claws"][data-n="2"] {
+[data-slot="wall-marks"] [data-part="claws"][data-n="2"] {
   inset-block-end: var(--nd-space-4);
   inset-inline-start: var(--nd-space-1);
   rotate: -18deg;
 }
 
 /* The text: a parchment notice nailed to the door under the photographs and the rooms. */
-[data-scenery="changing"] [data-look="door"] [data-kind="house"] [data-slot="house-panel"] [data-part="notice"] {
+[data-scenery="changing"] [data-kind="house"] [data-slot="house-panel"] [data-part="notice"] {
   background:
     radial-gradient(circle at var(--nd-space-3) var(--nd-space-3), var(--nd-nail) 0 var(--nd-radius-1), transparent var(--nd-space-1)),
     radial-gradient(circle at calc(100% - var(--nd-space-3)) var(--nd-space-3), var(--nd-nail) 0 var(--nd-radius-1), transparent var(--nd-space-1)),
@@ -591,335 +508,10 @@ html[data-doc="hidden"] [data-slot="rooms-wait"] [data-part="scene"] * {
   padding: var(--nd-space-5);
 }
 
-/* =========================================================================================================
-   Look: the papered wall
-   ========================================================================================================= */
-
-[data-look="wall"] [data-slot="door-panel"][data-kind="house"] {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
-  grid-template-areas:
-    "offers view"
-    "text text";
-}
-
-[data-scenery="changing"] [data-look="wall"] [data-slot="door-panel"][data-kind="house"] {
-  background:
-    radial-gradient(ellipse 70% 60% at 60% 40%, transparent 40%, color-mix(in srgb, var(--nd-shade) 70%, transparent)),
-    var(--nd-damask-pattern) 0 0 / var(--nd-damask-tile),
-    var(--nd-damask);
-  box-shadow: inset 0 calc(var(--nd-space-1) * -1) 0 var(--nd-carpet-trim);
-}
-
-[data-look="wall"] [data-slot="photo-mosaic"] [data-part="tile"] {
-  --peek-rim: var(--nd-parchment);
-}
-
-[data-look="wall"] [data-slot="rooms-wait"] :is([data-part="rule"], [data-part="spill"]) {
-  display: none;
-}
-
-[data-look="wall"] [data-slot="rooms-wait"] [data-part="panel"] {
-  background:
-    var(--nd-damask-pattern) 0 0 / var(--nd-damask-tile),
-    var(--nd-damask);
-  opacity: 1;
-  box-shadow: inset 0 calc(var(--nd-space-2) * -1) 0 var(--nd-carpet-trim);
-}
-
-[data-look="wall"] [data-slot="rooms-wait"][data-presentation="full"] :is([data-part="status"], [data-part="for"]) {
-  color: var(--nd-bone);
-  text-shadow: 0 1px var(--nd-space-1) var(--nd-shade);
-}
-
-/* Each room on a torn scrap of paper pasted to the wall, its rates scratched up beside it as a tally. */
-[data-scenery="changing"] [data-look="wall"] [data-slot="room-list"] [data-part="room"] {
-  padding: var(--nd-space-4) var(--nd-space-5);
-  background: var(--nd-parchment);
-  color: var(--nd-ink);
-  clip-path: polygon(0 2%, 6% 0, 18% 1.5%, 31% 0, 47% 2%, 63% 0.5%, 78% 2%, 92% 0, 100% 1.5%, 99% 34%, 100% 61%, 98.5% 100%, 84% 98%, 69% 100%, 52% 98.5%, 36% 100%, 21% 98%, 7% 100%, 0 98%, 1% 66%, 0 31%);
-  filter: drop-shadow(0 var(--nd-space-1) var(--nd-space-1) var(--nd-shade));
-  rotate: -0.6deg;
-}
-
-[data-scenery="changing"] [data-look="wall"] [data-slot="room-list"] [data-part="room"]:nth-child(2n) {
-  rotate: 0.7deg;
-}
-
-[data-scenery="changing"] [data-look="wall"] [data-slot="room-list"] [data-part="room"] :is([data-part="room-facts"], [data-part="room-from"], [data-part="rate-state"], [data-part="rate-fob"], [data-part="more-rates"]) {
-  color: var(--nd-ink);
-}
-
-[data-scenery="changing"] [data-look="wall"] [data-slot="room-list"] [data-part="rate"] {
-  border-block-start-color: color-mix(in srgb, var(--nd-ink) 30%, transparent);
-}
-
-[data-scenery="changing"] [data-look="wall"] [data-slot="room-list"] button[data-part="rate"]:is(:hover, [data-preview~="hover"]) {
-  background: color-mix(in srgb, var(--nd-ink) 10%, transparent);
-}
-
-[data-scenery="changing"] [data-look="wall"] [data-slot="room-list"] [data-slot="button"][data-part="open-room"] {
-  border-color: var(--nd-ink);
-  background: transparent;
-  color: var(--nd-ink);
-}
-
-[data-scenery="changing"] [data-look="wall"] [data-slot="room-list"] [data-part="tally"] {
-  display: block;
-  inline-size: auto;
-  block-size: var(--nd-space-6);
-  fill: none;
-  stroke: var(--nd-blood-dry);
-  stroke-width: 2.4;
-  stroke-linecap: round;
-}
-
-[data-scenery="changing"] [data-look="wall"] [data-slot="room-list"] > [data-part="head"] {
-  padding: var(--nd-space-2) var(--nd-space-3);
-  background: color-mix(in srgb, var(--nd-shade) 55%, transparent);
-  justify-self: start;
-}
-
-/* The dragged handprint and a torn corner of the paper. */
-[data-slot="wall-marks"][data-look="wall"] [data-part="handprint"] {
-  position: absolute;
-  inset-block-start: calc(var(--nd-space-2) * -1);
-  inset-inline-start: calc(var(--nd-space-8) * 5.4);
-  inline-size: var(--nd-space-8);
-  block-size: auto;
-  aspect-ratio: 70 / 190;
-  fill: var(--nd-blood-dry);
-  opacity: 0.8;
-  rotate: 9deg;
-}
-
-[data-slot="wall-marks"][data-look="wall"] [data-part="handprint"] [data-part="runs"] {
-  opacity: 0.85;
-}
-
-[data-slot="wall-marks"][data-look="wall"] [data-part="tear"] {
-  position: absolute;
-  inset-block-end: 0;
-  inset-inline-start: 0;
-  inline-size: calc(var(--nd-space-8) * 2);
-  block-size: calc(var(--nd-space-8) * 2.5);
-  background: linear-gradient(100deg, var(--nd-ground-sunken), var(--nd-wood-deep) 70%, var(--nd-damask-figure) 71% 78%, transparent 79%);
-  clip-path: polygon(8% 0, 74% 4%, 100% 22%, 86% 48%, 96% 76%, 60% 100%, 22% 88%, 0 58%, 12% 30%);
-}
-
-/* The text on a long torn strip of paper pasted under the photographs and the rooms. */
-[data-scenery="changing"] [data-look="wall"] [data-kind="house"] > [data-area="text"]::before {
-  content: "";
-  position: absolute;
-  inset: calc(var(--nd-space-3) * -1) calc(var(--nd-space-2) * -1);
-  z-index: var(--nd-z-below);
-  background: var(--nd-parchment);
-  clip-path: polygon(0 3%, 9% 0, 23% 2%, 38% 0, 54% 2.5%, 70% 0, 85% 2%, 100% 0.5%, 99.5% 50%, 100% 97%, 88% 100%, 72% 98%, 57% 100%, 41% 97.5%, 26% 100%, 11% 98%, 0 100%, 0.5% 52%);
-  filter: drop-shadow(0 var(--nd-space-1) var(--nd-space-2) var(--nd-shade));
-}
-
-[data-scenery="changing"] [data-look="wall"] [data-kind="house"] [data-slot="house-panel"] {
-  color: var(--nd-ink);
-  padding: var(--nd-space-3) var(--nd-space-4);
-}
-
-[data-scenery="changing"] [data-look="wall"] [data-kind="house"] [data-slot="house-panel"] > [data-slot="costume-heading"] :is([data-slot="costume-name"], [data-slot="costume-plain"]) {
-  color: var(--nd-ink);
-}
-
-[data-scenery="changing"] [data-slot="room-door"][data-look="wall"] [data-kind="house"] [data-slot="house-panel"] [data-part="notice"] {
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-}
-
-/* =========================================================================================================
-   Look: the night register
-   ========================================================================================================= */
-
-[data-look="register"] [data-slot="door-panel"][data-kind="house"] {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
-  max-inline-size: 76rem;
-  margin: var(--nd-space-4) auto var(--nd-space-5);
-  padding: var(--nd-space-6) var(--nd-space-6) var(--nd-space-6) calc(var(--nd-space-6) + var(--nd-space-3));
-  border-radius: var(--nd-radius-1);
-  background: var(--nd-parchment);
-  color: var(--nd-ink);
-  box-shadow: var(--nd-shadow-3);
-}
-
-/* Ruled like a register at Witching Hour; Lights On keeps the plain sheet. */
-[data-scenery="changing"] [data-look="register"] [data-slot="door-panel"][data-kind="house"] {
-  background:
-    repeating-linear-gradient(180deg, transparent 0 calc(var(--nd-space-6) - 1px), color-mix(in srgb, var(--nd-ink) 9%, transparent) calc(var(--nd-space-6) - 1px) var(--nd-space-6)),
-    var(--nd-parchment);
-  box-shadow:
-    inset 0 0 var(--nd-space-5) color-mix(in srgb, var(--nd-wood-deep) 30%, transparent),
-    var(--nd-shadow-3);
-}
-
-[data-look="register"] [data-slot="photo-mosaic"] [data-part="tile"] {
-  --peek-rim: color-mix(in srgb, var(--nd-ink) 80%, var(--nd-parchment));
-}
-
-[data-look="register"] [data-slot="photo-mosaic"],
-[data-look="register"] [data-slot="house-gallery"] {
-  color: var(--nd-ink);
-}
-
-/* The photo viewer keeps its own bone-coloured captions and arrows (photos.css), so in the register it hangs on a
-   dark backing pasted onto the sheet rather than on the parchment, where those would not read. */
-[data-look="register"] [data-area="view"] [data-slot="photo-viewer"] {
-  padding: var(--nd-space-3);
-  border-radius: var(--nd-radius-1);
-  background: var(--nd-ground-raised);
-  box-shadow: var(--nd-shadow-2);
-}
-
-[data-look="register"] [data-slot="house-gallery"] [data-slot="button"][data-part="browse-all"] {
-  border-color: var(--nd-ink);
-  background: transparent;
-  color: var(--nd-ink);
-}
-
-[data-slot="wall-marks"][data-look="register"] [data-part="margin"] {
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: var(--nd-space-5);
-  inline-size: 1px;
-  background: var(--nd-blood);
-}
-
-[data-look="register"] [data-slot="room-list"],
-[data-look="register"] [data-slot="room-list"] :is([data-part="room-facts"], [data-part="room-from"], [data-part="rate-state"], [data-part="rate-fob"], [data-part="more-rates"]) {
-  color: var(--nd-ink);
-}
-
-[data-look="register"] [data-slot="room-list"] [data-slot="costume-name"] {
-  color: var(--nd-ink);
-  font-size: var(--nd-text-2);
-}
-
-[data-look="register"] [data-slot="room-list"] [data-slot="costume-plain"] {
-  color: var(--nd-ink);
-}
-
-[data-look="register"] [data-slot="room-list"] > [data-part="head"] {
-  padding-block-end: var(--nd-space-2);
-  border-block-end: calc(var(--nd-focus-width) + 1px) solid var(--nd-ink);
-}
-
-/* The rooms as numbered register entries, the rates on dotted leaders under each. */
-[data-look="register"] [data-slot="room-list"] [data-part="rooms"] {
-  counter-reset: nd-room;
-  gap: var(--nd-space-3);
-}
-
-[data-look="register"] [data-slot="room-list"] [data-part="room"] {
-  counter-increment: nd-room;
-  padding: 0 0 var(--nd-space-3);
-  border-block-end: 1px solid color-mix(in srgb, var(--nd-ink) 35%, transparent);
-}
-
-[data-look="register"] [data-slot="room-list"] [data-part="room-name"]::before {
-  content: "No. " counter(nd-room) "\2003";
-  font-family: var(--nd-font-mono);
-  font-size: var(--nd-text-1);
-  font-weight: var(--nd-weight-regular);
-  color: var(--nd-ink);
-}
-
-[data-scenery="changing"] [data-look="register"] [data-slot="room-list"] [data-part="room-name"]::before {
-  color: var(--nd-blood);
-}
-
-[data-look="register"] [data-slot="room-list"] [data-part="rate"] {
-  border-block-start: 0;
-  padding-inline: 0;
-  font-family: var(--nd-font-mono);
-}
-
-[data-look="register"] [data-slot="room-list"] [data-part="rate-total"] {
-  order: 9;
-  margin-inline-start: auto;
-  font-family: var(--nd-font-mono);
-  font-size: var(--nd-text-2);
-}
-
-[data-look="register"] [data-slot="room-list"] [data-part="rate-state"] {
-  order: 10;
-}
-
-/* The leader runs from the board to the total. */
-[data-look="register"] [data-slot="room-list"] [data-part="rate-board"] {
-  display: flex;
-  flex: 1 1 auto;
-  gap: var(--nd-space-2);
-  align-items: baseline;
-}
-
-[data-look="register"] [data-slot="room-list"] [data-part="rate-board"]::after {
-  content: "";
-  flex: 1 1 auto;
-  min-inline-size: var(--nd-space-5);
-  border-block-end: var(--nd-focus-width) dotted color-mix(in srgb, var(--nd-ink) 55%, transparent);
-}
-
-[data-look="register"] [data-slot="room-list"] [data-part="rate-fob"] {
-  order: 11;
-  font-family: var(--nd-font-ui);
-}
-
-[data-look="register"] [data-slot="room-list"] button[data-part="rate"]:is(:hover, [data-preview~="hover"]) {
-  background: color-mix(in srgb, var(--nd-ink) 8%, transparent);
-}
-
-[data-look="register"] [data-slot="room-list"] [data-slot="button"][data-part="open-room"] {
-  border-color: var(--nd-ink);
-  background: transparent;
-  color: var(--nd-ink);
-}
-
-/* The wait: the clerk ruling the next lines of the register. */
-[data-look="register"] [data-slot="rooms-wait"] :is([data-part="panel"], [data-part="glow"], [data-part="spill"], [data-part="strip"], [data-part="walker"]) {
-  display: none;
-}
-
-[data-look="register"] [data-slot="rooms-wait"] {
-  color: var(--nd-ink);
-  padding-block-end: var(--nd-space-5);
-}
-
-[data-look="register"] [data-slot="rooms-wait"] [data-part="for"] {
-  color: var(--nd-ink);
-}
-
-[data-look="register"] [data-slot="rooms-wait"][data-presentation="plain"] {
-  border-inline-start-color: var(--nd-ink);
-  background: transparent;
-}
-
-/* The text: the house particulars, under a heavy ink rule, on the same sheet. */
-[data-look="register"] [data-kind="house"] [data-slot="house-panel"] {
-  color: var(--nd-ink);
-  padding-block-start: var(--nd-space-3);
-  border-block-start: calc(var(--nd-focus-width) + 1px) solid var(--nd-ink);
-}
-
-[data-look="register"] [data-kind="house"] [data-slot="house-panel"] > [data-slot="costume-heading"] :is([data-slot="costume-name"], [data-slot="costume-plain"]) {
-  color: var(--nd-ink);
-}
-
-[data-slot="room-door"][data-look="register"] [data-kind="house"] [data-slot="house-panel"] [data-part="notice"] {
-  padding: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-/* ---- Narrow (below 768 px): rooms, then photographs, then text, in one column, every look ---- */
+/* ---- Narrow (below 768 px): rooms, then photographs, then text, in one column ---- */
 
 @media (width < 48rem) {
-  [data-slot="door-panel"][data-kind="house"],
-  [data-look] [data-slot="door-panel"][data-kind="house"] {
+  [data-slot="door-panel"][data-kind="house"] {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
       "offers"
@@ -927,22 +519,7 @@ html[data-doc="hidden"] [data-slot="rooms-wait"] [data-part="scene"] * {
       "text";
   }
 
-  [data-look="register"] [data-slot="door-panel"][data-kind="house"] {
-    margin: var(--nd-space-3) var(--nd-space-2) var(--nd-space-4);
-    padding: var(--nd-space-4) var(--nd-space-3) var(--nd-space-4) calc(var(--nd-space-4) + var(--nd-space-2));
-  }
-
-  [data-slot="wall-marks"][data-look="register"] [data-part="margin"] {
-    inset-inline-start: var(--nd-space-3);
-  }
-
   [data-slot="rooms-wait"] {
     min-block-size: calc(var(--nd-space-8) * 3.5);
-  }
-
-  [data-slot="wall-marks"][data-look="wall"] [data-part="handprint"] {
-    inset-inline-start: auto;
-    inset-inline-end: var(--nd-space-2);
-    inline-size: var(--nd-space-7);
   }
 }

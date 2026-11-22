@@ -261,7 +261,7 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
 }
 
 /* The house panel (the overview) is laid out by overview.css: the photographs and the rooms side by side, the
-   hotel's text under both, per look. Amended 2026-11-22, hotel overview. */
+   hotel's text under both. Amended 2026-11-22, hotel overview. */
 
 /* A room group without photographs: the keys and their foot in one column, a reading measure wide. */
 @media (width >= 48rem) {

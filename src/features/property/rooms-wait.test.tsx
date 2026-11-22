@@ -38,6 +38,7 @@ describe("RoomsWait", () => {
     expect(scene).toHaveAttribute("aria-hidden", "true");
     expect(scene?.querySelector('[data-part="strip"]')).not.toBeNull();
     expect(scene?.querySelectorAll('[data-part="foot"]')).toHaveLength(2);
+    expect(scene?.querySelector('[data-part="glow"], [data-part="rule"]')).toBeNull();
     expect(container.querySelector("button, a, [tabindex], [role='option']")).toBeNull();
   });
 

@@ -224,17 +224,3 @@ test("a first visit with the OS asking for reduced motion starts at Witching Hou
   await expect(page.locator("html")).not.toHaveAttribute("data-motion", /.*/);
   await expect(toLightsOn(page)).toBeVisible();
 });
-
-// The gallery's hall links carry `?look=` (owner review 2026-11-22): the hall keeps the look for the session, so a
-// hall link pasted into a fresh tab, with nothing kept before, opens its doors in that look.
-test("a hall link with a look, opened in a fresh tab, opens the door in that look", async ({ page }) => {
-  await open(page, "witching-hour");
-  await page.goto(`/results?${QUERY}&look=c`);
-  await expect(page.locator('[data-slot="brass-plate"]')).toContainText("found", { timeout: 20_000 });
-  const first = page.getByRole("listbox", { name: "Hotels" }).getByRole("option").first();
-  await expect(first).toBeAttached({ timeout: 20_000 });
-  await first.focus();
-  await page.keyboard.press("Enter");
-  await page.waitForURL(/\/hotel\//);
-  await expect(page.locator('[data-slot="room-door"]')).toHaveAttribute("data-look", "register", { timeout: 20_000 });
-});

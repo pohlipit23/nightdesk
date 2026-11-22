@@ -108,10 +108,4 @@ describe("RoomList", () => {
     for (const l of lists) expect(l).toHaveAttribute("role", "list");
   });
 
-  it("draws the rates' tally only for a count it can draw, out of the accessibility tree", () => {
-    list();
-    const tallies = document.querySelectorAll('[data-part="tally"]');
-    expect(tallies).toHaveLength(2);
-    for (const tally of tallies) expect(tally).toHaveAttribute("aria-hidden", "true");
-  });
 });

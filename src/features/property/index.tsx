@@ -36,9 +36,6 @@ import type { NoticeText } from "./copy";
 import HouseGallery from "./house-gallery";
 import HousePanel from "./house-panel";
 import LateStatus from "./late-status";
-import { askedLook, rememberLook, resolveLook } from "./look";
-import type { Look } from "./look";
-import type { PeekFrame } from "./peek-geometry";
 import { isExpired, loadStartOf, msUntilExpiry } from "./offer-expiry";
 import { toOfferView } from "./offer-view";
 import { initialPageState, pageReducer, photoPageOf } from "./page-state";
@@ -61,9 +58,6 @@ import WalkIn, { CameraRise, useCameraGate, walkOut } from "./walk-in";
 import WallMarks from "./wall-marks";
 import "./door.css";
 import "./overview.css";
-
-/** The openings each look cuts for the photographs (peek-geometry.ts). */
-const PEEK_OF: Readonly<Record<Look, PeekFrame>> = { door: "gashes", wall: "tears", register: "scratches" };
 
 /** Everything the page talks to. The defaults are the real clients; tests pass stubs. */
 export interface DoorPorts {
@@ -205,13 +199,6 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   const { turn } = usePageTurn();
   const { play } = useSound();
   const [entryId] = useState(() => entry ?? location.key);
-  // The overview's look, read once per visit: the page's own searches rewrite the URL without it. Reading it
-  // writes nothing; a look the query asks for is kept for the session once the visit has committed.
-  const [look] = useState(() => resolveLook(location.search));
-  const [askedForLook] = useState(() => askedLook(location.search));
-  useEffect(() => {
-    if (askedForLook !== null) rememberLook(askedForLook);
-  }, [askedForLook]);
   const today = localTodayIso();
   const nav = useMemo(() => readHotelNavState(location.state), [location.state]);
   const routeContext = useMemo(
@@ -562,7 +549,6 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
           }}
           open={page.housePhotosOpen}
           onOpenChange={(open) => dispatch({ type: "house_photos", open })}
-          peek={PEEK_OF[look]}
         />
       )}
     </section>
@@ -570,12 +556,12 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
 
   // The house overview (amended 2026-11-22, hotel overview): the rooms and their rates beside the photographs,
   // the hotel's text in its box under both. The rooms' column comes first in the DOM, as on a phone (rates
-  // before photographs); on a wide door the look's grid (overview.css) sets the columns. While the offers load,
+  // before photographs); on a wide door the grid (overview.css) sets the columns. While the offers load,
   // the wait stands in the rooms' place, in the same column, so the rooms settle into it without moving the
   // photographs or the text, and the door stays on the overview (no plate is opened for the guest).
   const housePanel = (instead: ReactNode = null, outcome: ReactNode = null, rooms: ReactNode = null) => (
     <div data-slot="door-panel" data-kind="house">
-      <WallMarks look={look} />
+      <WallMarks />
       <div data-area="offers">
         <div data-slot="door-instead">
           <LateStatus data-part="outcome">{outcome}</LateStatus>
@@ -880,7 +866,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   }
 
   return (
-    <article ref={article} data-slot="room-door" data-walk="idle" data-look={look}>
+    <article ref={article} data-slot="room-door" data-walk="idle">
       <PropertyHeader name={name} content={content} onBack={onBack} />
       <div data-slot="door-notices">
         <LateStatus data-part="live">

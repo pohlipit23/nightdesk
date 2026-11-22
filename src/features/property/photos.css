@@ -449,11 +449,10 @@
   display: block;
 }
 
-/* Witching Hour (amended 2026-11-22, hotel overview): each photograph peeks through an opening in the surface the
-   look lays over the mosaic. The tile itself is that surface (the door's wood shows through it), the photograph
-   is clipped to the opening (peek-geometry.ts), and the opening's rim is the wrapper's drop shadow of the clipped
-   photograph: a raw wood edge in the door, a paper edge on the wall, an inked edge in the register (overview.css
-   sets --peek-rim). Nothing is drawn over the photograph. */
+/* Witching Hour (amended 2026-11-22, hotel overview): each photograph peeks through an opening in the door. The
+   tile itself is that surface (the door's wood shows through it), the photograph is clipped to the opening
+   (peek-geometry.ts), and the opening's rim is the wrapper's drop shadow of the clipped photograph, a raw wood
+   edge. Nothing is drawn over the photograph. */
 [data-slot="photo-mosaic"]:not([data-frame="plain"]) [data-part="tile"] {
   --peek-rim: var(--nd-raw);
   border-radius: 0;

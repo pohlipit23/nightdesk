@@ -30,7 +30,6 @@ export function RoomsWait({ nights, guests }: RoomsWaitProps) {
       {presentation === "full" && (
         <div data-part="scene" aria-hidden="true">
           <i data-part="panel" />
-          <i data-part="glow" />
           <i data-part="spill" />
           <i data-part="strip" />
           {motion === "full" && (
@@ -39,9 +38,6 @@ export function RoomsWait({ nights, guests }: RoomsWaitProps) {
               <i data-part="foot" data-foot="right" />
             </span>
           )}
-          <i data-part="rule" data-n="1" />
-          <i data-part="rule" data-n="2" />
-          <i data-part="rule" data-n="3" />
         </div>
       )}
       <p data-part="status" aria-hidden="true">
