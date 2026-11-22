@@ -8,7 +8,7 @@
 import { formatMoney, WHOLE } from "../../../shared/money";
 import { Button } from "../../components/button";
 import CostumeHeading from "../../components/costume-heading";
-import { moreRatesInRoom, openRoomName, plateFrom, ratesCount, roomListCopy, roomsFrom, sleepsText, tabsCopy } from "./copy";
+import { moreRatesInRoom, openRoomName, plateFrom, ratesCopy, ratesCount, roomListCopy, roomsFrom, sleepsText, tabsCopy } from "./copy";
 import { fobText } from "./rate-option";
 import type { Money } from "../../../shared/money";
 import type { RoomGroup } from "./types";
@@ -58,7 +58,8 @@ export function RoomList({ groups, lowest, onOpenRoom, onTakeRate }: RoomListPro
         <CostumeHeading level={2} costume={roomListCopy.heading.costume} plain={roomListCopy.heading.plain} />
         {lowest !== null && <p data-part="rooms-from">{roomsFrom(formatMoney(lowest, WHOLE))}</p>}
       </div>
-      <ol data-part="rooms">
+      {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- Safari and VoiceOver drop list semantics from a list with list-style: none unless the role is explicit. */}
+      <ol data-part="rooms" role="list">
         {groups.map((group) => {
           const listed = group.offers.slice(0, RATES_ON_OVERVIEW);
           const rest = group.offers.length - listed.length;
@@ -75,9 +76,13 @@ export function RoomList({ groups, lowest, onOpenRoom, onTakeRate }: RoomListPro
                   </span>
                 </p>
               </div>
-              <ul data-part="rates">
+              {/* eslint-disable-next-line jsx-a11y/no-redundant-roles -- as the rooms' list above. */}
+              <ul data-part="rates" role="list">
                 {listed.map((view) => {
                   const fob = fobText(view);
+                  // A rate with no cancellation terms names that first (its fob); one that is also non-refundable
+                  // still says so, as its key's label on the plate does.
+                  const nonRefundable = !view.offer.refundable && fob !== ratesCopy.nonRefundable;
                   const words = (
                     <>
                       <b data-part="rate-total">{formatMoney(view.offer.total, WHOLE)}</b>{" "}
@@ -92,6 +97,12 @@ export function RoomList({ groups, lowest, onOpenRoom, onTakeRate }: RoomListPro
                         <>
                           {" "}
                           <span data-part="rate-fob">{fob}</span>
+                        </>
+                      )}
+                      {nonRefundable && (
+                        <>
+                          {" "}
+                          <span data-part="rate-fob">{ratesCopy.nonRefundable}</span>
                         </>
                       )}
                     </>

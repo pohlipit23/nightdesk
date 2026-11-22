@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_LOOK, LOOK_LETTER, LOOKS, askedLook, lookOf, resolveLook } from "./look";
+import { DEFAULT_LOOK, LOOK_LETTER, LOOKS, askedLook, lookOf, rememberLook, resolveLook } from "./look";
 import type { LookStore } from "./look";
 
 function memory(initial: string | null = null): LookStore & { value: string | null } {
@@ -27,9 +27,12 @@ describe("look", () => {
     for (const look of LOOKS) expect(lookOf(`?look=${LOOK_LETTER[look]}`)).toBe(look);
   });
 
-  it("keeps an asked look for the session and falls back to it, then to the default", () => {
+  it("reads an asked look without keeping it, and falls back to a kept look, then to the default", () => {
     const store = memory();
     expect(resolveLook("?look=b", store)).toBe("wall");
+    // Reading never writes: the page keeps the look once its visit has committed.
+    expect(store.value).toBeNull();
+    rememberLook("wall", store);
     expect(store.value).toBe("wall");
     expect(resolveLook("", store)).toBe("wall");
     expect(resolveLook("?look=c", store)).toBe("register");

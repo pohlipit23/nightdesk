@@ -46,21 +46,19 @@ function sessionStore(): LookStore | null {
 }
 
 /**
- * The look for this visit: the one the query asks for (kept for the session, so the owner can walk the hall and
- * open other doors in it), else the one kept earlier in the session, else the default. Storage that throws or is
- * missing only loses the memory, never the page.
+ * The look for this visit: the one the query asks for, else the one kept earlier in the session, else the default.
+ * Read only: the page keeps an asked look for the session (so the owner can walk the hall and open other doors in
+ * it) with `rememberLook` once the visit has committed, since a state initializer can run twice or be thrown away.
+ * Storage that throws or is missing only loses the memory, never the page.
  */
 export function resolveLook(search: string | URLSearchParams, store: LookStore | null = sessionStore()): Look {
   const asked = askedLook(search);
+  if (asked !== null) return asked;
   try {
-    if (asked !== null) {
-      store?.set(asked);
-      return asked;
-    }
     const kept = store?.get() ?? null;
     return kept !== null && (LOOKS as readonly string[]).includes(kept) ? (kept as Look) : DEFAULT_LOOK;
   } catch {
-    return asked ?? DEFAULT_LOOK;
+    return DEFAULT_LOOK;
   }
 }
 

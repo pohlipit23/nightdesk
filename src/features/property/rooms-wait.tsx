@@ -7,13 +7,17 @@
 //
 // The scene is decoration (aria-hidden, never focusable) and is drawn only at full presentation; the feet only
 // with full motion. At Lights On the wait is its two lines of type. The words are announced by the door's
-// polite live region ("Checking the rooms"), so the status line here is hidden from assistive technology and
-// the line under it is read in place.
+// polite live region ("Checking the rooms"; it mounts empty and takes the words a commit later, late-status.tsx,
+// so a first load announces them too), so the status line here is hidden from assistive technology and the
+// line under it is read in place.
 import { useFrightView } from "../../theme/fright";
 import { roomsWaitCopy, roomsWaitFor } from "./copy";
 
 export interface RoomsWaitProps {
-  /** Nights and guests of the search in force; 0 when there is none yet (a search by name still running). */
+  /**
+   * Nights and guests of the search on its way (the one the guest just asked Check rates for, else the one in
+   * force); 0 when nothing names them.
+   */
   nights: number;
   guests: number;
 }

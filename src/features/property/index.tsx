@@ -28,13 +28,15 @@ import { readHotelNavState, resultsHref } from "../../lib/handoff/hotel-nav-stat
 import { stayPagePath } from "../../lib/stay/route-for-state";
 import { decodeSearch } from "../../lib/handoff/search-url";
 import type { SearchState } from "../../lib/handoff/search-url";
+import { useSound } from "../../sound/use-sound";
 import { mark } from "../../theme/tokens";
 import CheckRatesForm, { localTodayIso } from "./check-rates-form";
 import { actionsCopy, headerCopy, notices, tooManyStaysWait } from "./copy";
 import type { NoticeText } from "./copy";
 import HouseGallery from "./house-gallery";
 import HousePanel from "./house-panel";
-import { resolveLook } from "./look";
+import LateStatus from "./late-status";
+import { askedLook, rememberLook, resolveLook } from "./look";
 import type { Look } from "./look";
 import type { PeekFrame } from "./peek-geometry";
 import { isExpired, loadStartOf, msUntilExpiry } from "./offer-expiry";
@@ -201,9 +203,15 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   const location = useLocation();
   const navigate = useNavigate();
   const { turn } = usePageTurn();
+  const { play } = useSound();
   const [entryId] = useState(() => entry ?? location.key);
-  // The overview's look, read once per visit: the page's own searches rewrite the URL without it.
+  // The overview's look, read once per visit: the page's own searches rewrite the URL without it. Reading it
+  // writes nothing; a look the query asks for is kept for the session once the visit has committed.
   const [look] = useState(() => resolveLook(location.search));
+  const [askedForLook] = useState(() => askedLook(location.search));
+  useEffect(() => {
+    if (askedForLook !== null) rememberLook(askedForLook);
+  }, [askedForLook]);
   const today = localTodayIso();
   const nav = useMemo(() => readHotelNavState(location.state), [location.state]);
   const routeContext = useMemo(
@@ -570,9 +578,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
       <WallMarks look={look} />
       <div data-area="offers">
         <div data-slot="door-instead">
-          <div role="status" data-part="outcome">
-            {outcome}
-          </div>
+          <LateStatus data-part="outcome">{outcome}</LateStatus>
           {instead}
         </div>
         {rooms}
@@ -784,13 +790,26 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   // The first offers (or a search by name) on their way: the wait in the rooms' place. The door is already the
   // tabbed door with its house plate, so the rooms' plates and list arrive without the page being rebuilt.
   const waiting = refreshStatus && !refreshing;
-  // A wait the guest started with Check rates stays on the plain door, whose live region then announces how
-  // the search ended (the outcome below); any other wait is already on the tabbed door.
-  const waitingInTabs = waiting && draft === null;
+  // A wait keeps the door it started on: one the guest started with Check rates stays on the plain door through
+  // the search by name and the rooms request after it, so the photographs and the details stay mounted, and its
+  // live region announces how the search ended (the outcome below); the first offers from the hall wait on the
+  // tabbed door.
+  const [lastTabbed, setLastTabbed] = useState<boolean | null>(null);
+  const tabbed = showTabs || (waiting && (lastTabbed ?? true));
+  const onDoorLayout = data.content.status !== "not_found" && sessionKind === null && reserveHold?.kind !== "session";
+  if (onDoorLayout && tabbed !== lastTabbed) setLastTabbed(tabbed);
+  // The wait names the search on its way: the one the guest just asked Check rates for, else the one in force.
+  const waitFor = draft ?? context?.state ?? null;
+  const waitNights = waitFor?.checkIn !== undefined && waitFor.checkOut !== undefined ? nightsOf({ checkIn: waitFor.checkIn, checkOut: waitFor.checkOut }) : 0;
+  const waitGuests = waitFor?.rooms !== undefined ? guestsOf(waitFor.rooms) : 0;
 
   const openRoom = (groupKey: string, offerId: string | null) => {
     dispatch({ type: "tab", tab: groupKey });
-    if (offerId !== null) dispatch({ type: "select", offerId });
+    if (offerId !== null && offerId !== page.selectedOfferId) {
+      // A new key in hand jingles once, as it does on the room's plate (R05.3.5).
+      dispatch({ type: "select", offerId });
+      play("key-jingle");
+    }
     // The overview's button goes with the overview: focus follows the guest to the room's plate, or to the key
     // they took in it.
     focusNext.current =
@@ -798,16 +817,19 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
         ? '[data-slot="room-plates"] [role="tab"][aria-selected="true"]'
         : '[data-part="door-panel"]:not([hidden]) [data-part="key"][aria-selected="true"]';
   };
-  const roomsColumn = waiting ? (
-    <RoomsWait nights={nights} guests={guests} />
-  ) : showTabs ? (
-    <RoomList
-      groups={visibleGroups}
-      lowest={lowest}
-      onOpenRoom={(groupKey) => openRoom(groupKey, null)}
-      onTakeRate={(groupKey, offerId) => openRoom(groupKey, offerId)}
-    />
-  ) : null;
+  let roomsColumn: ReactNode = null;
+  if (waiting) {
+    roomsColumn = <RoomsWait nights={waitNights} guests={waitGuests} />;
+  } else if (showTabs) {
+    roomsColumn = (
+      <RoomList
+        groups={visibleGroups}
+        lowest={lowest}
+        onOpenRoom={(groupKey) => openRoom(groupKey, null)}
+        onTakeRate={(groupKey, offerId) => openRoom(groupKey, offerId)}
+      />
+    );
+  }
 
   let body: ReactNode;
   if (data.content.status === "not_found") {
@@ -834,7 +856,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
         <ApiErrorState kind={reserveHold.session} onRetry={() => onReserve()} />
       </div>
     );
-  } else if (showTabs || waitingInTabs) {
+  } else if (tabbed) {
     body = (
       <div data-slot="door-wall">
         <RoomTabs
@@ -861,10 +883,10 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
     <article ref={article} data-slot="room-door" data-walk="idle" data-look={look}>
       <PropertyHeader name={name} content={content} onBack={onBack} />
       <div data-slot="door-notices">
-        <div role="status" data-part="live">
+        <LateStatus data-part="live">
           {offers.liveText !== "" && <p data-part="checking">{offers.liveText}</p>}
           {wholePageWait ? null : shown}
-        </div>
+        </LateStatus>
         {wholePageWait ? null : waits}
       </div>
       {body}

@@ -261,8 +261,14 @@ export async function openTrialsDoor(page: Page) {
   await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
   // The offers load on their own: the room plates, and the rooms and their rates beside the photographs on the house
   // overview the door opens on (amended 2026-11-22, hotel overview), are on the page before anyone looks at it.
+  // Both are the Trial Twin's own: its plate, and its entry in the overview with a rate that can be taken there.
   await expect(page.getByRole("tab", { name: /^Trial Twin, sleeps / })).toBeVisible({ timeout: 20_000 });
-  await expect(page.getByRole("region", { name: "Rooms and rates" }).getByRole("button", { name: /^Open this room/ }).first()).toBeVisible();
+  const trialTwin = page
+    .getByRole("region", { name: "Rooms and rates" })
+    .getByRole("listitem")
+    .filter({ has: page.getByRole("heading", { level: 3, name: "Trial Twin", exact: true }) });
+  await expect(trialTwin).toHaveCount(1);
+  await expect(trialTwin.locator('button[data-part="rate"]:enabled:not([aria-disabled="true"])').first()).toBeVisible();
 }
 
 /** The scenario room's plate, its key in hand, and "Take this key" -> /ledger/:stayId. Returns the stay id. */

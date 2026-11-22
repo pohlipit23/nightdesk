@@ -16,9 +16,11 @@
   position: relative;
   display: grid;
   grid-auto-flow: column;
-  /* A plate is never wider than a third of a wide door, so the house plate alone (while the rooms are being
-     checked) keeps the place it has once the rooms' plates hang beside it (amended 2026-11-22, hotel overview). */
-  grid-auto-columns: minmax(calc(var(--nd-space-8) * 2), calc(var(--nd-space-8) * 7));
+  /* One definite width for every plate, a quarter of the strip (128 to 448 px), whatever the number of plates: the
+     house plate alone (while the rooms are being checked) keeps the size and place it has once the rooms' plates
+     hang beside it, and plates past the fourth are reached by scrolling the strip (amended 2026-11-22, hotel
+     overview). A percentage here is of the strip's own width, so it does not depend on its tracks. */
+  grid-auto-columns: clamp(calc(var(--nd-space-8) * 2), calc((100% - var(--nd-space-3) * 3) / 4), calc(var(--nd-space-8) * 7));
   gap: var(--nd-space-3);
   padding: var(--nd-space-2) var(--nd-space-2) var(--nd-space-3);
   overflow-x: auto;
@@ -33,8 +35,9 @@
   align-content: center;
   gap: 0;
   min-width: 0;
-  /* Room for three lines (name, sleeps, from), so the row is as tall before the rooms arrive as after. */
-  min-height: calc(var(--nd-text-1) * var(--nd-leading-snug) * 3 + var(--nd-space-2) * 2);
+  /* Room for four lines (a name on its two clamped lines, sleeps, from), so the row is as tall before the rooms
+     arrive as after, long room names included. */
+  min-height: calc(var(--nd-text-1) * var(--nd-leading-snug) * 4 + var(--nd-space-2) * 2);
   padding: var(--nd-space-2) var(--nd-space-3);
   border-radius: var(--nd-radius-1);
   background:
@@ -124,7 +127,9 @@
   }
 
   [data-slot="room-plates"] [data-slot="tabs-list"] {
-    grid-auto-columns: minmax(calc(var(--nd-space-8) + var(--nd-space-7)), 1fr);
+    /* A definite width here too, a third of the strip and never under 112 px, so the house plate does not shrink
+       when the rooms' plates arrive. */
+    grid-auto-columns: max(calc(var(--nd-space-8) + var(--nd-space-7)), calc((100% - var(--nd-space-2) * 2) / 3));
     gap: var(--nd-space-2);
     padding-inline: var(--nd-space-2);
     overflow-x: auto;
