@@ -1,17 +1,22 @@
-/* The payment page (design.md "Payment page", not in the mock; designed in its language). The bill of passage:
-   parchment and ink, typeset, nothing raked, no hall imagery. Left the sheet (the mock's `.d-notice` paper with
-   `.d-facts` rows), right the fare (the `.d-sel` well, the `.d-foot` total, the `.d-book` button). Narrow: one
-   column, the fare's foot pinned to the bottom edge. The page sits in the stay gate's scene (stay.css), the same
-   lamp-lit door wood as the search door and the ledger, which also hangs the brass plate; the sheet and the
-   columns follow the ledger's measures so the two pages read as one book. Every value is a token. */
+/* The payment page (design.md "Payment page", not in the mock; designed in its language; laid out as the ledger's
+   contract sheet, countersigned, amended 2026-11-22). The same Terms of residence sheet as the ledger: the heading over
+   a heavy ink rule, the sentence of contract, the guest's entries as they were written (dried blood at Witching Hour,
+   ink at Lights On), then the stay, the money and the terms in plain type, and at the foot the guest's thumbprint beside
+   the desk's countersignature. Right of the sheet the fare (the `.d-sel` well, the `.d-foot` total, the `.d-book`
+   button), small. Narrow: one column, the fare's foot pinned to the bottom edge. The page sits in the stay gate's scene
+   (stay.css), the same lamp-lit door wood as the search door and the ledger, which also hangs the brass plate; the sheet
+   and the columns follow the ledger's measures so the two pages read as one contract. Every value is a token. */
 
 /* Tailwind's preflight already zeroes margins, sizes by border box and hides [hidden]. Figures are tabular. */
 [data-slot="payment-page"] {
+  /* The ledger's columns: the width of an entry's label and the gap to its value. */
+  --label-col: 5.5rem;
+  --label-gap: var(--nd-space-3);
   display: grid;
   /* The ledger's plate-to-sheet gap, so the sheet starts at the same height on both pages. */
   gap: var(--nd-space-4);
   inline-size: 100%;
-  max-inline-size: 72rem;
+  max-inline-size: 58rem;
   margin-inline: auto;
   font-variant-numeric: tabular-nums lining-nums;
 }
@@ -40,7 +45,7 @@
 
 [data-slot="payment-page"] [data-part="layout"] {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+  grid-template-columns: minmax(0, 1fr) 15rem;
   gap: var(--nd-space-6);
   align-items: start;
 }
@@ -111,9 +116,92 @@
   text-align: end;
 }
 
-/* Ledger entries are typeset in mono (steering, Typography). */
-[data-slot="payment-page"] [data-entries] dd {
-  font-family: var(--nd-font-mono);
+/* The sheet's own name, as on the ledger: small capitals in ink over a heavy ink rule, its plain meaning beside it.
+   TODO(token): the heavy rule is 3px, as the mock's; a rule-width token is requested. */
+[data-slot="payment-page"] [data-part="sheet-title"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nd-space-1) var(--nd-space-3);
+  margin: 0;
+  padding-block-end: var(--nd-space-2);
+  border-block-end: 3px solid var(--nd-ink);
+  color: var(--nd-ink);
+}
+
+[data-slot="payment-page"] [data-part="sheet-title"] [data-slot="costume-name"] {
+  color: var(--nd-ink);
+  font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+[data-slot="payment-page"] [data-part="sheet-title"] [data-slot="costume-plain"] {
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The same sentence of contract as the ledger's. */
+[data-slot="payment-page"] [data-part="terms-clause"] {
+  margin: 0;
+  max-inline-size: var(--nd-measure);
+  font: var(--nd-weight-regular) var(--nd-text-3) / var(--nd-leading-body) var(--nd-font-ui);
+  overflow-wrap: anywhere;
+}
+
+/* The guest's entries as the ledger wrote them: a label column and the value on an ink rule. At Witching Hour the value
+   is dried blood (R07.9.1: guest-typed entries only, never money, a date or a term, R07.8.10); at Lights On, plain ink in
+   mono. It is real text, not a picture of it, so it reads, selects and scales as any value does. */
+[data-slot="payment-page"] [data-part="entries"] {
+  display: grid;
+  gap: var(--nd-space-4);
+  margin: 0;
+}
+
+[data-slot="payment-page"] [data-part="entry"] {
+  display: grid;
+  grid-template-columns: var(--label-col) minmax(0, 1fr);
+  column-gap: var(--label-gap);
+  align-items: end;
+  min-inline-size: 0;
+}
+
+[data-slot="payment-page"] [data-part="entry-label"] {
+  padding-block-end: var(--nd-space-1);
+  color: var(--nd-ink);
+  font: var(--nd-weight-medium) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-mono);
+  letter-spacing: var(--nd-tracking-label);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+[data-slot="payment-page"] [data-part="entry-value"] {
+  min-inline-size: 0;
+  margin: 0;
+  padding-block-end: var(--nd-space-1);
+  border-block-end: 1px solid var(--nd-ink);
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-mono);
+  overflow-wrap: anywhere;
+}
+
+[data-slot="payment-page"][data-presentation="full"] [data-part="entry-value"] {
+  color: var(--nd-blood);
+  font-family: var(--nd-font-display);
+  font-weight: var(--nd-weight-bold);
+}
+
+[data-slot="payment-page"][data-presentation="full"] [data-entry="name"] [data-part="entry-value"] {
+  font-size: var(--nd-text-6);
+  line-height: var(--nd-leading-tight);
+}
+
+/* A value the ledger did not hold says so in plain ink, not in blood: nothing was written. */
+[data-slot="payment-page"] [data-part="entry"] [data-part="entry-value"][data-missing] {
+  color: var(--nd-ink);
+  font: italic var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
 }
 
 /* The total in ink on paper and in bone in the well: the mock's --hot has no token and fails on parchment. */
@@ -159,31 +247,52 @@
   text-underline-offset: var(--nd-space-1);
 }
 
-/* The contract's foot (R07.9.1): the lead guest's name signed in blood over a rule, then the desk's countersignature
-   (a caption and its mark). Decoration; every figure above stays ink (R07.9.3). Wet blood is allowed here. */
+/* The contract's foot (R07.9.1): the guest's thumbprint, dried, with its caption, and beside it the desk's
+   countersignature (a line and its mark). Decoration; every figure above stays ink (R07.9.3). */
 [data-slot="payment-page"] [data-part="sheet"] > section[data-part="countersign"] {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--nd-space-2) var(--nd-space-5);
+  /* The print's caption wraps under it within about nine rem, so the desk's line always has the room it needs. */
+  grid-template-columns: minmax(0, 9rem) minmax(0, 1fr);
+  align-items: end;
+  gap: var(--nd-space-2) var(--nd-space-4);
 }
 
-[data-slot="payment-page"] [data-part="signed"] {
-  grid-column: 1 / -1;
-  position: relative;
-  /* The echo's text and canvas carry positive layers: kept inside the signature, so they never paint over the sticky fare bar. */
-  isolation: isolate;
+[data-slot="payment-page"] [data-part="signed"],
+[data-slot="payment-page"] [data-part="desk"] {
+  display: grid;
+  justify-items: start;
+  gap: var(--nd-space-1);
   min-inline-size: 0;
 }
 
-[data-slot="payment-page"] [data-part="signing-rule"] {
-  display: block;
-  border-block-end: 1px solid var(--nd-ink);
+/* The print as the ledger left it, dried: ridges in blood, a stroke only, still. */
+[data-slot="payment-page"] [data-part="signed-thumb"] {
+  inline-size: calc(var(--nd-space-8) + var(--nd-space-1));
+  block-size: calc(var(--nd-space-8) + var(--nd-space-4));
+  fill: none;
+  stroke: var(--nd-blood);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+[data-slot="payment-page"] [data-part="signed-line"] {
+  margin: 0;
+  color: var(--nd-ink);
+  font: var(--nd-weight-medium) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-mono);
+  letter-spacing: var(--nd-tracking-label);
+  text-transform: uppercase;
 }
 
 [data-slot="payment-page"] [data-part="countersign-line"] {
   margin: 0;
   color: var(--nd-ink);
-  font: var(--nd-weight-medium) italic var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+  font: var(--nd-weight-medium) italic var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
+  overflow-wrap: anywhere;
+}
+
+/* The desk's mark sits on a rule, as a signature does. */
+[data-slot="payment-page"] [data-part="desk"] {
+  padding-block-end: var(--nd-space-1);
+  border-block-end: 1px solid var(--nd-ink);
 }
 
 /* The fare: a dark well with a blood rule (the mock's `.d-sel`), kept in view beside the sheet. */

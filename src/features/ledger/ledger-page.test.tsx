@@ -87,15 +87,22 @@ describe("the ledger's shape (R06.4.1, amended 2026-11-21, owner UAT)", () => {
       offer: sampleOffer({ rooms: [sampleOffer().rooms[0]!, { ...sampleOffer().rooms[0]!, idx: 1, name: "Lamp Room" }] }),
     });
     await renderLedger(view);
-    expect(screen.getAllByRole("group").map((g) => g.querySelector("legend")?.textContent)).toEqual(["Lead guest Also the booking contact"]);
+    expect(screen.getAllByRole("group").map((g) => g.querySelector("legend")?.textContent)).toEqual(["Lead guest, also the booking contact"]);
     const lead = leadGroup();
     expect(within(lead).getAllByRole("textbox").map((t) => t.getAttribute("autocomplete"))).toEqual(["given-name", "family-name", "email"]);
     expect(within(lead).getAllByRole("combobox", { name: /Title/ })).toHaveLength(1);
     expect(screen.queryByRole("textbox", { name: /Phone/ })).toBeNull();
     const party = screen.getByRole("region", { name: "Your party" });
     expect(within(party).getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Room 1 - Garden Twin", "Room 2 - Lamp Room"]);
-    expect(within(party).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Lead guest", "With Adult 2", "With Child 1, age 7", "With Adult 1"]);
+    // The lead guest is the Name entry; each other guest is a "With" line (amended 2026-11-22, ledger and payment layout).
+    expect(within(party).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["With Adult 2", "With Child 1, age 7", "With Adult 1"]);
     expect(within(party).queryByRole("textbox")).toBeNull();
+  });
+
+  it("names the party's room only when the party spans more than one, and lists nothing for a party of one", async () => {
+    await renderLedger(sampleStayView({ search: { ...sampleStayView().search, rooms: [{ adults: 1, children: [] }] } }));
+    expect(screen.queryByRole("region", { name: "Your party" })).toBeNull();
+    expect(screen.queryByText(/need not write their names/)).toBeNull();
   });
 
   it("names the plate 'Sign the ledger' with its plain meaning and moves focus to it", async () => {
@@ -106,7 +113,8 @@ describe("the ledger's shape (R06.4.1, amended 2026-11-21, owner UAT)", () => {
   it("marks every line required in words and in ARIA", async () => {
     await renderLedger(savedView());
     const email = within(leadGroup()).getByRole("textbox", { name: /Email address/ });
-    expect(email).toHaveAccessibleName("Email address required");
+    // The row's visible words first (WCAG 2.5.3), then the field's own label and the word "required".
+    expect(email).toHaveAccessibleName("Letters to: Email address required");
     expect(email).toHaveAttribute("aria-required", "true");
     for (const box of within(leadGroup()).getAllByRole("textbox")) expect(box).toHaveAttribute("aria-required", "true");
   });
@@ -477,7 +485,7 @@ describe("signed in blood (R07.8, R07.9)", () => {
     await waitFor(() => expect(api.prebook).toHaveBeenCalledTimes(1));
   });
 
-  it("rewrites what is typed in blood above the field, aria-hidden, and leaves the Input as it was", async () => {
+  it("rewrites what is typed in blood on the field's rule, aria-hidden, and leaves the Input as it was", async () => {
     await renderLedger();
     const given = within(leadGroup()).getByRole("textbox", { name: /Given name/ });
     await userEvent.type(given, "Anna");
@@ -492,18 +500,21 @@ describe("signed in blood (R07.8, R07.9)", () => {
     expect(within(line).queryByText("Anna")).toBeNull();
   });
 
-  it("underlines an accepted line in blood and puts a blot beside an error, both hidden from assistive technology", async () => {
+  it("underlines an accepted line in blood and sets an error as a margin note with no blot, the underline hidden from assistive technology", async () => {
     await renderLedger();
     const given = within(leadGroup()).getByRole("textbox", { name: /Given name/ });
     await userEvent.click(given);
     await userEvent.tab();
     const line = given.closest('[data-key]') as HTMLElement;
-    expect(line.querySelector('[data-slot="blood-blot"]')).toHaveAttribute("aria-hidden", "true");
+    // The error is a note carrying the words (and linked to the line), not red text under a box and not a blot.
+    const note = line.querySelector('[data-part="error"]') as HTMLElement;
+    expect(note).toHaveTextContent("Given name - enter this detail.");
+    expect(line.querySelector('[data-slot="blood-blot"]')).toBeNull();
     expect(given).toHaveAccessibleDescription("Given name - enter this detail.");
     await userEvent.type(given, "Ada");
     await userEvent.tab();
     expect(line.querySelector('[data-slot="blood-underline"]')).toHaveAttribute("aria-hidden", "true");
-    expect(line.querySelector('[data-slot="blood-blot"]')).toBeNull();
+    expect(line.querySelector('[data-part="error"]')).toBeNull();
   });
 
   it("draws no blood at Lights On", async () => {
@@ -622,5 +633,108 @@ describe("signed in blood (R07.8, R07.9)", () => {
       expect(apply).toHaveBeenCalledTimes(1);
       off();
     });
+  });
+});
+
+
+// The contract sheet (the owner's pick "Signed in blood", amended 2026-11-22, ledger and payment layout): one sheet, a
+// heading, a sentence of contract from the held stay, entries each with a label and a value on a rule, the thumbprint at
+// the foot, and an error as a margin note.
+describe("the contract sheet (amended 2026-11-22, ledger and payment layout)", () => {
+  const sheet = () => document.querySelector('[data-slot="ledger"] [data-part="sheet"]') as HTMLElement;
+
+  it("is one sheet headed Terms of residence, with its plain meaning beside it", async () => {
+    await renderLedger();
+    const heading = within(sheet()).getByRole("heading", { level: 2, name: "Terms of residence Guest details" });
+    expect(heading).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-slot="ledger"] [data-part="sheet"]')).toHaveLength(1);
+    // The sheet holds the heading, the clause, the entries and the foot: no second card for the form.
+    expect(sheet().querySelector('[data-part="form"]')).not.toBeNull();
+  });
+
+  it("opens with a sentence of contract built from the held stay's own room, hotel and nights", async () => {
+    const view = sampleStayView();
+    await renderLedger(view);
+    const clause = sheet().querySelector('[data-part="terms-clause"]') as HTMLElement;
+    expect(clause.textContent).toBe(
+      `The undersigned takes ${view.offer.rooms[0]!.name} at ${view.hotel.name} for two nights and agrees to the house rules, which are few and are enforced.`,
+    );
+  });
+
+  it("states nothing the stay does not hold: no hotel name leaves it out, never replaced by one of its own", async () => {
+    const view = sampleStayView();
+    await renderLedger({ ...view, hotel: { ...view.hotel, name: null } });
+    expect(sheet().querySelector('[data-part="terms-clause"]')?.textContent).toBe(
+      `The undersigned takes ${view.offer.rooms[0]!.name} for two nights and agrees to the house rules, which are few and are enforced.`,
+    );
+  });
+
+  it("lays the lead guest out as entries: Name (title, given name, family name) and Letters to (the email), each with a label", async () => {
+    await renderLedger();
+    const rows = [...sheet().querySelectorAll('[data-part="entry"]')];
+    expect(rows.map((row) => row.getAttribute("data-entry"))).toEqual(["name", "email", "with"]);
+    const [name, email] = rows as HTMLElement[];
+    expect(name!.querySelector('[data-part="entry-label"]')).toHaveTextContent("Name");
+    expect(email!.querySelector('[data-part="entry-label"]')).toHaveTextContent("Letters to");
+    // The row's own words are in the left column; they are for the eye, the controls carry their own names.
+    expect(name!.querySelector('[data-part="entry-label"]')).toHaveAttribute("aria-hidden", "true");
+    expect([...name!.querySelectorAll("[data-key]")].map((l) => l.getAttribute("data-key"))).toEqual(["lead.title", "lead.given", "lead.family"]);
+    expect([...email!.querySelectorAll("[data-key]")].map((l) => l.getAttribute("data-key"))).toEqual(["lead.email"]);
+    expect(within(name!).getByRole("combobox", { name: "Name: Title required" })).toBeInTheDocument();
+    expect(within(name!).getByRole("textbox", { name: "Name: Given name required" })).toBeInTheDocument();
+    expect(within(email!).getByRole("textbox", { name: "Letters to: Email address required" })).toBeInTheDocument();
+  });
+
+  it("shows the empty rule's own name as a faint caption, hidden from assistive technology, until something is written", async () => {
+    await renderLedger();
+    const given = within(leadGroup()).getByRole("textbox", { name: /Given name/ });
+    const line = given.closest("[data-key]") as HTMLElement;
+    const caption = line.querySelector('[data-part="caption"]') as HTMLElement;
+    expect(caption).toHaveTextContent("Given name (required)");
+    expect(caption).toHaveAttribute("aria-hidden", "true");
+    await userEvent.type(given, "Ada");
+    expect(line.querySelector('[data-part="caption"]')).toBeNull();
+  });
+
+  it("has the thumbprint control at the foot, after every entry, with the words beside it", async () => {
+    await renderLedger();
+    const foot = sheet().querySelector('[data-part="actions"]') as HTMLElement;
+    const lastEntry = [...sheet().querySelectorAll('[data-part="entry"]')].pop() as HTMLElement;
+    expect(lastEntry.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const sign = within(foot).getByRole("button", { name: "Sign, continue to payment" });
+    // A real button that holds a drawn print of concentric ridges (hidden from assistive technology).
+    const print = sign.querySelector('svg[data-part="sign-thumb"]') as SVGElement;
+    expect(print).toHaveAttribute("aria-hidden", "true");
+    expect(print.querySelectorAll("path").length).toBeGreaterThanOrEqual(5);
+    expect(foot).toHaveTextContent("Press and hold your thumb here to sign and go to payment");
+    // The description, and the keyboard way, are unchanged.
+    expect(sign).toHaveAccessibleDescription("Hold to sign, or press Enter or Space");
+  });
+
+  it("sets an error as a margin note under the entry, in words, never as a boxed field with red text", async () => {
+    await renderLedger();
+    await pressContinue();
+    const notes = [...sheet().querySelectorAll('[data-part="error"]')];
+    expect(notes.map((n) => n.textContent)).toEqual([
+      "Title - enter this detail.",
+      "Given name - enter this detail.",
+      "Family name - enter this detail.",
+      "Email address - enter this detail.",
+    ]);
+    for (const note of notes) {
+      // The note is a sibling of the entry's rule, not inside it; no field in the sheet is a boxed control.
+      expect(note.closest('[data-part="ink"]')).toBeNull();
+      expect(note.closest('[data-part="entry-value"]')).not.toBeNull();
+    }
+  });
+
+  it("keeps a plain, accessible version of the same sheet at Lights On: the same rows, no blood, one Continue button", async () => {
+    await lampTo("lights-on");
+    await renderLedger();
+    expect(within(sheet()).getByRole("heading", { level: 2, name: "Terms of residence Guest details" })).toBeInTheDocument();
+    expect(sheet().querySelector('[data-part="terms-clause"]')).not.toBeNull();
+    expect([...sheet().querySelectorAll('[data-part="entry"]')].map((row) => row.getAttribute("data-entry"))).toEqual(["name", "email", "with"]);
+    expect(sheet().querySelector('[data-slot="blood-echo"], [data-slot="blood-underline"], canvas, svg')).toBeNull();
+    expect(screen.getByRole("button", { name: "Continue to payment" })).not.toHaveAttribute("data-sign");
   });
 });

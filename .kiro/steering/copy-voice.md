@@ -34,7 +34,8 @@ Every themed label keeps its plain meaning right beside it or in its accessible 
 | "Open the door" | Accessible name: "View this hotel" |
 | "Nobody answers" | Text below: "No hotels found for these dates." |
 | "Sign" (the ledger's Continue) (amended 2026-11-21, UI redesign) | Accessible name: "Sign, continue to payment" |
-| "Terms of residence" (amended 2026-11-21, UI redesign) | Subheading: "Guest details" |
+| "Terms of residence" (amended 2026-11-21, UI redesign) | Subheading: "Guest details" (on the payment page, amended 2026-11-22: "Your stay and its terms") |
+| "Name", "Letters to", "With" (the contract sheet's rows, amended 2026-11-22) | Accessible names: "Name: Given name", "Letters to: Email address" (the row's words first, WCAG 2.5.3); "With Adult 2" reads as it shows. On the payment page the plain meanings "lead guest" and "contact email" follow in text for assistive technology. |
 | "Lights on" and "Lights off" (the brand lamp) (amended 2026-11-21, UI redesign) | Accessible names: "Lights on, plain list" and "Lights off, the hall" |
 
 Money, dates, deadlines and policy terms are never themed. "Free cancellation until 28 Nov, 6:00 pm" stays exactly that.

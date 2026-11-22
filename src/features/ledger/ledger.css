@@ -1,14 +1,26 @@
-/* The guest ledger (not in the mock; designed in its language). A parchment sheet laid on the door wood under a
-   brass plate, with the stay summary beside it. Entries are typed in the mono face in brass-ruled boxes on the
-   paper. Typeset at every level: nothing here is raked. See design.md "The ledger". */
+/* The guest ledger as one contract sheet (UI redesign, the owner's pick "Signed in blood", amended 2026-11-22). A
+   parchment sheet laid on the door wood under a brass plate: a heading in small capitals over a heavy ink rule, a
+   sentence of contract, then entries (a small label on the left, the value on an ink rule to its right) and at the foot
+   a thumbprint to sign. The stay summary stays beside it, small. Typeset at every level: nothing here is raked. At
+   Witching Hour the entries are written in blood by the blood echo over the real controls; at Lights On the same rows
+   hold the controls' own ink text. See design.md "Signed in blood: the ledger". */
 
 [data-slot="ledger"] {
+  /* The sheet's two columns: the label, and the value written to its right. */
+  --label-col: 5.5rem;
+  --label-gap: var(--nd-space-3);
+  /* A dried-brown note's colour: blood gone brown, held to the page's ink contrast (R07.8.11). */
+  --note: color-mix(in srgb, var(--nd-blood-dry) 62%, var(--nd-brass-dim));
+  /* The hand an entry is written in: plain mono ink here; the blood hand at Witching Hour (below). */
+  --entry-font: var(--nd-weight-regular) var(--nd-text-3) / 1.2 var(--nd-font-mono);
+  --entry-tracking: 0;
+  --entry-h: var(--nd-target-min);
   box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--nd-space-5);
   inline-size: 100%;
-  max-inline-size: 72rem;
+  max-inline-size: 58rem;
   margin-inline: auto;
   align-items: start;
 }
@@ -21,7 +33,7 @@
 
 @media (width >= 45rem) {
   [data-slot="ledger"] {
-    grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+    grid-template-columns: minmax(0, 1fr) 15rem;
     gap: var(--nd-space-6);
   }
 
@@ -31,12 +43,29 @@
     /* Lines up with the sheet, below the plate. */
     margin-block-start: calc(var(--nd-space-7) + var(--nd-space-2));
   }
+
+  /* The summary is a note beside the contract, not a second page: smaller type, no lift off the wood. */
+  [data-slot="ledger"] > [data-slot="stay-summary"] [data-part="details"] {
+    gap: var(--nd-space-2);
+    padding: var(--nd-space-3);
+    box-shadow: none;
+  }
+
+  [data-slot="ledger"] > [data-slot="stay-summary"] [data-part="facts"] {
+    font-size: var(--nd-text-1);
+  }
+
+  [data-slot="ledger"] > [data-slot="stay-summary"] [data-part="total"] b {
+    font-size: var(--nd-text-4);
+  }
 }
 
 /* ---- The sheet (the terms of residence). ---- */
 [data-slot="ledger"] [data-part="sheet"] {
   position: relative;
   box-sizing: border-box;
+  display: grid;
+  gap: var(--nd-space-5);
   min-inline-size: 0;
   padding: var(--nd-space-6) var(--nd-space-6) var(--nd-space-6) calc(var(--nd-space-6) + var(--nd-space-3));
   background: var(--nd-parchment);
@@ -57,206 +86,183 @@
   pointer-events: none;
 }
 
-/* The sheet's own name, Terms of residence (R07.8.1), in ink on the paper with its plain meaning beside it. */
+/* The sheet's own name, Terms of residence (R07.8.1): small capitals in ink over a heavy ink rule, with its plain
+   meaning beside it. TODO(token): the heavy rule is 3px, as the mock's; a rule-width token is requested. */
 [data-slot="ledger"] [data-part="sheet-title"] {
-  margin-block-end: var(--nd-space-4);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--nd-space-1) var(--nd-space-3);
+  margin: 0;
   padding-block-end: var(--nd-space-2);
-  border-block-end: 1px solid var(--nd-brass-dim);
+  border-block-end: 3px solid var(--nd-ink);
   color: var(--nd-ink);
 }
 
 [data-slot="ledger"] [data-part="sheet-title"] [data-slot="costume-name"] {
   color: var(--nd-ink);
-  font-size: var(--nd-text-4);
-}
-
-[data-slot="ledger"] [data-part="sheet-title"] [data-slot="costume-plain"] {
-  color: var(--nd-ink);
-  font-size: var(--nd-text-2);
-}
-
-[data-slot="ledger"] [data-part="form"] {
-  display: grid;
-  gap: var(--nd-space-6);
-}
-
-[data-slot="ledger"] :is([data-part="intro"], [data-part="loading"]) {
-  margin: 0;
-  max-inline-size: var(--nd-measure);
-  font-size: var(--nd-text-2);
-  line-height: var(--nd-leading-body);
-}
-
-[data-slot="ledger"] [data-part="loading"] {
-  font-weight: var(--nd-weight-semibold);
-}
-
-/* ---- The guests: the lead guest's block, then the party (mock `.d-k`). ---- */
-[data-slot="ledger"] [data-part="section"] {
-  display: grid;
-  gap: var(--nd-space-6);
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-[data-slot="ledger"] [data-part="guest"] {
-  display: grid;
-  gap: var(--nd-space-4);
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-[data-slot="ledger"] [data-part="guest-heading"] {
-  float: inline-start;
-  inline-size: 100%;
-  margin: 0;
-  padding: 0 0 var(--nd-space-2);
-  border-block-end: 1px solid var(--nd-brass-dim);
-  color: var(--nd-ink);
-  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
   letter-spacing: var(--nd-tracking-caps);
   text-transform: uppercase;
 }
 
-/* A floated legend sits in the set's flow; the next part starts on its own row. */
-[data-slot="ledger"] [data-part="guest-heading"] + * {
-  clear: both;
-}
-
-[data-slot="ledger"] [data-part="guest-heading"] [data-part="plain"] {
-  display: block;
-  margin-block-start: var(--nd-space-1);
-  font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+[data-slot="ledger"] [data-part="sheet-title"] [data-slot="costume-plain"] {
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
   letter-spacing: 0;
   text-transform: none;
 }
 
-/* The party as searched: read-only ledger entries, one per guest, room by room. */
-[data-slot="ledger"] [data-part="party"] {
+/* The sentence of contract, and under it the desk's plain guidance in smaller type. */
+[data-slot="ledger"] [data-part="terms-clause"] {
+  margin: 0;
+  max-inline-size: var(--nd-measure);
+  font: var(--nd-weight-regular) var(--nd-text-3) / var(--nd-leading-body) var(--nd-font-ui);
+  overflow-wrap: anywhere;
+}
+
+[data-slot="ledger"] [data-part="form"] {
+  display: grid;
+  gap: var(--nd-space-5);
+}
+
+[data-slot="ledger"] [data-part="intro"] {
+  margin: 0;
+  max-inline-size: var(--nd-measure);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-body) var(--nd-font-ui);
+}
+
+[data-slot="ledger"] [data-part="loading"] {
+  margin: 0;
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-ui);
+}
+
+/* ---- The entries: one row each, a label column and the value on its rule. ---- */
+[data-slot="ledger"] [data-part="section"],
+[data-slot="ledger"] [data-part="guest"] {
+  display: grid;
+  gap: var(--nd-space-6);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+[data-slot="ledger"] [data-part="party"],
+[data-slot="ledger"] [data-part="party-room"] {
   display: grid;
   gap: var(--nd-space-3);
   min-inline-size: 0;
 }
 
-[data-slot="ledger"] [data-part="party-heading"] {
-  margin: 0;
-  padding: 0 0 var(--nd-space-2);
-  border-block-end: 1px solid var(--nd-brass-dim);
-  color: var(--nd-ink);
-  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
-  letter-spacing: var(--nd-tracking-caps);
-  text-transform: uppercase;
-}
-
-[data-slot="ledger"] [data-part="party-room"] {
-  display: grid;
-  gap: var(--nd-space-1);
-  min-inline-size: 0;
-}
-
-[data-slot="ledger"] [data-part="room-name"] {
-  margin: 0;
-  color: var(--nd-ink);
-  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
-  /* Room names come from the partner with no length limit. */
-  overflow-wrap: anywhere;
-}
-
 [data-slot="ledger"] [data-part="members"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nd-space-1) var(--nd-space-4);
+  display: grid;
+  gap: var(--nd-space-3);
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--nd-ink);
-  font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-mono);
 }
 
-[data-slot="ledger"] [data-part="party-note"] {
-  margin: 0;
-  color: var(--nd-ink);
-  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+[data-slot="ledger"] [data-part="entry"] {
+  display: grid;
+  grid-template-columns: var(--label-col) minmax(0, 1fr);
+  column-gap: var(--label-gap);
+  align-items: start;
+  min-inline-size: 0;
 }
 
-/* Lines flow like a ledger row: a short title, then the names side by side when there is room. */
-[data-slot="ledger"] [data-part="lines"] {
+/* The label: small mono capitals standing on the same line as the value's rule. */
+[data-slot="ledger"] [data-part="entry-label"] {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--nd-space-4) var(--nd-space-5);
-  min-inline-size: 0;
-}
-
-[data-slot="ledger"] [data-part="lines"] > [data-part="line"] {
-  flex: 1 1 14rem;
-  min-inline-size: 0;
-}
-
-[data-slot="ledger"] [data-part="lines"] > [data-part="line"][data-key$=".title"] {
-  flex: 0 1 9rem;
-}
-
-[data-slot="ledger"] [data-part="lines"] > [data-part="line"][data-type="date"] {
-  flex: 0 1 13rem;
-}
-
-/* ---- One line (mock `.s-lab` and `.s-where`, recoloured for paper). ---- */
-[data-slot="ledger"] [data-part="line"] {
-  align-content: start;
-  gap: var(--nd-space-1);
-}
-
-[data-slot="ledger"] [data-part="line"] :is([data-part="label"], [data-part="error"]) {
+  align-items: flex-end;
+  block-size: var(--entry-h);
+  padding-block-end: var(--nd-space-1);
+  color: var(--nd-ink);
+  font: var(--nd-weight-medium) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-mono);
+  letter-spacing: var(--nd-tracking-label);
+  text-transform: uppercase;
   overflow-wrap: anywhere;
 }
 
-[data-slot="ledger"] [data-part="line"] [data-part="label"] {
-  color: var(--nd-ink);
-  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
-  letter-spacing: var(--nd-tracking-caps);
-  text-transform: uppercase;
+/* The value's row holds the lines of the entry side by side, and below them their notes (flex order). */
+[data-slot="ledger"] [data-entry="name"] > [data-part="entry-value"],
+[data-slot="ledger"] [data-entry="email"] > [data-part="entry-value"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0 var(--nd-space-4);
 }
 
-[data-slot="ledger"] [data-part="line"] [data-part="required"] {
-  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
-  letter-spacing: 0;
-  text-transform: none;
+/* A line is a wrapper only: its ink, its help and its note are the entry's flex items. */
+[data-slot="ledger"] [data-part="line"] {
+  display: contents;
+}
+
+/* Name is written large, the letters to smaller (the mock). */
+[data-slot="ledger"] [data-entry="name"] {
+  --entry-h: calc(var(--nd-target-min) + var(--nd-space-1));
 }
 
 [data-slot="ledger"] [data-part="line"] [data-part="ink"] {
   position: relative;
+  /* The echo's text and canvas carry positive layers: kept inside this entry, so they never paint over the pinned summary bar. */
+  isolation: isolate;
   display: block;
+  flex: 1 1 8rem;
   min-inline-size: 0;
+  min-block-size: var(--entry-h);
+  border-block-end: 1px solid var(--nd-ink);
 }
 
-/* Each entry is a box ruled in brass on the paper (owner UAT 2026-11-21: "keep the theme, clearer boxes"): a
-   faintly sunken well with a full border and a taller hit area than the target minimum; the heavier foot keeps the
-   ledger's underline. */
+[data-slot="ledger"] [data-part="line"][data-key$=".title"] > [data-part="ink"] {
+  flex: 0 0 7rem;
+}
+
+/* A rule the Worker or the shared rules refused is dashed in the note's colour, and the note says why. */
+[data-slot="ledger"] [data-part="line"][data-state="invalid"] > [data-part="ink"] {
+  border-block-end: 2px dashed var(--note);
+}
+
+/* The real control: it keeps focus, the caret and every attribute, and takes the whole rule. At Lights On its text is
+   the entry itself; at Witching Hour the echo draws the text and the control's own glyphs are clear (below). */
 [data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"]) {
+  position: relative;
+  z-index: var(--nd-z-raised);
   box-sizing: border-box;
   inline-size: 100%;
-  min-block-size: calc(var(--nd-target-min) + var(--nd-space-2));
-  padding: 0 var(--nd-space-3);
-  border: 1px solid var(--nd-brass-dim);
-  border-block-end-width: 2px;
-  border-radius: var(--nd-radius-1);
-  background: color-mix(in srgb, var(--nd-ink) 5%, var(--nd-parchment));
+  min-block-size: var(--entry-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   color: var(--nd-ink);
-  font: var(--nd-weight-regular) var(--nd-text-3) / 1 var(--nd-font-mono);
-  box-shadow: inset 0 1px var(--nd-space-1) color-mix(in srgb, var(--nd-ink) 12%, transparent);
+  caret-color: var(--nd-blood);
+  font: var(--entry-font);
+  letter-spacing: var(--entry-tracking);
+  text-align: start;
   cursor: text;
-  transition: border-color var(--nd-dur-1) var(--nd-ease-out);
 }
 
 [data-slot="ledger"] [data-part="line"] [data-slot="select-trigger"] {
   cursor: pointer;
 }
 
-/* The example date is a hint in ink, lighter than an entry; the label says what the line is. */
+[data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"]):focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
+}
+
+[data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"])[data-disabled] {
+  background: transparent;
+  color: var(--nd-ink);
+  opacity: var(--nd-opacity-struck);
+  cursor: not-allowed;
+}
+
+/* The example date is a hint in ink, lighter than an entry. */
 [data-slot="ledger"] [data-part="line"] [data-slot="input"]::placeholder {
   color: var(--nd-ink);
   opacity: var(--nd-opacity-struck);
@@ -266,53 +272,103 @@
   color: var(--nd-ink);
 }
 
-/* A long listed choice wraps inside the line instead of pushing the chevron out. */
+/* A listed choice stays on its one rule: a long one is cut here and whole in the list (the echo says the same). */
 [data-slot="ledger"] [data-part="line"] [data-slot="select-value"] {
   min-inline-size: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--nd-ink);
 }
 
+/* The placeholder of a list not yet chosen from: ink, in the reading face, as the field's own hint. */
 [data-slot="ledger"] [data-part="line"] [data-slot="select-value"][data-placeholder] {
-  color: var(--nd-ink);
   font-family: var(--nd-font-ui);
   font-size: var(--nd-text-2);
 }
 
-[data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"]):hover {
-  border-color: var(--nd-ink);
+[data-slot="ledger"] [data-part="line"] [data-slot="select-trigger"] {
+  block-size: var(--entry-h);
+  overflow: hidden;
 }
 
-[data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"]):focus-visible {
-  box-shadow: var(--nd-shadow-focus);
+/* An empty rule shows the line's own name as a faint caption: a caption and not a value, so it is not the control's. */
+[data-slot="ledger"] [data-part="caption"] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: var(--nd-z-scenery);
+  display: flex;
+  align-items: center;
+  block-size: var(--entry-h);
+  color: color-mix(in srgb, var(--nd-ink) 72%, var(--nd-parchment));
+  font: italic var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
 }
 
-[data-slot="ledger"] [data-part="line"][data-state="good"] :is([data-slot="input"], [data-slot="select-trigger"]) {
-  border-color: var(--nd-ink);
+/* ---- Witching Hour: the entry is written in blood. ---- */
+[data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-entry="name"] {
+  --entry-font: var(--nd-weight-bold) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-display);
 }
 
-/* Colour only, so the entry does not move; the error text and the blood blot carry the state as well. */
-[data-slot="ledger"] [data-part="line"][data-state="invalid"] :is([data-slot="input"], [data-slot="select-trigger"]) {
-  border-color: var(--nd-blood);
+[data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-entry="email"] {
+  --entry-font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
 }
 
-[data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"])[data-disabled] {
-  border-color: var(--nd-brass-dim);
-  color: var(--nd-ink);
-  opacity: var(--nd-opacity-struck);
-  cursor: not-allowed;
+/* The control's glyphs are clear so the blood is the one thing drawn in the place; the control is still there under
+   the guest's hand and in the accessibility tree, with its caret in blood. */
+[data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"]),
+[data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-part="line"] [data-slot="select-value"] {
+  color: transparent;
 }
 
-/* The blood underline under an accepted line (R07.8.7): where it sits and how long it is; its colour, its drawing and
-   its still form are in blood.css. Simply there under reduced motion and at Witching Hour with no travel. */
+/* The echo takes the control's own place and size, with room below the rule for its drips to run into the gap between
+   entries; it is decoration and takes no press (blood.css). */
+[data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-slot="blood-echo"] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  min-block-size: calc(var(--entry-h) + var(--nd-space-5));
+}
+
+[data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-slot="blood-echo"] [data-part="text"] {
+  block-size: var(--entry-h);
+  font: var(--entry-font);
+  line-height: var(--entry-h);
+  letter-spacing: var(--entry-tracking);
+  text-transform: none;
+}
+
+/* An accepted line is inked along its rule in blood (R07.8.7): where it sits; its colour, its drawing and its still
+   form are in blood.css. Simply there under reduced motion and at Witching Hour with no travel. */
 [data-slot="ledger"] [data-slot="blood-underline"] {
   position: absolute;
-  inset-inline-start: var(--nd-space-3);
-  inset-block-end: var(--nd-space-2);
-  inline-size: min(calc(100% - var(--nd-space-6)), calc(var(--blood-length, 6ch) + var(--nd-space-2)));
+  inset-inline: 0;
+  inset-block-end: calc(var(--nd-space-1) * -1);
+  inline-size: 100%;
   block-size: var(--nd-space-2);
 }
 
+/* Decoration that belongs to the house's mood: absent at Lights On. */
+[data-slot="stay-scene"][data-presentation="plain"] [data-slot="ledger"] [data-slot="blood-underline"] {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  /* The system draws the control's own text; nothing is drawn over it. */
+  [data-slot="ledger"] :is([data-slot="blood-echo"], [data-slot="blood-underline"], [data-part="caption"]) {
+    display: none;
+  }
+}
+
+/* ---- The notes: help under an entry, and an error as a dried-brown note in the margin. ---- */
 [data-slot="ledger"] [data-part="line"] [data-part="help"] {
+  order: 2;
+  flex: 1 1 100%;
+  margin-block-start: var(--nd-space-5);
   color: var(--nd-ink);
   font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
 }
@@ -322,29 +378,54 @@
   white-space: nowrap;
 }
 
+/* A margin note: set under the entry and hung out into the label column (the sheet's margin), in the dried colour, in
+   italics, with a bar on its inner edge. The words carry the error and what to do; the colour never carries it alone. */
 [data-slot="ledger"] [data-part="line"] [data-part="error"] {
-  display: flex;
-  align-items: baseline;
-  gap: var(--nd-space-1);
+  order: 1;
+  flex: 1 1 calc(100% + var(--label-col) + var(--label-gap));
+  box-sizing: border-box;
+  margin-block-start: var(--nd-space-5);
+  margin-inline-start: calc((var(--label-col) + var(--label-gap)) * -1);
+  padding: var(--nd-space-1) var(--nd-space-2);
+  border-inline-start: 3px solid var(--note);
+  color: var(--note);
+  font: italic var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+  overflow-wrap: anywhere;
+}
+
+/* ---- The other guests: "With" lines, in ink on their rules (the lead guest wrote nothing for them). ---- */
+[data-slot="ledger"] [data-part="room-name"] {
+  margin: 0;
   color: var(--nd-ink);
-  font: var(--nd-weight-semibold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+  overflow-wrap: anywhere;
 }
 
-/* The blot beside an error (blood.css draws it) carries the state at Witching Hour with the words, so colour is never alone. */
-
-/* Decoration that belongs to the house's mood: absent at Lights On. */
-[data-slot="stay-scene"][data-presentation="plain"] [data-slot="ledger"] :is([data-slot="blood-underline"], [data-slot="blood-blot"]) {
-  display: none;
+[data-slot="ledger"] [data-entry="with"] > [data-part="entry-value"] {
+  display: flex;
+  align-items: flex-end;
+  block-size: var(--entry-h);
+  padding-block-end: var(--nd-space-1);
+  border-block-end: 1px solid var(--nd-ink);
+  color: var(--nd-ink);
+  font: var(--nd-weight-bold) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
+  overflow-wrap: anywhere;
 }
 
-/* ---- Section messages, the actions (mock `.s-go`) and what happened. ---- */
+[data-slot="ledger"] [data-part="party-note"] {
+  margin: 0;
+  color: var(--nd-ink);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+}
+
+/* ---- Messages, the foot and what happened. ---- */
 /* TODO(token): the 3px rules here and below are the mock's; a rule-width token is requested. */
 [data-slot="ledger"] [data-part="section-error"] {
   margin: 0;
   padding: var(--nd-space-3);
-  border-inline-start: 3px solid var(--nd-blood);
-  color: var(--nd-ink);
-  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-ui);
+  border-inline-start: 3px solid var(--note);
+  color: var(--note);
+  font: italic var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-display);
 }
 
 /* The way back to the rooms under a refusal the guest cannot put right: an underlined ink link, the target height. */
@@ -365,21 +446,18 @@
   box-shadow: var(--nd-shadow-focus);
 }
 
+/* The sheet's foot: the thumbprint to sign, with its words beside it. At Lights On a plain Continue button. */
 [data-slot="ledger"] [data-part="actions"] {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--nd-space-2);
-  padding-block-start: var(--nd-space-5);
-  border-block-start: 3px double var(--nd-brass-dim);
+  align-items: center;
+  gap: var(--nd-space-3) var(--nd-space-5);
+  padding-block-start: var(--nd-space-2);
 }
 
-[data-slot="ledger"] [data-part="actions"] > [data-slot="button"] {
-  flex: 1 1 9rem;
+[data-slot="ledger"] [data-part="actions"] > [data-part="continue"]:not([data-sign]) {
+  flex: 1 1 14rem;
   min-block-size: calc(var(--nd-target-min) + var(--nd-space-2));
-}
-
-[data-slot="ledger"] [data-part="actions"] > [data-part="continue"] {
-  flex-grow: 2;
   /* TODO(token): the mock's primary action type is 17px (`.d-book`); --nd-text-3 (18px) is used. */
   font: var(--nd-weight-semibold) var(--nd-text-3) / 1 var(--nd-font-ui);
   letter-spacing: 0;
@@ -396,12 +474,13 @@
   justify-items: start;
   gap: var(--nd-space-3);
   padding-inline-start: var(--nd-space-3);
-  border-inline-start: 3px solid var(--nd-blood);
+  border-inline-start: 3px solid var(--note);
 }
 
 [data-slot="ledger"] [data-part="problem"] > p {
   margin: 0;
-  font-weight: var(--nd-weight-semibold);
+  color: var(--note);
+  font: italic var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-display);
 }
 
 [data-slot="ledger"] [data-part="problem"] [data-slot="api-error"] {
@@ -413,11 +492,37 @@
 }
 
 @media (width < 45rem) {
+  [data-slot="ledger"] {
+    --label-col: 4.5rem;
+    --label-gap: var(--nd-space-2);
+  }
+
   [data-slot="ledger"] [data-part="sheet"] {
     padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-5) calc(var(--nd-space-4) + var(--nd-space-3));
   }
 
   [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-part="sheet"]::before {
     inset-inline-start: var(--nd-space-3);
+  }
+
+  [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-entry="name"] {
+    --entry-font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+  }
+
+  /* Narrow: the title and the given name share a line, the family name takes the next. */
+  [data-slot="ledger"] [data-entry="name"] > [data-part="entry-value"] {
+    column-gap: var(--nd-space-3);
+  }
+
+  [data-slot="ledger"] [data-part="line"][data-key$=".title"] > [data-part="ink"] {
+    flex-basis: 6rem;
+  }
+
+  [data-slot="ledger"] [data-part="line"][data-key$=".given"] > [data-part="ink"] {
+    flex-basis: 6rem;
+  }
+
+  [data-slot="ledger"] [data-part="line"][data-key$=".family"] > [data-part="ink"] {
+    flex-basis: 100%;
   }
 }

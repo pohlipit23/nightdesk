@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { viewOf } from "../../theme/fright";
 import type { FrightView } from "../../theme/fright";
@@ -12,40 +12,51 @@ vi.mock("../../theme/fright", async (importOriginal) => {
   return { ...actual, useFrightView: () => fright.view ?? actual.viewOf("witching-hour", false) };
 });
 
-// 58 characters: a name the ledger accepts (60 per name field), well past the 32 letters the drips are limited to.
-const LONG_NAME = "Maximiliana Alexandrina Featherstonehaugh-Cholmondeley Jr";
-
 afterEach(() => {
   fright.view = null;
 });
 
-describe("Countersign with a long lead guest name (R07.9.1)", () => {
-  it("signs the whole name at full motion, as it would at a narrow width", () => {
-    const { container } = render(<Countersign leadName={LONG_NAME} />);
-    expect(container.querySelector('[data-part="signed"] [data-slot="blood-echo"]')?.textContent).toBe(LONG_NAME);
+describe("Countersign, the contract's foot (R07.9.1)", () => {
+  it("sets the lead guest's dried thumbprint beside the desk's countersignature at Witching Hour", () => {
+    const { container } = render(<Countersign />);
+    expect(screen.getByText("Signed by the lead guest")).toBeVisible();
+    expect(screen.getByText("Countersigned by the night desk")).toBeVisible();
+    const print = container.querySelector('[data-part="signed"] svg[data-part="signed-thumb"]');
+    expect(print).not.toBeNull();
+    expect(print).toHaveAttribute("aria-hidden", "true");
+    // Concentric ridges: several nested paths, all one drawing.
+    expect(print?.querySelectorAll("path").length).toBeGreaterThanOrEqual(5);
+    expect(container.querySelector('[data-part="desk"] [data-slot="desk-mark"]')).not.toBeNull();
+    // The print and the mark are one row's two halves: the print comes first.
+    const parts = [...container.querySelectorAll('section > [data-part]')].map((el) => el.getAttribute("data-part"));
+    expect(parts).toEqual(["signed", "desk"]);
   });
 
-  it("signs the whole name at reduced motion", () => {
+  it("is dried and still at reduced motion: no running blood anywhere in it", () => {
     fright.view = viewOf("witching-hour", true);
-    const { container } = render(<Countersign leadName={LONG_NAME} />);
-    const echo = container.querySelector('[data-part="signed"] [data-slot="blood-echo"]') as HTMLElement;
-    expect(echo.textContent).toBe(LONG_NAME);
-    expect(echo).toHaveAttribute("data-dry");
+    const { container } = render(<Countersign />);
+    expect(container.querySelector("canvas, [data-slot='blood-canvas'], [data-slot='blood-echo']")).toBeNull();
+    expect(container.querySelector('[data-slot="desk-mark"]')).not.toHaveAttribute("data-wet");
   });
 
-  it("is absent at Lights On, where the guest summary above carries the name", () => {
+  it("keeps the same two lines of words at Lights On, with neither mark drawn", () => {
     fright.view = viewOf("lights-on", false);
-    const { container } = render(<Countersign leadName={LONG_NAME} />);
-    expect(container.firstChild).toBeNull();
+    const { container } = render(<Countersign />);
+    expect(screen.getByText("Signed by the lead guest")).toBeVisible();
+    expect(screen.getByText("Countersigned by the night desk")).toBeVisible();
+    expect(container.querySelector("svg")).toBeNull();
   });
 
-  it("wraps the signature inside the sheet and keeps its layers inside the signature (stylesheets)", () => {
-    const blood = readFileSync(join(process.cwd(), "src/components/blood/blood.css"), "utf8");
-    expect(blood).toMatch(/\[data-variant="signature"\] \[data-part="text"\]\s*\{[^}]*white-space:\s*normal/);
+  it("says nothing is booked, and shows no money, date or term (R07.9.3)", () => {
+    const { container } = render(<Countersign />);
+    expect(container.textContent).not.toMatch(/booked|confirmed|USD|\d{4}/i);
+  });
+
+  it("draws the print with the page's blood tokens and no motion of its own (stylesheet)", () => {
     const payment = readFileSync(join(process.cwd(), "src/features/payment/payment.css"), "utf8");
-    const signed = /\[data-slot="payment-page"\] \[data-part="signed"\]\s*\{([^}]*)\}/.exec(payment)?.[1] ?? "";
-    // The echo's text and canvas carry positive z-indexes: isolation keeps them from painting over the sticky fare bar.
-    expect(signed).toMatch(/isolation:\s*isolate/);
-    expect(signed).toMatch(/min-inline-size:\s*0\b/);
+    const rule = /\[data-slot="payment-page"\] \[data-part="signed-thumb"\]\s*\{([^}]*)\}/.exec(payment)?.[1] ?? "";
+    // Dried blood, a stroke only; it is a mark, so the wet colour never appears in it, and it has no animation.
+    expect(rule).toMatch(/stroke:\s*var\(--nd-blood\)/);
+    expect(rule).not.toMatch(/nd-blood-wet|animation/);
   });
 });

@@ -243,9 +243,50 @@ Reduced motion at Witching Hour: the SignButton shows no fill and signs on activ
 
 Fields stay disabled during a save as now. Nothing in `ledger-form.ts` changes.
 
+#### The contract sheet (amended 2026-11-22, ledger and payment layout)
+
+The owner's UAT pass said the ledger "is not as we decided" and the payment page "is incorrect": both had been built as a standard form (brass boxes, a label over each box, a big blood echo as a second line above each field, a dark summary column) and a standard bill. The decided design is option D, "Signed in blood", from the owner's choices page, and this section replaces the layout in the paragraphs above where they disagree (the behaviour in them is unchanged). Requirements 12 to 18 of R08 and 7 to 9 of R09 carry the acceptance criteria.
+
+```
+[ plate: Sign the ledger / Guest details ]            (h1, unchanged, takes focus)
++- one parchment sheet -----------------------------+   +- stay summary, small (15rem) -+
+| TERMS OF RESIDENCE  Guest details                  |   | Your stay ... Total, hold     |
+| =================================== (3px ink rule) |   +-------------------------------+
+| The undersigned takes Trial Twin at The Trial      |
+| Rooms for two nights and agrees to the house       |
+| rules, which are few and are enforced.             |
+| (the desk's plain guidance, small)                 |
+| NAME      Ms v    Ada       Lantern     (blood)    |   <- label | three lines on one rule each
+|           ____    ____      ________               |
+| LETTERS   ada@example.test               (blood)   |
+| TO        ______________________________           |
+|           your confirmation goes to this address   |
+| WITH      Adult 2                       (ink)      |
+|           ______________________________           |
+| (thumb)   Press and hold your thumb here to sign   |
+|  SIGN     and go to payment                        |
++----------------------------------------------------+
+```
+
+- Rows are `[data-part="entry"]` grids: `--label-col` (5.5rem, 4.5rem below 45rem) and the value. The Name row's value is a flex-wrap row of the three `LedgerField`s (each `display: contents`, so its `ink`, `help` and `error` are the row's flex items: inks first, then errors and help in flex `order`, each on its own line). Narrow: title and given name share a line, family name takes the next.
+- Each entry's rule is the `[data-part="ink"]` box (`border-block-end: 1px solid var(--nd-ink)`, `isolation: isolate`). The real `Input` or `Select` trigger fills it with no border, no fill and no shadow (its focus ring is the page's usual one), `color: transparent` at Witching Hour so the echo is the one thing drawn, ink at Lights On. `BloodEcho` is positioned absolutely over the same box with room below the rule for its drips (`--entry-h` plus `--nd-space-5`); the font is the shared `--entry-font` custom property, so the control's glyphs and the echo's sit in the same place. Casing is as typed (`casing="none"`). `BloodUnderline` inks the rule in blood along its whole width when the line is accepted; `BloodBlot` is no longer used by the ledger.
+- A caption (`[data-part="caption"]`, `aria-hidden`) shows the empty line's own name and "(required)". Each control's accessible name is "<row label>: <field label> required" (WCAG 2.5.3); the row label is `aria-hidden`.
+- An error is the Field's `FieldError` (still linked by `aria-describedby`), styled as a margin note: `--note` colour (a `color-mix` of `--nd-blood-dry` and `--nd-brass-dim`), italic display face, a 3px inner bar, negative inline margin of the label column. The rule goes dashed in `--note`. No ember, no blot.
+- `PartyList` shows only the other members as "With" entries (ink, display face, on a rule), names a room only when the party spans several, and renders nothing for a party of one.
+- `SignButton` keeps its whole behaviour and markup contract (Button, `data-sign`, `data-hold`, `data-holding`, `aria-label`, `aria-describedby` = the hint and the held note) and changes only its drawing and words: `src/components/blood/thumbprint.tsx` draws concentric ridges (`THUMB_RIDGES`, 64x72); `sign-thumb` is the bare print (ink at `--nd-opacity-struck`), `sign-fill` the same ridges in wet blood clipped from the bottom up; the control has no plate or fill of its own; `[data-part="sign-text"]` beside it holds the prompt ("Press and hold your thumb here to sign and go to payment", "Press your thumb here ..." at reduced motion) and, under it, the hint, which is still the control's description.
+- The opening sentence is `termsClause(view)` in `src/lib/stay/terms-clause.ts`, shared with the payment page: `The undersigned takes <room or "2 rooms (A and B)" or "a room"> [at <hotel>] for <n nights> and agrees to the house rules, which are few and are enforced.`, from `view.offer.rooms`, `view.hotel.name` and `view.search.nights`, nothing else. Nights are words to twelve and figures after.
+- The stay summary stays (`StaySummary`, unchanged markup) but is a 15rem note in `ledger.css` (smaller type, no lift); below 45rem it is the existing pinned bar. The sheet is the centred column (`max-inline-size: 58rem` for sheet plus summary).
+- Lights On: the same rows with the controls' own ink text (mono), no echo, underline or print, a plain Continue button. Reduced motion: still dried echoes, no canvas. Forced colours: the echo, underline and caption are hidden and the system draws the control's text.
+
 ### Payment
 
 `payment-page.tsx` gets a `Countersign` block (new `countersign.tsx`): the lead guest's name drawn as signed (blood), the line "Countersigned by the night desk" and a second signature mark; at `reduced` motion drawn once, still. `payment.css` re-skins the sheet's edge and spacing. `PayButton`, `copy.ts`'s inactive note, `ClosetBreakdown`, `CurseClause`, the hold badge, `ChangeDetails` and the `PaymentProvider` seam are untouched. Money and policy lines stay ink. The hook for the payment-to-confirmation Page_Turn is `PaymentProvider`'s result handler (`followPaymentStart`), which phase 2 fills; in phase 1 it is only called by the Booked_Demo test.
+
+#### The contract sheet, countersigned (amended 2026-11-22, ledger and payment layout)
+
+The payment page is "the same contract sheet, now countersigned" (option D). `payment-page.tsx` now orders the sheet: the heading (`copy.sheet`: "Terms of residence", plain "Your stay and its terms") over the 3px ink rule; the same `termsClause(view)` sentence; the guest's entries (`<dl data-part="entries">` of `[data-part="entry"]` rows, "Name" and "Letters to", each with an `sr-only` plain meaning "lead guest" and "contact email") in dried blood (`--nd-blood`, display face, bold, on a 1px ink rule) at Witching Hour and mono ink at Lights On, as real text; `ChangeDetails`; then the stay, the total, the closet and the curse clause exactly as before, in normal type with exact decimals; then `Countersign`. Entries are text and not a `BloodEcho`: a dried value needs no drips and must stay readable, selectable and scalable. A missing value ("Not recorded") is `data-missing` and plain ink.
+
+`Countersign` takes no props now (the name is in the entries): the lead guest's thumbprint (`Thumbprint part="signed-thumb"`, dried `--nd-blood` stroke, still) with "Signed by the lead guest", and beside it the desk's line "Countersigned by the night desk" over `DeskMark` on a rule. At Lights On the two lines stand with nothing drawn. The fare column (hold fob, total, judge notice, `PayButton`, its note) is unchanged in behaviour and sits at 15rem beside the sheet, or pinned to the bottom edge on a phone.
 
 ### Deed of stay and the email
 

@@ -12,8 +12,12 @@ export const ledgerCopy = {
   adult: (n: number) => `Adult ${n}`,
   child: (n: number, age: number) => `Child ${n}, age ${age}`,
   party: "Your party",
-  /** A guest the lead guest signs for (R07.8.3): "With Adult 2". */
-  with: (heading: string) => `With ${heading}`,
+  /**
+   * The words in an entry row's left column (amended 2026-11-22, ledger and payment layout): the name is the title, given
+   * name and family name together, "Letters to" is the email the booking confirmation goes to, and each other guest the
+   * lead guest signs for is a "With" line (R07.8.3): "With Adult 2".
+   */
+  rows: { name: "Name", email: "Letters to", with: "With" },
   partyNote: "The other guests need not write their names.",
   required: "required",
   choose: "Choose one",
@@ -26,6 +30,9 @@ export const ledgerCopy = {
   // The hold-to-sign control (R07.8.4 to R07.8.6): the visible word first, then the plain meaning (WCAG 2.5.3).
   sign: "Sign",
   signName: "Sign, continue to payment",
+  // What stands beside the thumbprint; the hint under it stays the control's description (aria-describedby).
+  signPrompt: "Press and hold your thumb here to sign and go to payment",
+  signPromptTap: "Press your thumb here to sign and go to payment",
   signHint: "Hold to sign, or press Enter or Space",
   signHintTap: "Press to sign",
   pending: "Checking the price and the room",

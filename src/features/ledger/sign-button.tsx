@@ -1,5 +1,6 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import type { PointerEvent } from "react";
+import { Thumbprint } from "../../components/blood/thumbprint";
 import { Button } from "../../components/button";
 import { useSound } from "../../sound/use-sound";
 import { ledgerCopy } from "./ledger-copy";
@@ -28,13 +29,6 @@ const clock = () => (typeof performance === "undefined" ? Date.now() : performan
 /** A timer can fire a hair before the clock says the hold is over; this much is forgiven at the end of the fill. */
 const TIMER_SLACK_MS = 16;
 
-const THUMB_PATHS = [
-  "M12 3.5c-3.6 0-6.5 2.9-6.5 6.5v3.2",
-  "M12 3.5c3.6 0 6.5 2.9 6.5 6.5v1.4c0 3.2-.6 5.6-1.6 7.6",
-  "M8.2 20.5c.9-1.6 1.3-3.3 1.3-5.5V10a2.5 2.5 0 0 1 5 0v4c0 2.3-.4 4-1.1 5.6",
-  "M12 10v5.2c0 1.7-.2 3-.7 4.2",
-];
-
 /**
  * How long an event sat in the queue before its handler ran, so a pointer event is dated when it happened and not when
  * React got to it. A browser stamps events on the `performance.now` clock; a stamp from another clock (an epoch time)
@@ -44,26 +38,10 @@ const waited = (event: { timeStamp: number }): number =>
   typeof performance === "undefined" ? 0 : Math.max(0, performance.now() - event.timeStamp);
 
 /**
- * The thumbprint's strokes. The `sign-fill` copy is the same drawing in blood, clipped to the hold's progress, and
- * each of its strokes sits on a bone edge of its own (`data-edge`), so the progress shows against the button's own
- * blood colour: wet blood on that red is only about 2:1.
- */
-function Thumbprint({ part, style }: { part: "sign-thumb" | "sign-fill"; style?: CSSProperties | undefined }) {
-  return (
-    <svg data-part={part} style={style} aria-hidden="true" focusable="false" viewBox="0 0 24 24">
-      {THUMB_PATHS.map((d) => (
-        <Fragment key={d}>
-          {part === "sign-fill" ? <path data-edge="" d={d} /> : null}
-          <path d={d} />
-        </Fragment>
-      ))}
-    </svg>
-  );
-}
-
-/**
- * Continue to payment, as a thumbprint held to sign (R07.8.4 to R07.8.6). The visible word is "Sign"; the accessible
- * name starts with it and then says what it does. A pointer or touch hold of SIGN_HOLD_MS fills the thumb and signs,
+ * Continue to payment, as a thumbprint held to sign (R07.8.4 to R07.8.6; drawn as concentric ridges on the contract
+ * sheet's foot, amended 2026-11-22). The `sign-thumb` copy of the print is the bare ridges and the `sign-fill` copy
+ * the same drawing in blood, clipped to the hold's progress, with the words that say what to do beside it. The visible
+ * word on the print is "Sign"; the accessible name starts with it and then says what it does. A pointer or touch hold of SIGN_HOLD_MS fills the thumb and signs,
  * an early release signs nothing; Enter, Space and a click with no pointer behind it sign at once.
  *
  * Every signature goes through the Button's own press: a hold that completes (at the end of its timer, or on a release
@@ -195,13 +173,14 @@ export function SignButton({ onSign, pending, held, heldNoteId, hold, playThumb,
           <Thumbprint part="sign-thumb" />
           <Thumbprint part="sign-fill" style={holding && !idle ? { transitionDuration: `${SIGN_HOLD_MS}ms` } : undefined} />
         </span>
-        <span data-part="sign-label">
-          {ledgerCopy.sign}
-        </span>
+        <span data-part="sign-label">{ledgerCopy.sign}</span>
       </Button>
-      <p id={hintId} data-part="sign-hint">
-        {hold ? ledgerCopy.signHint : ledgerCopy.signHintTap}
-      </p>
+      <div data-part="sign-text">
+        <p data-part="sign-prompt">{hold ? ledgerCopy.signPrompt : ledgerCopy.signPromptTap}</p>
+        <p id={hintId} data-part="sign-hint">
+          {hold ? ledgerCopy.signHint : ledgerCopy.signHintTap}
+        </p>
+      </div>
     </>
   );
 }

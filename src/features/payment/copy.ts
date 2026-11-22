@@ -33,16 +33,21 @@ export const paymentCopy = {
     /** "USD 243 average per night, 2 nights" */
     perNight: (amount: string, nights: number): string => `${amount} average per night, ${plural(nights, "night", "nights")}`,
   },
+  /** The same sheet as the ledger, countersigned (amended 2026-11-22, ledger and payment layout); the plain meaning beside it. */
+  sheet: { costume: "Terms of residence", plain: "Your stay and its terms" },
   guests: {
     heading: "Guests",
     sub: "As entered in the ledger",
-    lead: "Lead guest",
-    email: "Contact email",
+    /** The entry rows' labels are the ledger's own (its `rows`): "Name" is the lead guest, "Letters to" the contact email. */
+    lead: "Name",
+    leadPlain: "Lead guest",
+    email: "Letters to",
+    emailPlain: "Contact email",
     /** A value the ledger did not hold. Phase 1 reaches payment only with both saved, so this is a safeguard. */
     missing: "Not recorded",
   },
   /** The contract's foot (R07.9.1). Costume only: it says who signed, never that anything is booked. */
-  countersign: { line: "Countersigned by the night desk" },
+  countersign: { line: "Countersigned by the night desk", signed: "Signed by the lead guest" },
   change: {
     toggle: "Change guest details",
     locked: "Guest details are locked once the price has been checked.",
