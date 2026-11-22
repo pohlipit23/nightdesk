@@ -156,7 +156,7 @@ Conventions that apply to every task:
 
   - [x] 2.5 Implement the results page
     - Replace `src/features/search/results-page.tsx` with `ResultsPage` per design Component 8, and add `src/features/search/results.css` (Lights On layout of the plate, Progress bar, notices and visible rows; the in-place door overlay container; the `sr-only` list wrapper).
-    - Decode the URL, redirect invalid parameters to `/` with `state.invalid`, run the engine, choose `presentation` from `useFrightView().presentation` in this file only, own `current`, `listFocused`, `doorShown` and `opened`, sync current and highlight both ways, announce through the live region, move focus as specified, play `door-knock` from `completionEffects`, push for Knock again and replace for sort and filter changes.
+    - Decode the URL, redirect invalid parameters to `/` with `state.invalid`, run the engine, choose `presentation` from `useFrightView().presentation` in this file only, own `current`, `listFocused`, `doorShown` and `opened`, sync current and highlight both ways, announce through the live region, move focus as specified, play `door-knock` from `completionEffects`, push for Knock again and replace for sort and filter changes. (amended 2026-11-22, owner ruling 2026-11-22: one button in place, same as the search door: the push is for Knock in place with a changed search.)
     - Until integration (task 5.1), render a placeholder `<div data-slot="hall-placeholder" aria-hidden="true" />` where the hall goes and a minimal in-place form slot where `SearchDoor` goes, both typed against `HallProps` and `SearchDoorProps` from `types.ts`. Remove both in task 5.1.
     - _Requirements: 4.4, 4.5, 4.7, 4.8, 5.5, 5.6, 7.12, 7.14, 7.15, 8.3, 8.6, 8.7, 9.6, 10.3, 10.5, 10.7, 11.3, 11.10, 11.14, 11.18, 11.20, 12.5, 12.8, 12.9, 13.1, 13.3, 13.4, 13.5_
 
@@ -210,7 +210,7 @@ Conventions that apply to every task:
     - _Requirements: 1.1, 1.3, 1.4, 1.5, 1.6, 1.11, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 3.1, 3.2, 3.3, 3.4, 3.5, 3.9, 8.1, 8.2, 8.3, 8.6, 8.7, 8.10, 8.11, 8.12_
 
   - [x] 3.9 Implement the door scene and the form
-    - Create `src/features/search/search-form.tsx`, `src/features/search/search-door.tsx` and `src/features/search/search-door.css` per the design's DOM and the "Visual design: the search door" table, in both modes. Knock, Knock again and Walk the hall with their small plain lines and accessible names; disabled reasons with `aria-describedby`; Escape handling in place; focus to the heading or to Stay dates on open.
+    - Create `src/features/search/search-form.tsx`, `src/features/search/search-door.tsx` and `src/features/search/search-door.css` per the design's DOM and the "Visual design: the search door" table, in both modes. Knock, Knock again and Walk the hall with their small plain lines and accessible names (amended 2026-11-22, owner ruling 2026-11-22: one button in place, same as the search door: Knock alone in both modes; in place it walks back when the search is unchanged and searches when it changed); disabled reasons with `aria-describedby`; Escape handling in place; focus to the heading or to Stay dates on open.
     - _Requirements: 4.1, 4.6, 4.8, 4.10, 8.8, 8.10, 10.1, 10.2, 10.4, 10.5, 10.6, 10.7_
 
   - [x] 3.10 Implement the search page at `/`
@@ -218,7 +218,7 @@ Conventions that apply to every task:
     - _Requirements: 4.2, 4.5, 4.6, 10.1_
 
   - [x] 3.11 Write component tests for the search door
-    - In `src/features/search/search-door.test.tsx`: keyboard path from Destination to Knock; disabled reasons; Knock Promise settles on a reported outcome and after 30 s; in place, Escape with an open popup closes only the popup, Escape otherwise and Walk the hall restore destination, dates and party and keep sort and filters; no `[data-slot="raked"]` at Lights On; group labels "Places" only when rows exist and the empty text.
+    - In `src/features/search/search-door.test.tsx`: keyboard path from Destination to Knock; disabled reasons; Knock Promise settles on a reported outcome and after 30 s; in place, Escape with an open popup closes only the popup, Escape otherwise and Walk the hall restore destination, dates and party and keep sort and filters (amended 2026-11-22, owner ruling 2026-11-22: one button in place, same as the search door: Escape restores them; one Knock, unchanged walks back with no search, changed searches); no `[data-slot="raked"]` at Lights On; group labels "Places" only when rows exist and the empty text.
     - _Requirements: 1.3, 1.5, 4.1, 4.6, 10.4, 10.5, 10.6, 13.1_
 
   - [x] 3.12 Checkpoint - Ensure all tests pass

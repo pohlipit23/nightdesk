@@ -332,13 +332,18 @@ describe("SearchDoor in place", () => {
     return spies;
   }
 
-  it("focuses its heading, shows the count and offers Knock again and Walk the hall", async () => {
+  it("focuses its heading, shows the count and offers one Knock, the same as at / (owner ruling 2026-11-22)", async () => {
     openInPlace();
     const heading = screen.getByRole("heading", { level: 2, name: "Night Desk, Search hotels" });
     await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByText("8 hotels found")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: doorCopy.knockAgain.name })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: doorCopy.walkTheHall.name })).toBeInTheDocument();
+    const go = document.querySelector('[data-part="go"]') as HTMLElement;
+    const buttons = within(go).getAllByRole("button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveAccessibleName(doorCopy.knock.name);
+    expect(buttons[0]).toHaveAttribute("data-variant", "primary");
+    expect(buttons[0]).toHaveTextContent(`${doorCopy.knock.text} ${doorCopy.knock.small}`);
+    expect(screen.queryByRole("button", { name: /walk the hall|show results|knock again/i })).toBeNull();
   });
 
   it("focuses Stay dates for Change dates", async () => {
@@ -346,11 +351,48 @@ describe("SearchDoor in place", () => {
     await waitFor(() => expect(screen.getByRole("textbox", { name: doorCopy.stayDates.checkIn })).toHaveFocus());
   });
 
-  it("knocks again with the same search even when nothing changed", async () => {
+  it("walks back to the hall with no search when Knock finds nothing changed", async () => {
     const user = userEvent.setup();
     const spies = openInPlace();
-    await user.click(screen.getByRole("button", { name: doorCopy.knockAgain.name }));
-    expect(spies.onKnockAgain).toHaveBeenCalledWith(CURRENT);
+    await user.click(screen.getByRole("button", { name: doorCopy.knock.name }));
+    expect(spies.onWalkTheHall).toHaveBeenCalledTimes(1);
+    expect(spies.onKnockAgain).not.toHaveBeenCalled();
+  });
+
+  it("walks back with no search after a sort or filter change, which already applies to the hall", async () => {
+    const user = userEvent.setup();
+    const spies = openInPlace();
+    await user.click(screen.getByRole("checkbox", { name: "4 stars" }));
+    expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith({ ...CURRENT, filter: { stars: [4] } });
+    await user.click(screen.getByRole("button", { name: doorCopy.knock.name }));
+    expect(spies.onWalkTheHall).toHaveBeenCalledTimes(1);
+    expect(spies.onKnockAgain).not.toHaveBeenCalled();
+  });
+
+  it("searches when Knock finds the party changed", async () => {
+    const user = userEvent.setup();
+    const spies = openInPlace();
+    await user.click(screen.getByRole("button", { name: "Increase adults in room 1" }));
+    await user.click(screen.getByRole("button", { name: doorCopy.knock.name }));
+    expect(spies.onKnockAgain).toHaveBeenCalledTimes(1);
+    const sent = spies.onKnockAgain.mock.calls[0]?.[0];
+    expect(sent?.location).toEqual(CURRENT.location);
+    expect(sent?.rooms).toEqual([{ adults: 3, children: [] }]);
+    expect(spies.onWalkTheHall).not.toHaveBeenCalled();
+  });
+
+  it("keeps Knock disabled with its reasons in place, and pressing it then neither searches nor walks back", async () => {
+    const user = userEvent.setup();
+    const spies = openInPlace();
+    await user.click(destination());
+    await user.keyboard("{Backspace}");
+    const button = screen.getByRole("button", { name: doorCopy.knock.name });
+    expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(button).toHaveAttribute("aria-describedby", "knock-reasons");
+    expect(screen.getByText(doorCopy.reasons.chooseDestination)).toBeInTheDocument();
+    await user.click(button);
+    expect(spies.onKnockAgain).not.toHaveBeenCalled();
+    expect(spies.onWalkTheHall).not.toHaveBeenCalled();
   });
 
   it("closes only an open list on Escape, then walks back on the next Escape", async () => {
@@ -389,15 +431,17 @@ describe("SearchDoor in place", () => {
     expect(spies.onWalkTheHall).toHaveBeenCalledTimes(1);
   });
 
-  it("discards unsent destination, dates and party but keeps sort and filters when walking back", async () => {
+  it("discards unsent destination, dates and party but keeps sort and filters when walking back on Escape", async () => {
     const user = userEvent.setup();
     const spies = openInPlace();
     await user.click(screen.getByRole("button", { name: "Increase adults in room 1" }));
     await typeDates(user, "01/01/2027", "05/01/2027");
     await user.click(screen.getByRole("checkbox", { name: "4 stars" }));
     expect(spies.onSortOrFilterChange).toHaveBeenLastCalledWith({ ...CURRENT, filter: { stars: [4] } });
-    await user.click(screen.getByRole("button", { name: doorCopy.walkTheHall.name }));
+    await waitFor(() => expect(document.querySelector("[data-open]")).toBeNull());
+    await user.keyboard("{Escape}");
     expect(spies.onWalkTheHall).toHaveBeenCalledTimes(1);
+    expect(spies.onKnockAgain).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Change search and filters" }));
     expect(screen.getByText("2 adults, 1 room")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: doorCopy.stayDates.checkIn })).toHaveValue("14/12/2026");
@@ -419,9 +463,9 @@ describe("SearchDoor in place", () => {
     expect(screen.queryByRole("textbox", { name: /maximum total price|cost under/i })).toBeNull();
     expect(screen.queryByRole("textbox", { name: /hotel name|are called/i })).toBeNull();
     expect(document.querySelector('[data-field="price"], [data-field="name"]')).toBeNull();
-    // The filters left are Stars and Sort by; Knock again is enabled with nothing to refuse.
+    // The filters left are Stars and Sort by; Knock is enabled with nothing to refuse.
     expect(screen.getAllByRole("checkbox")).toHaveLength(3);
-    expect(screen.getByRole("button", { name: doorCopy.knockAgain.name })).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByRole("button", { name: doorCopy.knock.name })).not.toHaveAttribute("aria-disabled");
   });
 
   it("clears every filter and keeps the sort", async () => {

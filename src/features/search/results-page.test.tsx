@@ -610,23 +610,31 @@ describe("ResultsPage", () => {
     expect(hallProps.current?.hotels).toHaveLength(0);
   });
 
-  it("opens the door in place from the plate, and Walk the hall returns focus to the plate with no search", async () => {
+  it("opens the door in place from the plate with one Knock, which returns focus to the plate with no search when nothing changed", async () => {
     const user = userEvent.setup();
-    const { streamSearch } = setup();
+    const { calls, router, streamSearch } = setup();
     await user.click(screen.getByRole("button", { name: "Change search and filters" }));
     expect(screen.getByRole("heading", { level: 2, name: /Night Desk/ })).toHaveFocus();
     expect(document.querySelector('[data-part="stage"]')).toHaveAttribute("inert");
-    await user.click(screen.getByRole("button", { name: /show results/i }));
-    expect(screen.queryByRole("button", { name: /show results/i })).toBeNull();
+    // One button in place, the same as the search door at `/` (owner ruling 2026-11-22).
+    expect(screen.queryByRole("button", { name: /walk the hall|show results/i })).toBeNull();
+    const before = router.state.location;
+    await user.click(screen.getByRole("button", { name: "Knock, search hotels" }));
+    expect(screen.queryByRole("button", { name: "Knock, search hotels" })).toBeNull();
     expect(screen.getByRole("button", { name: "Change search and filters" })).toHaveFocus();
     expect(streamSearch).toHaveBeenCalledTimes(1);
+    expect(calls[0]?.signal.aborted).toBe(false);
+    expect(router.state.location.search).toBe(before.search);
   });
 
-  it("Knock again in place runs the same search again and settles on its outcome", async () => {
+  it("Knock in place with a changed party runs the new search and settles on its outcome", async () => {
     const user = userEvent.setup();
-    const { calls, emit } = setup();
+    const { calls, emit, router } = setup();
     await user.click(screen.getByRole("button", { name: "Change search and filters" }));
-    await user.click(screen.getByRole("button", { name: /search again/i }));
+    await user.click(screen.getByRole("button", { name: "Increase adults in room 1" }));
+    await user.click(screen.getByRole("button", { name: "Knock, search hotels" }));
+    expect(router.state.location.pathname).toBe("/results");
+    expect(new URLSearchParams(router.state.location.search).get("rooms")).toBe("3");
     expect(calls).toHaveLength(2);
     expect(calls[0]?.signal.aborted).toBe(true);
     emit({ type: "done", totalCount: 0 });

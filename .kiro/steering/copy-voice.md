@@ -27,8 +27,8 @@ Every themed label keeps its plain meaning right beside it or in its accessible 
 | "Skeletons in the closet" | Subtitle: "Taxes and fees" |
 | "The curse clause" | Subheading: "Cancellation policy" |
 | "Sign the ledger" | Subheading: "Guest details" |
-| "Knock" | Accessible name: "Search hotels" |
-| "Knock again" (in the hall) | Plain meaning: "Search again" |
+| "Knock" | Accessible name: "Search hotels". The search door's one Button at `/` and in place over the hall alike (owner ruling 2026-11-22: one button in place, same as the search door; there is no "Walk the hall" Button) |
+| "Knock again" (a notice in the hall, after a failed or stopped search) | Plain meaning: "Search again" |
 | "Walk on" | Accessible name: "Next hotel" |
 | "Step back" | Accessible name: "Previous hotel" |
 | "Open the door" | Accessible name: "View this hotel" |

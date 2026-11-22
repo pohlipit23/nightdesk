@@ -89,7 +89,7 @@ export interface HotelSearch {
   restoredDoor: number | null;
   /** True after a "Show more hotels" request failed, until the next one (Requirement 7.9). */
   moreError: boolean;
-  /** Knock again, Search again; runs even when nothing changed. Resolves with the first outcome. */
+  /** The notices' Knock again (Search again); runs even when nothing changed. Resolves with the first outcome. */
   restart(): Promise<SearchOutcome>;
   /** Reveals the next PAGE_SIZE hotels, requesting the next page when none are left to reveal. */
   showMore(): Promise<void>;
@@ -107,8 +107,10 @@ export type SearchDoorProps =
       countText: string;
       /** Where focus goes when the door opens: its heading, or Stay dates for "Change dates". */
       focus: "heading" | "stay-dates";
+      /** Knock with a search changed from `state`. */
       onKnockAgain(next: SearchState): Promise<SearchOutcome>;
       onSortOrFilterChange(next: SearchState): void;
+      /** Knock with the search unchanged, or Escape: back to the hall with no new search. */
       onWalkTheHall(): void;
     };
 

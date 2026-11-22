@@ -122,7 +122,8 @@ describe("copy", () => {
     expect(sessionAnnouncement({ code: "rate_limited" })).toBeNull();
     // The fact, then the next step (copy-voice.md rule 2).
     expect(sessionAnnouncements.session_rejected).toMatch(/ - press Try again\.$/);
-    expect(sessionAnnouncements.session_rejected_door_open).toMatch(/ - choose Walk the hall, then press Try again\.$/);
+    expect(sessionAnnouncements.session_rejected_door_open).toMatch(/ - press Knock to return to the results, then press Try again\.$/);
+    expect(sessionAnnouncements.session_required_door_open).toMatch(/ - press Knock to return to the results, then press Reload\.$/);
     expect(sessionAnnouncements.session_required).toMatch(/ - reload the page to get one\.$/);
     expect(sessionAnnouncement({ code: "session_rejected" }, true)).toBe(sessionAnnouncements.session_rejected_door_open);
     expect(copy.doorCopy.plate.name).toBe(`${copy.doorCopy.plate.title}, ${copy.doorCopy.plate.small}`);
@@ -174,8 +175,10 @@ describe("copy", () => {
 
   it("keeps the accessible names of the themed Buttons", () => {
     expect(copy.doorCopy.knock).toEqual({ text: "Knock", small: "Search hotels", name: "Knock, search hotels" });
-    expect(copy.doorCopy.knockAgain.name).toBe("Knock again, search again");
-    expect(copy.doorCopy.walkTheHall.name).toBe("Walk the hall, show results");
+    expect(copy.resultsCopy.knockAgain.name).toBe("Knock again, search again");
+    // One Knock in place too: no second "Walk the hall" Button (owner ruling 2026-11-22).
+    expect(copy.doorCopy).not.toHaveProperty("walkTheHall");
+    expect(copy.doorCopy).not.toHaveProperty("knockAgain");
     expect(copy.hallCopy.walkOn.name).toBe("Next hotel");
     expect(copy.hallCopy.stepBack.name).toBe("Previous hotel");
     expect(copy.hallCopy.openDoor.name).toBe("View this hotel");

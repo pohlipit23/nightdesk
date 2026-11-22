@@ -1,5 +1,5 @@
 // The form body of the search door, shared by `/` and the door shown in place on `/results`: Destination,
-// Stay dates, Guests, the filters, the count (in place), the actions and the reasons Knock is disabled.
+// Stay dates, Guests, the filters, the count (in place), Knock and the reasons Knock is disabled.
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, Ref } from "react";
 import { Button } from "../../components/button";
@@ -28,8 +28,10 @@ export type SearchFormProps = {
       /** The search shown in the hall: sort and filter changes apply to it, not to unsent edits. */
       current: SearchState;
       countText: string;
+      /** Knock with a search changed from `current`. */
       onKnockAgain: (state: SearchState) => Promise<SearchOutcome>;
       onSortOrFilterChange: (state: SearchState) => void;
+      /** Knock with the search unchanged from `current`: back to the hall, no new search. */
       onWalkTheHall: () => void;
     }
 );
@@ -70,18 +72,19 @@ export function SearchForm(props: SearchFormProps) {
       }
     : undefined;
 
+  // One Knock in both modes, the same Button as at `/` (owner ruling 2026-11-22). In place, a search that is
+  // unchanged from the hall already shown walks back to that hall with no new search; a changed one is sent.
   const knock = () => {
     // Checked again against the clock now: the date shown may be a minute old at midnight.
     const fresh = toState(draft, localTodayIso(Date.now()));
     if (!fresh.ok) return undefined;
-    return props.mode === "page" ? props.onKnock(fresh.state) : props.onKnockAgain(fresh.state);
+    if (props.mode === "page") return props.onKnock(fresh.state);
+    if (searchKey(fresh.state) === searchKey(props.current)) {
+      props.onWalkTheHall();
+      return undefined;
+    }
+    return props.onKnockAgain(fresh.state);
   };
-  const knockText = inPlace ? doorCopy.knockAgain : doorCopy.knock;
-  // In place, an edited destination, dates or party make Knock again the main action: "Walk the hall" goes
-  // back to the search already shown, and pressing it after picking a new place looked like a search that
-  // kept returning the old one.
-  const edited = props.mode === "in-place" && result.ok && searchKey(result.state) !== searchKey(props.current);
-  const knockVariant = !inPlace || edited ? "primary" : "plain";
 
   return (
     <form data-part="form" noValidate onSubmit={(event: FormEvent) => event.preventDefault()}>
@@ -115,21 +118,16 @@ export function SearchForm(props: SearchFormProps) {
       {inPlace && <p data-part="count">{props.countText}</p>}
       <div data-part="go">
         <Button
-          variant={knockVariant}
+          variant="primary"
           // The name begins with the visible costume words, then the plain meaning (WCAG 2.5.3).
-          aria-label={knockText.name}
+          aria-label={doorCopy.knock.name}
           disabled={blocked}
           focusableWhenDisabled
           aria-describedby={blocked ? "knock-reasons" : undefined}
           onClick={knock}
         >
-          <ButtonText text={knockText} />
+          <ButtonText text={doorCopy.knock} />
         </Button>
-        {inPlace && (
-          <Button variant={edited ? "plain" : "primary"} aria-label={doorCopy.walkTheHall.name} onClick={() => props.onWalkTheHall()}>
-            <ButtonText text={doorCopy.walkTheHall} />
-          </Button>
-        )}
       </div>
       {blocked && (
         <ul data-part="reasons" id="knock-reasons">
