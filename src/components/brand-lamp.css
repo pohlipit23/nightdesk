@@ -2,9 +2,10 @@
    Unlayered, like the other header controls. Every value is a token.
 
    Documented exception to the 44 px target rule (night-desk-design.md): this control is 24 px, the WCAG 2.2
-   minimum, because it is the letter's dot. It is hidden in plain sight on purpose; it is not the only way to a
-   plain page for a guest who needs one (reduced motion starts at Lights On), and for the keyboard and for a
-   screen reader it is a first-class, named, focusable button. It is the only control with this exception. */
+   minimum, because it is the letter's dot. It is hidden in plain sight on purpose, and for the keyboard and for a
+   screen reader it is a first-class, named, focusable button. Since the owner's ruling of 2026-11-22 the OS
+   reduced-motion setting is ignored, so this lamp is the one way to Lights On, the motion-free level (an accepted
+   trade-off, night-desk-design.md). It is the only control with this exception. */
 
 [data-part="brand-plain"] {
   position: absolute;

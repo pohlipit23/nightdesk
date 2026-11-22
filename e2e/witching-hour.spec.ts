@@ -211,3 +211,30 @@ test.describe("Witching Hour with the OS asking for reduced motion", () => {
     });
   }
 });
+
+// Amended 2026-11-22 (owner ruling): a first visit (nothing stored) with the OS asking for reduced motion starts at
+// Witching Hour with full motion. The unit tests cover `resolveLevel(null)`; this checks the browser does the same.
+test("a first visit with the OS asking for reduced motion starts at Witching Hour, with full motion", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  // No `open`: it stores a level, and this is a fresh context with nothing stored. Only the outside widget script is stubbed.
+  await page.route("https://challenges.cloudflare.com/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+  await page.goto("/");
+  expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
+  await expect(page.locator("html")).toHaveAttribute("data-fright", "witching-hour");
+  await expect(page.locator("html")).not.toHaveAttribute("data-motion", /.*/);
+  await expect(toLightsOn(page)).toBeVisible();
+});
+
+// The gallery's hall links carry `?look=` (owner review 2026-11-22): the hall keeps the look for the session, so a
+// hall link pasted into a fresh tab, with nothing kept before, opens its doors in that look.
+test("a hall link with a look, opened in a fresh tab, opens the door in that look", async ({ page }) => {
+  await open(page, "witching-hour");
+  await page.goto(`/results?${QUERY}&look=c`);
+  await expect(page.locator('[data-slot="brass-plate"]')).toContainText("found", { timeout: 20_000 });
+  const first = page.getByRole("listbox", { name: "Hotels" }).getByRole("option").first();
+  await expect(first).toBeAttached({ timeout: 20_000 });
+  await first.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/hotel\//);
+  await expect(page.locator('[data-slot="room-door"]')).toHaveAttribute("data-look", "register", { timeout: 20_000 });
+});
