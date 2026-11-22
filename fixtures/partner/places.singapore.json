@@ -1,0 +1,163 @@
+{
+  "data": {
+    "places": [
+      {
+        "id": "3168",
+        "code": "SIN",
+        "type": "administrative_area_level_4",
+        "name": "Singapore",
+        "long_name": "Singapore, Singapore",
+        "property_count": 280,
+        "popular_score": 1,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      },
+      {
+        "id": "161",
+        "code": "SG",
+        "type": "country",
+        "name": "Singapore",
+        "long_name": "Singapore",
+        "property_count": 1133,
+        "popular_score": 0,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      },
+      {
+        "id": "502827",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Singapore Zoo",
+        "long_name": "Singapore Zoo, Singapore, Singapore",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      },
+      {
+        "id": "6082509",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Singapore Expo",
+        "long_name": "Singapore Expo, Singapore, Singapore",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      },
+      {
+        "id": "6047876",
+        "code": null,
+        "type": "neighborhood",
+        "name": "Singapore River",
+        "long_name": "Singapore River, Singapore, Singapore",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      },
+      {
+        "id": "6173602",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Singapore Flyer",
+        "long_name": "Singapore Flyer, Singapore, Singapore",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      },
+      {
+        "id": "6082525",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Suntec Singapore",
+        "long_name": "Suntec Singapore, Singapore, Singapore",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248621532741545",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Singapore Turf Club",
+        "long_name": "Singapore Turf Club, Singapore, Singapore",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248621532742127",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Singapore Polo Club",
+        "long_name": "Singapore Polo Club, Singapore, Singapore",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248634215147129",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Singapore Cable Car",
+        "long_name": "Singapore Cable Car, Singapore, Singapore",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248635932476227",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Church of Singapore",
+        "long_name": "Church of Singapore, Singapore, Singapore",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      },
+      {
+        "id": "6082473",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Images of Singapore",
+        "long_name": "Images of Singapore, Singapore, Singapore",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "SG",
+          "city_code": null
+        }
+      }
+    ],
+    "properties": []
+  }
+}

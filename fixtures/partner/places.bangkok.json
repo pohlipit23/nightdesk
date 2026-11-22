@@ -1,0 +1,150 @@
+{
+  "data": {
+    "places": [
+      {
+        "id": "178236",
+        "code": "BKK",
+        "type": "administrative_area_level_4",
+        "name": "Bangkok",
+        "long_name": "Bangkok , Bangkok Province, Thailand",
+        "property_count": 2730,
+        "popular_score": 1,
+        "location": {
+          "country_code": "TH",
+          "city_code": null
+        }
+      },
+      {
+        "id": "178352",
+        "code": null,
+        "type": "neighborhood",
+        "name": "Bangkok Noi",
+        "long_name": "Bangkok Noi, Bangkok, Bangkok Province, Thailand",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "TH",
+          "city_code": null
+        }
+      },
+      {
+        "id": "178367",
+        "code": null,
+        "type": "neighborhood",
+        "name": "Bangkok Yai",
+        "long_name": "Bangkok Yai, Bangkok, Bangkok Province, Thailand",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "TH",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248633976360678",
+        "code": null,
+        "type": "high_level_region",
+        "name": "Bangkok Old Town",
+        "long_name": "Bangkok Old Town, Bangkok Province, Thailand",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "TH",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248621532516851",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Bangkok Golf Club",
+        "long_name": "Bangkok Golf Club, Eskilstrup, Sjælland, Denmark",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "DK",
+          "city_code": null
+        }
+      },
+      {
+        "id": "6227589",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Bangkok City Hall",
+        "long_name": "Bangkok City Hall, Bangkok, Bangkok Province, Thailand",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "TH",
+          "city_code": null
+        }
+      },
+      {
+        "id": "722218863660072960",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Bangkok Golf Club",
+        "long_name": "Bangkok Golf Club, Pathum Thani, Pathum Thani Province, Thailand",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "TH",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248621532742960",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "KidZania Bangkok",
+        "long_name": "KidZania Bangkok, Bangkok, Bangkok Province, Thailand",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "TH",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248622703307034",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Bangkok Hospital",
+        "long_name": "Bangkok Hospital, Hua Hin, Prachuap Khiri Khan Province, Thailand",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "TH",
+          "city_code": null
+        }
+      },
+      {
+        "id": "553248627840640450",
+        "code": null,
+        "type": "administrative_area_level_3",
+        "name": "Bangkok Province",
+        "long_name": "Bangkok Province, Thailand",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "TH",
+          "city_code": null
+        }
+      },
+      {
+        "id": "6202267",
+        "code": null,
+        "type": "point_of_interest",
+        "name": "Bangkok Hospital",
+        "long_name": "Bangkok Hospital, Bangkok, Bangkok Province, Thailand",
+        "property_count": null,
+        "popular_score": 0,
+        "location": {
+          "country_code": "TH",
+          "city_code": null
+        }
+      }
+    ],
+    "properties": []
+  }
+}

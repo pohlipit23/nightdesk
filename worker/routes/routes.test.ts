@@ -4,6 +4,7 @@ import { RoomsResponseSchema } from "../../shared/schemas/offer";
 import { PlacesResponseSchema } from "../../shared/schemas/place";
 import { ImagesResponseSchema, PropertyContentSchema } from "../../shared/schemas/property";
 import { SearchPageSchema, StreamFrameSchema } from "../../shared/schemas/search";
+import { PLACES_CACHE_VERSION } from "../lib/cache";
 import { bindSearchId } from "../lib/search-binding";
 import { COOKIE_NAME, signSession } from "../lib/session";
 import { EMPTY_DESTINATION, RESERVED_DESTINATIONS, UNKNOWN_PROPERTY_ID } from "../partner/fixtures";
@@ -59,13 +60,50 @@ describe("GET /api/places", () => {
     expect(body).not.toHaveProperty("properties");
   });
 
-    it("lists one row per city: Kuala Lumpur comes back once, as the city, with its own id and type", async () => {
-      const h = harness();
-      const res = await h.get(`/api/places?q=${encodeURIComponent("Kuala Lumpur")}`);
-      const body = PlacesResponseSchema.parse(((await res.json()) as { data: unknown }).data);
-      expect(body.places).toEqual([
-        { id: "nd-place-kl", name: "Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia", locationType: "place_id" },
+    const placesFor = async (q: string, h = harness()) => PlacesResponseSchema.parse(((await (await h.get(`/api/places?q=${encodeURIComponent(q)}`)).json()) as { data: unknown }).data).places;
+
+    it("lists one row for Kuala Lumpur: the city, with its own id and type, and not its airport, territory or points of interest", async () => {
+      expect(await placesFor("Kuala Lumpur")).toEqual([
+        { id: "180008", name: "Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia", locationType: "place_id" },
       ]);
+    });
+
+    it("lists Bangkok and its province, with no districts, golf clubs, hospitals or city hall", async () => {
+      expect((await placesFor("Bangkok")).map((p) => p.name)).toEqual(["Bangkok, Bangkok Province, Thailand", "Bangkok Province, Thailand"]);
+    });
+
+    it("lists Singapore once: the city-state, with the country of the same name folded into it, and no zoo, expo or river", async () => {
+      expect(await placesFor("Singapore")).toEqual([{ id: "3168", name: "Singapore, Singapore", locationType: "place_id" }]);
+    });
+
+    it("lists each London apart and folds the airports into their cities", async () => {
+      const places = await placesFor("London");
+      expect(places.map((p) => p.name)).toEqual([
+        "London, England, United Kingdom",
+        "London, Arkansas, United States of America",
+        "London, Ontario, Canada",
+        "London, Ohio, United States of America",
+        "London, Kentucky, United States of America",
+      ]);
+      expect(places.some((p) => p.locationType === "airport_code")).toBe(false);
+    });
+
+    it.each(["Kuala Lumpur", "Bangkok", "London", "Singapore"])("every place listed for %s can be searched by its own key", async (q) => {
+      const h = harness();
+      for (const place of await placesFor(q, h)) {
+        const res = await h.post("/api/search", { ...searchBody(place.id), location: { id: place.id, type: place.locationType } });
+        expect(res.status, place.name).toBe(200);
+        const page = SearchPageSchema.parse(((await res.json()) as { data: unknown }).data);
+        expect(page.results.length, place.name).toBeGreaterThan(0);
+      }
+    });
+
+    it("keys the places cache on a version and on live or fixture mode, so an older or live answer is not served", async () => {
+      const h = harness();
+      await h.get(`/api/places?q=${encodeURIComponent("Kuala Lumpur")}`);
+      const key = h.store.puts[0] ?? "";
+      expect(key).toContain(`version=${PLACES_CACHE_VERSION}`);
+      expect(key).toContain("source=fixture");
     });
 
   it("stores nothing when the partner fails", async () => {

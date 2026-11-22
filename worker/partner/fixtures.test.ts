@@ -91,7 +91,10 @@ describe("fixture contract", () => {
     for (const name of FIXTURE_NAMES) expect(name).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*\.json$/);
     for (const name of [
       "places.default.json",
+      "places.bangkok.json",
       "places.kuala-lumpur.json",
+      "places.london.json",
+      "places.singapore.json",
       "search.complete.json",
       "search.empty.json",
       "search-stream.script.json",
@@ -108,7 +111,10 @@ describe("fixture contract", () => {
   it("parses every fixture with the partner schemas and reports file and field path on failure", () => {
     const checks: [string, { safeParse(v: unknown): { success: boolean; error?: { issues: { path: PropertyKey[] }[] } } }][] = [
       ["places.default.json", PartnerPlacesDataSchema],
+      ["places.bangkok.json", PartnerPlacesDataSchema],
       ["places.kuala-lumpur.json", PartnerPlacesDataSchema],
+      ["places.london.json", PartnerPlacesDataSchema],
+      ["places.singapore.json", PartnerPlacesDataSchema],
       ["search.complete.json", PartnerSearchDataSchema],
       ["search.empty.json", PartnerSearchDataSchema],
       ["property.default.json", PartnerPropertySchema],

@@ -4,6 +4,7 @@ import { createClock } from "../../shared/testing/helpers";
 import type { PartnerCallContext, PartnerClient } from "../partner/partner-client";
 import { PartnerFailureError, type PartnerFailure, type PartnerPropertyResult } from "../partner/schemas";
 import {
+  PLACES_CACHE_VERSION,
   PLACES_FRESH_MS,
   PROPERTY_FRESH_MS,
   PROPERTY_MAX_AGE_MS,
@@ -45,6 +46,16 @@ describe("buildCacheKey", () => {
     expect(a).toBe(b);
     expect(a).toBe("https://nightdesk.cache.internal/places?language=en-US&q=brindle%20bay");
     expect(a).not.toContain("abc");
+  });
+
+  it("puts the places version and source in the key, so a new version or the other mode is a different entry", () => {
+    const base = { q: "bangkok", language: "en-US" };
+    const v2 = buildCacheKey("places", { ...base, version: 2, source: "fixture" });
+    expect(v2).toBe("https://nightdesk.cache.internal/places?language=en-US&q=bangkok&source=fixture&version=2");
+    expect(buildCacheKey("places", { ...base, version: 3, source: "fixture" })).not.toBe(v2);
+    expect(buildCacheKey("places", { ...base, version: 2, source: "live" })).not.toBe(v2);
+    expect(buildCacheKey("places", base)).not.toBe(v2);
+    expect(PLACES_CACHE_VERSION).toBeGreaterThanOrEqual(2);
   });
 
   it("keeps id case, because ids are case-significant", () => {

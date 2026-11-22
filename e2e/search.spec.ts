@@ -136,11 +136,39 @@ test.describe("destination list", () => {
         return `${parts[0]}|${parts.length > 1 ? parts[parts.length - 1] : ""}`.toLowerCase();
       });
       expect(new Set(cityAndCountry).size, `options: ${texts.join(" / ")}`).toBe(cityAndCountry.length);
-      expect(texts.filter((t) => /KUL|Intl|^Federal Territory/.test(t))).toEqual([]);
+      expect(texts.filter((t) => /KUL|Intl|^Federal Territory|Bird Park|Sentral|Stadium|Station|Deer Park|Hospital|Pavilion/.test(t))).toEqual([]);
+      expect(texts).toHaveLength(1);
       await options.first().click();
       await expect(page.getByRole("combobox", { name: /destination/i })).toHaveValue("Kuala Lumpur, Federal Territory of Kuala Lumpur, Malaysia");
     });
   }
+
+  test("typing Bangkok lists the city and its province, with no districts, golf clubs, hospitals or city hall", async ({ page }) => {
+    await open(page, "witching-hour");
+    await page.goto("/");
+    await page.getByRole("combobox", { name: /destination/i }).click();
+    await page.keyboard.type("Bangkok");
+    const options = page.getByRole("option");
+    await expect(options.first()).toContainText("Bangkok");
+    await expect(options).toHaveCount(2);
+    const texts = (await options.allInnerTexts()).map((t) => t.trim());
+    expect(texts.filter((t) => /Noi|Yai|Old Town|Golf|Hospital|City Hall|KidZania/.test(t)), texts.join(" / ")).toEqual([]);
+    await options.first().click();
+    await expect(page.getByRole("combobox", { name: /destination/i })).toHaveValue("Bangkok, Bangkok Province, Thailand");
+  });
+
+  test("typing Singapore lists the city-state once, not the country, the zoo or the river", async ({ page }) => {
+    await open(page, "witching-hour");
+    await page.goto("/");
+    await page.getByRole("combobox", { name: /destination/i }).click();
+    await page.keyboard.type("Singapore");
+    const options = page.getByRole("option");
+    await expect(options.first()).toContainText("Singapore");
+    await expect(options).toHaveCount(1);
+    await expect(options.first()).toContainText("Singapore, Singapore");
+    await options.first().click();
+    await expect(page.getByRole("combobox", { name: /destination/i })).toHaveValue("Singapore, Singapore");
+  });
 });
 
 test.describe("stay dates", () => {

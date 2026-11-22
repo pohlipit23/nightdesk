@@ -23,6 +23,10 @@ export const PartnerPlaceSchema = z.object({
   name: z.string(),
   /** "London, England, United Kingdom": tells apart places that share a name. */
   long_name: NullableString,
+  /** An airport's `city_code` is the `code` of the city it serves ("LON" for "LCY"). Read leniently: an odd shape is ignored, not a failed row. */
+  location: z.object({ country_code: NullableString, city_code: NullableString }).nullable().optional().catch(undefined),
+  /** 1 for the places the partner ranks as most popular, else 0. */
+  popular_score: z.number().nullable().optional().catch(undefined),
 });
 
 export const PartnerPlacesDataSchema = z.object({

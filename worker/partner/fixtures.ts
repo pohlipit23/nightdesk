@@ -15,7 +15,10 @@ import shoppingTravelersSaved from "../../fixtures/partner/shopping-travelers.sa
 import errorUpstreamFailure from "../../fixtures/partner/error.upstream-failure.json";
 import imagesPage1 from "../../fixtures/partner/images.page-1.json";
 import placesDefault from "../../fixtures/partner/places.default.json";
+import placesBangkok from "../../fixtures/partner/places.bangkok.json";
 import placesKualaLumpur from "../../fixtures/partner/places.kuala-lumpur.json";
+import placesLondon from "../../fixtures/partner/places.london.json";
+import placesSingapore from "../../fixtures/partner/places.singapore.json";
 import propertyDefault from "../../fixtures/partner/property.default.json";
 import roomsRefundable from "../../fixtures/partner/rooms.refundable.json";
 import searchComplete from "../../fixtures/partner/search.complete.json";
@@ -73,7 +76,7 @@ export const TRIALS_DESTINATION = "nd-fixture-trials";
 export const TRIALS_HOTEL_ID = "nd-h-trials";
 // The search id of search.trials.json: the trials offers are served only to the search that listed the hotel.
 export const TRIALS_SEARCH_ID = "nd-search-trials";
-export const TRIALS_PLACE = { id: TRIALS_DESTINATION, code: null, type: "region", name: "The Trial Rooms" } as const;
+export const TRIALS_PLACE = { id: TRIALS_DESTINATION, code: null, type: "administrative_area_level_4", name: "The Trial Rooms" } as const;
 // Reserved offer ids nd-fixture-offer-<scenario>. Any other offer is the happy path.
 export const FIXTURE_OFFER_PREFIX = "nd-fixture-offer-";
 export const FIXTURE_SCENARIOS = [
@@ -160,11 +163,21 @@ export function shiftFixtureDates(value: unknown, days: number): unknown {
   return value;
 }
 
+const LIVE_PLACES: readonly [RegExp, string][] = [
+  [/\bkuala\s+lumpur\b/i, "places.kuala-lumpur.json"],
+  [/\bbangkok\b/i, "places.bangkok.json"],
+  [/\blondon\b/i, "places.london.json"],
+  [/\bsingapore\b/i, "places.singapore.json"],
+];
+
 export type FixtureLoader = (name: string) => unknown;
 
 const BUNDLE: Record<string, unknown> = {
   "places.default.json": placesDefault,
+  "places.bangkok.json": placesBangkok,
   "places.kuala-lumpur.json": placesKualaLumpur,
+  "places.london.json": placesLondon,
+  "places.singapore.json": placesSingapore,
   "search.complete.json": searchComplete,
   "search.empty.json": searchEmpty,
   "search-stream.script.json": searchStreamScript,
@@ -417,8 +430,9 @@ export function createFixtureClient(
     isFixture: true,
 
     async places(q) {
-      // Kuala Lumpur comes back as the partner returns it: the city, its airport, its territory and its vicinity.
-      if (/\bkuala\s+lumpur\b/i.test(q)) return parseWith(PartnerPlacesDataSchema, data("places.kuala-lumpur.json"));
+      // Four queries answer with what the live partner returned for them (captured 2026-11-22): cities, airports,
+      // districts, parent regions and points of interest, so the Worker's filter has real rows to narrow.
+      for (const [pattern, name] of LIVE_PLACES) if (pattern.test(q)) return parseWith(PartnerPlacesDataSchema, data(name));
       const places = parseWith(PartnerPlacesDataSchema, data("places.default.json"));
       // The trials destination is offered only to a query that asks for it.
       return /\btrials?\b/i.test(q) ? { ...places, places: [...places.places, { ...TRIALS_PLACE }] } : places;
