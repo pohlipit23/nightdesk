@@ -62,11 +62,11 @@ export default function DeedOfStay({ headingLevel = 1, demo = false, ...deed }: 
           </div>
         ) : null}
         <div>
-          <dt>{deedWords.total}</dt>
+          <dt>{demo ? deedWords.demo.total : deedWords.total}</dt>
           <dd data-part="total">{deedTotal(deed.total)}</dd>
         </div>
         <div>
-          <dt>{deedWords.code}</dt>
+          <dt>{demo ? deedWords.demo.code : deedWords.code}</dt>
           <dd data-part="code">{deed.bookingCode}</dd>
         </div>
         <div>
