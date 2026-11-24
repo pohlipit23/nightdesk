@@ -10,7 +10,7 @@ Last updated: 2026-11-24 (Deploy pipeline green; earlier: UI redesign built and 
 ## Phase 1
 
 - Deadline: Nov 26 (payment page with an inactive Pay control).
-- Specs 01 to 06 are done and built on `main`, which is in sync with GitHub (`nightdesk/main`). Deploy run 45349393182 (2026-11-24, ef48fec) was green end to end and `https://nightdesk.09-09-09.com/api/health` returned status ok, fixtureMode false. Specs 04 to 06 were written and built by Claude Code outside Kiro on 2026-11-20 and 21 (`external` rows in `docs/kiro-log.md`).
+- Specs 01 to 06 are done and built on `main`, which is in sync with GitHub (`nightdesk/main`). Deploy run 45360324499 (2026-11-24, d65ce7b) was green end to end with 249 e2e passed and `https://nightdesk.09-09-09.com/api/health` returned status ok, fixtureMode false. Specs 04 to 06 were written and built by Claude Code outside Kiro on 2026-11-20 and 21 (`external` rows in `docs/kiro-log.md`).
 - The Pay control is present and inactive. The WowPay or Stripe decision is due Nov 27.
 - Live staging check 2026-11-21: one cart + prebook flow passed; findings in spec 06 tasks 5.12.
 - `.kiro/specs/night-desk/requirements.md` is superseded. Do not implement from it.
