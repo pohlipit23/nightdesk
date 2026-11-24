@@ -21,14 +21,19 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  // ubuntu-latest for a public repo has 4 vCPUs. Two workers per shard leaves room for the preview Worker and keeps the
+  // timing budgets in performance.spec.ts honest; CI gets its speed from sharding across runners (ci.yml).
+  workers: process.env.CI ? 2 : undefined,
+  // Each shard writes a blob report; the e2e-report job in ci.yml merges them into one HTML report.
+  reporter: process.env.CI ? [["github"], ["blob"]] : "list",
   // No reduced motion unless a test emulates it itself: the host's own setting never decides (a Windows machine with
   // Animation effects off reports `prefers-reduced-motion: reduce`). Since the owner's ruling of 2026-11-22 the site
   // ignores that setting too; the tests that emulate it check that Witching Hour still plays.
   use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure", reducedMotion: "no-preference" },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
-    command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+    // In CI the typecheck job already runs `tsc -b`, so each e2e shard builds without repeating it.
+    command: `${process.env.CI ? "npx vite build && node scripts/check-bundle-size.mjs" : "npm run build"} && npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

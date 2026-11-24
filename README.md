@@ -27,6 +27,17 @@ Fill in `.dev.vars` first. For local work use Cloudflare's published Turnstile t
 | `npm run e2e` | Playwright with axe against the built app in fixture mode. |
 | `npm run deploy` | `wrangler deploy`. CI only. |
 
+### Before you push
+
+CI splits the unit tests into 3 shards and e2e into 4, but a full e2e run still takes several minutes. When a test fails, run only its file locally until it passes, then push:
+
+```powershell
+npx playwright test e2e/<file>.spec.ts
+npx vitest run <path/to/file>.test.ts
+```
+
+Each e2e shard uploads a blob report; the `e2e-report` job merges them into one HTML report, the `playwright-report` artifact of the run.
+
 ## Environment
 
 | Name | Kind | Meaning |

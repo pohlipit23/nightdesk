@@ -3,20 +3,25 @@ name: Deploy
 on:
   push:
     branches: [main]
+    # Docs-only commits do not deploy. .kiro/** still triggers: hooks and steering are part of the repo's checks.
+    # "*.md" matches the repository root only, so .kiro/**/*.md keeps triggering. A push that also touches any other
+    # file still runs in full.
+    paths-ignore: ["docs/**", "*.md"]
 
 permissions:
   contents: read
 
-concurrency:
-  group: deploy
-  cancel-in-progress: false
-
 jobs:
+  # A newer push to main cancels these checks while they run (concurrency in ci.yml).
   checks:
     uses: ./.github/workflows/ci.yml
 
   deploy:
     needs: checks
+    # One deploy at a time, and a running deploy is never cancelled.
+    concurrency:
+      group: deploy
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
