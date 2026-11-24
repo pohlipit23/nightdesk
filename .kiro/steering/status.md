@@ -5,12 +5,12 @@ inclusion: always
 # Night Desk - current status
 
 This is the single place for current project status. Keep it accurate after every spec task. Plain hyphens only.
-Last updated: 2026-11-21 (UI redesign built and integrated; specs 04 to 06 built outside Kiro). Hooks 1 to 5 plus a status-update hook exist in `.kiro/hooks/`; steering reconciled with the code.
+Last updated: 2026-11-24 (Deploy pipeline green; earlier: UI redesign built and integrated, specs 04 to 06 built outside Kiro). Hooks 1 to 5 plus a status-update hook exist in `.kiro/hooks/`; steering reconciled with the code.
 
 ## Phase 1
 
 - Deadline: Nov 26 (payment page with an inactive Pay control).
-- Specs 01 to 06 are done and built on local `main`. Only the first 16 commits are on GitHub (`nightdesk/main`); everything after is local and unpushed. Specs 04 to 06 were written and built by Claude Code outside Kiro on 2026-11-20 and 21 (`external` rows in `docs/kiro-log.md`).
+- Specs 01 to 06 are done and built on `main`, which is in sync with GitHub (`nightdesk/main`). Deploy run 45349393182 (2026-11-24, ef48fec) was green end to end and `https://nightdesk.09-09-09.com/api/health` returned status ok, fixtureMode false. Specs 04 to 06 were written and built by Claude Code outside Kiro on 2026-11-20 and 21 (`external` rows in `docs/kiro-log.md`).
 - The Pay control is present and inactive. The WowPay or Stripe decision is due Nov 27.
 - Live staging check 2026-11-21: one cart + prebook flow passed; findings in spec 06 tasks 5.12.
 - `.kiro/specs/night-desk/requirements.md` is superseded. Do not implement from it.
@@ -52,7 +52,7 @@ Last updated: 2026-11-21 (UI redesign built and integrated; specs 04 to 06 built
 
 - Staging destinations that return refundable hotels.
 - WowPay or Stripe decision, due Nov 27.
-- GitHub Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, and variable `HEALTH_URL`. Every deploy run so far has failed.
+- GitHub Actions secret `BUMP_TOKEN` for the scheduled "UI SDK bump" workflow (checkout fails with "Input required and not supplied: token" without it). The Cloudflare deploy secrets and variables are set and the deploy works.
 - Kiro credits, to request before Dec 1.
 
 ## Owner review (details in each spec's `design.md` "Open for owner")
