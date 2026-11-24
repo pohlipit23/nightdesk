@@ -26,13 +26,7 @@ export default defineConfig({
   // Animation effects off reports `prefers-reduced-motion: reduce`). Since the owner's ruling of 2026-11-22 the site
   // ignores that setting too; the tests that emulate it check that Witching Hour still plays.
   use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure", reducedMotion: "no-preference" },
-  // The timing budgets in performance.spec.ts run last, one test at a time, on a machine no other browser is using:
-  // headless Chromium rasterises the hall in software, and beside other workers that raster time (not the app) decides
-  // when a walk's transition starts. To run that file alone without the rest first, add --no-deps.
-  projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, testIgnore: /performance\.spec\.ts/ },
-    { name: "performance", use: { ...devices["Desktop Chrome"] }, testMatch: /performance\.spec\.ts/, dependencies: ["chromium"], workers: 1 },
-  ],
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {
     command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}/api/health`,

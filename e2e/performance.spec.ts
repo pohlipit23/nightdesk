@@ -17,8 +17,8 @@ window.turnstile = {
 };
 `;
 
-// walkPaint: the walk must be moving well before a 1 s step would have ended, on any machine.
-const BUDGET = { append: 500, walk: 100, walkPaint: 500, restore: 300 } as const;
+// walkFrames: the walk's transition runs within this many painted frames of Walk on, however fast the machine paints.
+const BUDGET = { append: 500, walk: 100, walkFrames: 2, restore: 300 } as const;
 
 function iso(days: number): string {
   const d = new Date();
@@ -134,26 +134,39 @@ test.describe("performance budgets (spec 04 task 5.3)", () => {
 
   // The app's part of "walking starts within 100 ms" is the state update that moves the track (the design: one
   // update sets --current and the transition starts in the next frame). That commit is held to 100 ms. When
-  // the transition then runs depends on how fast this machine paints the hall (headless Chromium paints it in
-  // software, slowly when other tests run beside it), so that is held to a looser bound and logged.
+  // the transition then runs depends on how fast this machine paints the hall: headless Chromium paints it in
+  // software, and a CI runner manages 2 to 5 frames a second (716 to 1105 ms from click to transitionrun, run
+  // 45355840557, with no script in the wait). So that part is held in frames, not milliseconds: the transition runs
+  // within two painted frames of the click, which is "the next frame" on any machine. The milliseconds are logged.
   test("walking starts within 100 ms of Walk on", async ({ page }) => {
+    test.setTimeout(60_000);
     await open(page);
     await page.goto(`/results?${QUERY}`);
     await expect(plate(page)).toContainText("hotels found", { timeout: 20_000 });
     const walkOn = page.getByRole("button", { name: /next hotel/i });
     const commits: number[] = [];
     const runs: number[] = [];
+    const frames: number[] = [];
     // The first step pays for the first paint of the doors further down; it is a warm-up and not counted.
     for (let i = 0; i < 5; i++) {
       await expect(walkOn).toBeEnabled();
       const lag = await page.evaluate(
         () =>
-          new Promise<{ commit: number; run: number }>((resolve, reject) => {
+          new Promise<{ commit: number; run: number; frames: number }>((resolve, reject) => {
             const track = document.querySelector('[data-slot="hall"] [data-part="track"]');
             const button = [...document.querySelectorAll<HTMLButtonElement>('[data-part="walk-on"]')].find((b) => b.offsetParent !== null);
             if (!track || !button) return reject(new Error("no hall"));
-            const timer = setTimeout(() => reject(new Error("no walk")), 2000);
+            // A guard against a cut (no transition at all), long enough for a runner painting a few frames a second.
+            const timer = setTimeout(() => reject(new Error("no walk")), 5000);
             let commit = Number.NaN;
+            // Frames painted from the click until the transition runs: a callback runs once in every frame's rendering.
+            let painted = 0;
+            let counting = true;
+            const tick = () => {
+              if (!counting) return;
+              painted++;
+              requestAnimationFrame(tick);
+            };
             const watch = new MutationObserver(() => {
               if (!Number.isNaN(commit)) return;
               performance.mark("nd:walk-commit");
@@ -166,37 +179,38 @@ test.describe("performance budgets (spec 04 task 5.3)", () => {
               track.removeEventListener("transitionrun", onRun);
               watch.disconnect();
               clearTimeout(timer);
+              counting = false;
               performance.mark("nd:walk-start");
-              resolve({ commit, run: performance.measure("nd:walk", "nd:walk-on", "nd:walk-start").duration });
+              const result = { commit, run: performance.measure("nd:walk", "nd:walk-on", "nd:walk-start").duration, frames: painted };
+              // Settle only once this step has finished: a step taken while the last is under way is a cut by design.
+              const onEnd = (end: Event) => {
+                if (end.target !== track || (end as TransitionEvent).propertyName !== "transform") return;
+                track.removeEventListener("transitionend", onEnd);
+                track.removeEventListener("transitioncancel", onEnd);
+                resolve(result);
+              };
+              track.addEventListener("transitionend", onEnd);
+              track.addEventListener("transitioncancel", onEnd);
             };
             track.addEventListener("transitionrun", onRun);
             performance.mark("nd:walk-on");
             button.click();
+            requestAnimationFrame(tick);
           }),
       );
       if (i > 0) {
         commits.push(Math.round(lag.commit));
         runs.push(Math.round(lag.run));
+        frames.push(lag.frames);
       }
-      // Let the step finish (--nd-dur-walk is 1 s at Witching Hour) before the next one: a step taken while the last is
-      // under way is a cut by design, so a fixed wait lets a loaded machine report "no walk". Wait for the track's own
-      // transition to be gone, then let the hall settle.
-      await expect
-        .poll(() =>
-          page.evaluate(() =>
-            (document.querySelector('[data-slot="hall"] [data-part="track"]')?.getAnimations() ?? []).some(
-              (a) => (a as CSSTransition).transitionProperty === "transform",
-            ),
-          ),
-        )
-        .toBe(false);
+      // The step has ended (the promise waits for its transitionend); let the hall settle before the next one.
       await page.waitForTimeout(400);
     }
-    const line = `walk commit (ms): ${commits.join(", ")}; transition running (ms): ${runs.join(", ")}`;
+    const line = `walk commit (ms): ${commits.join(", ")}; transition running (ms): ${runs.join(", ")}; frames painted first: ${frames.join(", ")}`;
     test.info().annotations.push({ type: "perf", description: line });
     console.log(`[perf] ${line}`);
     expect(Math.max(...commits)).toBeLessThanOrEqual(BUDGET.walk);
-    expect(Math.min(...runs)).toBeLessThanOrEqual(BUDGET.walkPaint);
+    expect(Math.min(...frames), "the transition runs in the next frame or the one after, on any machine").toBeLessThanOrEqual(BUDGET.walkFrames);
   });
   test("back from a room door, the hall is restored within 300 ms and with no new search", async ({ page }) => {
     await open(page, markNavigation);
