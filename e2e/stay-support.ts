@@ -257,7 +257,8 @@ export async function openTrialsDoor(page: Page) {
   await page.waitForURL(new RegExp(`/hotel/${TRIALS.hotel}\\?`));
   // The heading first: the walk-in and the held-hall preview load lazily behind an empty fallback, so "no overlay" can be
   // true before one mounts. Once the room has taken focus the overlays are done, and their absence is a real check.
-  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  // The lazy walk-in chunk plus a walk of up to 1.6 s can outlast the default 5 s on a loaded runner.
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused({ timeout: 10_000 });
   await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
   // The offers load on their own: the room plates, and the rooms and their rates beside the photographs on the house
   // overview the door opens on (amended 2026-11-22, hotel overview), are on the page before anyone looks at it.

@@ -966,6 +966,10 @@ test.describe("the overview's first four rooms", () => {
       await page.route(/\/api\/search\/[^/]+\/rooms/, fulfillRooms(SIX));
       await openDoor(page);
       await expect(roomHeadings(page)).toHaveCount(4, { timeout: 20_000 });
+      // The walk-in ends by moving focus to the room's heading. On a slow runner that lands after the rooms do, so wait
+      // for it before focusing a control, or the heading takes the Enter meant for "More behind this door".
+      await expect(page.getByRole("heading", { level: 1 })).toBeFocused({ timeout: 10_000 });
+      await expect(page.locator('[data-slot="walk-in"], [data-slot="held-hall"]')).toHaveCount(0, { timeout: 5000 });
       const more = page.getByRole("button", { name: "More behind this door View more rooms (2 more)", exact: true });
       await expect(more).toHaveAttribute("aria-expanded", "false");
       // The text box sits right under the photographs and the four rooms.

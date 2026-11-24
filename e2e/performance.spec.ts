@@ -178,8 +178,19 @@ test.describe("performance budgets (spec 04 task 5.3)", () => {
         commits.push(Math.round(lag.commit));
         runs.push(Math.round(lag.run));
       }
-      // Let the step finish (--nd-dur-walk is 1 s at Witching Hour) before the next one.
-      await page.waitForTimeout(1200);
+      // Let the step finish (--nd-dur-walk is 1 s at Witching Hour) before the next one: a step taken while the last is
+      // under way is a cut by design, so a fixed wait lets a loaded machine report "no walk". Wait for the track's own
+      // transition to be gone, then let the hall settle.
+      await expect
+        .poll(() =>
+          page.evaluate(() =>
+            (document.querySelector('[data-slot="hall"] [data-part="track"]')?.getAnimations() ?? []).some(
+              (a) => (a as CSSTransition).transitionProperty === "transform",
+            ),
+          ),
+        )
+        .toBe(false);
+      await page.waitForTimeout(400);
     }
     const line = `walk commit (ms): ${commits.join(", ")}; transition running (ms): ${runs.join(", ")}`;
     test.info().annotations.push({ type: "perf", description: line });
