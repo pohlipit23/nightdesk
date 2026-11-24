@@ -21,9 +21,10 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
-  // ubuntu-latest for a public repo has 4 vCPUs. Two workers per shard leaves room for the preview Worker and keeps the
-  // timing budgets in performance.spec.ts honest; CI gets its speed from sharding across runners (ci.yml).
-  workers: process.env.CI ? 2 : undefined,
+  // ubuntu-latest for a public repo has 4 vCPUs. Headless Chromium draws the 3D hall in software, and a second browser on
+  // the runner starved the walk-in's frames (Deploy run 45365825818: one frame in a 1.6 s move, twice). One browser per
+  // runner keeps the frame and timing checks honest; CI gets its speed from sharding across 8 runners (ci.yml).
+  workers: process.env.CI ? 1 : undefined,
   // Each shard writes a blob report; the e2e-report job in ci.yml merges them into one HTML report.
   reporter: process.env.CI ? [["github"], ["blob"]] : "list",
   // No reduced motion unless a test emulates it itself: the host's own setting never decides (a Windows machine with

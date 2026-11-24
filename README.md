@@ -29,7 +29,7 @@ Fill in `.dev.vars` first. For local work use Cloudflare's published Turnstile t
 
 ### Before you push
 
-CI splits the unit tests into 3 shards and e2e into 4, but a full e2e run still takes several minutes. When a test fails, run only its file locally until it passes, then push:
+CI splits the unit tests into 3 shards and e2e into 8, but a full e2e run still takes several minutes. When a test fails, run only its file locally until it passes, then push:
 
 ```powershell
 npx playwright test e2e/<file>.spec.ts
