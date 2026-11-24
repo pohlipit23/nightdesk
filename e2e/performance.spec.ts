@@ -239,8 +239,8 @@ test.describe("performance budgets (spec 04 task 5.3)", () => {
 /** Runs in the page before the app: every transform transition of the hall's track, and the track's transform each frame. */
 function watchTrack() {
   type Sample = [time: number, z: number];
-  const w = window as unknown as { __ndTrack: { runs: number[]; ends: number[]; cancels: number[]; samples: Sample[] } };
-  w.__ndTrack = { runs: [], ends: [], cancels: [], samples: [] };
+  const w = window as unknown as { __ndTrack: { runs: number[]; ends: number[]; cancels: number[]; samples: Sample[]; anims: Array<{ duration: number; easing: string; keyframes: number }> } };
+  w.__ndTrack = { runs: [], ends: [], cancels: [], samples: [], anims: [] };
   const onTrack = (event: Event) =>
     event.target instanceof Element &&
     event.target.matches('[data-slot="hall"] [data-part="track"]') &&
@@ -248,6 +248,18 @@ function watchTrack() {
   const record = (name: "transitionrun" | "transitionend" | "transitioncancel", into: number[]) =>
     document.addEventListener(name, (event) => onTrack(event) && into.push(performance.now()), true);
   record("transitionrun", w.__ndTrack.runs);
+  // The transition itself, read from the Web Animations API: it does not depend on a frame landing while it runs.
+  document.addEventListener(
+    "transitionrun",
+    (event) => {
+      if (!onTrack(event)) return;
+      const anim = (event.target as Element).getAnimations().find((a) => (a as CSSTransition).transitionProperty === "transform");
+      if (!anim?.effect) return;
+      const keyframes = (anim.effect as KeyframeEffect).getKeyframes().map((k) => String(k.transform));
+      w.__ndTrack.anims.push({ duration: Number(anim.effect.getTiming().duration), easing: String(anim.effect.getTiming().easing), keyframes: new Set(keyframes).size });
+    },
+    true,
+  );
   record("transitionend", w.__ndTrack.ends);
   record("transitioncancel", w.__ndTrack.cancels);
   const sample = () => {
@@ -270,16 +282,21 @@ interface TrackWalk {
   to: number;
   /** Frames seen strictly between the two ends while it ran: a cut has none. */
   between: number;
+  /** Frames that landed at all while it ran. A slow runner can starve the page of frames for a whole second. */
+  inside: number;
+  /** The CSS transition as the browser ran it: duration, easing and how many distinct transforms it moves between. */
+  anim?: { duration: number; easing: string; keyframes: number };
 }
 
 /** Forgets what the page has recorded, so the next step is read on its own. */
 const forgetTrack = (page: Page) =>
   page.evaluate(() => {
-    const t = (window as unknown as { __ndTrack: { runs: number[]; ends: number[]; cancels: number[]; samples: unknown[] } }).__ndTrack;
+    const t = (window as unknown as { __ndTrack: { runs: number[]; ends: number[]; cancels: number[]; samples: unknown[]; anims: unknown[] } }).__ndTrack;
     t.runs.length = 0;
     t.ends.length = 0;
     t.cancels.length = 0;
     t.samples.length = 0;
+    t.anims.length = 0;
   });
 
 /** The first walk the track has made since the page was last cleared, once it has ended. */
@@ -287,7 +304,7 @@ async function readTrackWalk(page: Page, what: string): Promise<TrackWalk> {
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __ndTrack: { ends: number[] } }).__ndTrack.ends.length), { message: `${what}: the track's transform transition ends`, timeout: 15_000 })
     .toBeGreaterThan(0);
-  const seen = await page.evaluate(() => (window as unknown as { __ndTrack: { runs: number[]; ends: number[]; cancels: number[]; samples: Array<[number, number]> } }).__ndTrack);
+  const seen = await page.evaluate(() => (window as unknown as { __ndTrack: { runs: number[]; ends: number[]; cancels: number[]; samples: Array<[number, number]>; anims: Array<{ duration: number; easing: string; keyframes: number }> } }).__ndTrack);
   const run = seen.runs[0];
   const end = seen.ends[0];
   expect(run, `${what}: a transform transition ran on the track`).toBeDefined();
@@ -299,14 +316,20 @@ async function readTrackWalk(page: Page, what: string): Promise<TrackWalk> {
   const to = after?.[1] ?? Number.NaN;
   const lo = Math.min(from, to);
   const hi = Math.max(from, to);
-  return { ran: (end ?? 0) - (run ?? 0), from, to, between: inside.filter(([, z]) => z > lo + 1 && z < hi - 1).length };
+  return { ran: (end ?? 0) - (run ?? 0), from, to, between: inside.filter(([, z]) => z > lo + 1 && z < hi - 1).length, inside: inside.length, anim: seen.anims[0] };
 }
 
 /** A walk, not a cut: it moved, it took about a walk duration (1 s at Witching Hour), and it showed frames on the way. */
 function expectWalked(walk: TrackWalk, what: string) {
   expect(walk.from, `${what}: the track moved`).not.toBe(walk.to);
   expect(walk.ran, `${what}: the walk took about a walk duration, not a cut`).toBeGreaterThanOrEqual(800);
-  expect(walk.between, `${what}: the track passed through values between its two ends (z ${walk.from} to ${walk.to})`).toBeGreaterThan(0);
+  // The browser ran a timed, eased transition between two different transforms: that is a walk whatever the frame rate.
+  expect(walk.anim, `${what}: the transform transition is readable from the page`).toBeDefined();
+  expect(walk.anim?.duration, `${what}: the transition lasts a walk duration`).toBeGreaterThanOrEqual(800);
+  expect(walk.anim?.easing, `${what}: the transition is eased, not stepped`).not.toMatch(/^steps/);
+  expect(walk.anim?.keyframes, `${what}: the transition moves between two transforms`).toBeGreaterThanOrEqual(2);
+  // Frames are a second witness, and only when the runner delivered a fair number of them (the first and last frame of a starved walk sit at the two ends): they must show it in between.
+  if (walk.inside >= 6) expect(walk.between, `${what}: the track passed through values between its two ends (z ${walk.from} to ${walk.to})`).toBeGreaterThan(0);
   console.log(`[motion] ${what}: z ${walk.from} to ${walk.to} in ${Math.round(walk.ran)} ms, ${walk.between} frames between`);
 }
 
