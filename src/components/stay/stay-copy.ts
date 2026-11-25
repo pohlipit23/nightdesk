@@ -42,6 +42,20 @@ export const stayCopy = {
         ? `The spirits are restless. Too many requests - try again in ${seconds} ${seconds === 1 ? "second" : "seconds"}.`
         : "The spirits are restless. You can try again now.",
   },
+  // Spec 08: a payment that did not go through (cancelled, expired or unpaid), told on the payment page (R08.6.3).
+  paymentFailed: {
+    costume: "The ferryman turned back",
+    plain: "Payment did not go through",
+    note: "Nothing was charged and nothing was booked. Search again to choose a room and pay again.",
+    // Said only as far as the stay knows the money: a recorded refund, or a payment with no refund recorded yet.
+    noteRefunded: "Your payment was refunded and nothing was booked. Pay again, or search again to choose another room.",
+    notePaid: "Nothing was booked. No refund is recorded on this stay yet.",
+    action: "Search again",
+    again: "Pay again",
+    againFailed: "Payment could not be reopened. Try again.",
+    // Shown on the payment page when the guest comes back from the hosted page without paying.
+    cancelled: "Payment was cancelled. Nothing was charged.",
+  },
   lapse: {
     expired: { costume: "The hold has lapsed", plain: "Your room is no longer held" },
     unavailable: { costume: "This room slipped away", plain: "The room is no longer available" },

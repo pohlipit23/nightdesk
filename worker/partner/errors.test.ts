@@ -1,7 +1,20 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { API_ERROR_CODES } from "../../shared/errors";
-import { GUEST_MESSAGES, SHOPPING_ROUTES, contextFieldKey, contextFieldRef, mapPartnerFailure, mapShoppingFailure, parseRetryAfter, upstreamErrorOf } from "./errors";
+import {
+  BOOK_MESSAGES,
+  GUEST_MESSAGES,
+  SHOPPING_ROUTES,
+  bookingCodeOf,
+  classifyBookFailure,
+  contextFieldKey,
+  contextFieldRef,
+  mapBookFailure,
+  mapPartnerFailure,
+  mapShoppingFailure,
+  parseRetryAfter,
+  upstreamErrorOf,
+} from "./errors";
 import type { PartnerFailure } from "./schemas";
 
 const genId = () => "generated-id";
@@ -225,5 +238,170 @@ describe("context review round 3", () => {
     const http = (context: unknown): PartnerFailure => ({ kind: "http", status: 422, partnerError: { context } });
     expect(contextFieldRef(http({ "contact.postcode": ["bad"] }), ["postcode"], "contact")).toEqual({ key: "postcode" });
     expect(contextFieldRef(http({ fields: ["travelers.5.first_name", "travelers.1.first_name"] }), ["first_name"], "traveler", 2)).toEqual({ key: "first_name", index: 1 });
+  });
+});
+
+describe("book failures", () => {
+  const http = (status: number, partnerError: Extract<PartnerFailure, { kind: "http" }>["partnerError"]): PartnerFailure => ({ kind: "http", status, partnerError });
+  const insufficient = http(402, {
+    errorId: "BFF-PAY-INSUFFICIENT",
+    message: "App/agent balance does not cover the booking amount",
+    correlationId: "corr-402",
+    context: { available: 120, payable: 512.4, currency: "USD", scope_type: "Agent", scope_id: "scope-secret" },
+  });
+  const refused = http(502, { errorId: "BFF-UPSTREAM-0070", message: "supplier said no", context: { booking_code: "NDX-1", upstream_error: "BookingFailed" } });
+  const unconfirmed = http(502, { errorId: "BFF-UPSTREAM-0070", message: "flights.book: 504", context: { booking_code: "NDX-1", upstream_error: "ShoppingError" } });
+
+  it("sorts a 402, BookingFailed and a booking-bearing 502, and nothing else", () => {
+    expect(classifyBookFailure(insufficient)).toEqual({ kind: "insufficient" });
+    expect(classifyBookFailure(http(402, undefined))).toEqual({ kind: "insufficient" });
+    expect(classifyBookFailure(http(402, { errorId: "BFF-OTHER-0001" }))).toBeUndefined();
+    expect(classifyBookFailure(refused)).toEqual({ kind: "booking_failed", bookingCode: "NDX-1" });
+    expect(classifyBookFailure(http(502, { context: { upstream_error: "BookingFailed" } }))).toEqual({ kind: "booking_failed" });
+    expect(classifyBookFailure(unconfirmed)).toEqual({ kind: "booking_unconfirmed", bookingCode: "NDX-1" });
+    // A booking code that cannot go in a path is not a booking code.
+    expect(classifyBookFailure(http(502, { context: { booking_code: "..", upstream_error: "ShoppingError" } }))).toBeUndefined();
+    // Only a 502 with a code is "unconfirmed"; a 502 without one, other statuses, and non-http failures are unclear.
+    expect(classifyBookFailure(http(502, { context: { upstream_error: "ShoppingError" } }))).toBeUndefined();
+    expect(classifyBookFailure(http(500, { context: { booking_code: "NDX-1" } }))).toBeUndefined();
+    expect(classifyBookFailure(http(429, undefined))).toBeUndefined();
+    for (const f of [{ kind: "timeout" }, { kind: "network" }, { kind: "contract", fieldPath: "x" }, { kind: "config" }] satisfies PartnerFailure[]) {
+      expect(classifyBookFailure(f)).toBeUndefined();
+    }
+    expect(bookingCodeOf(unconfirmed)).toBe("NDX-1");
+    expect(bookingCodeOf(insufficient)).toBeUndefined();
+  });
+
+  it("maps each of the three to partner_unavailable with its own guest-safe message", () => {
+    const logs: unknown[] = [];
+    const log = (e: unknown) => logs.push(e);
+    const a = mapBookFailure(insufficient, genId, { log });
+    expect(a).toMatchObject({ status: 502, body: { error: { code: "partner_unavailable", message: BOOK_MESSAGES.insufficient, correlationId: "corr-402" } } });
+    expect(a.body.error.message).toMatch(/Nothing was charged/);
+    const b = mapBookFailure(refused, genId, { log });
+    expect(b).toMatchObject({ status: 502, body: { error: { code: "partner_unavailable", message: BOOK_MESSAGES.booking_failed } } });
+    const c = mapBookFailure(unconfirmed, genId, { log });
+    expect(c).toMatchObject({ status: 502, body: { error: { code: "partner_unavailable", message: BOOK_MESSAGES.booking_unconfirmed } } });
+    // Only the two that make no claim about money avoid the word "charged".
+    expect(b.body.error.message + c.body.error.message).not.toMatch(/charged|refund/i);
+    for (const out of [a, b, c]) {
+      expect(API_ERROR_CODES).toContain(out.body.error.code);
+      expect(out.body.error.retryAfter).toBeUndefined();
+      expect(out.body.error.message.length).toBeLessThanOrEqual(200);
+    }
+    expect(logs).toEqual([
+      { event: "partner_balance_insufficient", route: "book", partnerStatus: 402, correlationId: "corr-402" },
+      { event: "partner_book_booking_failed", route: "book", partnerStatus: 502, correlationId: "generated-id" },
+      { event: "partner_book_booking_unconfirmed", route: "book", partnerStatus: 502, correlationId: "generated-id" },
+    ]);
+  });
+
+  it("never lets partner text, balance figures, scope ids or the booking reference reach a body or a log", () => {
+    const logs: unknown[] = [];
+    for (const f of [insufficient, refused, unconfirmed]) {
+      const out = mapBookFailure(f, genId, { log: (e) => logs.push(e) });
+      const text = JSON.stringify(out) + JSON.stringify(logs);
+      for (const secret of ["balance does not cover", "supplier said no", "flights.book", "512.4", "scope-secret", "Agent", "NDX-1", "BFF-"]) {
+        expect(text, secret).not.toContain(secret);
+      }
+    }
+  });
+
+  it("leaves every other failure to the proxy table, with its usual message and no retry guidance added", () => {
+    expect(mapBookFailure({ kind: "timeout" }, genId)).toMatchObject({ status: 504, body: { error: { code: "partner_timeout", message: GUEST_MESSAGES.partner_timeout } } });
+    expect(mapBookFailure({ kind: "network" }, genId).body.error.code).toBe("partner_unavailable");
+    expect(mapBookFailure(http(429, { correlationId: "c" }), genId)).toMatchObject({ status: 429, body: { error: { code: "rate_limited" } } });
+    expect(mapBookFailure(http(502, { message: "words" }), genId).body.error.message).toBe(GUEST_MESSAGES.partner_unavailable);
+    expect(mapBookFailure({ kind: "config" }, genId).status).toBe(500);
+  });
+});
+
+describe("properties", () => {
+  const hex = (n: number) => fc.stringMatching(new RegExp(`^[a-f0-9]{${n}}$`));
+  // Markers that must never come back out: the partner key (as an upstream might echo it), raw partner text and the
+  // booking reference.
+  const keyMark = hex(24).map((s) => `KEYMARK-${s}`);
+  const textMark = hex(16).map((s) => `TEXTMARK-${s}`);
+  const codeMark = hex(8).map((s) => `NDX-${s}`);
+
+  const bookFailure: fc.Arbitrary<{ failure: PartnerFailure; marks: string[] }> = fc
+    .record({
+      key: keyMark,
+      text: textMark,
+      code: codeMark,
+      status: fc.constantFrom(400, 401, 402, 403, 404, 408, 409, 422, 429, 500, 502, 503, 504),
+      errorId: fc.constantFrom("BFF-PAY-INSUFFICIENT", "BFF-UPSTREAM-0070", "BFF-OTHER-0001", undefined),
+      upstream: fc.constantFrom("BookingFailed", "ShoppingError", "OfferExpired", undefined),
+      withCode: fc.boolean(),
+      withContext: fc.boolean(),
+      correlationId: fc.option(hex(12), { nil: undefined }),
+      retryAfterHeader: fc.option(fc.constantFrom("8", "0", "abc", "99999"), { nil: undefined }),
+      other: fc.constantFrom<"timeout" | "network" | "contract" | "config" | "fixture_missing" | "http">("http", "http", "http", "timeout", "network", "contract", "config", "fixture_missing"),
+      fieldPath: fc.stringMatching(/^[a-z_.0-9]{1,20}$/),
+    })
+    .map((r) => {
+      const marks = [r.key, r.text, r.code];
+      const context = r.withContext
+        ? {
+            ...(r.upstream === undefined ? {} : { upstream_error: r.upstream }),
+            ...(r.withCode ? { booking_code: r.code } : {}),
+            available: r.text,
+            scope_id: r.key,
+            note: `${r.key} ${r.text}`,
+          }
+        : undefined;
+      const failure: PartnerFailure =
+        r.other === "http"
+          ? {
+              kind: "http",
+              status: r.status,
+              ...(r.retryAfterHeader === undefined ? {} : { retryAfterHeader: r.retryAfterHeader }),
+              partnerError: {
+                ...(r.errorId === undefined ? {} : { errorId: r.errorId }),
+                message: `upstream said ${r.text} with ${r.key}`,
+                ...(r.correlationId === undefined ? {} : { correlationId: r.correlationId }),
+                ...(context === undefined ? {} : { context }),
+              },
+            }
+          : r.other === "contract"
+            ? { kind: "contract", fieldPath: r.fieldPath }
+            : r.other === "fixture_missing"
+              ? { kind: "fixture_missing", name: r.fieldPath }
+              : { kind: r.other };
+      return { failure, marks };
+    });
+
+  // Feature: payment, Property 6: Any partner error object maps to exactly one code in api-contract.md
+  it("P08.6 a failed book maps to exactly one known code, with a guest-safe message, and leaks neither the key, the partner text nor the booking reference", () => {
+    fc.assert(
+      fc.property(bookFailure, ({ failure: f, marks }) => {
+        const logs: unknown[] = [];
+        const out = mapBookFailure(f, genId, { log: (e) => logs.push(e) });
+        const again = mapBookFailure(f, genId, { log: () => undefined });
+        expect(again).toEqual(out);
+
+        const error = out.body.error;
+        expect(API_ERROR_CODES.filter((c) => c === error.code)).toHaveLength(1);
+        expect(Object.keys(error).sort()).toEqual(error.retryAfter === undefined ? ["code", "correlationId", "message"] : ["code", "correlationId", "message", "retryAfter"]);
+        expect(error.retryAfter !== undefined).toBe(error.code === "rate_limited");
+        expect(error.correlationId.length).toBeGreaterThanOrEqual(1);
+        expect(error.correlationId.length).toBeLessThanOrEqual(64);
+
+        const known = classifyBookFailure(f);
+        if (known) {
+          expect(out.status).toBe(502);
+          expect(error.code).toBe("partner_unavailable");
+          expect(error.message).toBe(BOOK_MESSAGES[known.kind]);
+        } else {
+          expect(out.body).toEqual(mapPartnerFailure(f, genId, { log: () => undefined }).body);
+          expect(error.message).toBe(GUEST_MESSAGES[error.code]);
+        }
+        expect(error.message.length).toBeLessThanOrEqual(200);
+        const text = JSON.stringify(out) + JSON.stringify(logs);
+        for (const mark of marks) expect(text, mark).not.toContain(mark);
+        expect(text).not.toMatch(/\bat .*:\d+:\d+/);
+      }),
+      { numRuns: 300 },
+    );
   });
 });

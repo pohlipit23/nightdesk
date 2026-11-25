@@ -7,6 +7,8 @@ const total = { amount: 48600, currency: "USD" };
 const NAME = "Pay the ferryman, pay USD 486 and book";
 const UNAVAILABLE = "The ferryman takes no fares yet. Card payment opens in the next release. Nothing is charged and nothing is booked.";
 
+const TERMS = "Pressing Pay accepts the cancellation terms shown above.";
+
 const pay = () => screen.getByRole("button", { name: NAME });
 
 describe("PayButton", () => {
@@ -49,12 +51,26 @@ describe("PayButton", () => {
     expect(onPay).not.toHaveBeenCalled();
   });
 
-  it("starts payment once, returning its Promise, when a provider is available (phase 2 seam)", async () => {
+  it("starts payment once when a provider is available", async () => {
     const onPay = vi.fn(() => Promise.resolve());
     render(<PayButton total={total} available onPay={onPay} />);
     expect(pay()).not.toHaveAttribute("aria-disabled");
-    expect(pay()).not.toHaveAttribute("aria-describedby");
     await userEvent.click(pay());
     expect(onPay).toHaveBeenCalledTimes(1);
+  });
+
+  it("says that pressing Pay accepts the cancellation terms, as the control's description (R08.6.2)", () => {
+    render(<PayButton total={total} available onPay={() => Promise.resolve()} />);
+    const note = screen.getByText(TERMS);
+    expect(pay().getAttribute("aria-describedby")).toBe(note.id);
+    expect(pay()).toHaveAccessibleDescription(TERMS);
+    expect(screen.queryByText(UNAVAILABLE)).not.toBeInTheDocument();
+  });
+
+  it("does not say the terms are accepted while the press does nothing", () => {
+    const { rerender } = render(<PayButton total={total} available={false} onPay={() => Promise.resolve()} />);
+    expect(screen.queryByText(TERMS)).not.toBeInTheDocument();
+    rerender(<PayButton total={total} available blocked onPay={() => Promise.resolve()} />);
+    expect(screen.queryByText(TERMS)).not.toBeInTheDocument();
   });
 });

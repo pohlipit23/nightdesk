@@ -4,7 +4,7 @@ import type { StayView } from "../../../shared/schemas/stay";
 import { createClock, createFakeTimers } from "../../../shared/testing/helpers";
 import { SAMPLE_STAY_ID, sampleStayView } from "../../../shared/testing/stay-view";
 import { ApiClientError } from "../api/client";
-import { HOLD_CHECK_MS, RECONCILE_MS, useStay, type UseStayDeps } from "./use-stay";
+import { HOLD_CHECK_MS, POLL_MS, POLL_SLOW_AFTER_MS, POLL_SLOW_MS, RECONCILE_MS, useStay, type UseStayDeps } from "./use-stay";
 
 const T0 = Date.UTC(2026, 10, 20, 12);
 const IN_30_MIN = new Date(T0 + 30 * 60_000).toISOString();
@@ -271,5 +271,121 @@ describe("useStay", () => {
     expect(setItem).not.toHaveBeenCalled();
     expect(push).not.toHaveBeenCalled();
     expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("useStay for the phase 2 states (R08.6.3)", () => {
+  const booking = (over: Partial<StayView> = {}) =>
+    sampleStayView({ state: "booking", payment: { mode: "test-balance", status: "paid" }, expiresAt: IN_30_MIN, ...over });
+  const confirmed = () =>
+    booking({ state: "confirmed", booking: { code: "ND-TEST-0001", status: "confirmed" } });
+  const settle = () => act(async () => {});
+
+  it.each([
+    ["paying", "confirmation"],
+    ["booking", "confirmation"],
+    ["confirmed", "confirmation"],
+    ["booking_failed", "confirmation"],
+    ["payment_failed", "payment"],
+  ] as const)("routes %s to %s", async (state, route) => {
+    const { hook } = setup([booking({ state, failure: state === "booking_failed" || state === "payment_failed" ? state : null })]);
+    await waitFor(() => expect(hook.result.current.status).toBe(route));
+  });
+
+  it("reads a booking again every POLL_MS until the desk answers, then stops", async () => {
+    const { hook, timers, getStay } = setup([booking(), booking(), confirmed()]);
+    await waitFor(() => expect(hook.result.current.status).toBe("confirmation"));
+    expect(getStay).toHaveBeenCalledTimes(1);
+    act(() => timers.advance(POLL_MS - 1));
+    expect(getStay).toHaveBeenCalledTimes(1);
+    act(() => timers.advance(1));
+    await settle();
+    expect(getStay).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.view?.state).toBe("booking");
+    act(() => timers.advance(POLL_MS));
+    await settle();
+    expect(hook.result.current.view?.state).toBe("confirmed");
+    expect(hook.result.current.view?.booking?.code).toBe("ND-TEST-0001");
+    expect(timers.pending()).toBe(0);
+    act(() => timers.advance(10 * POLL_SLOW_MS));
+    await settle();
+    expect(getStay).toHaveBeenCalledTimes(3);
+  });
+
+  it("stops on a refusal, and never polls a stay that is not waiting", async () => {
+    const { hook, timers, getStay } = setup([booking(), booking({ state: "booking_failed", failure: "booking_failed" })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("confirmation"));
+    act(() => timers.advance(POLL_MS));
+    await settle();
+    expect(hook.result.current.view?.state).toBe("booking_failed");
+    expect(timers.pending()).toBe(0);
+    expect(getStay).toHaveBeenCalledTimes(2);
+    for (const state of ["confirmed", "payment_failed", "ready_for_payment", "expired"] as const) {
+      const other = setup([booking({ state, failure: state === "payment_failed" ? state : null, booking: state === "confirmed" ? { code: "ND-TEST-0001", status: "confirmed" } : null })]);
+      await waitFor(() => expect(other.hook.result.current.view?.state).toBe(state));
+      expect(other.timers.pending()).toBe(state === "ready_for_payment" ? 1 : 0);
+    }
+  });
+
+  it("slows to POLL_SLOW_MS once the wait passes POLL_SLOW_AFTER_MS", async () => {
+    const { hook, timers, getStay } = setup(Array.from({ length: 60 }, () => booking()));
+    await waitFor(() => expect(hook.result.current.status).toBe("confirmation"));
+    const fast = POLL_SLOW_AFTER_MS / POLL_MS;
+    for (let i = 0; i < fast; i += 1) {
+      act(() => timers.advance(POLL_MS));
+      await settle();
+    }
+    expect(getStay).toHaveBeenCalledTimes(1 + fast);
+    act(() => timers.advance(POLL_MS));
+    await settle();
+    expect(getStay).toHaveBeenCalledTimes(1 + fast);
+    act(() => timers.advance(POLL_SLOW_MS - POLL_MS));
+    await settle();
+    expect(getStay).toHaveBeenCalledTimes(2 + fast);
+  });
+
+  it("keeps the waiting page when a poll fails, waits the slow pause, and carries on", async () => {
+    const { hook, timers, getStay } = setup([booking(), apiError(502, "partner_unavailable"), booking(), confirmed()]);
+    await waitFor(() => expect(hook.result.current.status).toBe("confirmation"));
+    act(() => timers.advance(POLL_MS));
+    await settle();
+    expect(getStay).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.status).toBe("confirmation");
+    expect(hook.result.current.error).toBeNull();
+    act(() => timers.advance(POLL_MS));
+    await settle();
+    expect(getStay).toHaveBeenCalledTimes(2);
+    act(() => timers.advance(POLL_SLOW_MS - POLL_MS));
+    await settle();
+    expect(getStay).toHaveBeenCalledTimes(3);
+    // The read after a good one is fast again.
+    act(() => timers.advance(POLL_MS));
+    await settle();
+    expect(hook.result.current.view?.state).toBe("confirmed");
+  });
+
+  it("a poll that finds no such stay says so", async () => {
+    const { hook, timers } = setup([booking(), apiError(404, "not_found")]);
+    await waitFor(() => expect(hook.result.current.status).toBe("confirmation"));
+    act(() => timers.advance(POLL_MS));
+    await settle();
+    expect(hook.result.current.status).toBe("not_found");
+  });
+
+  it("stops reading when the page goes away", async () => {
+    const { hook, timers, getStay } = setup([booking()]);
+    await waitFor(() => expect(hook.result.current.status).toBe("confirmation"));
+    expect(timers.pending()).toBe(1);
+    hook.unmount();
+    expect(timers.pending()).toBe(0);
+    act(() => timers.advance(10 * POLL_SLOW_MS));
+    expect(getStay).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not set a hold timer for a stay that is being booked", async () => {
+    // Only the poll is pending: a booking has no hold to lapse, however old expiresAt is.
+    const { hook, timers } = setup([booking({ expiresAt: new Date(T0 - 60_000).toISOString() })]);
+    await waitFor(() => expect(hook.result.current.status).toBe("confirmation"));
+    expect(timers.pending()).toBe(1);
   });
 });

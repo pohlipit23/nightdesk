@@ -18,7 +18,7 @@ import { KNOWN_FIELDS } from "../../shared/stay-rules";
 import { pickValues } from "../stay/fields";
 import { partnerCurrency, toMinorUnits } from "./normalize";
 import { toPlainText } from "./sanitize";
-import { PartnerFailureError } from "./schemas";
+import { PartnerFailureError, isBookingCode, type PartnerFailure } from "./schemas";
 
 export type OptionsGroup = "travelers" | "booking-contacts";
 export const SCOPE_OF_GROUP: Readonly<Record<OptionsGroup, FieldScope>> = { travelers: "traveler", "booking-contacts": "contact" };
@@ -164,6 +164,103 @@ export function normalizePrebook(prebook: PartnerPrebook, stayCurrency: string):
   currencyOf(prebook.currency_code, stayCurrency, "currency_code");
   const currency = currencyOf(prebook.total_currency, stayCurrency, "total_currency");
   return { errorItemCount, total: stayMoney(amount.data, currency, "total_amount") };
+}
+
+const lenientBookingCode = z
+  .unknown()
+  .transform((v) => (isBookingCode(v) ? v : null))
+  .optional();
+
+// The book response, hotel shape. Only the reference is required: everything else is read when present. The partner
+// calls the status "currently always processing", so it is not read; the booking record holds the real status.
+export const PartnerBookSchema = z.object({
+  booking_code: z.string().refine(isBookingCode),
+  transaction_id: z
+    .unknown()
+    .transform((v) => (typeof v === "string" && v.length > 0 && v.length <= 128 ? v : null))
+    .optional(),
+  replayed: z.unknown().transform((v) => v === true).optional(),
+});
+export type PartnerBook = z.infer<typeof PartnerBookSchema>;
+
+// The booking record (GET /shopping/bookings and GET /bookings/{code}). Display fields and per-product detail are
+// dropped: Night Desk reads the reference, the status and the recorded total.
+export const PartnerBookingSchema = z.object({
+  code: lenientBookingCode,
+  status: z.string(),
+  currency_code: z.unknown().optional(),
+  total_amount: z.unknown().optional(),
+});
+export type PartnerBooking = z.infer<typeof PartnerBookingSchema>;
+
+export interface BookResult {
+  bookingCode: string;
+  transactionId: string | null;
+  /** True when the partner answered a repeat of a book that was already paid. */
+  replayed: boolean;
+}
+
+/**
+ * The partner's booking status. `success` and `failed` end a booking; `processing` is still being booked. `confirmed`
+ * (held under pay-later), `canceled` and any status Night Desk does not know ("other") are never a finished sale.
+ */
+export type BookingStatus = "processing" | "confirmed" | "success" | "failed" | "canceled" | "other";
+
+export interface BookingResult {
+  code: string;
+  status: BookingStatus;
+  /** The total the booking recorded, in its own currency; null when absent or unreadable. */
+  total: Money | null;
+}
+
+export function normalizeBook(book: PartnerBook): BookResult {
+  return { bookingCode: book.booking_code, transactionId: book.transaction_id ?? null, replayed: book.replayed === true };
+}
+
+function bookingStatus(value: string): BookingStatus {
+  switch (value.trim().toLowerCase()) {
+    case "processing":
+      return "processing";
+    case "confirmed":
+      return "confirmed";
+    case "success":
+      return "success";
+    case "failed":
+      return "failed";
+    case "canceled":
+    case "cancelled":
+      return "canceled";
+    default:
+      return "other";
+  }
+}
+
+/**
+ * A booking record as the service reads it. `knownCode` is the reference the caller asked for, used when the record
+ * carries none. The total is read leniently (the booking is already made, so a bad total must not hide its status):
+ * a total that cannot be read is null, and one in another currency is returned in that currency for the caller to
+ * compare.
+ */
+export function normalizeBooking(booking: PartnerBooking, knownCode: string | undefined, stayCurrency: string): BookingResult {
+  const code = booking.code ?? knownCode;
+  if (code === undefined) return contract("code");
+  const sent = booking.currency_code;
+  const currency = sent === null || sent === undefined ? stayCurrency.toUpperCase() : typeof sent === "string" ? partnerCurrency(sent) : undefined;
+  const amount = AmountSchema.safeParse(booking.total_amount);
+  let total: Money | null = null;
+  if (currency !== undefined && amount.success && Number.isFinite(amount.data) && amount.data >= 0) {
+    const minor = toMinorUnits(amount.data, currency);
+    if (Number.isSafeInteger(minor)) total = { amount: minor, currency };
+  }
+  return { code, status: bookingStatus(booking.status), total };
+}
+
+/**
+ * GET /shopping/bookings answers a 400 whose message ends in "Booking not found" when no booking exists for the cart:
+ * nothing was booked or charged. The text is read to choose a branch only; it is never shown or logged.
+ */
+export function noBookingForCart(failure: PartnerFailure): boolean {
+  return failure.kind === "http" && failure.status === 400 && (failure.partnerError?.message ?? "").trim().endsWith("Booking not found");
 }
 
 /**

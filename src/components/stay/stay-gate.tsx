@@ -9,7 +9,7 @@ import { classifyApiError, DEFAULT_RETRY_AFTER_SEC } from "../../app/api-error-k
 import { ApiClientError } from "../../lib/api/client";
 import { acknowledgePrice as defaultAcknowledgePrice } from "../../lib/api/stays";
 import { hotelUrl } from "../../lib/stay/hotel-url";
-import { stayPagePath } from "../../lib/stay/route-for-state";
+import { stayConfirmationPath, stayPagePath } from "../../lib/stay/route-for-state";
 import { useStay, type UseStayDeps } from "../../lib/stay/use-stay";
 import { useFrightView } from "../../theme/fright";
 import { Button } from "../button";
@@ -203,6 +203,9 @@ export function StayGate({ stayId, expect, children, deps = {} }: StayGateProps)
     );
   }
 
+  // A stay that is paying, being booked, booked or refused by the hotel is read on the confirmation page (R08.6.3).
+  if (status === "confirmation" && view !== null) return <Navigate to={stayConfirmationPath(view.stayId)} replace />;
+
   if (status === "error" || view === null || target === null) {
     return (
       <Scene presentation={presentation}>
@@ -339,7 +342,7 @@ function Scene({ presentation, children, sceneRef }: { presentation: string; chi
  * A stay that could not be read: ApiErrorState for its three guest-facing kinds, else the plain failure. The
  * notice takes focus when it appears, so the change of page is announced with its way out.
  */
-function LoadFailed({ kind, onRetry, now }: { kind: ApiErrorKind; onRetry: () => Promise<void>; now: () => number }) {
+export function LoadFailed({ kind, onRetry, now }: { kind: ApiErrorKind; onRetry: () => Promise<void>; now: () => number }) {
   const headingId = useId();
   const box = useRef<HTMLElement>(null);
   useEffect(() => {

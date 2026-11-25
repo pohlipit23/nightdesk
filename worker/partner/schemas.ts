@@ -192,6 +192,13 @@ export const PartnerRoomsDataSchema = z.object({
 });
 export type PartnerRoomsData = z.infer<typeof PartnerRoomsDataSchema>;
 
+// A booking reference goes into a URL path (GET /bookings/{code}): visible ASCII only, and never a dot segment.
+const BOOKING_CODE = /^[\x21-\x7e]{1,64}$/;
+
+export function isBookingCode(value: unknown): value is string {
+  return typeof value === "string" && BOOKING_CODE.test(value) && value !== "." && value !== "..";
+}
+
 export type PartnerFailure =
   | {
       kind: "http";

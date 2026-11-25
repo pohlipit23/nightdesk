@@ -62,6 +62,18 @@ Backend:
 - Error mapping: any partner error object maps to exactly one code from the list in `api-contract.md`, and the output never contains the partner key or raw upstream text.
 - Search progress: for any sequence of results arriving during one search, the number of lit lamps in the hall never decreases and never exceeds the number of results received.
 
+Payment (amended 2026-11-25, payment spec). Each test carries the tag comment `// Feature: payment, Property N: <title>` and runs at least 100 times. No test calls Stripe or the live partner API: the fixture gateway stands in for Stripe.
+
+1. Payment states are reachable only in order: `paying` only from `ready_for_payment`, `booking` only from `paying`, `confirmed` needs a booking code, and `confirmed`, `booking_failed` and `expired` are terminal (`worker/stay/machine.test.ts`).
+2. An invalid event leaves the state unchanged and returns `invalid_state`, in both phases (`worker/stay/machine.test.ts`).
+3. Replaying `PAYMENT_CONFIRMED` gives the same state as applying it once (`worker/stay/machine.test.ts`).
+4. The acknowledged total is the total carried into `booking` (`worker/stay/machine.test.ts`).
+5. `book` is posted at most once per stay, under repeated presses, repeated alarms, concurrent calls, restarts and timeouts. A timeout leaves the stay in `booking` and never posts a second `book` (`worker/stay/stay-service.test.ts`).
+6. A failed `book` maps to exactly one code from `api-contract.md` with a guest-safe message, and no output contains the partner key, partner text or a booking reference (`worker/partner/errors.test.ts`).
+7. The Stripe session amount in minor units equals the acknowledged total, for any amount and currency (`worker/payment/stripe-gateway.test.ts`, `describe("properties")`: 300 runs over 0-, 2- and 3-decimal currencies including ISK and UGX, plus the refusal of an amount the provider would round, before any call).
+
+Also covered (task 3.4, in `worker/stay/hosted-payment.test.ts`, `worker/payment/*.test.ts` and `worker/routes/stays.test.ts`): a cancelled or unpaid session gives `payment_failed`, a mismatched amount is refused and refunded, calling check twice settles once, a refund happens exactly once and only on a definite failure, and no response contains the key or raw Stripe text.
+
 Raked marks:
 
 - Every raked value has an equal text twin: for any value drawn by `RakedText` or `Tally`, the plain text in the DOM equals the value drawn.
@@ -78,6 +90,7 @@ One Playwright suite walks the main flow in fixture mode: session, destination, 
 - The axe run and the keyboard-only run must both pass with the hall at Witching Hour and with the flat list at Lights On (amended 2026-11-21, UI redesign)).
 - Assert that every raked value on the page has an equal text twin.
 - Cover the unhappy paths: empty results, rate limited with countdown, offer expired, price changed and acknowledged, prebook with error items.
+- (amended 2026-11-25, payment spec) The flow continues through Pay to the Deed of stay (`e2e/payment-flow.spec.ts`; the preview Worker runs `PAYMENT_PROVIDER=test-balance` under `ND_E2E`). Unhappy paths: balance short, booking failed, booking pending. For `stripe-test` (task 3.4, `e2e/stripe-payment.spec.ts`, the `stripe-test` Playwright project on a second preview server, PAYMENT_PROVIDER `stripe-test` in fixture mode), Playwright intercepts the navigation to `https://checkout.stripe.com` with `page.route` and fulfils it with a redirect to the success or cancel URL; no checkout page ships. It covers the happy path to a Deed, a cancelled return, an expired and an unpaid session, and a return visited twice, with axe at both levels. The fixture gateway picks its scenario from the trials rooms `nd-fixture-offer-pay-<cancelled|expired|unpaid>`.
 
 ## Hooks that run tests
 

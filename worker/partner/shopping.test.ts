@@ -11,15 +11,20 @@ import {
   type Traveler,
 } from "../../shared/schemas/stay";
 import { KNOWN_FIELDS } from "../../shared/stay-rules";
-import { PartnerFailureError } from "./schemas";
+import { PartnerFailureError, type PartnerFailure } from "./schemas";
 import {
   COUNTRY_OPTIONS,
+  PartnerBookSchema,
+  PartnerBookingSchema,
   PartnerCartSchema,
   PartnerOptionsSchema,
   checkedOptionEntries,
   PartnerPrebookSchema,
   buildContactBody,
   buildTravelersBody,
+  noBookingForCart,
+  normalizeBook,
+  normalizeBooking,
   normalizeCart,
   normalizeOptions,
   normalizePrebook,
@@ -335,5 +340,68 @@ describe("staging shapes (2026-11-20)", () => {
       ["title", true, ["Miss"]],
       ["first_name", false, undefined],
     ]);
+  });
+});
+
+describe("book and booking records", () => {
+  const record = (over: Record<string, unknown> = {}) =>
+    PartnerBookingSchema.parse({ code: "NDX-1", status: "success", currency_code: "USD", total_amount: 300, ...over });
+
+  it("reads the book reference, and leaves out everything else", () => {
+    expect(normalizeBook(PartnerBookSchema.parse({ booking_code: "NDX-1", status: "processing", transaction_id: "tx-1", extra: 1 }))).toEqual({
+      bookingCode: "NDX-1",
+      transactionId: "tx-1",
+      replayed: false,
+    });
+    expect(normalizeBook(PartnerBookSchema.parse({ booking_code: "NDX-1", transaction_id: null, replayed: true }))).toEqual({
+      bookingCode: "NDX-1",
+      transactionId: null,
+      replayed: true,
+    });
+    // A reference that cannot go in a path is not a reference.
+    for (const booking_code of ["", " a", "a b", "x".repeat(65), ".", "..", 7, null]) {
+      expect(PartnerBookSchema.safeParse({ booking_code }).success, String(booking_code)).toBe(false);
+    }
+    expect(PartnerBookSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("reads the booking status, the reference and the recorded total in minor units", () => {
+    expect(normalizeBooking(record(), undefined, "USD")).toEqual({ code: "NDX-1", status: "success", total: { amount: 30000, currency: "USD" } });
+    expect(normalizeBooking(record({ total_amount: "51.70", currency_code: "sgd" }), undefined, "USD").total).toEqual({ amount: 5170, currency: "SGD" });
+    for (const [sent, expected] of [
+      ["processing", "processing"],
+      ["confirmed", "confirmed"],
+      ["failed", "failed"],
+      ["Canceled", "canceled"],
+      ["quote", "other"],
+      ["", "other"],
+    ] as const) {
+      expect(normalizeBooking(record({ status: sent }), undefined, "USD").status, sent).toBe(expected);
+    }
+  });
+
+  it("uses the asked-for reference when the record carries none, and refuses a record with neither", () => {
+    expect(normalizeBooking(record({ code: undefined }), "NDX-9", "USD").code).toBe("NDX-9");
+    expect(normalizeBooking(record({ code: "bad code" }), "NDX-9", "USD").code).toBe("NDX-9");
+    expect(contractPath(() => normalizeBooking(record({ code: undefined }), undefined, "USD"))).toBe("code");
+    expect(PartnerBookingSchema.safeParse({ code: "NDX-1" }).success).toBe(false);
+  });
+
+  it("reads a total it cannot trust as no total, never as a failure of a booking that exists", () => {
+    for (const over of [{ total_amount: "lots" }, { total_amount: -1 }, { total_amount: 1e30 }, { total_amount: undefined }, { currency_code: 5 }, { currency_code: "US" }]) {
+      expect(normalizeBooking(record(over), undefined, "USD"), JSON.stringify(over)).toMatchObject({ status: "success", total: null });
+    }
+    // No currency named: the stay's.
+    expect(normalizeBooking(record({ currency_code: undefined }), undefined, "eur").total).toEqual({ amount: 30000, currency: "EUR" });
+  });
+
+  it("recognises the partner's no-booking-for-this-cart answer by status and the end of its message only", () => {
+    const http = (status: number, message?: string): PartnerFailure => ({ kind: "http", status, ...(message === undefined ? {} : { partnerError: { message } }) });
+    expect(noBookingForCart(http(400, "traveldesk.booking: Booking not found"))).toBe(true);
+    expect(noBookingForCart(http(400, "Booking not found "))).toBe(true);
+    expect(noBookingForCart(http(404, "Booking not found"))).toBe(false);
+    expect(noBookingForCart(http(400, "Booking not found, try later"))).toBe(false);
+    expect(noBookingForCart(http(400))).toBe(false);
+    expect(noBookingForCart({ kind: "timeout" })).toBe(false);
   });
 });

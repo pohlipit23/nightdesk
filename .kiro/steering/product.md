@@ -8,7 +8,7 @@ The full plan is in `docs/handoff/00-plan.md`. That file wins over this one if t
 
 ## What it is
 
-Night Desk is a real, working hotel booking web app dressed as one corridor on the residential floor of a grand old hotel, at night, long after something went wrong on it. There are three scenes: the search door, the hall with one door per hotel, and the room door that is the hotel page. The night staff still do the talking. A guest searches live hotel inventory, picks a room, fills in guest details, pays by card and receives a real booking.
+Night Desk is a real, working hotel booking web app dressed as one corridor on the residential floor of a grand old hotel, at night, long after something went wrong on it. There are three scenes: the search door, the hall with one door per hotel, and the room door that is the hotel page. The night staff still do the talking. A guest searches live hotel inventory, picks a room, fills in guest details, pays by card and receives a real booking. (Amended 2026-11-25, payment spec: payment is in test mode. Stripe test mode replaces WowPay, and WowPay is dropped. The `PAYMENT_PROVIDER` var picks `none`, `test-balance` (no card, books at once from the partner's staging balance) or `stripe-test` (Stripe hosted Checkout in test mode, live when the owner supplies a test key). No real card is charged.)
 
 - Hackathon: Kiroween 2026, Costume Contest category ("spooky design elements that enhance your app's function").
 - Public URL: `https://nightdesk.09-09-09.com`.
@@ -71,7 +71,7 @@ Imagery and words follow different rules:
 | Phase | Dates | Contents |
 |---|---|---|
 | 1 | Nov 19 to Nov 26 | Everything up to and including the payment page. The Pay control is present but inactive. |
-| 2 | Nov 27 to Dec 1 | Card payment, booking saga, confirmation, Night Audit job, cancel, partner API MCP server, night porter if time allows. The Deed of stay page and the confirmation email are designed and built beforehand (UI redesign, `.kiro/specs/ui-redesign/`) and only connected here (amended 2026-11-21, UI redesign). |
+| 2 | Nov 27 to Dec 1 | Test payment (amended 2026-11-25, payment spec: Stripe test mode and the test-balance provider, not WowPay), booking saga, confirmation, Night Audit job, cancel, partner API MCP server, night porter if time allows. The Deed of stay page and the confirmation email are designed and built beforehand (UI redesign, `.kiro/specs/ui-redesign/`) and only connected here (amended 2026-11-21, UI redesign). |
 | Freeze | Dec 2 | No dependency upgrades. Record the demo video. |
 
 Do not build phase 2 features during phase 1, but do not design phase 1 in a way that blocks them. The stay state machine must leave room for payment and booking states.

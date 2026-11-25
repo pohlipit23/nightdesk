@@ -1,7 +1,7 @@
 // The stay flow in the Workers runtime: the real routes, the real StaySession and StayRegistry objects, fixture mode.
 import { env } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ApiErrorBody } from "../../shared/errors";
 import { FieldsResponseSchema, StayViewSchema, type FieldDef, type StayView } from "../../shared/schemas/stay";
 import { createApp } from "../index";
@@ -122,6 +122,7 @@ describe("stay flow through the routes and both objects", () => {
       ["PUT", `/api/stays/${id}/contact`, CONTACT],
       ["POST", `/api/stays/${id}/prebook`, {}],
       ["POST", `/api/stays/${id}/acknowledge-price`, { total: { amount: 30000, currency: "USD" } }],
+      ["POST", `/api/stays/${id}/payment`, { acceptTerms: true }],
     ] as const) {
       const res = await other.call(method, path, body);
       expect(res.status, `${method} ${path}`).toBe(404);
@@ -253,6 +254,159 @@ describe("fixture scenarios through the routes", () => {
     const res = await c.call("GET", `/api/stays/${id}/fields`);
     expect(res.status).toBe(409);
     expect((await data(await c.call("GET", `/api/stays/${id}`))).state).toBe("expired");
+  });
+});
+
+async function toReady(c: ReturnType<typeof client>, offerId: string): Promise<string> {
+  const id = await toContact(c, offerId);
+  expect((await data(await c.call("POST", `/api/stays/${id}/prebook`))).state).toBe("ready_for_payment");
+  return id;
+}
+
+const pay = (c: ReturnType<typeof client>, id: string, body: unknown = { acceptTerms: true }) => c.call("POST", `/api/stays/${id}/payment`, body);
+
+// Pressing Pay arms the object's alarm for now, so the runtime fires it by itself; a test waits for its effect instead of
+// racing it. `runDurableObjectAlarm` is called as well to cover a runtime that leaves the alarm to the test.
+async function settledView(c: ReturnType<typeof client>, id: string, until: (v: StayView) => boolean): Promise<StayView> {
+  await runDurableObjectAlarm(stayStub(id));
+  let last: StayView | undefined;
+  await vi.waitFor(
+    async () => {
+      const current = await data(await c.call("GET", `/api/stays/${id}`));
+      last = current;
+      expect(until(current)).toBe(true);
+    },
+    { timeout: 5_000, interval: 25 },
+  );
+  if (last === undefined) throw new Error("no view");
+  return last;
+}
+
+async function storedRecord(id: string): Promise<{ record: StayRecord | undefined; alarm: number | null }> {
+  return runInDurableObject(stayStub(id), async (_instance, state) => ({
+    record: state.storage.kv.get<StayRecord>(STAY_KEY),
+    alarm: await state.storage.getAlarm(),
+  }));
+}
+
+describe("test-balance payment through the routes and the object's alarm", () => {
+  it("walks a held stay to confirmed with a fixture booking code, then frees its slot", async () => {
+    const c = client();
+    const id = await toReady(c, "nd-trials-offer-1");
+
+    const res = await pay(c, id);
+    expect(res.status).toBe(200);
+    const booking = await data(res);
+    expect(StayViewSchema.safeParse(booking).success).toBe(true);
+    expect(booking).toMatchObject({ state: "booking", payment: { mode: "test-balance", status: "pending" }, booking: null });
+
+    const confirmed = await settledView(c, id, (v) => v.state === "confirmed");
+    expect(StayViewSchema.safeParse(confirmed).success).toBe(true);
+    expect(confirmed).toMatchObject({
+      state: "confirmed",
+      payment: { mode: "test-balance", status: "paid" },
+      booking: { code: "nd-fixture-booking.happy", status: "confirmed" },
+      total: { amount: 30000 },
+    });
+    expect(JSON.stringify(confirmed)).not.toContain("nd-fixture-cart");
+
+    // A repeated press and a repeated alarm change nothing.
+    expect(await data(await pay(c, id))).toEqual(confirmed);
+    await runDurableObjectAlarm(stayStub(id));
+    expect(await data(await c.call("GET", `/api/stays/${id}`))).toEqual(confirmed);
+
+    // The confirmed stay no longer counts as open: three more holds fit beside it.
+    for (let i = 0; i < 3; i += 1) expect((await c.create()).status).toBe(201);
+    expect((await c.create()).status).toBe(429);
+
+    // Its alarm is the 24 hour purge.
+    const { record, alarm } = await storedRecord(id);
+    expect(record?.settleAt).toBeNull();
+    expect(alarm).toBe(record?.purgeAt);
+  });
+
+  it("balance-short: 402 ends in booking_failed with a guest-safe view", async () => {
+    const c = client();
+    const id = await toReady(c, "nd-fixture-offer-balance-short");
+    expect((await data(await pay(c, id))).state).toBe("booking");
+    const view = await settledView(c, id, (v) => v.state !== "booking");
+    expect(StayViewSchema.safeParse(view).success).toBe(true);
+    expect(view).toMatchObject({ state: "booking_failed", failure: "booking_failed", payment: { status: "failed" }, booking: null });
+    // The outcome fields say nothing about a refund: a 402 debited nothing, so there is nothing to give back.
+    expect(JSON.stringify({ state: view.state, failure: view.failure, payment: view.payment, booking: view.booking })).not.toMatch(/refund/i);
+  });
+
+  it("answers every press of a burst with the stay as it is, and books it once", async () => {
+    const c = client();
+    const id = await toReady(c, "nd-trials-offer-1");
+    const answers = await Promise.all(Array.from({ length: 5 }, () => pay(c, id)));
+    for (const res of answers) {
+      expect(res.status).toBe(200);
+      expect(["booking", "confirmed"]).toContain((await data(res)).state);
+    }
+    const confirmed = await settledView(c, id, (v) => v.state === "confirmed");
+    expect(confirmed.booking).toEqual({ code: "nd-fixture-booking.happy", status: "confirmed" });
+    expect((await storedRecord(id)).record?.bookStartedAt).toEqual(expect.any(Number));
+  });
+
+  it("book-failed: the booking reads failed", async () => {
+    const c = client();
+    const id = await toReady(c, "nd-fixture-offer-book-failed");
+    await pay(c, id);
+    expect(await settledView(c, id, (v) => v.state !== "booking")).toMatchObject({
+      state: "booking_failed",
+      booking: { code: "nd-fixture-booking.book-failed", status: "failed" },
+    });
+  });
+
+  it("book-pending: stays in booking and rearms its alarm for the next read", async () => {
+    const c = client();
+    const id = await toReady(c, "nd-fixture-offer-book-pending");
+    await pay(c, id);
+    const waiting = await settledView(c, id, (v) => v.booking !== null);
+    expect(waiting).toMatchObject({ state: "booking", booking: { code: "nd-fixture-booking.book-pending", status: "processing" } });
+    // An alarm before the next read is due changes nothing.
+    await runDurableObjectAlarm(stayStub(id));
+    expect(await data(await c.call("GET", `/api/stays/${id}`))).toEqual(waiting);
+    const { record, alarm } = await storedRecord(id);
+    expect(record?.settleAt).toBeGreaterThan(Date.now());
+    expect(alarm).toBe(record?.settleAt);
+  });
+
+  it("book-quiet: a timeout is resolved by reading the cart's booking", async () => {
+    const c = client();
+    const id = await toReady(c, "nd-fixture-offer-book-quiet");
+    await pay(c, id);
+    expect(await settledView(c, id, (v) => v.state !== "booking")).toMatchObject({
+      state: "confirmed",
+      booking: { code: "nd-fixture-booking.book-quiet", status: "confirmed" },
+    });
+  });
+
+  it("book-unplaced: a timeout with no booking leaves the stay in booking, and the alarm still rearms", async () => {
+    const c = client();
+    const id = await toReady(c, "nd-fixture-offer-book-unplaced");
+    await pay(c, id);
+    await settledView(c, id, () => true);
+    await vi.waitFor(async () => expect((await storedRecord(id)).record?.bookStartedAt).toEqual(expect.any(Number)), { timeout: 5_000, interval: 25 });
+    await vi.waitFor(async () => expect((await storedRecord(id)).record?.settleAt).toBeGreaterThan(Date.now()), { timeout: 5_000, interval: 25 });
+    expect(await data(await c.call("GET", `/api/stays/${id}`))).toMatchObject({ state: "booking", booking: null, failure: null });
+    const { record, alarm } = await storedRecord(id);
+    expect(alarm).toBe(record?.settleAt);
+  });
+  it("refuses payment before the stay is ready, and for another session's stay", async () => {
+    const c = client();
+    const early = (await createdView(c)).stayId;
+    const res = await pay(c, early);
+    expect(res.status).toBe(409);
+    expect((await errorOf(res)).code).toBe("invalid_state");
+
+    const id = await toReady(c, "nd-trials-offer-1");
+    const other = client();
+    const stranger = await pay(other, id);
+    expect(stranger.status).toBe(404);
+    expect((await errorOf(stranger)).code).toBe("not_found");
+    expect((await data(await c.call("GET", `/api/stays/${id}`))).state).toBe("ready_for_payment");
   });
 });
 

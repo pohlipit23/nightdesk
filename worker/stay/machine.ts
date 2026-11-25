@@ -3,6 +3,7 @@
 // invalid_state and leaves the state as it was (R06.1.4).
 import type { Money } from "../../shared/schemas/search";
 import {
+  isBookingCodeText,
   isExpirableState,
   isPhase2State,
   type PriceChange,
@@ -20,7 +21,12 @@ export type StayEvent =
   | { type: "PREBOOK_ERROR_ITEMS" }
   | { type: "ACKNOWLEDGE"; total: Money }
   | { type: "EXPIRE" } // alarm, or the partner says the cart is gone
-  | { type: "BEGIN_PAYMENT" }; // phase 2 edge, declared and rejected in phase 1
+  | { type: "BEGIN_PAYMENT" } // phase 2 edges from here on, all rejected in phase 1
+  | { type: "PAYMENT_CONFIRMED" } // the provider says the acknowledged total is paid
+  | { type: "PAYMENT_FAILED" } // cancelled, expired or unpaid
+  | { type: "RESTART_PAYMENT"; holdAlive: boolean } // the one explicit restart, back to the payment page
+  | { type: "BOOK_CONFIRMED"; bookingCode: string }
+  | { type: "BOOK_FAILED" }; // a definite refusal; an unknown outcome is not an event
 
 export type StayEventType = StayEvent["type"];
 
@@ -44,7 +50,7 @@ export interface MachineOptions {
   phase: 1 | 2;
 }
 
-// The diagram of the design, one pair per arrow. The last pair is the declared phase 2 continuation.
+// The diagram of the design, one pair per arrow. The pairs from ready_for_payment to paying on are phase 2.
 export const EDGES: ReadonlyArray<readonly [StayState, StayState]> = [
   ["created", "held"],
   ["created", "failed"],
@@ -63,6 +69,12 @@ export const EDGES: ReadonlyArray<readonly [StayState, StayState]> = [
   ["price_changed", "expired"],
   ["ready_for_payment", "expired"],
   ["ready_for_payment", "paying"],
+  ["paying", "booking"],
+  ["paying", "payment_failed"],
+  ["payment_failed", "ready_for_payment"],
+  ["payment_failed", "expired"], // a restart after the hold ran out
+  ["booking", "confirmed"],
+  ["booking", "booking_failed"],
 ];
 
 // get and expire are answered by allows itself, so the table lists only the operations it decides.
@@ -158,10 +170,34 @@ function step(s: MachineState, e: StayEvent, opts: MachineOptions): TransitionRe
 
     case "ready_for_payment":
       if (e.type === "EXPIRE") return to({ ...s, state: "expired" }, ["expired"]);
-      if (e.type === "BEGIN_PAYMENT" && opts.phase === 2) return to({ ...s, state: "paying" }, ["paying"]);
+      // The total the guest acknowledged is the total that is paid and booked.
+      if (e.type === "BEGIN_PAYMENT" && opts.phase === 2 && moneyEquals(s.total, s.acknowledgedTotal)) {
+        return to({ ...s, state: "paying" }, ["paying"]);
+      }
       return invalid(s);
 
-    // prebooked is passed through in one call and never rests in phase 1; expired and failed are terminal.
+    case "paying":
+      if (opts.phase !== 2) return invalid(s);
+      if (e.type === "PAYMENT_CONFIRMED") return to({ ...s, state: "booking", total: s.acknowledgedTotal }, ["booking"]);
+      if (e.type === "PAYMENT_FAILED") return to({ ...s, state: "payment_failed", failure: "payment_failed" }, ["payment_failed"]);
+      return invalid(s);
+
+    case "booking":
+      if (opts.phase !== 2) return invalid(s);
+      // A second confirmation (a return visited twice) keeps the state: the booking is made once, by settle.
+      if (e.type === "PAYMENT_CONFIRMED") return to(s, []);
+      if (e.type === "BOOK_CONFIRMED" && isBookingCodeText(e.bookingCode)) return to({ ...s, state: "confirmed" }, ["confirmed"]);
+      if (e.type === "BOOK_FAILED") return to({ ...s, state: "booking_failed", failure: "booking_failed" }, ["booking_failed"]);
+      return invalid(s);
+
+    case "payment_failed":
+      if (opts.phase !== 2 || e.type !== "RESTART_PAYMENT") return invalid(s);
+      return e.holdAlive
+        ? to({ ...s, state: "ready_for_payment", total: s.acknowledgedTotal, failure: null }, ["ready_for_payment"])
+        : to({ ...s, state: "expired", failure: null }, ["expired"]);
+
+    // prebooked is passed through in one call and never rests in phase 1. expired, failed, confirmed and
+    // booking_failed are terminal; cancelled has no event yet.
     default:
       return invalid(s);
   }

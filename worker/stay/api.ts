@@ -3,9 +3,11 @@
 import type { ApiError } from "../../shared/errors";
 import type {
   AcknowledgePriceRequest,
+  BeginPaymentRequest,
   CreateStayRequest,
   FieldDef,
   SaveContactRequest,
+  PaymentRedirect,
   SaveTravelersRequest,
   StayView,
 } from "../../shared/schemas/stay";
@@ -27,7 +29,14 @@ export type StayOkStatus = 200 | 201;
 export type StayErrorStatus = 400 | 404 | 409 | 410 | 429 | 500 | 502 | 504;
 
 export type StayResult<T = StayView> =
-  | { ok: true; status: StayOkStatus; data: T; fixture: boolean }
+  | {
+      ok: true;
+      status: StayOkStatus;
+      data: T;
+      fixture: boolean;
+      /** Payment start only: where the guest pays on a hosted page. The route sends it beside the view, never in it. */
+      redirect?: PaymentRedirect;
+    }
   | {
       ok: false;
       status: StayErrorStatus;
@@ -55,6 +64,19 @@ export interface StaySessionApi {
   saveContact(owner: string, body: SaveContactRequest, correlationId: string): Promise<StayResult>;
   prebook(owner: string, correlationId: string): Promise<StayResult>;
   acknowledge(owner: string, body: AcknowledgePriceRequest, correlationId: string): Promise<StayResult>;
+  /**
+   * Spec 08. test-balance moves the stay to `booking` in one call; the object's alarm then books it. stripe-test creates
+   * a hosted checkout session and answers with its URL in `redirect`; `returnOrigin` is the origin the session's
+   * success and cancel URLs point back to (the request's own).
+   */
+  beginPayment(owner: string, body: BeginPaymentRequest, correlationId: string, returnOrigin?: string): Promise<StayResult>;
+  /**
+   * stripe-test: reads the checkout session and moves a stay in `paying` to `booking` (paid, amount and currency match)
+   * or `payment_failed`. Any other state answers with the stay as it is. Repeating it settles once.
+   */
+  checkPayment(owner: string, correlationId: string): Promise<StayResult>;
+  /** The one explicit restart: `payment_failed` back to `ready_for_payment` while the hold is alive, else `expired`. */
+  restartPayment(owner: string, correlationId: string): Promise<StayResult>;
 }
 
 export type ReserveResult = { ok: true } | { ok: false; retryAfter: number };

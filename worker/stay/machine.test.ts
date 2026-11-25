@@ -1,9 +1,9 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Money } from "../../shared/schemas/search";
-import { PHASE_1_STATES, STAY_STATES, type StayState } from "../../shared/schemas/stay";
+import { PHASE_1_STATES, STAY_STATES, isBookingCodeText, type StayState } from "../../shared/schemas/stay";
 import { moneyEquals } from "../../shared/stay-money";
-import { EDGES, allows, transition, type MachineState, type StayEvent, type StayOperation } from "./machine";
+import { EDGES, allows, transition, type MachineOptions, type MachineState, type StayEvent, type StayOperation } from "./machine";
 
 const usd = (amount: number): Money => ({ amount, currency: "USD" });
 const BASE = usd(30000);
@@ -77,6 +77,11 @@ function tableAllows(s: MachineState, e: StayEvent): boolean {
     case "EXPIRE":
       return ["held", "travelers_saved", "contact_saved", "price_changed", "ready_for_payment"].includes(s.state);
     case "BEGIN_PAYMENT":
+    case "PAYMENT_CONFIRMED":
+    case "PAYMENT_FAILED":
+    case "RESTART_PAYMENT":
+    case "BOOK_CONFIRMED":
+    case "BOOK_FAILED":
       return false; // phase 1
   }
 }
@@ -104,13 +109,13 @@ interface Trace {
   steps: { before: MachineState; event: StayEvent; after: MachineState; path: StayState[]; ok: boolean }[];
 }
 
-function run(events: readonly GenEvent[], initial = start()): Trace {
+function run(events: readonly GenEvent[], initial = start(), opts: MachineOptions = { phase: 1 }): Trace {
   const steps: Trace["steps"] = [];
   let s = initial;
   for (const g of events) {
     const event = resolve(s, g);
     const before = structuredClone(s);
-    const r = transition(s, event);
+    const r = transition(s, event, opts);
     expect(s).toEqual(before); // pure: the input is never mutated
     if (r.ok) {
       steps.push({ before, event, after: r.next, path: r.path, ok: true });
@@ -206,6 +211,81 @@ describe("transition table rows", () => {
     expect(transition(ready, { type: "BEGIN_PAYMENT" })).toEqual({ ok: false, code: "invalid_state", state: "ready_for_payment" });
     expect(transition(ready, { type: "BEGIN_PAYMENT" }, { phase: 2 })).toMatchObject({ ok: true, next: { state: "paying" } });
     expect(EDGE_SET.has("ready_for_payment>paying")).toBe(true);
+  });
+
+  it("pays and books: paying to booking to confirmed, carrying the acknowledged total", () => {
+    const two = { phase: 2 } as const;
+    const ready = start({ state: "ready_for_payment" });
+    const paying = transition(ready, { type: "BEGIN_PAYMENT" }, two);
+    if (!paying.ok) throw new Error("unreachable");
+    const booking = transition(paying.next, { type: "PAYMENT_CONFIRMED" }, two);
+    expect(booking).toMatchObject({ ok: true, path: ["booking"], next: { state: "booking", total: BASE, acknowledgedTotal: BASE } });
+    if (!booking.ok) throw new Error("unreachable");
+    expect(transition(booking.next, { type: "PAYMENT_CONFIRMED" }, two)).toEqual({ ok: true, path: [], next: booking.next });
+    expect(transition(booking.next, { type: "BOOK_CONFIRMED", bookingCode: "ND-TEST-1" }, two)).toMatchObject({
+      ok: true,
+      path: ["confirmed"],
+      next: { state: "confirmed", total: BASE },
+    });
+    expect(transition(booking.next, { type: "BOOK_FAILED" }, two)).toMatchObject({
+      ok: true,
+      path: ["booking_failed"],
+      next: { state: "booking_failed", failure: "booking_failed" },
+    });
+    // A confirmation needs a booking code that can be read back.
+    for (const bookingCode of ["", "has space", "x".repeat(65), "."]) {
+      expect(transition(booking.next, { type: "BOOK_CONFIRMED", bookingCode }, two).ok, bookingCode).toBe(false);
+    }
+    // Only an acknowledged total can be paid.
+    expect(transition(start({ state: "ready_for_payment", total: usd(32400) }), { type: "BEGIN_PAYMENT" }, two).ok).toBe(false);
+  });
+
+  it("a failed payment can restart while the hold lives, and lapses to expired when it does not", () => {
+    const two = { phase: 2 } as const;
+    const paying = start({ state: "paying" });
+    const failed = transition(paying, { type: "PAYMENT_FAILED" }, two);
+    expect(failed).toMatchObject({ ok: true, path: ["payment_failed"], next: { state: "payment_failed", failure: "payment_failed" } });
+    if (!failed.ok) throw new Error("unreachable");
+    expect(transition(failed.next, { type: "RESTART_PAYMENT", holdAlive: true }, two)).toMatchObject({
+      ok: true,
+      path: ["ready_for_payment"],
+      next: { state: "ready_for_payment", failure: null, total: BASE, acknowledgedTotal: BASE },
+    });
+    expect(transition(failed.next, { type: "RESTART_PAYMENT", holdAlive: false }, two)).toMatchObject({
+      ok: true,
+      path: ["expired"],
+      next: { state: "expired", failure: null },
+    });
+  });
+
+  it("payment events are rejected in phase 1 and out of order, and the terminal states stay terminal", () => {
+    const events: StayEvent[] = [
+      { type: "PAYMENT_CONFIRMED" },
+      { type: "PAYMENT_FAILED" },
+      { type: "RESTART_PAYMENT", holdAlive: true },
+      { type: "BOOK_CONFIRMED", bookingCode: "ND-TEST-1" },
+      { type: "BOOK_FAILED" },
+      { type: "BEGIN_PAYMENT" },
+      { type: "EXPIRE" },
+    ];
+    for (const state of ["paying", "booking", "payment_failed"] as const) {
+      for (const e of events) expect(transition(start({ state }), e).ok, `phase 1 ${state} ${e.type}`).toBe(false);
+    }
+    for (const state of ["confirmed", "booking_failed", "expired"] as const) {
+      for (const e of events) expect(transition(start({ state }), e, { phase: 2 }).ok, `${state} ${e.type}`).toBe(false);
+    }
+    expect(transition(start({ state: "ready_for_payment" }), { type: "PAYMENT_CONFIRMED" }, { phase: 2 }).ok).toBe(false);
+    expect(transition(start({ state: "paying" }), { type: "BOOK_CONFIRMED", bookingCode: "ND-TEST-1" }, { phase: 2 }).ok).toBe(false);
+    expect(transition(start({ state: "booking" }), { type: "RESTART_PAYMENT", holdAlive: true }, { phase: 2 }).ok).toBe(false);
+  });
+
+  it("the hold alarm never expires a payment or booking state, and each payment edge is in EDGES", () => {
+    for (const state of ["paying", "booking", "confirmed", "payment_failed", "booking_failed"] as const) {
+      expect(allows(state, "expire"), state).toBe(false);
+    }
+    for (const edge of ["paying>booking", "paying>payment_failed", "payment_failed>ready_for_payment", "booking>confirmed", "booking>booking_failed"]) {
+      expect(EDGE_SET.has(edge), edge).toBe(true);
+    }
   });
 
   it("allows each operation only where the operation table says", () => {
@@ -359,6 +439,182 @@ describe("properties", () => {
         expect(s.state).toBe(state);
       }),
       runs,
+    );
+  });
+});
+
+describe("properties", () => {
+  const two = { phase: 2 } as const;
+  const TERMINAL_STATES: readonly StayState[] = ["confirmed", "booking_failed", "expired", "failed"];
+
+  const bookingCode = fc.oneof(
+    fc.stringMatching(/^[A-Za-z0-9._-]{1,64}$/),
+    fc.constantFrom("", "has space", ".", "..", "x".repeat(65)),
+  );
+  const paymentEvent: fc.Arbitrary<StayEvent> = fc.oneof(
+    fc.constant({ type: "BEGIN_PAYMENT" as const }),
+    fc.constant({ type: "PAYMENT_CONFIRMED" as const }),
+    fc.constant({ type: "PAYMENT_FAILED" as const }),
+    fc.record({ type: fc.constant("RESTART_PAYMENT" as const), holdAlive: fc.boolean() }),
+    fc.record({ type: fc.constant("BOOK_CONFIRMED" as const), bookingCode }),
+    fc.constant({ type: "BOOK_FAILED" as const }),
+    fc.constant({ type: "EXPIRE" as const }),
+  );
+  // Mostly payment events, so a run that reaches ready_for_payment spends its steps on the phase 2 edges.
+  const genEvent2: fc.Arbitrary<GenEvent> = fc.oneof({ weight: 1, arbitrary: genEvent }, { weight: 4, arbitrary: paymentEvent });
+
+  const readyState = () => start({ state: "ready_for_payment", travelersSaved: true, contactSaved: true });
+  const genInitial: fc.Arbitrary<MachineState> = fc.constantFrom(start(), readyState());
+  const genPayingOrBooking: fc.Arbitrary<MachineState> = fc
+    .record({ state: fc.constantFrom("paying" as const, "booking" as const), total: amount.map(usd), acknowledgedTotal: amount.map(usd) })
+    .map((r) => start({ ...r, travelersSaved: true, contactSaved: true }));
+
+  // The oracle for P2: the design's table, phase 2 rows written independently of machine.ts.
+  function tableAllowsPhase(s: MachineState, e: StayEvent, phase: 1 | 2): boolean {
+    if (phase === 1) return tableAllows(s, e);
+    switch (e.type) {
+      case "BEGIN_PAYMENT":
+        return s.state === "ready_for_payment" && moneyEquals(s.total, s.acknowledgedTotal);
+      case "PAYMENT_CONFIRMED":
+        return s.state === "paying" || s.state === "booking";
+      case "PAYMENT_FAILED":
+        return s.state === "paying";
+      case "RESTART_PAYMENT":
+        return s.state === "payment_failed";
+      case "BOOK_CONFIRMED":
+        return s.state === "booking" && isBookingCodeText(e.bookingCode);
+      case "BOOK_FAILED":
+        return s.state === "booking";
+      default:
+        return tableAllows(s, e);
+    }
+  }
+
+  // Feature: payment, Property 1: Payment states are reachable only in order
+  it("P08.1 paying, booking and confirmed are entered only in order, confirmed needs a booking code, and the terminal states stay terminal", () => {
+    const walk: GenEvent[] = [{ type: "BEGIN_PAYMENT" }, { type: "PAYMENT_CONFIRMED" }, { type: "BOOK_CONFIRMED", bookingCode: "ND-TEST-1" }, { type: "BOOK_FAILED" }];
+    fc.assert(
+      fc.property(genInitial, fc.array(genEvent2, { maxLength: 40 }), (initial, events) => {
+        const history: StayState[] = [initial.state];
+        for (const step of run(events, initial, two).steps) {
+          if (TERMINAL_STATES.includes(step.before.state)) {
+            expect(step.ok, `${step.before.state} ${step.event.type}`).toBe(false);
+            continue;
+          }
+          if (!step.ok) continue;
+          for (const to of step.path) {
+            history.push(to);
+            if (to === "paying") {
+              expect(step.before.state).toBe("ready_for_payment");
+              expect(step.event.type).toBe("BEGIN_PAYMENT");
+            }
+            if (to === "payment_failed") expect(step.before.state).toBe("paying");
+            if (to === "booking") {
+              expect(step.before.state).toBe("paying");
+              expect(step.event.type).toBe("PAYMENT_CONFIRMED");
+              expect(history.slice(-3)).toEqual(["ready_for_payment", "paying", "booking"]);
+            }
+            if (to === "confirmed") {
+              expect(step.before.state).toBe("booking");
+              expect(step.event.type).toBe("BOOK_CONFIRMED");
+              if (step.event.type === "BOOK_CONFIRMED") expect(isBookingCodeText(step.event.bookingCode)).toBe(true);
+              expect(history.slice(-4)).toEqual(["ready_for_payment", "paying", "booking", "confirmed"]);
+            }
+            if (to === "booking_failed") {
+              expect(step.before.state).toBe("booking");
+              expect(step.event.type).toBe("BOOK_FAILED");
+            }
+          }
+        }
+      }),
+      { numRuns: 300, examples: [[readyState(), walk]] },
+    );
+  });
+
+  // Feature: payment, Property 2: An invalid event leaves the state unchanged and returns invalid_state
+  it("P08.2 an event the table does not allow returns invalid_state and leaves the state unchanged, in both phases", () => {
+    fc.assert(
+      fc.property(genMachineState, genEvent2, fc.constantFrom<1 | 2>(1, 2), (s, g, phase) => {
+        const e = resolve(s, g);
+        const before = structuredClone(s);
+        const r = transition(s, e, { phase });
+        expect(s).toEqual(before);
+        expect(r.ok, `phase ${phase} ${s.state} ${e.type}`).toBe(tableAllowsPhase(s, e, phase));
+        if (!r.ok) expect(r).toEqual({ ok: false, code: "invalid_state", state: s.state });
+      }),
+      { numRuns: 500 },
+    );
+  });
+
+  // Feature: payment, Property 3: Replaying PAYMENT_CONFIRMED gives the same state as applying it once
+  it("P08.3 replaying PAYMENT_CONFIRMED gives the same state as applying it once", () => {
+    fc.assert(
+      fc.property(genPayingOrBooking, fc.integer({ min: 1, max: 4 }), (s, replays) => {
+        const once = transition(s, { type: "PAYMENT_CONFIRMED" }, two);
+        expect(once.ok).toBe(true);
+        if (!once.ok) return;
+        expect(once.next.state).toBe("booking");
+        let current = once.next;
+        for (let i = 0; i < replays; i += 1) {
+          const again = transition(current, { type: "PAYMENT_CONFIRMED" }, two);
+          expect(again).toEqual({ ok: true, path: [], next: once.next });
+          if (again.ok) current = again.next;
+        }
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  // Feature: payment, Property 4: The acknowledged total is the total carried into booking
+  it("P08.4 the total carried into booking is the acknowledged total, which is the last total the partner confirmed", () => {
+    // Created to ready_for_payment by a fixed prefix (with the acknowledgements any price change needs), then random events.
+    const prefix = (hold: Money, prebook: Money): GenEvent[] => [
+      { type: "HOLD_PLACED", total: hold, priceChanged: false },
+      { type: "ackCurrent" },
+      { type: "TRAVELERS_ACCEPTED" },
+      { type: "CONTACT_ACCEPTED" },
+      { type: "PREBOOK_CONFIRMED", total: prebook },
+      { type: "ackCurrent" },
+    ];
+    fc.assert(
+      fc.property(amount.map(usd), amount.map(usd), fc.array(genEvent2, { maxLength: 20 }), (hold, prebook, tail) => {
+        let lastConfirmed: Money | null = null;
+        let atBegin: Money | null = null;
+        for (const step of run([...prefix(hold, prebook), ...tail], start(), two).steps) {
+          if (step.ok && step.event.type === "PREBOOK_CONFIRMED") lastConfirmed = step.event.total;
+          if (step.ok && step.path.includes("paying")) {
+            expect(moneyEquals(step.before.total, step.before.acknowledgedTotal)).toBe(true);
+            expect(moneyEquals(step.before.acknowledgedTotal, lastConfirmed as Money)).toBe(true);
+            atBegin = step.before.acknowledgedTotal;
+          }
+          if (step.ok && step.path.includes("booking")) {
+            expect(moneyEquals(step.after.total, atBegin as Money)).toBe(true);
+            expect(moneyEquals(step.after.acknowledgedTotal, atBegin as Money)).toBe(true);
+          }
+          if (step.ok && ["booking", "confirmed", "booking_failed"].includes(step.after.state)) {
+            expect(moneyEquals(step.after.total, step.after.acknowledgedTotal)).toBe(true);
+            expect(moneyEquals(step.after.total, atBegin as Money)).toBe(true);
+          }
+        }
+      }),
+      { numRuns: 300 },
+    );
+  });
+
+  it("P08.4 a paying stay whose stored total drifted still books the acknowledged total, and the booking outcome keeps it", () => {
+    fc.assert(
+      fc.property(genPayingOrBooking, bookingCode.filter(isBookingCodeText), (s, code) => {
+        const booking = transition({ ...s, state: "paying" }, { type: "PAYMENT_CONFIRMED" }, two);
+        if (!booking.ok) throw new Error("unreachable");
+        expect(booking.next.total).toEqual(s.acknowledgedTotal);
+        expect(booking.next.acknowledgedTotal).toEqual(s.acknowledgedTotal);
+        for (const e of [{ type: "BOOK_CONFIRMED", bookingCode: code }, { type: "BOOK_FAILED" }] as const) {
+          const done = transition(booking.next, e, two);
+          expect(done.ok).toBe(true);
+          if (done.ok) expect(done.next.total).toEqual(s.acknowledgedTotal);
+        }
+      }),
+      { numRuns: 100 },
     );
   });
 });

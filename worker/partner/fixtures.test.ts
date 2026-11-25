@@ -1,10 +1,12 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { createClock, createIdGenerator, createSleep } from "../../shared/testing/helpers";
-import { mapPartnerFailure } from "./errors";
+import { FIXTURE_PAY_OFFER_PREFIX, PAYMENT_SCENARIOS, scenarioOfHint, type PaymentScenario } from "../payment/fixture-gateway";
+import { BOOK_MESSAGES, mapBookFailure, mapPartnerFailure } from "./errors";
 import {
   EMPTY_DESTINATION,
   EXPIRED_SEARCH_ID,
+  FIXTURE_BOOKING_PREFIX,
   FIXTURE_CART_PREFIX,
   FIXTURE_ETAG,
   FIXTURE_NAMES,
@@ -16,11 +18,12 @@ import {
   bundledFixtureLoader,
   createFixtureClient,
   roomsFor,
+  scenarioOfBookingCode,
   scenarioOfOffer,
   scenarioOfShoppingId,
 } from "./fixtures";
 import { FieldsResponseSchema, type FieldDef } from "../../shared/schemas/stay";
-import { PartnerCartSchema, PartnerOptionsSchema, PartnerPrebookSchema, normalizeOptions } from "./shopping";
+import { PartnerBookSchema, PartnerBookingSchema, PartnerCartSchema, PartnerOptionsSchema, PartnerPrebookSchema, normalizeOptions } from "./shopping";
 import {
   normalizeHotels,
   normalizeImages,
@@ -43,6 +46,11 @@ import {
   type PartnerFailure,
   type PartnerSearchBody,
 } from "./schemas";
+
+// The trials rooms for the card scenarios the e2e suite walks; `paid` is the happy offer. `amount-mismatch` and
+// `refund-fails` have no room: their offer ids (`nd-fixture-offer-pay-<name>`) would trip the 32-character key-shape
+// guard on fixtures, and the worker tests cover both through the gateway.
+const TRIALS_PAYMENT_SCENARIOS: readonly PaymentScenario[] = ["cancelled", "expired", "unpaid"];
 
 const ctx: PartnerCallContext = { language: "en-US", currency: "USD" };
 const body = (id: string): PartnerSearchBody => ({
@@ -368,7 +376,11 @@ describe("shopping fixtures", () => {
     const text = (await readAll(stream.body, () => 0)).map((c) => c.text).join("");
     expect(text).toContain(TRIALS_HOTEL_ID);
     const rooms = normalizeRooms(await client.rooms("nd-search-trials", TRIALS_HOTEL_ID, ctx), "USD");
-    expect(rooms.offers.map((o) => o.id)).toEqual(["nd-trials-offer-1", ...FIXTURE_SCENARIOS.map((s) => `nd-fixture-offer-${s}`)]);
+    expect(rooms.offers.map((o) => o.id)).toEqual([
+      "nd-trials-offer-1",
+      ...FIXTURE_SCENARIOS.map((s) => `nd-fixture-offer-${s}`),
+      ...TRIALS_PAYMENT_SCENARIOS.map((s) => `${FIXTURE_PAY_OFFER_PREFIX}${s}`),
+    ]);
     expect(rooms.offers.every((o) => o.refundable && o.total.amount === 30000)).toBe(true);
     const property = await client.property(TRIALS_HOTEL_ID, ctx);
     expect(property.notModified ? null : property.property.name).toBe("The Trial Rooms");
@@ -432,5 +444,105 @@ describe("trials hotel round 2", () => {
     const { client } = build();
     expect((await client.rooms("nd-search-0001", TRIALS_HOTEL_ID, ctx)).data).toEqual([]);
     expect(await failureOf(client.openCart("nd-h-1001", { searchId: EXPIRED_SEARCH_ID, offerId: "nd-offer-1-1001" }, ctx))).toMatchObject({ kind: "http", status: 410 });
+  });
+});
+
+describe("booking fixtures", () => {
+  const shopCtx = (scenario: string): PartnerCallContext => ({ ...ctx, shoppingId: `${FIXTURE_CART_PREFIX}${scenario}` });
+  const live = (f: PartnerFailure) => mapBookFailure(f, createIdGenerator());
+  const code = (scenario: string) => `${FIXTURE_BOOKING_PREFIX}${scenario}`;
+
+  it("passes the live booking schemas, and the error fixtures parse as partner errors", () => {
+    expect(PartnerBookSchema.safeParse(dataOf("shopping-book.processing.json")).success).toBe(true);
+    for (const name of ["bookings.success.json", "bookings.processing.json", "bookings.failed.json", "shopping-bookings.found.json"]) {
+      expect(PartnerBookingSchema.safeParse(dataOf(name)).success, name).toBe(true);
+    }
+    for (const name of ["shopping-book.insufficient.json", "shopping-bookings.not-found.json"]) {
+      expect(PartnerErrorObjectSchema.safeParse(bundledFixtureLoader(name)).success, name).toBe(true);
+    }
+    expect(FIXTURE_NAMES).toEqual(
+      expect.arrayContaining([
+        "shopping-book.processing.json",
+        "shopping-book.insufficient.json",
+        "bookings.success.json",
+        "bookings.processing.json",
+        "bookings.failed.json",
+        "shopping-bookings.found.json",
+        "shopping-bookings.not-found.json",
+      ]),
+    );
+  });
+
+  it("books a happy cart as processing under a reference that carries its scenario, and reads it as done", async () => {
+    const { client } = build();
+    const booked = await client.book({ acceptTerms: true }, shopCtx("happy"));
+    expect(booked).toEqual({ bookingCode: code("happy"), transactionId: "nd-fixture-tx-0001", replayed: false });
+    expect(await client.getBooking(booked.bookingCode, ctx)).toEqual({ code: code("happy"), status: "success", total: { amount: 30000, currency: "USD" } });
+    expect(await client.bookingByShopping(shopCtx("happy"))).toEqual({ code: code("happy"), status: "success", total: { amount: 30000, currency: "USD" } });
+    // A reference the fixture did not issue reads as the happy booking.
+    expect((await client.getBooking("someone-else", ctx)).status).toBe("success");
+    expect(scenarioOfBookingCode("someone-else")).toBe("happy");
+    expect(scenarioOfBookingCode(code("book-failed"))).toBe("book-failed");
+    expect(scenarioOfBookingCode(`${FIXTURE_BOOKING_PREFIX}nope`)).toBe("happy");
+  });
+
+  it("reads the booking in the stay currency", async () => {
+    const { client } = build();
+    expect((await client.getBooking(code("happy"), { ...ctx, currency: "EUR" })).total).toEqual({ amount: 30000, currency: "EUR" });
+    expect((await client.bookingByShopping({ ...shopCtx("happy"), currency: "EUR" }))?.total).toEqual({ amount: 30000, currency: "EUR" });
+  });
+
+  it("reaches every booking scenario", async () => {
+    const { client } = build();
+    // balance-short: 402, mapped to partner_unavailable with the nothing-charged message, and no balance figure.
+    const short = await failureOf(client.book({ acceptTerms: true }, shopCtx("balance-short")));
+    expect(short).toMatchObject({ kind: "http", status: 402, partnerError: { errorId: "BFF-PAY-INSUFFICIENT" } });
+    const mapped = live(short);
+    expect(mapped).toMatchObject({ status: 502, body: { error: { code: "partner_unavailable", message: BOOK_MESSAGES.insufficient } } });
+    expect(JSON.stringify(mapped)).not.toMatch(/\b120\b|payable|"available"|balance/i);
+    // book-failed and book-pending: accepted, then the booking reads failed, or processing for ever.
+    expect((await client.book({ acceptTerms: true }, shopCtx("book-failed"))).bookingCode).toBe(code("book-failed"));
+    expect((await client.getBooking(code("book-failed"), ctx)).status).toBe("failed");
+    expect((await client.bookingByShopping(shopCtx("book-failed")))?.status).toBe("failed");
+    expect((await client.book({ acceptTerms: true }, shopCtx("book-pending"))).bookingCode).toBe(code("book-pending"));
+    expect((await client.getBooking(code("book-pending"), ctx)).status).toBe("processing");
+    expect((await client.bookingByShopping(shopCtx("book-pending")))?.status).toBe("processing");
+    // book-quiet and book-unplaced: book times out at once; the cart's booking exists, or does not.
+    for (const scenario of ["book-quiet", "book-unplaced"]) {
+      expect(await failureOf(client.book({ acceptTerms: true }, shopCtx(scenario))), scenario).toEqual({ kind: "timeout" });
+    }
+    expect((await client.bookingByShopping(shopCtx("book-quiet")))?.status).toBe("success");
+    expect(await client.bookingByShopping(shopCtx("book-unplaced"))).toBeNull();
+    // gone: the cart vanished, so book answers 404; a missing shopping id is a programming error.
+    expect(await failureOf(client.book({ acceptTerms: true }, shopCtx("gone")))).toMatchObject({ kind: "http", status: 404 });
+    expect(await failureOf(client.book({ acceptTerms: true }, ctx))).toEqual({ kind: "config" });
+    expect(await failureOf(client.bookingByShopping(ctx))).toEqual({ kind: "config" });
+  });
+
+  it("offers the booking scenarios as trials rooms, and holds a cart that carries each scenario", async () => {
+    const { client } = build();
+    for (const scenario of ["balance-short", "book-failed", "book-pending", "book-quiet", "book-unplaced"]) {
+      expect(FIXTURE_SCENARIOS).toContain(scenario);
+      const cart = await client.openCart(TRIALS_HOTEL_ID, { searchId: "nd-search-trials", offerId: `nd-fixture-offer-${scenario}` }, ctx);
+      expect(cart.shoppingId, scenario).toBe(`${FIXTURE_CART_PREFIX}${scenario}`);
+      expect(scenarioOfShoppingId(cart.shoppingId)).toBe(scenario);
+      // The rest of the flow is the happy path.
+      expect(await client.prebook(shopCtx(scenario))).toEqual({ errorItemCount: 0, total: null });
+    }
+  });
+
+  // Task 3.4: the card scenarios are payment gateway scenarios (worker/payment/fixture-gateway.ts), not partner ones. The
+  // partner side of their offers is the happy path, and the gateway reads its scenario from the offer id.
+  it("offers the card scenarios as trials rooms that the partner treats as the happy path and the gateway reads by offer id", async () => {
+    const { client } = build();
+    for (const scenario of TRIALS_PAYMENT_SCENARIOS) {
+      const offerId = `${FIXTURE_PAY_OFFER_PREFIX}${scenario}`;
+      expect(PAYMENT_SCENARIOS).toContain(scenario);
+      expect(scenarioOfHint(offerId)).toBe(scenario);
+      expect(scenarioOfOffer(offerId), scenario).toBe("happy");
+      const cart = await client.openCart(TRIALS_HOTEL_ID, { searchId: "nd-search-trials", offerId }, ctx);
+      expect(cart.shoppingId, scenario).toBe(`${FIXTURE_CART_PREFIX}happy`);
+      expect(cart.total, scenario).toEqual({ amount: 30000, currency: "USD" });
+    }
   });
 });

@@ -1,0 +1,15 @@
+{
+  "data": {
+    "id": "nd-fixture-booking-record",
+    "code": "nd-fixture-booking.happy",
+    "status": "success",
+    "shopping_id": "nd-fixture-cart.happy",
+    "currency_code": "USD",
+    "total_amount": 300,
+    "created_at": "2026-11-20T12:00:00Z",
+    "travel_start_date": "2026-12-10",
+    "travel_end_date": "2026-12-13",
+    "payment": { "transaction_id": "nd-fixture-tx-0001", "status": "success" },
+    "products": [{ "id": "nd-fixture-product-1", "status": "vouchered", "booking_reference": null, "product": { "code": "hotel", "name": "Hotel" } }]
+  }
+}

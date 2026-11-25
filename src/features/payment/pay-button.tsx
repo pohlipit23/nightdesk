@@ -8,7 +8,7 @@ const copy = paymentCopy.pay;
 
 export interface PayButtonProps {
   total: Money;
-  /** From the active PaymentProvider. False in phase 1: the control is present but inactive (R06.8.4). */
+  /** From the active PaymentProvider. False while the mode is `none`: the control is present but inactive (R06.8.4). */
   available: boolean;
   /** True while a price change waits for the guest's answer (R06.7.2). */
   blocked?: boolean;
@@ -28,10 +28,12 @@ export default function PayButton({ total, available, blocked = false, failed = 
   const noteId = useId();
   const inactive = !available || blocked;
   // A waiting price change wins over the provider's state.
-  let note: string | null = null;
+  // The live control always says that a press accepts the terms (R08.6.2), unless a failure needs saying first.
+  let note: string;
   if (blocked) note = copy.blocked;
   else if (!available) note = copy.unavailable;
   else if (failed) note = copy.failed;
+  else note = copy.terms;
 
   return (
     <>
@@ -39,7 +41,7 @@ export default function PayButton({ total, available, blocked = false, failed = 
         variant="primary"
         data-part="pay"
         aria-label={copy.name(formatMoney(total))}
-        aria-describedby={note === null ? undefined : noteId}
+        aria-describedby={noteId}
         data-agent-confirm={copy.agentConfirm}
         disabled={inactive}
         focusableWhenDisabled
@@ -47,11 +49,9 @@ export default function PayButton({ total, available, blocked = false, failed = 
       >
         {copy.text}
       </Button>
-      {note !== null && (
-        <p id={noteId} data-part="pay-note" role={note === copy.failed ? "alert" : undefined}>
-          {note}
-        </p>
-      )}
+      <p id={noteId} data-part="pay-note" role={note === copy.failed ? "alert" : undefined}>
+        {note}
+      </p>
     </>
   );
 }

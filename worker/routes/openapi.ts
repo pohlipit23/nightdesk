@@ -6,9 +6,13 @@ import { ImagesQuerySchema, ImagesResponseSchema, PropertyContentSchema } from "
 import { SearchPageSchema, SearchRequestShape, StreamFrameSchema } from "../../shared/schemas/search";
 import {
   AcknowledgePriceRequestSchema,
+  BeginPaymentRequestSchema,
+  CheckPaymentRequestSchema,
   CreateStayRequestSchema,
   FieldsResponseSchema,
+  PaymentRedirectSchema,
   PrebookRequestSchema,
+  RestartPaymentRequestSchema,
   SaveContactRequestSchema,
   SaveTravelersRequestSchema,
   STAY_ID_PATTERN,
@@ -99,13 +103,15 @@ function stayIdParameter(): Json {
 }
 
 // Stay routes: every response is no-store, success bodies are {data}, and the error set is per route.
-function stayResponses(name: string, okStatus: "200" | "201", errors: Record<string, string>): Json {
+function stayResponses(name: string, okStatus: "200" | "201", errors: Record<string, string>, extraProperties: Record<string, Json> = {}): Json {
   const out: Record<string, Json> = {
     [okStatus]: {
       description: "Success",
       headers: { "Cache-Control": ref("StayNoStore"), "X-Correlation-Id": ref("CorrelationId"), "X-Night-Desk-Fixture": ref("NightDeskFixture") },
       content: {
-        "application/json": { schema: { type: "object", required: ["data"], properties: { data: { $ref: `#/components/schemas/${name}` } } } },
+        "application/json": {
+          schema: { type: "object", required: ["data"], properties: { data: { $ref: `#/components/schemas/${name}` }, ...extraProperties } },
+        },
       },
     },
     "401": error("session_required"),
@@ -193,6 +199,31 @@ function stayPaths(): Record<string, Json> {
         }),
       },
     },
+    "/api/stays/{id}/payment": {
+      post: {
+        operationId: "beginPayment", security: SESSION,
+        parameters: id,
+        requestBody: jsonBody("BeginPaymentRequest"),
+        // `redirect` is present only when the guest pays on a hosted page (stripe-test).
+        responses: stayResponses("StayView", "200", { "400": "invalid_request", ...STAY_CALL_ERRORS }, { redirect: { $ref: "#/components/schemas/PaymentRedirect" } }),
+      },
+    },
+    "/api/stays/{id}/payment/check": {
+      post: {
+        operationId: "checkPayment", security: SESSION,
+        parameters: id,
+        requestBody: jsonBody("CheckPaymentRequest", false),
+        responses: stayResponses("StayView", "200", { "400": "invalid_request", ...STAY_CALL_ERRORS }),
+      },
+    },
+    "/api/stays/{id}/payment/restart": {
+      post: {
+        operationId: "restartPayment", security: SESSION,
+        parameters: id,
+        requestBody: jsonBody("RestartPaymentRequest", false),
+        responses: stayResponses("StayView", "200", { "400": "invalid_request", ...STAY_CALL_ERRORS }),
+      },
+    },
   };
 }
 
@@ -208,6 +239,10 @@ export function buildOpenApiDocument(): Json {
     SearchRequest: schemaOf(SearchRequestShape, "input"),
     StreamFrame: schemaOf(StreamFrameSchema, "output"),
     AcknowledgePriceRequest: schemaOf(AcknowledgePriceRequestSchema, "input"),
+    BeginPaymentRequest: schemaOf(BeginPaymentRequestSchema, "input"),
+    CheckPaymentRequest: schemaOf(CheckPaymentRequestSchema, "input"),
+    PaymentRedirect: schemaOf(PaymentRedirectSchema, "output"),
+    RestartPaymentRequest: schemaOf(RestartPaymentRequestSchema, "input"),
     CreateStayRequest: schemaOf(CreateStayRequestSchema, "input"),
     FieldsResponse: schemaOf(FieldsResponseSchema, "output"),
     PrebookRequest: schemaOf(PrebookRequestSchema, "input"),

@@ -5,6 +5,7 @@ import { createClock, createIdGenerator, createSleep } from "../../shared/testin
 import type { CallRecord } from "../lib/call-logger";
 import type { FieldDef } from "../../shared/schemas/stay";
 import {
+  TIMEOUT_BOOK_MS,
   TIMEOUT_LONG_MS,
   TIMEOUT_PREBOOK_MS,
   TIMEOUT_SHORT_MS,
@@ -412,5 +413,111 @@ describe("transport review round 3", () => {
       status: 400,
       partnerError: { context: { upstream_error: "OfferExpired" } },
     });
+  });
+});
+
+describe("booking calls", () => {
+  const shopCtx: PartnerCallContext = { language: "en-US", currency: "USD", shoppingId: "shop-9", vertical: "hotel", correlationHint: "cid-1" };
+  const headersOf = (c: FetchCall | undefined) => (c?.init.headers ?? {}) as Record<string, string>;
+  const bookData = { booking_code: "NDX-1", status: "processing", transaction_id: "tx-1" };
+  const bookingData = { code: "NDX-1", status: "success", currency_code: "USD", total_amount: 300 };
+
+  it("posts book once to /shopping/book with the hotel vertical and the shopping id, and a 240 s timeout", async () => {
+    const { client, calls, t, logs } = setup([json(bookData)]);
+    expect(await client.book({ acceptTerms: true }, shopCtx)).toEqual({ bookingCode: "NDX-1", transactionId: "tx-1", replayed: false });
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual(["POST https://partner.example.test/shopping/book"]);
+    expect(headersOf(calls[0])["X-Shopping-Id"]).toBe("shop-9");
+    expect(headersOf(calls[0])["X-Vertical"]).toBe("hotel");
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ vertical: "hotel", accept_tnc: true });
+    expect(calls[0]?.init.redirect).toBe("manual");
+    expect(t.delays).toEqual([TIMEOUT_BOOK_MS]);
+    expect(TIMEOUT_BOOK_MS).toBe(240_000);
+    expect(logs.map((l) => l.route)).toEqual(["book"]);
+  });
+
+  it("leaves accept_tnc out unless the guest accepted", async () => {
+    const { client, calls } = setup([json(bookData)]);
+    await client.book({ acceptTerms: false }, shopCtx);
+    expect(JSON.parse(String(calls[0]?.init.body))).toEqual({ vertical: "hotel" });
+  });
+
+  it("never retries book: not on a 502, a 503, a network drop or a timeout", async () => {
+    for (const responses of [[errorBody(502), json(bookData)], [errorBody(503), json(bookData)], [new Error("reset"), json(bookData)]]) {
+      const { client, calls } = setup(responses);
+      await failureOf(client.book({ acceptTerms: true }, shopCtx));
+      expect(calls).toHaveLength(1);
+    }
+    const hang = setup(["hang", json(bookData)]);
+    const pending = failureOf(hang.client.book({ acceptTerms: true }, shopCtx));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    hang.t.fire();
+    expect(await pending).toEqual({ kind: "timeout" });
+    expect(hang.calls).toHaveLength(1);
+  });
+
+  it("keeps a 402 and a booking-bearing 502 as http failures with their context, for the error mapper", async () => {
+    const insufficient = Response.json({ errorId: "BFF-PAY-INSUFFICIENT", httpStatus: 402, message: "partner words", correlationId: "corr-402" }, { status: 402 });
+    expect(await failureOf(setup([insufficient]).client.book({ acceptTerms: true }, shopCtx))).toMatchObject({
+      kind: "http",
+      status: 402,
+      partnerError: { errorId: "BFF-PAY-INSUFFICIENT" },
+    });
+    const refused = Response.json({ errorId: "BFF-UPSTREAM-0070", httpStatus: 502, context: { booking_code: "NDX-1", upstream_error: "BookingFailed" } }, { status: 502 });
+    expect(await failureOf(setup([refused]).client.book({ acceptTerms: true }, shopCtx))).toMatchObject({
+      kind: "http",
+      status: 502,
+      partnerError: { context: { booking_code: "NDX-1", upstream_error: "BookingFailed" } },
+    });
+  });
+
+  it("fails the contract on a book reply with no usable reference, and refuses a book without a shopping id before any request", async () => {
+    const { client, calls } = setup([json({ status: "processing" }), json({ booking_code: "bad code" })]);
+    expect(await failureOf(client.book({ acceptTerms: true }, shopCtx))).toMatchObject({ kind: "contract", fieldPath: "booking_code" });
+    expect(await failureOf(client.book({ acceptTerms: true }, shopCtx))).toMatchObject({ kind: "contract", fieldPath: "booking_code" });
+    expect(await failureOf(client.book({ acceptTerms: true }, { language: "en-US" }))).toEqual({ kind: "config" });
+    expect(calls).toHaveLength(2);
+  });
+
+  it("reads a booking by cart with GET /shopping/bookings and the shopping id, and no vertical", async () => {
+    const { client, calls, t } = setup([json(bookingData)]);
+    expect(await client.bookingByShopping(shopCtx)).toEqual({ code: "NDX-1", status: "success", total: { amount: 30000, currency: "USD" } });
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual(["GET https://partner.example.test/shopping/bookings"]);
+    expect(headersOf(calls[0])["X-Shopping-Id"]).toBe("shop-9");
+    expect(headersOf(calls[0])["X-Vertical"]).toBeUndefined();
+    expect(calls[0]?.init.body).toBeUndefined();
+    expect(t.delays).toEqual([TIMEOUT_LONG_MS]);
+  });
+
+  it("answers null when the partner says no booking exists for the cart, and fails on any other 400", async () => {
+    const notFound = () => Response.json({ errorId: "BFF-UPSTREAM-0070", httpStatus: 400, message: "traveldesk.booking: Booking not found" }, { status: 400 });
+    expect(await setup([notFound()]).client.bookingByShopping(shopCtx)).toBeNull();
+    const other = Response.json({ errorId: "BFF-VAL-0001", httpStatus: 400, message: "Bad request" }, { status: 400 });
+    expect(await failureOf(setup([other]).client.bookingByShopping(shopCtx))).toMatchObject({ kind: "http", status: 400 });
+    expect(await failureOf(setup([errorBody(404)]).client.bookingByShopping(shopCtx))).toMatchObject({ kind: "http", status: 404 });
+    expect(await failureOf(setup([json({})]).client.bookingByShopping(shopCtx))).toMatchObject({ kind: "contract", fieldPath: "status" });
+    expect(await failureOf(setup([json({})]).client.bookingByShopping({ language: "en-US" }))).toEqual({ kind: "config" });
+  });
+
+  it("reads a booking by reference with GET /bookings/{code}, without the shopping id", async () => {
+    const { client, calls } = setup([json({ status: "failed", currency_code: "USD", total_amount: 300 })]);
+    expect(await client.getBooking("NDX-1", shopCtx)).toEqual({ code: "NDX-1", status: "failed", total: { amount: 30000, currency: "USD" } });
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual(["GET https://partner.example.test/bookings/NDX-1"]);
+    expect(headersOf(calls[0])["X-Shopping-Id"]).toBeUndefined();
+    expect(headersOf(calls[0])["X-Vertical"]).toBeUndefined();
+  });
+
+  it("encodes the reference in the path and refuses one that is not a reference, before any request", async () => {
+    const { client, calls } = setup([json(bookingData)]);
+    await client.getBooking("A/B?c", shopCtx);
+    expect(calls[0]?.url).toBe("https://partner.example.test/bookings/A%2FB%3Fc");
+    for (const code of ["..", ".", "", "a b", "x".repeat(65)]) expect(await failureOf(client.getBooking(code, shopCtx)), code).toEqual({ kind: "config" });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("retries a booking read once on a 502, and keeps a 404 for an unknown reference", async () => {
+    const retried = setup([errorBody(502), json(bookingData)]);
+    expect((await retried.client.getBooking("NDX-1", shopCtx)).status).toBe("success");
+    expect(retried.calls).toHaveLength(2);
+    expect(await failureOf(setup([errorBody(404)]).client.getBooking("NDX-1", shopCtx))).toMatchObject({ kind: "http", status: 404 });
   });
 });

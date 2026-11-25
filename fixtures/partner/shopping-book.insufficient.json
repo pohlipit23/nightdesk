@@ -1,0 +1,12 @@
+{
+  "errorId": "BFF-PAY-INSUFFICIENT",
+  "originSystem": "BFF",
+  "correlationId": "nd-fixture-corr-insufficient",
+  "httpStatus": 402,
+  "message": "Fixture error: the balance does not cover the booking amount.",
+  "context": {
+    "available": 120,
+    "payable": 300,
+    "currency": "USD"
+  }
+}

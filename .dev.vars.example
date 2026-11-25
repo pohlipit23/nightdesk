@@ -10,3 +10,10 @@ PARTNER_API_BASE_URL=
 FIXTURE_MODE=
 TURNSTILE_SITE_KEY=
 DEFAULT_CURRENCY=
+# none | test-balance | stripe-test. Absent or empty means none.
+PAYMENT_PROVIDER=
+# Stripe test secret key, only for PAYMENT_PROVIDER=stripe-test outside fixture mode. Test keys only
+# (the sk_test_ or rk_test_ shape); any other shape makes /api/health degraded and is never used.
+# It is not in wrangler.jsonc secrets.required, so wrangler dev does not load it from this file: set it on the
+# deployed Worker with `wrangler secret put STRIPE_SECRET_KEY`.
+STRIPE_SECRET_KEY=

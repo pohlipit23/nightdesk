@@ -634,7 +634,8 @@ html[data-doc="hidden"] [data-slot="payment-page"] [data-part="candlelight"]::af
 }
 
 :root:has([data-slot="payment-page"] [data-part="foot"]):not(:has([data-slot="price-shift-banner"])) {
-  scroll-padding-block-end: calc(var(--nd-space-8) * 4);
+  /* The bar's tallest state is a live Pay: the test-mode notice and the terms note sit in it with the hold and the total (spec 08). */
+  scroll-padding-block-end: calc(var(--nd-space-8) * 4 + var(--nd-space-5));
 }
 
 [data-slot="payment-page"] [data-part="foot"] {

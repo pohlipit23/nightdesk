@@ -20,6 +20,13 @@ export interface Env {
   FIXTURE_MODE: string;
   TURNSTILE_SITE_KEY: string;
   DEFAULT_CURRENCY: string;
+  /** `none`, `test-balance` or `stripe-test` (spec 08). Read through `paymentProviderOf`, never directly. */
+  PAYMENT_PROVIDER?: string;
+  /**
+   * Stripe test secret key (spec 08, task 3). Optional: only `stripe-test` needs it, and it is not in
+   * `secrets.required`, so a deploy on `test-balance` does not wait for it. Only `sk_test_` and `rk_test_` keys are used.
+   */
+  STRIPE_SECRET_KEY?: string;
   STAY_SESSION: DurableObjectNamespace;
   STAY_REGISTRY: DurableObjectNamespace<StayRegistry>;
   RL_SEARCH: RateLimit;

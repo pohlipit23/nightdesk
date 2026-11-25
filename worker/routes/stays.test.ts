@@ -153,6 +153,9 @@ describe("paths that never reach a stay object", () => {
     ["PUT", (id) => `/api/stays/${id}/contact`, { values: {} }],
     ["POST", (id) => `/api/stays/${id}/prebook`, {}],
     ["POST", (id) => `/api/stays/${id}/acknowledge-price`, { total: { amount: 1, currency: "USD" } }],
+    ["POST", (id) => `/api/stays/${id}/payment`, { acceptTerms: true }],
+    ["POST", (id) => `/api/stays/${id}/payment/check`, {}],
+    ["POST", (id) => `/api/stays/${id}/payment/restart`, {}],
   ];
 
   it.each(["not-a-uuid", SAMPLE_STAY_ID.toUpperCase(), `${SAMPLE_STAY_ID}0`, "00000000-0000-0000-0000-00000000000g"])(
@@ -176,6 +179,13 @@ describe("paths that never reach a stay object", () => {
     ["PUT", "contact", { values: Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`k${i}`, "v"])) }],
     ["POST", "prebook", { go: true }],
     ["POST", "acknowledge-price", { total: { amount: 1.5, currency: "USD" } }],
+    ["POST", "payment", {}],
+    ["POST", "payment", { acceptTerms: false }],
+    ["POST", "payment", { acceptTerms: "true" }],
+    ["POST", "payment", { acceptTerms: true, provider: "stripe-test" }],
+    ["POST", "payment/check", { paid: true }],
+    ["POST", "payment/check", { sessionId: "cs_test_x" }],
+    ["POST", "payment/restart", { go: true }],
   ])("%s %s rejects a body outside the schema with 400", async (method, path, body) => {
     const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
     const res = await h.request(method, `/api/stays/${SAMPLE_STAY_ID}/${path}`, body);
@@ -494,7 +504,190 @@ describe("routes over the stay object interface", () => {
   });
 });
 
+describe("POST /api/stays/:id/payment", () => {
+  const base = `/api/stays/${SAMPLE_STAY_ID}/payment`;
+
+  it("passes the owner digest, the strict body and the correlation id to the object, and answers the re-parsed view with no-store", async () => {
+    const sid = newSid();
+    const view = await boundView(sid);
+    const stay = fakeStay({ beginPayment: async () => ok(view) });
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    const res = await h.request("POST", base, { acceptTerms: true });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(((await res.json()) as { data: StayView }).data).toEqual(view);
+    expect(stay.calls).toHaveLength(1);
+    expect(stay.calls[0]?.method).toBe("beginPayment");
+    expect(stay.calls[0]?.args[0]).toBe(await sessionDigest(sid));
+    expect(stay.calls[0]?.args[1]).toEqual({ acceptTerms: true });
+    expect(stay.calls[0]?.args[2]).toBe(res.headers.get("X-Correlation-Id"));
+  });
+
+  it("calls no stay object for a body outside the schema, a malformed id or a body that is not JSON", async () => {
+    const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+    expect((await h.request("POST", `/api/stays/not-a-uuid/payment`, { acceptTerms: true })).status).toBe(404);
+    expect((await h.request("POST", base, undefined, "{nope")).status).toBe(400);
+    expect((await h.request("POST", base, undefined, "")).status).toBe(400);
+  });
+
+  it("answers 404, not 400, for a bad body sent to another session's stay", async () => {
+    const stay = fakeStay({ get: async () => ({ ok: false, status: 404, error: { code: "not_found", message: "No such door on this floor.", correlationId: "x" } }) });
+    const h = harness({ STAY_SESSION: stay.ns });
+    const res = await h.request("POST", base, { acceptTerms: false });
+    expect(res.status).toBe(404);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(stay.calls.map((c) => c.method)).toEqual(["get"]);
+  });
+
+  it("answers 404 when the object says the stay is another session's", async () => {
+    const stay = fakeStay({ beginPayment: async () => ({ ok: false, status: 404, error: { code: "not_found", message: "No such door on this floor.", correlationId: "x" } }) });
+    const h = harness({ STAY_SESSION: stay.ns });
+    const res = await h.request("POST", base, { acceptTerms: true });
+    expect(res.status).toBe(404);
+    expect((await errorOf(res)).code).toBe("not_found");
+  });
+
+  it("passes invalid_state through, with no-store", async () => {
+    const stay = fakeStay({ beginPayment: async () => ({ ok: false, status: 409, error: { code: "invalid_state", message: "This stay is held.", correlationId: "x" } }) });
+    const h = harness({ STAY_SESSION: stay.ns });
+    const res = await h.request("POST", base, { acceptTerms: true });
+    expect(res.status).toBe(409);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await errorOf(res)).toMatchObject({ code: "invalid_state", message: "This stay is held." });
+  });
+
+  it("answers 500 and never relays a view that carries a field the schema does not know", async () => {
+    const sid = newSid();
+    const leaky = { ...(await boundView(sid)), shoppingId: "nd-shop-secret" } as unknown as StayView;
+    const stay = fakeStay({ beginPayment: async () => ok(leaky) });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    const res = await h.request("POST", base, { acceptTerms: true });
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain("nd-shop-secret");
+    log.mockRestore();
+  });
+
+  it("refuses a body larger than the small-body limit before it reaches the object", async () => {
+    const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+    const res = await h.request("POST", base, undefined, JSON.stringify({ acceptTerms: true, pad: "x".repeat(MAX_STAY_BODY_BYTES) }));
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("POST /api/stays/:id/payment with a hosted checkout", () => {
+  const base = `/api/stays/${SAMPLE_STAY_ID}/payment`;
+  const redirect = { kind: "redirect", url: "https://checkout.stripe.com/c/pay/cs_test_fx_0_usd_30000_5a4c1d2e3b4f4a5b8c6d7e8f9a0b1c2d" } as const;
+
+  it("sends the request's own origin to the object and answers the view with the redirect beside it, never inside it", async () => {
+    const sid = newSid();
+    const view = await boundView(sid, { state: "paying", payment: { mode: "stripe-test", status: "pending" } });
+    const stay = fakeStay({ beginPayment: async () => ({ ...ok(view), redirect }) });
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    const res = await h.request("POST", base, { acceptTerms: true });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    const body = (await res.json()) as { data: StayView; redirect: unknown };
+    expect(body.redirect).toEqual(redirect);
+    expect(body.data).toEqual(view);
+    expect(JSON.stringify(body.data)).not.toContain("checkout.stripe.com");
+    expect(stay.calls[0]?.args[3]).toBe("https://example.com");
+  });
+
+  it("answers no redirect member when the object gives none", async () => {
+    const sid = newSid();
+    const stay = fakeStay({ beginPayment: async () => ok(await boundView(sid)) });
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    expect(Object.keys((await (await h.request("POST", base, { acceptTerms: true })).json()) as object)).toEqual(["data"]);
+  });
+
+  it.each([
+    ["another origin", { kind: "redirect", url: "https://evil.example/c/pay/x" }],
+    ["a look-alike host", { kind: "redirect", url: "https://checkout.stripe.com.evil.example/x" }],
+    ["credentials in the URL", { kind: "redirect", url: "https://user:pw@checkout.stripe.com/x" }],
+    ["plain http", { kind: "redirect", url: "http://checkout.stripe.com/x" }],
+    ["an unknown member", { ...redirect, extra: 1 }],
+  ])("answers 500 and sends nobody to %s", async (_name, bad) => {
+    const sid = newSid();
+    const stay = fakeStay({ beginPayment: async () => ({ ...ok(await boundView(sid)), redirect: bad as typeof redirect }) });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const h = harness({ STAY_SESSION: stay.ns }, sid);
+    const res = await h.request("POST", base, { acceptTerms: true });
+    expect(res.status).toBe(500);
+    expect(await res.text()).not.toContain("evil.example");
+    log.mockRestore();
+  });
+});
+
+describe.each(["check", "restart"] as const)("POST /api/stays/:id/payment/%s", (action) => {
+  const path = `/api/stays/${SAMPLE_STAY_ID}/payment/${action}`;
+  const method = action === "check" ? "checkPayment" : "restartPayment";
+
+  it("passes the owner digest and the correlation id to the object for an empty object or no body, and answers the re-parsed view with no-store", async () => {
+    for (const [body, raw] of [[{}, undefined], [undefined, ""]] as const) {
+      const sid = newSid();
+      const view = await boundView(sid, { state: "booking", payment: { mode: "stripe-test", status: "paid" } });
+      const stay = fakeStay({ [method]: async () => ok(view) });
+      const h = harness({ STAY_SESSION: stay.ns }, sid);
+      const res = await h.request("POST", path, body, raw);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("Cache-Control")).toBe("no-store");
+      expect(await res.json()).toEqual({ data: view });
+      expect(stay.calls).toHaveLength(1);
+      expect(stay.calls[0]?.method).toBe(method);
+      expect(stay.calls[0]?.args[0]).toBe(await sessionDigest(sid));
+      expect(stay.calls[0]?.args[1]).toBe(res.headers.get("X-Correlation-Id"));
+    }
+  });
+
+  it("calls no stay object for a body outside the schema, a body that is not JSON or a malformed id", async () => {
+    const h = harness({ STAY_SESSION: untouchable, STAY_REGISTRY: untouchable as Env["STAY_REGISTRY"] });
+    expect((await h.request("POST", `/api/stays/not-a-uuid/payment/${action}`, {})).status).toBe(404);
+    expect((await h.request("POST", path, undefined, "{nope")).status).toBe(400);
+    expect((await h.request("POST", path, { paid: true })).status).toBe(400);
+  });
+
+  it("answers 404 for a bad body sent to another session's stay, and for a stay the object says is not this session's", async () => {
+    const gone = { ok: false, status: 404, error: { code: "not_found", message: "No such door on this floor.", correlationId: "x" } } as const;
+    const stay = fakeStay({ get: async () => gone });
+    const h = harness({ STAY_SESSION: stay.ns });
+    expect((await h.request("POST", path, { paid: true })).status).toBe(404);
+    const other = fakeStay({ [method]: async () => gone });
+    expect((await harness({ STAY_SESSION: other.ns }).request("POST", path, {})).status).toBe(404);
+  });
+
+  it("passes invalid_state and a gateway failure through with their fixed messages, never relaying a view with an unknown field", async () => {
+    const stay = fakeStay({ [method]: async () => ({ ok: false, status: 502, error: { code: "partner_unavailable", message: "The desk could not check the payment yet. Wait a minute, then check again.", correlationId: "x" } }) });
+    const res = await harness({ STAY_SESSION: stay.ns }).request("POST", path, {});
+    expect(res.status).toBe(502);
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+    expect(await errorOf(res)).toMatchObject({ code: "partner_unavailable" });
+
+    const sid = newSid();
+    const leaky = { ...(await boundView(sid)), stripeSessionId: "cs_test_secret" } as unknown as StayView;
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const bad = fakeStay({ [method]: async () => ok(leaky) });
+    const out = await harness({ STAY_SESSION: bad.ns }, sid).request("POST", path, {});
+    expect(out.status).toBe(500);
+    expect(await out.text()).not.toContain("cs_test_secret");
+    log.mockRestore();
+  });
+});
+
 describe("OpenAPI", () => {
+  it("lists the payment route", () => {
+    const doc = buildOpenApiDocument() as { paths: Record<string, Record<string, unknown>>; components: { schemas: Record<string, unknown> } };
+    expect(Object.keys(doc.paths["/api/stays/{id}/payment"] ?? {})).toEqual(["post"]);
+    expect(doc.components.schemas).toHaveProperty("BeginPaymentRequest");
+  });
+
+  it("lists the payment check and restart routes and the redirect shape", () => {
+    const doc = buildOpenApiDocument() as { paths: Record<string, Record<string, unknown>>; components: { schemas: Record<string, unknown> } };
+    expect(Object.keys(doc.paths["/api/stays/{id}/payment/check"] ?? {})).toEqual(["post"]);
+    expect(Object.keys(doc.paths["/api/stays/{id}/payment/restart"] ?? {})).toEqual(["post"]);
+    for (const name of ["CheckPaymentRequest", "RestartPaymentRequest", "PaymentRedirect"]) expect(doc.components.schemas).toHaveProperty(name);
+  });
+
   it("lists the seven stay routes with their methods", () => {
     const doc = buildOpenApiDocument() as { paths: Record<string, Record<string, unknown>>; components: { schemas: Record<string, unknown> } };
     expect(Object.keys(doc.paths["/api/stays"] ?? {})).toEqual(["post"]);

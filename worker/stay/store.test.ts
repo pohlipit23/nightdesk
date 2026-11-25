@@ -39,6 +39,31 @@ describe("toView", () => {
     expect(toView(sampleRecord({ hotelName: " The Lantern Rooms " })).hotel.name).toBe("The Lantern Rooms");
   });
 
+  it("reads a record from before payment as mode none with no booking", () => {
+    const view = toView(sampleRecord());
+    expect(view.payment).toEqual({ mode: "none", status: "unpaid" });
+    expect(view.booking).toBeNull();
+    expect(StayViewSchema.safeParse(view).success).toBe(true);
+  });
+
+  it("exposes only the mode, status and booking code of a payment, never a provider value", () => {
+    const record = sampleRecord({
+      state: "confirmed",
+      payment: { mode: "stripe-test", status: "paid", stripeSessionId: "cs_test_nd_secret", chargeRef: "ch_nd_secret" },
+      booking: { code: "ND-TEST-1", status: "confirmed" },
+      bookStartedAt: 1_000,
+      settleAt: 2_000,
+    });
+    const view = toView(record);
+    expect(view.payment).toEqual({ mode: "stripe-test", status: "paid" });
+    expect(view.booking).toEqual({ code: "ND-TEST-1", status: "confirmed" });
+    expect(StayViewSchema.safeParse(view).success).toBe(true);
+    const text = JSON.stringify(view);
+    for (const secret of ["cs_test_nd_secret", "ch_nd_secret", "stripe_session", "chargeRef", "bookStartedAt", "settleAt", "nd-shop-secret", record.ownerDigest]) {
+      expect(text).not.toContain(secret);
+    }
+  });
+
   it("returns copies, so a view never aliases the record", () => {
     const record = sampleRecord({ travelers: [{ room: 0, type: "adult", values: { first_name: "Ada" } }] });
     const view = toView(record);
@@ -54,6 +79,16 @@ describe("stores", () => {
     expect(isStayRecord({ ...sampleRecord(), version: 2 })).toBe(false);
     expect(isStayRecord({ ...sampleRecord(), state: "lost" })).toBe(false);
     expect(isStayRecord(null)).toBe(false);
+  });
+
+  it("accepts a record without the payment fields and rejects damaged ones", () => {
+    const old: Record<string, unknown> = { ...sampleRecord() };
+    for (const key of ["payment", "bookStartedAt", "booking", "settleAt"]) delete old[key];
+    expect(isStayRecord(old)).toBe(true);
+    expect(isStayRecord({ ...old, payment: { mode: "test-balance", status: "pending" }, booking: null, bookStartedAt: null, settleAt: null })).toBe(true);
+    expect(isStayRecord({ ...old, payment: { mode: "wowpay", status: "pending" } })).toBe(false);
+    expect(isStayRecord({ ...old, booking: { code: "has space", status: "confirmed" } })).toBe(false);
+    expect(isStayRecord({ ...old, settleAt: "soon" })).toBe(false);
   });
 
   it("memory store clones on load and save and forgets on purge", async () => {

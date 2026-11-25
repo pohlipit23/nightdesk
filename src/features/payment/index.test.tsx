@@ -76,6 +76,7 @@ function open(
         element: <PaymentRoute stayId={SAMPLE_STAY_ID} deps={{ getStay, now: clock.now, timers: clock.timers, acknowledgePrice }} />,
       },
       { path: "/ledger/:stayId", element: <h1>Ledger</h1> },
+      { path: "/confirmation/:stayId", element: <h1>Confirmation</h1> },
       { path: "/hotel/:id", element: <h1>Hotel page</h1> },
       { path: "/", element: <h1>Front desk</h1> },
     ],
@@ -272,7 +273,29 @@ describe("PaymentRoute inside StayGate (task 8.4)", () => {
     expect(screen.getAllByText(/8 seconds/).length).toBeGreaterThan(0);
   });
 
-  it.each(["paying", "confirmed", "cancelled"] as const satisfies readonly StayState[])(
+  it.each(["paying", "booking", "confirmed", "booking_failed"] as const satisfies readonly StayState[])(
+    "sends a %s stay to its confirmation page with replace (R08.6.3)",
+    async (state) => {
+      const failure = state === "booking_failed" ? state : null;
+      const { router } = open(() => Promise.resolve(sampleStayView({ state, failure, payment: { mode: "test-balance", status: "paid" }, booking: state === "confirmed" ? { code: "ND-TEST-0001", status: "confirmed" } : null })));
+      expect(await screen.findByRole("heading", { name: "Confirmation" })).toBeInTheDocument();
+      expect(router.state.location.pathname).toBe(`/confirmation/${SAMPLE_STAY_ID}`);
+      expect(router.state.historyAction).toBe("REPLACE");
+      expect(screen.queryByRole("button", { name: /^Pay the ferryman/ })).not.toBeInTheDocument();
+    },
+  );
+
+  it("tells a stay whose payment did not go through what happened and what to do, with no Pay control (R08.6.3)", async () => {
+    const { router } = open(() => Promise.resolve(sampleStayView({ state: "payment_failed", failure: "payment_failed", payment: { mode: "stripe-test", status: "failed" } })));
+    const heading = await screen.findByRole("heading", { level: 1, name: "The ferryman turned back Payment did not go through" });
+    expect(heading).toHaveFocus();
+    expect(screen.getByText("Nothing was charged and nothing was booked. Search again to choose a room and pay again.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Search again" })).toHaveAttribute("href", expect.stringMatching(/^\/hotel\/nd-h-1001\?/));
+    expect(screen.queryByRole("button", { name: /^Pay the ferryman/ })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(`/payment/${SAMPLE_STAY_ID}`);
+  });
+
+  it.each(["cancelled"] as const satisfies readonly StayState[])(
     "a %s stay (phase 2) gets no Pay control, only the plain failure and a fresh read",
     async (state) => {
       const getStay = vi.fn(() => Promise.resolve(sampleStayView({ state, expiresAt: "2026-11-20T12:20:00.000Z" })));

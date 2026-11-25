@@ -191,6 +191,18 @@ describe("routing", () => {
     expect(await res.json()).toMatchObject({ status: "degraded", fixtureMode: false, problems: ["partner_base_url"] });
   });
 
+  it.each(["none", "test-balance", "stripe-test"])("health reports PAYMENT_PROVIDER %s and stays ok", async (provider) => {
+    const res = await worker.fetch(new Request("https://example.com/api/health"), stubEnv({ PAYMENT_PROVIDER: provider }), {} as ExecutionContext);
+    expect(await res.json()).toMatchObject({ status: "ok", paymentProvider: provider });
+  });
+
+  it("health is degraded and names only the setting for a PAYMENT_PROVIDER value it does not know", async () => {
+    const res = await worker.fetch(new Request("https://example.com/api/health"), stubEnv({ PAYMENT_PROVIDER: "wowpay-live" }), {} as ExecutionContext);
+    const body = (await res.json()) as { status: string; problems: string[]; paymentProvider: string };
+    expect(body).toMatchObject({ status: "degraded", problems: ["payment_provider"], paymentProvider: "unknown" });
+    expect(JSON.stringify(body)).not.toContain("wowpay");
+  });
+
   it("API responses carry security headers", async () => {
     const res = await createApp().request("https://example.com/api/health", {}, stubEnv());
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");

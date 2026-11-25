@@ -1,8 +1,10 @@
 import { DurableObject } from "cloudflare:workers";
-import type { FieldDef, SaveContactRequest, SaveTravelersRequest, AcknowledgePriceRequest } from "../../shared/schemas/stay";
+import type { FieldDef, SaveContactRequest, SaveTravelersRequest, AcknowledgePriceRequest, BeginPaymentRequest } from "../../shared/schemas/stay";
 import { dueAtHotelLines } from "../../shared/price-breakdown";
 import { buildCacheKey, getDefaultCacheStore, resolveProperty, type CacheStore } from "../lib/cache";
+import { paymentProviderOf } from "../lib/config";
 import { defaultClientFactory } from "../lib/partner-context";
+import { createPaymentGateway } from "../payment";
 import type { Env } from "../lib/session";
 import type { PartnerCallContext, PartnerClient } from "../partner/partner-client";
 import { registryName, type CreateStayCommand, type StayResult, type StaySessionApi } from "./api";
@@ -47,6 +49,7 @@ export class StaySession extends DurableObject<Env> implements StaySessionApi {
     super(ctx, env);
     const partner = defaultClientFactory(env);
     const registry = (owner: string) => env.STAY_REGISTRY.get(env.STAY_REGISTRY.idFromName(registryName(owner)));
+    const gateway = createPaymentGateway(env);
     this.#service = createStayService({
       store: createDurableStore(ctx.storage),
       partner,
@@ -63,6 +66,10 @@ export class StaySession extends DurableObject<Env> implements StaySessionApi {
         },
       },
       readHotel: (id, pctx) => readHotelFacts(partner, id, pctx),
+      // An unknown setting reads as `none`: no payment path opens on a typo.
+      paymentProvider: paymentProviderOf(env),
+      // Fixture gateway in fixture mode; Stripe only with a test key. Absent otherwise, and payment is then unavailable.
+      ...(gateway === undefined ? {} : { payment: gateway }),
     });
   }
 
@@ -93,6 +100,18 @@ export class StaySession extends DurableObject<Env> implements StaySessionApi {
 
   acknowledge(owner: string, body: AcknowledgePriceRequest, correlationId: string): Promise<StayResult> {
     return this.#serial.run(() => this.#service.acknowledge(owner, body, correlationId));
+  }
+
+  beginPayment(owner: string, body: BeginPaymentRequest, correlationId: string, returnOrigin?: string): Promise<StayResult> {
+    return this.#serial.run(() => this.#service.beginPayment(owner, body, correlationId, returnOrigin));
+  }
+
+  checkPayment(owner: string, correlationId: string): Promise<StayResult> {
+    return this.#serial.run(() => this.#service.checkPayment(owner, correlationId));
+  }
+
+  restartPayment(owner: string, correlationId: string): Promise<StayResult> {
+    return this.#serial.run(() => this.#service.restartPayment(owner, correlationId));
   }
 
   async alarm(): Promise<void> {

@@ -3,6 +3,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 // ND_E2E_PORT lets parallel worktrees run e2e side by side without reusing each other's server.
 const PORT = Number(process.env.ND_E2E_PORT ?? 4173);
+// The specs that need PAYMENT_PROVIDER=stripe-test (e2e/stripe-*.spec.ts) run against a second preview server that
+// serves its own build with that one var changed (ND_E2E_PAYMENT_PROVIDER, read by vite.config.ts).
+const STRIPE_PORT = PORT + 1;
+const STRIPE_OUT_DIR = `.wrangler/e2e-stripe-${STRIPE_PORT}/dist`;
+const STRIPE_SPECS = /stripe-[^/\\]*\.spec\.ts$/;
 
 // Secrets for the preview Worker come from .dev.vars.e2e (gitignored) through CLOUDFLARE_ENV=e2e.
 // FIXTURE_MODE is a var, set through ND_E2E in vite.config.ts. Test keys only.
@@ -26,15 +31,34 @@ export default defineConfig({
   // Animation effects off reports `prefers-reduced-motion: reduce`). Since the owner's ruling of 2026-11-22 the site
   // ignores that setting too; the tests that emulate it check that Witching Hour still plays.
   use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure", reducedMotion: "no-preference" },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  webServer: {
-    command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}/api/health`,
-    reuseExistingServer: !process.env.CI,
-    timeout: 180_000,
-    env: { CLOUDFLARE_ENV: "e2e", ND_E2E: "true" },
-  },
+  projects: [
+    { name: "chromium", testIgnore: STRIPE_SPECS, use: { ...devices["Desktop Chrome"] } },
+    { name: "stripe-test", testMatch: STRIPE_SPECS, use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${STRIPE_PORT}` } },
+  ],
+  // Two servers, each its own build, because the Worker's vars are baked into a build (vite.config.ts). They start in
+  // this order, one after the other: `vite preview` reads the build it serves from .wrangler/deploy/config.json, which
+  // every build rewrites, so the stripe-test server must be up before the main build starts. The main one is last, which
+  // leaves that file pointing at dist/. scripts/predeploy-guard.mjs follows the same file, so an e2e build is never deployed.
+  webServer: [
+    {
+      command: `npx vite build && npx vite preview --port ${STRIPE_PORT} --strictPort`,
+      url: `http://localhost:${STRIPE_PORT}/api/health`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
+      env: {
+        CLOUDFLARE_ENV: "e2e",
+        ND_E2E: "true",
+        ND_E2E_PAYMENT_PROVIDER: "stripe-test",
+        ND_E2E_OUTDIR: STRIPE_OUT_DIR,
+        ND_E2E_STATE: `${STRIPE_OUT_DIR}/../state`,
+      },
+    },
+    {
+      command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
+      url: `http://localhost:${PORT}/api/health`,
+      reuseExistingServer: !process.env.CI,
+      timeout: 180_000,
+      env: { CLOUDFLARE_ENV: "e2e", ND_E2E: "true" },
+    },
+  ],
 });
-
-
-

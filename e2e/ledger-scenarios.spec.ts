@@ -469,7 +469,7 @@ test.describe("The contract sheet", () => {
 });
 
 // The same sheet on the payment page, countersigned (amended 2026-11-22): the guest's entries in dried blood, then the
-// money, dates and terms in plain type, and the guest's thumbprint beside the desk's countersignature. Pay stays inactive.
+// money, dates and terms in plain type, and the guest's thumbprint beside the desk's countersignature. Pay is live (test-balance).
 test.describe("The contract sheet, countersigned", () => {
   const css = (locator: Locator, prop: string) => locator.evaluate((el, p) => getComputedStyle(el).getPropertyValue(p), prop);
   const box = async (locator: Locator) => {
@@ -486,7 +486,7 @@ test.describe("The contract sheet, countersigned", () => {
       await expect(payButton(page)).toBeVisible();
       const sheet = page.locator('[data-slot="payment-page"] [data-part="sheet"]');
       await expect(sheet.getByRole("heading", { level: 2, name: "The book of accounts Your stay and its price" })).toBeVisible();
-      await expect(sheet.locator('[data-part="terms-clause"]')).toContainText("The undersigned takes Trial Twin at The Trial Rooms for two nights");
+      await expect(sheet.locator('[data-part="terms-clause"]')).toContainText("Ada Lantern takes Trial Twin at The Trial Rooms for two nights");
       await expect(sheet.locator('[data-part="entry-label"]')).toContainText(["Name", "Letters to"]);
       const name = sheet.locator('[data-entry="name"] [data-part="entry-value"]');
       await expect(name).toHaveText("Ada Lantern");
@@ -509,9 +509,9 @@ test.describe("The contract sheet, countersigned", () => {
       // Beside it: the two share a row, so their vertical spans overlap.
       expect(d.y).toBeLessThanOrEqual(p.y + p.height);
       expect(d.y + d.height).toBeGreaterThanOrEqual(p.y);
-      // Pay is still inactive, with its note.
-      await expect(payButton(page)).toHaveAttribute("aria-disabled", "true");
-      await expect(payButton(page)).toHaveAccessibleDescription(/Card payment opens in the next release/);
+      // Pay is live (the e2e Worker runs test-balance), with its note that a press accepts the terms.
+      await expect(payButton(page)).not.toHaveAttribute("aria-disabled", "true");
+      await expect(payButton(page)).toHaveAccessibleDescription("Pressing Pay accepts the cancellation terms shown above.");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
     });
   }

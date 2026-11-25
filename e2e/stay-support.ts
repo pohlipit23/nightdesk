@@ -2,7 +2,9 @@
 //
 // The trials hotel (destination nd-fixture-trials, hotel nd-h-trials) has one room per scenario, each with one offer
 // whose id selects it: nd-fixture-offer-<cart-price | prebook-up | prebook-down | slips | quiet | busy | rejected |
-// cart-fails | gone>; nd-trials-offer-1 is the happy path to ready_for_payment. All guest data here is invented.
+// cart-fails | gone | balance-short | book-failed | book-pending | book-quiet | book-unplaced | pay-cancelled | pay-expired |
+// pay-unpaid>; nd-trials-offer-1 is the happy path to ready_for_payment. The pay-* offers choose how the fixture card gateway
+// answers (stripe-test only, e2e/stripe-payment.spec.ts); any other offer is a paid session. All guest data here is invented.
 import { randomBytes } from "node:crypto";
 import AxeBuilder from "@axe-core/playwright";
 import { expect } from "@playwright/test";
@@ -32,6 +34,14 @@ export const TRIAL_ROOMS: Readonly<Record<string, string>> = {
   "nd-fixture-offer-rejected": "Trial Twin, postcode refused",
   "nd-fixture-offer-cart-fails": "Trial Twin, the hold fails",
   "nd-fixture-offer-gone": "Trial Twin, the cart vanishes",
+  "nd-fixture-offer-balance-short": "Trial Twin, the balance is short",
+  "nd-fixture-offer-book-failed": "Trial Twin, the hotel refuses the booking",
+  "nd-fixture-offer-book-pending": "Trial Twin, the booking waits",
+  "nd-fixture-offer-book-quiet": "Trial Twin, the booking line goes quiet",
+  "nd-fixture-offer-book-unplaced": "Trial Twin, the booking is not placed",
+  "nd-fixture-offer-pay-cancelled": "Trial Twin, the guest turns back from the hosted page",
+  "nd-fixture-offer-pay-expired": "Trial Twin, the hosted page runs out",
+  "nd-fixture-offer-pay-unpaid": "Trial Twin, the hosted page takes nothing",
 };
 
 export const SIZES = { wide: { width: 1440, height: 900 }, narrow: { width: 390, height: 844 } } as const;
@@ -73,10 +83,13 @@ export interface View {
 }
 
 /** A fresh client address (POST /api/session is limited per IP), the Turnstile stub, test images, the fright level. */
-export async function open(page: Page, level: FrightLevel, size: Size = "wide") {
+export async function open(page: Page, level: FrightLevel, size: Size = "wide", paymentProvider: "test-balance" | "stripe-test" = "test-balance") {
   // A reused local server may not be in fixture mode; these suites must never reach the live partner.
-  const health = (await (await page.request.get("/api/health")).json()) as { fixtureMode?: boolean };
+  const health = (await (await page.request.get("/api/health")).json()) as { fixtureMode?: boolean; paymentProvider?: string };
   expect(health.fixtureMode, "the e2e server must run in fixture mode").toBe(true);
+  // playwright.config.ts starts one preview Worker per provider: `test-balance` for the main project and `stripe-test` for the
+  // stripe-*.spec.ts project (task 3.4). A reused server started another way would book nothing, or book from the wrong place.
+  expect(health.paymentProvider, `the e2e server must run with PAYMENT_PROVIDER=${paymentProvider}`).toBe(paymentProvider);
   const [a, b, c] = randomBytes(3);
   await page.setViewportSize(SIZES[size]);
   // On the context, so the stay API calls made with page.request carry it too.
@@ -141,6 +154,41 @@ export async function toPrebook(page: Page, offerId: string): Promise<View> {
   await call(page.request, "PUT", `/api/stays/${stayId}/travelers`, { travelers: TRAVELERS });
   await call(page.request, "PUT", `/api/stays/${stayId}/contact`, CONTACT);
   return call<View>(page.request, "POST", `/api/stays/${stayId}/prebook`, {});
+}
+
+/**
+ * Makes the app read every stay as one whose payment mode is `none`, the phase 1 mode (the deployed value until task 2.4):
+ * the Pay control is closed and "Skip payment (demo)" shows. The e2e Worker runs `test-balance` (playwright.config.ts), so
+ * the stay's own reads and answers are rewritten in the browser; nothing is changed on the Worker. Call it before the
+ * first page of the stay loads. Only the browser's own requests are rewritten, never `page.request`.
+ */
+export async function asPaymentNone(page: Page) {
+  await page.route(/\/api\/stays\/[^/?#]+(\/[a-z-]+)?(\?.*)?$/, async (route) => {
+    // A read still on its way when the test ends has nowhere to go: that is not a failure of the test.
+    try {
+      const response = await route.fetch();
+      let body: unknown;
+      try {
+        body = await response.json();
+      } catch {
+        return await route.fulfill({ response });
+      }
+      const view = (body as { data?: { payment?: { mode?: string } } } | null)?.data;
+      if (view?.payment) view.payment = { ...view.payment, mode: "none" };
+      return await route.fulfill({ response, json: body });
+    } catch (err) {
+      if (!(err instanceof Error) || !/Test ended|closed|disposed/i.test(err.message)) throw err;
+    }
+  });
+}
+
+/** The stay as the Worker holds it, for the pages that read it. */
+export const readStay = (page: Page, stayId: string) => call<StayRead>(page.request, "GET", `/api/stays/${stayId}`);
+
+export interface StayRead extends View {
+  payment: { mode: string; status: string };
+  booking: { code: string; status: string } | null;
+  failure?: string;
 }
 
 /** Serious and critical axe violations on the page as it stands. */

@@ -48,14 +48,14 @@ The 2026-11-19 direction splits imagery from words, and the list above still hol
 | Fiction | The haunting lives in the frame (the desk, the staff, the UI). Never claim a real named hotel is haunted. Any invented text about a place is clearly labelled as fiction. |
 | Data source | Altovo Partner API, staging host, dedicated key with a raised rate limit. Server to server only. |
 | Hotel content | Comes live from the partner API. No KV content store. Edge cache only (Cache API with ETag revalidation). |
-| Payment | WowPay hosted checkout in sandbox mode with a test card. Arrives in phase 2. Fallback if WowPay is not proven on staging by Nov 27: Stripe test mode. |
+| Payment | (Amended 2026-11-25, payment spec 08, owner decision) Stripe test mode replaces WowPay, and WowPay is dropped. The `PAYMENT_PROVIDER` var picks one of `none` (the Pay control stays inactive), `test-balance` (no card; Pay books at once from the partner's staging balance; ships first) or `stripe-test` (Stripe hosted Checkout in test mode, then the same booking path; built fixture-first and live when the owner supplies a test secret key). Card data never touches Night Desk. Spec: `.kiro/specs/payment/`. Superseded text: WowPay hosted checkout in sandbox mode, with Stripe test mode as the fallback if WowPay was not proven on staging by Nov 27. |
 | Bookings | Real bookings on staging, using the email address the guest enters. Refundable offers only. Automatic cancel by the Night Audit job (phase 2). |
 | Frontend | Vite, React 19, TypeScript, client-rendered SPA. UI SDK (`@ui-sdk/react`, Vercel Labs) for all interactive components. Tailwind v4. One design-tokens file. |
 | Design tokens | Built outside Kiro, by the owner in Claude Code. Delivered into `src/theme/` as `tokens.css`, `tokens.ts`, `fonts.css` and the font files. Kiro consumes them and never creates, edits or regenerates them. See section 10. |
 | UI SDK version | Track the latest beta. A daily automated bump must pass the test suite before merging. Freeze on Dec 2. |
 | Backend | One Cloudflare Worker (Hono) serving the SPA (Workers Static Assets) and `/api/*` on the same origin. Workers Paid plan. |
 | State | One Durable Object per stay (`StaySession`, SQLite-backed) holding the booking state machine. |
-| Abuse control | Turnstile-verified session cookie, Rate Limiting binding keyed on the session, one booking per session and per email per day (phase 2). |
+| Abuse control | Turnstile-verified session cookie, Rate Limiting binding keyed on the session, one booking per session and per email per day (phase 2). (Amended 2026-11-25, payment spec: no new caps and no per-email limit; the 3 open stays per session and the rate limit stay.) |
 | Tests | Vitest with the Cloudflare Workers integration, fast-check property tests, Playwright with axe accessibility checks. GitHub Actions for CI and deploy. |
 | Sound | Synthesized with Web Audio or CC0 samples only. Silent until the first user gesture. Mute always visible. |
 | Night porter (AI) | Secondary feature, phase 2 or later. One LLM call turns a typed wish into search criteria, then a scripted sequence drives the real UI through the UI SDK agent bridge. It can never press Pay or read card fields. Runtime model: Workers AI, chosen later. |
@@ -130,7 +130,10 @@ Cloudflare Worker (Hono)
 | `PUT /api/stays/:id/contact` | Save booking contact | `POST /shopping/contact` |
 | `POST /api/stays/:id/prebook` | Re-confirm price and availability | `POST /shopping/prebook` |
 | `POST /api/stays/:id/acknowledge-price` | Guest accepts a changed price | none (Durable Object) |
-| `GET /api/health` | Liveness | none |
+| `POST /api/stays/:id/payment` (amended 2026-11-25, payment spec) | Pay: body `{acceptTerms: true}`. With `test-balance` the stay goes to `booking` at once and the Durable Object alarm books it. With `stripe-test` the stay goes to `paying` and the answer also carries `redirect` to `https://checkout.stripe.com` | none at the call; `settle` then runs `POST /shopping/book` once and reads `GET /bookings/{code}` |
+| `POST /api/stays/:id/payment/check` (amended 2026-11-25, payment spec) | Stripe return: verify the Checkout Session, then book | none; reads the Stripe session, reuses `settle` |
+| `POST /api/stays/:id/payment/restart` (amended 2026-11-25, payment spec) | Return a failed or cancelled Stripe payment to `ready_for_payment` | none; reads the Stripe session first when the stay is still `paying` |
+| `GET /api/health` | Liveness. Reports `fixtureMode` and `paymentProvider` | none |
 | `GET /api/openapi.json` | OpenAPI document for the routes above (no session) | none |
 
 ### Partner API facts the client must respect
@@ -146,6 +149,7 @@ Source of truth: the public Altovo developer portal at `https://developers.altov
 - Prebook: send `X-Vertical: hotel`. Do not continue if `error_items` is non-empty.
 - Rate limits are shared by every visitor because there is one key. Honour `429` with `Retry-After`, and cache content calls.
 - The book call is not idempotent and can take up to 240 seconds. It is phase 2, but the `StaySession` state machine must be designed for it now.
+- (Amended 2026-11-25, payment spec) The book call is built: `PartnerClient.book` has a 240 s timeout, is never retried, and is posted once per stay by `settle`, after `bookStartedAt` is stored. After a timeout or an unclear outcome `settle` only reads the booking (`GET /bookings/{code}` or `GET /shopping/bookings`), so the stay stays in `booking`. A 402 `BFF-PAY-INSUFFICIENT` debits nothing and gives `booking_failed`; so does `BookingFailed`. A 502 that carries a `booking_code` keeps the stay in `booking` and is read. All three map to `partner_unavailable` with guest-safe text (see `.kiro/steering/api-contract.md`).
 
 ### StaySession state machine (phase 1 states)
 
@@ -153,6 +157,10 @@ Source of truth: the public Altovo developer portal at `https://developers.altov
 
 Side states: `price_changed` (needs acknowledgement), `expired` (hold or search timed out), `failed`.
 Phase 2 adds: `paying -> booking -> confirmed | payment_failed | booking_failed -> cancelled`.
+
+(Amended 2026-11-25, payment spec) The phase 2 edges are built in `worker/stay/machine.ts` and are open only when `PAYMENT_PROVIDER` is not `none`: `ready_for_payment -> paying` (`BEGIN_PAYMENT`, only at the acknowledged total), `paying -> booking` (`PAYMENT_CONFIRMED`), `paying -> payment_failed` (`PAYMENT_FAILED`), `payment_failed -> ready_for_payment` or `expired` (`RESTART_PAYMENT`, the explicit restart, back only while the hold is alive), `booking -> confirmed` (`BOOK_CONFIRMED`, needs a booking code) and `booking -> booking_failed` (`BOOK_FAILED`). `cancelled` is reserved for a later spec. `confirmed`, `booking_failed` and `expired` are terminal, and the hold alarm never expires `paying`, `booking`, `confirmed`, `payment_failed` or `booking_failed`. `StayView` carries `payment: {mode, status}` and `booking: {code, status} | null`, and nothing else from the payment provider or the partner.
+
+Deploy note (amended 2026-11-25, payment spec task 2.4): `PAYMENT_PROVIDER` is `test-balance` in `wrangler.jsonc` now that the Pay control is wired. Once deployed, any session can call `POST /api/stays/:id/payment` on a stay in `ready_for_payment` and debit the partner's staging balance. The deploy is a manual owner step, and one real staging booking needs the owner's go-ahead.
 
 Invariants worth property-based tests: a stay never moves backward except through an explicit restart; `prebooked` is only reachable with travelers and contact saved; `ready_for_payment` is only reachable from a prebook with no error items; an acknowledged price is the price charged.
 
@@ -167,7 +175,7 @@ Invariants worth property-based tests: a stay never moves backward except throug
 | Phase | Dates | Contents |
 |---|---|---|
 | 1 | Nov 19 to Nov 26 | Everything up to and including the payment page: foundation, design system, backend proxy, search, property and rooms, guest ledger, prebook, payment page showing the full price breakdown with the Pay control present but inactive. |
-| WowPay check | Nov 27 | WowPay proven on staging through a partner key, or switch to Stripe test mode. |
+| WowPay check (dropped 2026-11-25, payment spec) | Nov 27 | Superseded: WowPay is dropped and Stripe test mode replaces it. No check is needed. |
 | 2 | Nov 27 to Dec 1 | Payment, booking saga (Workflow + Durable Object), confirmation deed, Night Audit cron, cancel, partner API MCP server packaged as a Kiro Power, night porter if time allows. |
 | Freeze | Dec 2 | No dependency upgrades after this. Record the demo video. |
 | Submit | Dec 3 to Dec 4 | Write-up, video upload, Devpost submission with a day of buffer. |
@@ -195,9 +203,7 @@ Each brief in this folder becomes one Design-First spec in Kiro.
 ## 9. Open items (owner to provide)
 
 - Partner API staging key for Night Desk, with a raised rate limit.
-- WowPay MCP details and the design document for WowPay on the partner API.
-- Decision on who receives the WowPay server notification (Altovo endpoint, or Night Desk proxy).
-- WowPay sandbox test card numbers for the judge instructions.
+- (Amended 2026-11-25, payment spec) The three WowPay items (MCP details and design document, who receives the server notification, sandbox test card numbers) are dropped with WowPay. Open instead: a Stripe test secret key for the `stripe-test` live run, and a go-ahead before one real staging booking, which debits the staging balance.
 - Workers AI model for the night porter.
 - Staging destinations that reliably return refundable hotels.
 - Whether staging supplier bookings can reach a real hotel's reservation system.

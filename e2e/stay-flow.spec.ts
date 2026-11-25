@@ -5,6 +5,7 @@ import {
   axe,
   call,
   continueButton,
+  asPaymentNone,
   CONTACT,
   createStay,
   knockForTrials,
@@ -13,6 +14,7 @@ import {
   openTrialsDoor,
   payButton,
   paymentHeading,
+  readStay,
   signAndContinue,
   takeKey,
   toPrebook,
@@ -32,7 +34,7 @@ import {
 const usd = (minor: number) => `USD\u00a0${(minor / 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })}`;
 
 /** The payment page as R06.8.1 to R06.8.4 ask for it, for the trials stay of two adults. */
-async function expectBill(page: Page, stayId: string) {
+async function expectBill(page: Page, stayId: string, mode: "none" | "test-balance" = "test-balance") {
   await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
   await expect(paymentHeading(page)).toBeFocused();
   await expect(page.getByText("The Trial Rooms", { exact: true })).toBeVisible();
@@ -50,31 +52,59 @@ async function expectBill(page: Page, stayId: string) {
   await expect(sheet.getByRole("heading", { level: 2, name: "The book of accounts Your stay and its price" })).toBeVisible();
   // (The scenario rooms are all named "Trial Twin" with a note after it, as the room door names its plate.)
   await expect(sheet.locator('[data-part="terms-clause"]')).toHaveText(
-    /^The undersigned takes Trial Twin(, [^,]+)? at The Trial Rooms for two nights and agrees to the house rules, which are few and are enforced\.$/,
+    /^Ada Lantern takes Trial Twin(, [^,]+)? at The Trial Rooms for two nights and agrees to the house rules, which are few and are enforced\.$/,
   );
   await expect(sheet.locator('[data-entry="name"] [data-part="entry-value"]')).toHaveText("Ada Lantern");
   // The email the Worker resolved from the contact field typed email.
   await expect(sheet.locator('[data-entry="email"] [data-part="entry-value"]')).toHaveText(CONTACT.values.email);
   await expect(sheet.getByText("Countersigned by the night desk")).toBeVisible();
   await expect(page.getByText(/^Held until \d\d:\d\d/)).toBeVisible();
-  // R06.8.3, R06.8.4: named, marked for the agent bridge, inactive with its honest reason.
+  // R06.8.3, R06.8.4, R08.6.1, R08.6.2: named and marked for the agent bridge. With the test-balance provider the e2e Worker
+  // runs, it is live: a press accepts the terms, the notice says test mode and there is no demo skip. Under `none` (the
+  // deployed default until payment is switched on, read through `asPaymentNone`) it is inactive with its honest reason.
   const pay = payButton(page);
   await expect(pay).toHaveText("Pay the ferryman");
   await expect(pay).toHaveAttribute("data-agent-confirm", "Charges the card and books the room");
-  await expect(pay).toHaveAttribute("aria-disabled", "true");
-  await expect(pay).toHaveAccessibleDescription(/Card payment opens in the next release/);
+  if (mode === "none") {
+    await expect(pay).toHaveAttribute("aria-disabled", "true");
+    await expect(pay).toHaveAccessibleDescription(/Card payment opens in the next release/);
+    await expect(page.getByRole("button", { name: /^Skip payment \(demo\)/ })).toBeVisible();
+  } else {
+    await expect(pay).not.toHaveAttribute("aria-disabled", "true");
+    await expect(pay).toHaveAccessibleDescription("Pressing Pay accepts the cancellation terms shown above.");
+    await expect(page.getByText("Test mode. No card is charged.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Skip payment/ })).toHaveCount(0);
+  }
 }
 
 test.describe("Payment page", () => {
   for (const level of FRIGHT_LEVELS) {
-    test(`a stay in ready_for_payment shows the bill and an inactive Pay control at ${level}`, async ({ page }) => {
+    test(`a stay in ready_for_payment shows the bill and a live Pay control at ${level}, and loading it books nothing`, async ({ page }) => {
       await open(page, level);
       const view = await toPrebook(page, TRIALS.happy);
       expect(view.state).toBe("ready_for_payment");
       expect(view.contactEmail).toBe(CONTACT.values.email);
+      const writes: string[] = [];
+      page.on("request", (req) => {
+        if (req.method() !== "GET") writes.push(`${req.method()} ${new URL(req.url()).pathname}`);
+      });
       await page.goto(`/payment/${view.stayId}`);
       await expect(page.locator("html")).toHaveAttribute("data-fright", level);
       await expectBill(page, view.stayId);
+      await page.waitForTimeout(300);
+      expect(writes).toEqual([]);
+      expect((await readStay(page, view.stayId)).state).toBe("ready_for_payment");
+      expect(await axe(page)).toEqual([]);
+    });
+
+    test(`a stay whose payment mode is none shows the bill and an inactive Pay control at ${level}`, async ({ page }) => {
+      await open(page, level);
+      await asPaymentNone(page);
+      const view = await toPrebook(page, TRIALS.happy);
+      expect(view.state).toBe("ready_for_payment");
+      await page.goto(`/payment/${view.stayId}`);
+      await expect(page.locator("html")).toHaveAttribute("data-fright", level);
+      await expectBill(page, view.stayId, "none");
 
       const calls: string[] = [];
       page.on("request", (req) => calls.push(req.url()));
@@ -101,8 +131,11 @@ test.describe("Payment page", () => {
     expect(await axe(page)).toEqual([]);
   });
 
+  // Run as a stay whose mode is none: a press on a live Pay books (the keyboard walk to the Deed is in payment-flow.spec.ts),
+  // and this test is about the closed control doing nothing.
   test("keyboard only: Pay is reachable and announced, and Change guest details starts again at this hotel", async ({ page }) => {
     await open(page, "witching-hour");
+    await asPaymentNone(page);
     const view = await toPrebook(page, TRIALS.happy);
     await page.goto(`/payment/${view.stayId}`);
     await expect(payButton(page)).toBeVisible();
@@ -198,7 +231,8 @@ test.describe("Payment page", () => {
     expect(await axe(page)).toEqual([]);
     await page.getByRole("region", { name: "Price change" }).getByRole("button", { name: "Accept new price" }).click();
     await expect(page.getByRole("region", { name: "Price change" })).toHaveCount(0);
-    await expect(payButton(page)).toHaveAccessibleDescription(/Card payment opens in the next release/);
+    await expect(payButton(page)).toHaveAccessibleDescription("Pressing Pay accepts the cancellation terms shown above.");
+    await expect(payButton(page)).not.toHaveAttribute("aria-disabled", "true");
   });
 
   test("prebook error items: this room slipped away, with no guest details", async ({ page }) => {
@@ -429,10 +463,17 @@ test.describe("Whole flow", () => {
     await tabTo(continueButton(page));
     await page.keyboard.press("Enter");
 
-    // The payment page: Pay reached and announced, a press does nothing.
+    // The payment page: Pay reached and announced, and pressed from the keyboard; the stay is booked and the page moves
+    // to its confirmation, where the Deed takes focus (the ledger and hotel steps above are payment-flow.spec.ts's too).
     await expectBill(page, stayId);
     await tabTo(payButton(page));
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(new RegExp(`/payment/${stayId}$`));
+    await expect(page).toHaveURL(new RegExp(`/confirmation/${stayId}$`));
+    await expect(page.getByRole("heading", { level: 1, name: "Deed of stay Booking confirmation" })).toBeFocused({ timeout: 30_000 });
+    await expect(page.locator('[data-slot="deed"] [data-part="code"]')).toHaveText((await readStay(page, stayId)).booking?.code ?? "");
+    // And on from the Deed to a new search, by key.
+    await tabTo(page.getByRole("link", { name: "Start a new search" }));
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/$/);
   });
 });

@@ -1,0 +1,11 @@
+{
+  "errorId": "BFF-UPSTREAM-0070",
+  "originSystem": "EGDS",
+  "correlationId": "nd-fixture-corr-no-booking",
+  "httpStatus": 400,
+  "message": "traveldesk.booking: Booking not found",
+  "context": {
+    "upstream_status": 400,
+    "upstream_error": "BadRequestParams"
+  }
+}

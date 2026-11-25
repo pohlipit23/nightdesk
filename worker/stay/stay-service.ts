@@ -5,11 +5,15 @@ import type { ApiError, ApiErrorCode } from "../../shared/errors";
 import type { Money } from "../../shared/schemas/search";
 import {
   FieldsResponseSchema,
+  isCheckoutUrl,
   isExpirableState,
   type AcknowledgePriceRequest,
+  type BeginPaymentRequest,
   type Contact,
   type FieldDef,
   type FieldScope,
+  type PaymentMode,
+  type PaymentStatus,
   type SaveContactRequest,
   type SaveTravelersRequest,
   type StayState,
@@ -17,10 +21,14 @@ import {
   type Traveler,
 } from "../../shared/schemas/stay";
 import { moneyEquals } from "../../shared/stay-money";
+import type { CheckoutSession, PaymentGateway } from "../payment/gateway";
+import { gatewayFailureOf } from "../payment/gateway";
 import { latestTodayIso, leadIndex, limitFieldErrors, offerFitsSearch, validateContact, validateTravelers } from "../../shared/stay-rules";
 import {
   GUEST_MESSAGES,
+  classifyBookFailure,
   contextFieldRef,
+  mapBookFailure,
   mapPartnerFailure,
   mapShoppingFailure,
   type ContextFieldRef,
@@ -31,6 +39,7 @@ import {
 import { normalizeRooms } from "../partner/normalize";
 import type { PartnerCallContext, PartnerClient } from "../partner/partner-client";
 import { PartnerFailureError, type PartnerFailure } from "../partner/schemas";
+import type { BookingResult } from "../partner/shopping";
 import type { CreateStayCommand, StayErrorStatus, StayResult } from "./api";
 import { fieldKeys, pickValues } from "./fields";
 import { allows, transition, type MachineState, type StayEvent, type StayOperation } from "./machine";
@@ -57,6 +66,26 @@ export const CHECK_FIELDS_MESSAGE = "Check the marked details.";
 export const PRICE_MOVED_MESSAGE = "The price has changed again. Reload to see it.";
 export const PARTNER_REJECTED_MESSAGE = "The booking system did not accept these details. Check them and save again.";
 export const PARTNER_REJECTED_FIELD_MESSAGE = "The booking system did not accept this detail. Check it and save again.";
+export const PAYMENT_UNAVAILABLE_MESSAGE = "Payment is not open yet. Nothing was charged.";
+export const PAYMENT_START_FAILED_MESSAGE = "Payment could not start. Nothing was charged. Try again.";
+export const PAYMENT_CHECK_FAILED_MESSAGE = "The desk could not check the payment yet. Wait a minute, then check again.";
+export const PAYMENT_REFUND_PENDING_MESSAGE = "The desk is still returning the last payment. Wait a minute, then try again.";
+
+/**
+ * A hosted checkout session lasts 30 minutes (R08.5.2). Stripe refuses an `expires_at` under 30 minutes after it
+ * receives the call, so a minute covers the time the call is in flight.
+ */
+export const CHECKOUT_LIFETIME_MS = 30 * MINUTE;
+export const CHECKOUT_EXPIRY_MARGIN_MS = MINUTE;
+/** What the guest sees on the hosted page. No guest details, no hotel text. */
+export const CHECKOUT_DESCRIPTION = "Night Desk stay";
+/** A refund that did not go through is tried again this often until it does or the stay is purged. */
+export const REFUND_RETRY_MS = MINUTE;
+
+/** `settle` reads a booking this often for the first five minutes after `book`, then every thirty seconds. */
+export const SETTLE_POLL_MS = 3_000;
+export const SETTLE_SLOW_POLL_MS = 30_000;
+export const SETTLE_FAST_WINDOW_MS = 5 * MINUTE;
 
 export function invalidStateMessage(state: StayState): string {
   return `This stay is ${state.replace(/_/g, " ")}.`;
@@ -108,6 +137,15 @@ export interface StayDeps {
   hotelLookupDeadlineMs?: number;
   /** Where partner failure mapping logs contract failures and rejected keys; console when absent. */
   partnerLog?: (entry: LogEntry) => void;
+  /** The PAYMENT_PROVIDER setting. Absent or `none` is phase 1: no payment state is reachable (R08.2.4). */
+  paymentProvider?: PaymentMode;
+  /** The card provider for `stripe-test`. Absent when its key is missing or is not a test key: payment is then unavailable. */
+  payment?: PaymentGateway;
+}
+
+/** The machine phase a provider setting selects: phase 2 only when a provider is set and is not `none`. */
+export function machinePhase(provider: PaymentMode | undefined): 1 | 2 {
+  return provider === undefined || provider === "none" ? 1 : 2;
 }
 
 export interface StayService {
@@ -118,6 +156,18 @@ export interface StayService {
   saveContact(owner: string, body: SaveContactRequest, correlationId: string): Promise<StayResult>;
   prebook(owner: string, correlationId: string): Promise<StayResult>;
   acknowledge(owner: string, body: AcknowledgePriceRequest, correlationId: string): Promise<StayResult>;
+  /**
+   * test-balance: ready_for_payment to booking in one call, settled by the alarm. stripe-test: creates the hosted
+   * session for the acknowledged total, moves to `paying` and answers with the URL in `redirect`. `returnOrigin` is the
+   * origin its success and cancel URLs return to.
+   */
+  beginPayment(owner: string, body: BeginPaymentRequest, correlationId: string, returnOrigin?: string): Promise<StayResult>;
+  /** stripe-test: reads the session, then `booking` (paid, same amount and currency) or `payment_failed`. Idempotent. */
+  checkPayment(owner: string, correlationId: string): Promise<StayResult>;
+  /** stripe-test: `payment_failed` (or an unpaid `paying`) back to `ready_for_payment` while the hold is alive. */
+  restartPayment(owner: string, correlationId: string): Promise<StayResult>;
+  /** Books a stay in `booking` once, then reads the booking until it ends. Never throws. The alarm calls it when due. */
+  settle(): Promise<void>;
   alarm(): Promise<void>;
 }
 
@@ -153,10 +203,13 @@ export const REGISTRY_RETRY_MS = 10_000;
  * The one alarm a stay object has: the hold expiry while the state can lapse, else the purge time, or sooner when the
  * registry still has to learn the real expiry.
  */
-export function nextAlarmAt(record: Pick<StayRecord, "state" | "expiresAt" | "purgeAt" | "registryRetryAt">): number {
+export function nextAlarmAt(record: Pick<StayRecord, "state" | "expiresAt" | "purgeAt" | "registryRetryAt" | "settleAt" | "refundAt">): number {
   const deadline = isExpirableState(record.state) ? Math.min(record.expiresAt, record.purgeAt) : record.purgeAt;
   const retry = record.registryRetryAt;
-  return typeof retry === "number" && isExpirableState(record.state) ? Math.min(deadline, retry) : deadline;
+  const withRetry = typeof retry === "number" && isExpirableState(record.state) ? Math.min(deadline, retry) : deadline;
+  // The next `settle` run, while a booking is being made or read, and the next try at a refund that did not go through.
+  const due = [record.settleAt, record.refundAt].filter((at): at is number => typeof at === "number");
+  return Math.min(withRetry, ...due);
 }
 
 // Keys sorted at every level, so equal inputs give equal text whatever order the browser sent.
@@ -177,6 +230,11 @@ function trimmedValues(values: Readonly<Record<string, string>>): Record<string,
 
 function nightsBetween(checkIn: string, checkOut: string): number {
   return Math.round((Date.parse(`${checkOut}T00:00:00Z`) - Date.parse(`${checkIn}T00:00:00Z`)) / DAY_MS);
+}
+
+// Read through a function, so a state that a call has just changed is not narrowed to what it was before the call.
+function stateOf(r: StayRecord): StayState {
+  return r.state;
 }
 
 function machineOf(r: StayRecord): MachineState {
@@ -204,7 +262,8 @@ function isRejection(f: PartnerFailure): boolean {
   return f.kind === "http" && (f.status === 400 || f.status === 422);
 }
 
-const TERMINAL: ReadonlySet<StayState> = new Set<StayState>(["expired", "failed"]);
+// States whose registry slot is closed on entry. A stay in `booking` keeps its slot: the outcome may still be unknown.
+const TERMINAL: ReadonlySet<StayState> = new Set<StayState>(["expired", "failed", "confirmed", "booking_failed"]);
 
 /** The section a save failure belongs to, and how many travelers the save sent. */
 interface Rejection {
@@ -290,8 +349,8 @@ export function createStayService(deps: StayDeps): StayService {
   }
 
   /** Applies an event to the record in place. Logs one line per state passed through. */
-  function apply(r: StayRecord, event: StayEvent, correlationId: string): boolean {
-    const result = transition(machineOf(r), event);
+  function apply(r: StayRecord, event: StayEvent, correlationId: string, phase: 1 | 2 = machinePhase(deps.paymentProvider)): boolean {
+    const result = transition(machineOf(r), event, { phase });
     if (!result.ok) return false;
     let from = r.state;
     for (const to of result.path) {
@@ -423,6 +482,325 @@ export function createStayService(deps: StayDeps): StayService {
     }
   }
 
+  function logEntry(entry: LogEntry): void {
+    if (deps.partnerLog) deps.partnerLog(entry);
+    else console.error(JSON.stringify(entry));
+  }
+
+  // The booking's recorded total against the total the guest acknowledged. Event names and the correlation id only:
+  // no amounts, no booking reference, no guest details (R08.4.2).
+  function checkBookedTotal(r: StayRecord, booking: BookingResult, correlationId: string): void {
+    if (booking.total === null) {
+      logEntry({ event: "booking_total_unavailable", route: "booking", correlationId });
+    } else if (!moneyEquals(booking.total, r.acknowledgedTotal)) {
+      logEntry({ event: "booking_total_mismatch", route: "booking", correlationId });
+    }
+  }
+
+  function setPaymentStatus(r: StayRecord, status: PaymentStatus): void {
+    r.payment = { ...(r.payment ?? { mode: deps.paymentProvider ?? "none" }), status };
+  }
+
+  // A hosted payment that was taken and not yet returned.
+  function holdsCharge(r: StayRecord): boolean {
+    const p = r.payment;
+    return p !== undefined && p.mode === "stripe-test" && typeof p.chargeRef === "string" && p.status !== "refunded";
+  }
+
+  // Refunds the whole charge, once. The idempotency key follows the stay and the charge, so a repeat after a lost reply
+  // gets the same refund back. A failure is never thrown: the refund is owed, recorded by `refundAt`, and the alarm
+  // tries again. Only a definite end of the payment calls this (a refused booking, a payment that did not match); an
+  // unknown outcome keeps the charge and the hold.
+  async function refundCharge(r: StayRecord, correlationId: string): Promise<void> {
+    if (!holdsCharge(r)) {
+      // Nothing is owed: a stale due time must not keep the alarm firing.
+      if (typeof r.refundAt === "number") {
+        r.refundAt = null;
+        deps.store.save(r);
+      }
+      return;
+    }
+    const charge = r.payment?.chargeRef ?? "";
+    try {
+      if (deps.payment === undefined) throw new Error("no gateway");
+      const refund = await deps.payment.refund({ paymentRef: charge, idempotencyKey: `nd-refund-${r.stayId}-${charge}` });
+      r.payment = { ...(r.payment ?? { mode: "stripe-test" as const }), status: "refunded", refundRef: refund.id };
+      r.refundAt = null;
+    } catch (e) {
+      const f = gatewayFailureOf(e);
+      logEntry({ event: "refund_failed", route: "refund", ...(f.kind === "http" ? { partnerStatus: f.status } : {}), correlationId });
+      r.refundAt = deps.now() + REFUND_RETRY_MS;
+    }
+    try {
+      deps.store.save(r);
+      await deps.scheduleAlarm(nextAlarmAt(r));
+    } catch {
+      // The record is saved by the next write; the alarm already stands.
+    }
+  }
+
+  // A payment gateway failure as the guest sees it: the kind sorts it, the message is ours, nothing else travels.
+  function gatewayError<T>(e: unknown, route: string, correlationId: string, message: string): StayResult<T> {
+    const f = gatewayFailureOf(e);
+    logEntry({ event: "payment_gateway_failed", route, ...(f.kind === "http" ? { partnerStatus: f.status } : {}), correlationId });
+    if (f.kind === "timeout") return err(504, "partner_timeout", message, correlationId);
+    if (f.kind === "contract") return err(502, "partner_contract", message, correlationId);
+    return err(502, "partner_unavailable", message, correlationId);
+  }
+
+  // A stay in `booking` can exist only because phase 2 was on, so these events use phase 2 whatever the setting says now.
+  async function finishBooked(r: StayRecord, booking: BookingResult, correlationId: string): Promise<void> {
+    const before = r.state;
+    if (!apply(r, { type: "BOOK_CONFIRMED", bookingCode: booking.code }, correlationId, 2)) return;
+    r.booking = { code: booking.code, status: "confirmed" };
+    r.settleAt = null;
+    setPaymentStatus(r, "paid");
+    checkBookedTotal(r, booking, correlationId);
+    await persist(r, before);
+  }
+
+  async function finishFailed(r: StayRecord, correlationId: string, bookingCode?: string): Promise<void> {
+    const before = r.state;
+    if (!apply(r, { type: "BOOK_FAILED" }, correlationId, 2)) return;
+    const code = r.booking?.code ?? bookingCode;
+    r.booking = code === undefined ? null : { code, status: "failed" };
+    r.settleAt = null;
+    // A hosted payment that was taken stays `paid` until the refund is recorded; nothing else was charged.
+    const charged = holdsCharge(r);
+    setPaymentStatus(r, charged ? "paid" : "failed");
+    await persist(r, before);
+    if (charged) await refundCharge(r, correlationId);
+  }
+
+  // Reads the booking: by its reference when one is known, else by the cart. Nothing found after a `book` whose outcome
+  // is unknown stays unknown: the stay remains in `booking`, and `book` is never posted again.
+  async function readBooking(r: StayRecord, correlationId: string): Promise<void> {
+    const ctx = partnerCtx(r, correlationId);
+    let booking: BookingResult | null;
+    if (r.booking) {
+      booking = await deps.partner.getBooking(r.booking.code, ctx);
+    } else {
+      booking = await deps.partner.bookingByShopping(ctx);
+      if (booking === null) {
+        logEntry({ event: "booking_not_found_yet", route: "booking_by_cart", correlationId });
+        return;
+      }
+      r.booking = { code: booking.code, status: "processing" };
+      deps.store.save(r);
+    }
+    if (booking.status === "success") return finishBooked(r, booking, correlationId);
+    // A canceled booking is no sale: the same ending as a refused one.
+    if (booking.status === "failed" || booking.status === "canceled") return finishFailed(r, correlationId);
+    // processing, confirmed (held, not sold) or a status Night Desk does not know: not finished.
+  }
+
+  // The one place `book` is posted. `bookStartedAt` is written first, so a crash, an eviction or a retried alarm after
+  // this point can only read the booking, never post again.
+  async function runSettle(r: StayRecord, correlationId: string): Promise<void> {
+    if (r.bookStartedAt === undefined || r.bookStartedAt === null) {
+      // Nothing was posted: with no cart there is nothing to book.
+      if (r.shoppingId === null) return finishFailed(r, correlationId);
+      r.bookStartedAt = deps.now();
+      deps.store.save(r);
+      try {
+        // Reaching this point means the guest pressed Pay on the terms, so the terms are accepted.
+        const placed = await deps.partner.book({ acceptTerms: true }, partnerCtx(r, correlationId));
+        r.booking = { code: placed.bookingCode, status: "processing" };
+        deps.store.save(r);
+      } catch (e) {
+        const failure = asFailure(e);
+        mapBookFailure(failure, () => correlationId, mapOptions("book"));
+        const known = classifyBookFailure(failure);
+        if (known?.kind === "insufficient") return finishFailed(r, correlationId);
+        if (known?.kind === "booking_failed") return finishFailed(r, correlationId, known.bookingCode);
+        if (known?.kind === "booking_unconfirmed" && known.bookingCode !== undefined) {
+          r.booking = { code: known.bookingCode, status: "processing" };
+          deps.store.save(r);
+        }
+        // A timeout or any unclear failure: book may have run. Read the cart's booking below, never post again.
+      }
+    }
+    await readBooking(r, correlationId);
+  }
+
+  function settleDelay(r: StayRecord): number {
+    const elapsed = deps.now() - (r.bookStartedAt ?? deps.now());
+    return elapsed < SETTLE_FAST_WINDOW_MS ? SETTLE_POLL_MS : SETTLE_SLOW_POLL_MS;
+  }
+
+  // Returns the record as stored when it returns: after a failure the working copy may hold changes that never landed.
+  async function settleNow(r: StayRecord): Promise<StayRecord> {
+    if (r.state !== "booking" || typeof r.settleAt !== "number" || deps.now() < r.settleAt) return r;
+    const correlationId = deps.genId();
+    let current = r;
+    try {
+      await runSettle(r, correlationId);
+    } catch (e) {
+      // Never out of the alarm: once `book` was posted a retry must not start over. The failure is logged by kind only.
+      const f = asFailure(e);
+      logEntry({ event: "settle_failed", route: "settle", ...(f.kind === "http" ? { partnerStatus: f.status } : {}), correlationId });
+      current = deps.store.load() ?? r;
+    }
+    if (current.state === "booking") {
+      current.settleAt = deps.now() + settleDelay(current);
+      deps.store.save(current);
+    }
+    return current;
+  }
+
+  // The origin the hosted page returns the guest to: this site's own, over https (http only for a local server).
+  function returnUrls(origin: string | undefined, stayId: string): { successUrl: string; cancelUrl: string } | undefined {
+    if (origin === undefined) return undefined;
+    try {
+      const url = new URL(origin);
+      const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+      const allowed = url.protocol === "https:" || (url.protocol === "http:" && local);
+      if (!allowed || url.origin !== origin || url.username !== "" || url.password !== "") return undefined;
+      const id = encodeURIComponent(stayId);
+      // The query only says where the guest came from; the check reads the session and trusts nothing in the URL.
+      return { successUrl: `${origin}/confirmation/${id}?payment=return`, cancelUrl: `${origin}/payment/${id}?payment=cancelled` };
+    } catch {
+      return undefined;
+    }
+  }
+
+  const paidIn = (s: CheckoutSession): boolean => s.status === "complete" && s.paymentStatus === "paid";
+
+  // Hosted payment, first press: the session is created for the acknowledged total before anything is saved, so a call
+  // that fails leaves the stay as it was and the guest can press again. A session created and then lost is never given
+  // to the guest and ends unpaid at its own expiry.
+  async function beginHosted(r: StayRecord, cid: string, returnOrigin: string | undefined): Promise<StayResult> {
+    const gateway = deps.payment;
+    if (gateway === undefined) return err(409, "invalid_state", PAYMENT_UNAVAILABLE_MESSAGE, cid);
+    // A repeated press answers with the stay as it is: the booking is made once, by settle.
+    if (r.state === "booking" || r.state === "confirmed") return ok(toView(r));
+    if (r.state === "paying") return resumeHosted(r, gateway, cid);
+    if (r.state !== "ready_for_payment") return err(409, "invalid_state", invalidStateMessage(r.state), cid);
+    const urls = returnUrls(returnOrigin, r.stayId);
+    if (urls === undefined) return err(500, "internal", GUEST_MESSAGES.internal, cid);
+
+    const attempt = (r.payment?.attempts ?? 0) + 1;
+    const expiresAt = Math.floor((deps.now() + CHECKOUT_LIFETIME_MS + CHECKOUT_EXPIRY_MARGIN_MS) / 1000);
+    let session: CheckoutSession;
+    try {
+      session = await gateway.createCheckoutSession({
+        stayId: r.stayId,
+        total: r.acknowledgedTotal,
+        expiresAt,
+        ...urls,
+        description: CHECKOUT_DESCRIPTION,
+        // A retry after a lost reply asks again under a new key: the first session was never shown to the guest.
+        idempotencyKey: `nd-pay-${r.stayId}-${attempt}-${expiresAt}`,
+        scenarioHint: r.offerId,
+      });
+    } catch (e) {
+      return gatewayError(e, "payment_begin", cid, PAYMENT_START_FAILED_MESSAGE);
+    }
+    const url = session.url;
+    if (url === null || !isCheckoutUrl(url) || session.status !== "open" || session.paymentStatus === "paid") {
+      logEntry({ event: "payment_gateway_failed", route: "payment_begin", correlationId: cid });
+      return err(502, "partner_contract", PAYMENT_START_FAILED_MESSAGE, cid);
+    }
+    // The hold may have run out while the call was in flight: the guest is not sent to pay for a room that is gone.
+    const late = await deadlinePassed(r, cid);
+    if (late) return late;
+    const before = r.state;
+    if (!apply(r, { type: "BEGIN_PAYMENT" }, cid)) return err(409, "invalid_state", invalidStateMessage(before), cid);
+    r.payment = { mode: "stripe-test", status: "pending", stripeSessionId: session.id, chargeRef: null, attempts: attempt };
+    await persist(r, before);
+    return { ok: true, status: 200, data: toView(r), fixture: fixture(), redirect: { kind: "redirect", url } };
+  }
+
+  // Pay pressed again while the stay is `paying`: an open session sends the guest back to it, anything else is read as
+  // a return from the hosted page.
+  async function resumeHosted(r: StayRecord, gateway: PaymentGateway, cid: string): Promise<StayResult> {
+    const id = r.payment?.stripeSessionId ?? null;
+    if (id === null) return failPayment(r, cid);
+    let session: CheckoutSession;
+    try {
+      session = await gateway.retrieveSession(id);
+    } catch (e) {
+      return gatewayError(e, "payment_begin", cid, PAYMENT_START_FAILED_MESSAGE);
+    }
+    if (session.status === "open" && session.paymentStatus === "unpaid" && session.url !== null && isCheckoutUrl(session.url)) {
+      return { ok: true, status: 200, data: toView(r), fixture: fixture(), redirect: { kind: "redirect", url: session.url } };
+    }
+    return settleSession(r, gateway, session, cid);
+  }
+
+  async function failPayment(r: StayRecord, cid: string): Promise<StayResult> {
+    const before = r.state;
+    if (!apply(r, { type: "PAYMENT_FAILED" }, cid)) return err(409, "invalid_state", invalidStateMessage(before), cid);
+    setPaymentStatus(r, "failed");
+    await persist(r, before);
+    return ok(toView(r));
+  }
+
+  // Paid is believed only after the session says so: status complete and paid, the acknowledged amount and currency, for
+  // this stay. A payment that does not match is refused, and the charge is returned.
+  async function acceptPaid(r: StayRecord, session: CheckoutSession, cid: string): Promise<StayResult> {
+    const charge = session.paymentRef;
+    if (charge === null) {
+      // Paid with nothing to refund against: not a state to act on. The stay stays in `paying`.
+      logEntry({ event: "payment_gateway_failed", route: "payment_check", correlationId: cid });
+      return err(502, "partner_contract", PAYMENT_CHECK_FAILED_MESSAGE, cid);
+    }
+    const matches = session.total !== null && moneyEquals(session.total, r.acknowledgedTotal) && session.clientReference === r.stayId;
+    const before = r.state;
+    if (!matches) {
+      logEntry({ event: "payment_amount_mismatch", route: "payment_check", correlationId: cid });
+      if (!apply(r, { type: "PAYMENT_FAILED" }, cid)) return err(409, "invalid_state", invalidStateMessage(before), cid);
+      r.payment = { ...(r.payment ?? { mode: "stripe-test" as const }), status: "paid", chargeRef: charge };
+      await persist(r, before);
+      await refundCharge(r, cid);
+      return ok(toView(r));
+    }
+    if (!apply(r, { type: "PAYMENT_CONFIRMED" }, cid)) return err(409, "invalid_state", invalidStateMessage(before), cid);
+    r.payment = { ...(r.payment ?? { mode: "stripe-test" as const }), status: "paid", chargeRef: charge };
+    r.settleAt = deps.now();
+    await persist(r, before);
+    return ok(toView(r));
+  }
+
+  // One retrieved session decides the stay: paid is accepted or refused, a session still open is closed so it cannot be
+  // paid later, and anything else did not take payment.
+  async function settleSession(r: StayRecord, gateway: PaymentGateway, session: CheckoutSession, cid: string): Promise<StayResult> {
+    if (paidIn(session)) return acceptPaid(r, session, cid);
+    if (session.status === "open") {
+      try {
+        await gateway.expireSession(session.id);
+      } catch {
+        // The session may have been paid in this very moment, or the provider may not have heard us: look again.
+        let again: CheckoutSession;
+        try {
+          again = await gateway.retrieveSession(session.id);
+        } catch (e) {
+          return gatewayError(e, "payment_check", cid, PAYMENT_CHECK_FAILED_MESSAGE);
+        }
+        if (paidIn(again)) return acceptPaid(r, again, cid);
+        // Still open: it could still be paid, so the stay stays in `paying` until it can be closed.
+        if (again.status === "open") return gatewayError(new Error("session still open"), "payment_check", cid, PAYMENT_CHECK_FAILED_MESSAGE);
+      }
+    }
+    return failPayment(r, cid);
+  }
+
+  // `paying` on a hosted payment: read the session and decide. Called by the check and by a restart of a stay that is
+  // still `paying`.
+  async function reconcileHosted(r: StayRecord, cid: string): Promise<StayResult> {
+    const gateway = deps.payment;
+    if (gateway === undefined) return err(409, "invalid_state", PAYMENT_UNAVAILABLE_MESSAGE, cid);
+    const id = r.payment?.stripeSessionId ?? null;
+    if (id === null) return failPayment(r, cid);
+    let session: CheckoutSession;
+    try {
+      session = await gateway.retrieveSession(id);
+    } catch (e) {
+      return gatewayError(e, "payment_check", cid, PAYMENT_CHECK_FAILED_MESSAGE);
+    }
+    return settleSession(r, gateway, session, cid);
+  }
+
   return {
     async create(cmd) {
       const cid = cmd.correlationId;
@@ -486,6 +864,7 @@ export function createStayService(deps: StayDeps): StayService {
         travelers: null,
         contact: null,
         digests: {},
+        ...(deps.paymentProvider === undefined ? {} : { payment: { mode: deps.paymentProvider, status: "unpaid" as const } }),
       };
       await persist(record, "created");
       // Before the hold exists the registry must count this slot for the longest a hold can last (from the end of the
@@ -686,6 +1065,72 @@ export function createStayService(deps: StayDeps): StayService {
       return ok(toView(r));
     },
 
+    // test-balance: the stay passes through `paying` into `booking` in one save, with `settle` due now. stripe-test: the
+    // stay rests in `paying` while the guest pays on the hosted page. The body is validated by the route; its
+    // acceptTerms is `true` or there is no request.
+    async beginPayment(owner, _body, cid, returnOrigin) {
+      const owned = await loadOwned(owner, cid);
+      if ("result" in owned) return owned.result;
+      const r = owned.record;
+      const provider = deps.paymentProvider ?? "none";
+      if (provider === "stripe-test") return beginHosted(r, cid, returnOrigin);
+      if (provider !== "test-balance") return err(409, "invalid_state", PAYMENT_UNAVAILABLE_MESSAGE, cid);
+      // A repeated press answers with the stay as it is: the booking is made once, by settle.
+      if (r.state === "booking" || r.state === "confirmed") return ok(toView(r));
+      if (r.state !== "ready_for_payment") return err(409, "invalid_state", invalidStateMessage(r.state), cid);
+      const before = r.state;
+      if (!apply(r, { type: "BEGIN_PAYMENT" }, cid) || !apply(r, { type: "PAYMENT_CONFIRMED" }, cid)) {
+        return err(409, "invalid_state", invalidStateMessage(before), cid);
+      }
+      r.payment = { mode: provider, status: "pending" };
+      r.settleAt = deps.now();
+      await persist(r, before);
+      return ok(toView(r));
+    },
+
+    // A return from the hosted page only asks for this check; what the URL or its query says is never read. A stay past
+    // payment answers as it is, so a return visited twice settles once.
+    async checkPayment(owner, cid) {
+      const owned = await loadOwned(owner, cid);
+      if ("result" in owned) return owned.result;
+      const r = owned.record;
+      if (r.payment?.mode !== "stripe-test") return err(409, "invalid_state", PAYMENT_UNAVAILABLE_MESSAGE, cid);
+      if (r.state === "booking" || r.state === "confirmed" || r.state === "booking_failed" || r.state === "payment_failed") {
+        return ok(toView(r));
+      }
+      if (r.state !== "paying") return err(409, "invalid_state", invalidStateMessage(r.state), cid);
+      return reconcileHosted(r, cid);
+    },
+
+    // The one explicit restart. A stay still `paying` is read first, so a payment that went through is never discarded.
+    async restartPayment(owner, cid) {
+      const owned = await loadOwned(owner, cid);
+      if ("result" in owned) return owned.result;
+      const r = owned.record;
+      if (r.payment?.mode !== "stripe-test") return err(409, "invalid_state", PAYMENT_UNAVAILABLE_MESSAGE, cid);
+      if (r.state === "ready_for_payment") return ok(toView(r));
+      if (r.state === "paying") {
+        const read = await reconcileHosted(r, cid);
+        if (!read.ok || stateOf(r) !== "payment_failed") return read;
+      }
+      if (stateOf(r) !== "payment_failed") return err(409, "invalid_state", invalidStateMessage(stateOf(r)), cid);
+      // A refund still owed belongs to the attempt being left: a new one waits until it is recorded.
+      if (typeof r.refundAt === "number") return err(409, "invalid_state", PAYMENT_REFUND_PENDING_MESSAGE, cid);
+      const before = r.state;
+      if (!apply(r, { type: "RESTART_PAYMENT", holdAlive: deps.now() < r.expiresAt }, cid)) {
+        return err(409, "invalid_state", invalidStateMessage(before), cid);
+      }
+      r.payment = { mode: "stripe-test", status: "unpaid", attempts: r.payment?.attempts ?? 0 };
+      await persist(r, before);
+      return ok(toView(r));
+    },
+
+    async settle() {
+      const r = deps.store.load();
+      if (r === null) return;
+      await deps.scheduleAlarm(nextAlarmAt(await settleNow(r)));
+    },
+
     // Idempotent: acts only on deadlines that have passed, so a retried alarm does nothing twice.
     async alarm() {
       const r = deps.store.load();
@@ -715,7 +1160,9 @@ export function createStayService(deps: StayDeps): StayService {
         r.registryRetryAt = (await recordExpiry(r, 1)) ? null : now + REGISTRY_RETRY_MS;
         deps.store.save(r);
       }
-      await deps.scheduleAlarm(nextAlarmAt(r));
+      // A refund that did not go through is tried again. It never throws, and it asks the provider under the same key.
+      if (typeof r.refundAt === "number" && now >= r.refundAt) await refundCharge(r, deps.genId());
+      await deps.scheduleAlarm(nextAlarmAt(await settleNow(r)));
     },
   };
 }

@@ -74,7 +74,10 @@ export type PartnerMethod =
   | "shoppingOptions"
   | "setTravelers"
   | "setContact"
-  | "prebook";
+  | "prebook"
+  | "book"
+  | "bookingByShopping"
+  | "getBooking";
 
 export interface CountingClient extends PartnerClient {
   calls: PartnerMethod[];
@@ -102,6 +105,9 @@ export function counting(inner: PartnerClient): CountingClient {
     setTravelers: wrap("setTravelers", inner.setTravelers.bind(inner)),
     setContact: wrap("setContact", inner.setContact.bind(inner)),
     prebook: wrap("prebook", inner.prebook.bind(inner)),
+    book: wrap("book", inner.book.bind(inner)),
+    bookingByShopping: wrap("bookingByShopping", inner.bookingByShopping.bind(inner)),
+    getBooking: wrap("getBooking", inner.getBooking.bind(inner)),
   };
 }
 

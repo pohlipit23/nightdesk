@@ -26,6 +26,7 @@ All calls go through `PartnerClient` in `worker/partner/`. Nothing else builds p
 - Prebook: send `X-Vertical: hotel`. If `error_items` is non-empty, do not continue.
 - On `429`, read `Retry-After` and pass it to the browser. Do not retry automatically more than once.
 - The book call is phase 2. It is not idempotent and can take up to 240 seconds. Do not call it in phase 1.
+- (amended 2026-11-25, payment spec) The book call (`PartnerClient.book`) has a 240 s timeout and is never retried. Only `settle` in `StaySession` calls it, once per stay, after `bookStartedAt` is stored. After that point, and after any timeout, `settle` reads `GET /bookings/{code}` or `GET /shopping/bookings` and never posts `book` again. `accept_tnc: true` is sent only when the guest accepted the terms.
 
 ## Routes the Worker exposes (phase 1)
 
@@ -45,6 +46,9 @@ All calls go through `PartnerClient` in `worker/partner/`. Nothing else builds p
 | `PUT /api/stays/:id/contact` | `POST /shopping/contact` |
 | `POST /api/stays/:id/prebook` | `POST /shopping/prebook` |
 | `POST /api/stays/:id/acknowledge-price` | none (Durable Object) |
+| `POST /api/stays/:id/payment` (amended 2026-11-25, payment spec) | none at the call. `settle` later runs `POST /shopping/book`, then `GET /bookings/{code}` or `GET /shopping/bookings` |
+| `POST /api/stays/:id/payment/check` (amended 2026-11-25, payment spec) | none. Reads the Stripe Checkout Session through `PaymentGateway`; a paid session moves the stay to `booking` and `settle` runs at once |
+| `POST /api/stays/:id/payment/restart` (amended 2026-11-25, payment spec) | none. Returns a failed or cancelled hosted payment to `ready_for_payment` |
 | `GET /api/health` | none |
 | `GET /api/openapi.json` | none. OpenAPI document for the routes above; needs no session |
 
@@ -55,6 +59,16 @@ Rules for these routes:
 - Validate the request with a schema from `shared/` before any partner call.
 - The browser never sees `shoppingId`, the partner key, supplier identifiers or raw partner error text. It sees a stay id and the shapes in `shared/`.
 - Stay routes go through the `StaySession` Durable Object, which decides whether the transition is allowed before the partner call is made.
+- (amended 2026-11-25, payment spec) `POST /api/stays/:id/payment` takes exactly `{"acceptTerms": true}` (strict schema, `BeginPaymentRequestSchema` in `shared/schemas/stay.ts`; any other body is 400 `invalid_request`). Pressing Pay is the guest's acceptance of the terms. It has the usual owner check (another session's stay is 404 `not_found`), the session guard and `Cache-Control: no-store`, and it answers with the `StayView`. It is listed in `/api/openapi.json`.
+  - With `PAYMENT_PROVIDER` `test-balance`, a stay in `ready_for_payment` moves through `paying` to `booking` in one save and the response carries `state: "booking"`. The Durable Object alarm then runs `settle`. A repeated press on a stay already in `booking` or `confirmed` answers with the stay as it is and never books again.
+  - With `none`, the route answers 409 `invalid_state` with "Payment is not open yet. Nothing was charged." Any other state than `ready_for_payment` is 409 `invalid_state`.
+  - With `stripe-test`, a stay in `ready_for_payment` gets a Stripe Checkout Session for the acknowledged total, moves to `paying` and the answer is `{"data": StayView, "redirect": {"kind": "redirect", "url": "https://checkout.stripe.com/..."}}`. `redirect` is present only on this path (`StartPaymentResponseSchema`); `test-balance` and a repeated press on a stay in `booking` or `confirmed` carry none. A repeated press on a `paying` stay returns the same open session's address, or reads the session when it is no longer open. A failed session call leaves the stay as it was and answers `partner_unavailable`, `partner_timeout` or `partner_contract` with "Payment could not start. Nothing was charged. Try again." Without a usable gateway (no test key outside fixture mode) the route answers 409 `invalid_state`.
+  - The redirect shape and allowlist: `PaymentRedirectSchema` and `isCheckoutUrl` in `shared/schemas/stay.ts`. The `url` must have the exact origin `https://checkout.stripe.com`, no credentials and no port. The service checks the address before it saves `paying`, the route checks it again before the body leaves (a failure is 500 `internal`), and the SPA follows it only when `isCheckoutUrl` holds. The view never carries the address.
+  - The hosted page returns the guest to the request's own origin: success `/confirmation/:id?payment=return`, cancel `/payment/:id?payment=cancelled`. The query only says where the guest came from. Nothing in it, and nothing the browser sends, is read as proof of payment.
+  - The browser polls `GET /api/stays/:id` while the stay is in `booking`. The route returns before `book` is called.
+- (amended 2026-11-25, payment spec) `POST /api/stays/:id/payment/check` and `POST /api/stays/:id/payment/restart` take no input (an empty object or no body; `CheckPaymentRequestSchema` and `RestartPaymentRequestSchema` are strict). Both have the owner check, the session guard, the body limit and `Cache-Control: no-store`, answer with the `StayView`, and answer 409 `invalid_state` for a stay whose `payment.mode` is not `stripe-test`. They are listed in `/api/openapi.json`.
+  - `payment/check` on a `paying` stay retrieves the Checkout Session. Paid, with the acknowledged amount and currency and this stay's reference, gives `PAYMENT_CONFIRMED`: the stay moves to `booking` with `settle` due now and `payment.status` `paid`. A session still open is expired first, so it cannot be paid afterwards, and gives `payment_failed`. An expired, cancelled or unpaid session gives `payment_failed` with `payment.status` `failed`. A paid session with a different amount, currency or reference gives `payment_failed`, and the charge is refunded. If the session cannot be read the answer is an error (`partner_unavailable`, `partner_timeout` or `partner_contract`, "The desk could not check the payment yet. Wait a minute, then check again.") and the stay stays in `paying`. A stay already in `booking`, `confirmed`, `booking_failed` or `payment_failed` answers as it is, so a repeated check settles once. Any other state is 409 `invalid_state`.
+  - `payment/restart` on a `payment_failed` stay returns it to `ready_for_payment` while the hold is alive, otherwise to `expired`, with `payment.status` `unpaid`. A stay still `paying` is read first, as for a check, so a payment that went through is never discarded. A stay already in `ready_for_payment` answers as it is. While a refund is owed (`refundAt` set) the answer is 409 `invalid_state` with "The desk is still returning the last payment. Wait a minute, then try again." Any other state is 409 `invalid_state`.
 
 ## What the SPA receives
 
@@ -85,6 +99,40 @@ The type is `ApiError` in `shared/errors.ts`. The briefs in `docs/handoff/` defi
 | `internal` | Anything else |
 
 A changed price is not an error. It is the stay state `price_changed`, returned in a normal `data` body. An expired hold is the stay state `expired`.
+
+### Payment and booking in the stay (amended 2026-11-25, payment spec)
+
+The phase 2 stay states are `paying`, `booking`, `confirmed`, `payment_failed` and `booking_failed` (`cancelled` stays reserved). They are returned in a normal `data` body, never as an error. The edges are in `worker/stay/machine.ts`; the machine allows them only when `PAYMENT_PROVIDER` is not `none`.
+
+| Stay state | Meaning |
+|---|---|
+| `paying` | The guest pressed Pay. With `test-balance` it lasts only inside one save, so a client never reads it. With `stripe-test` the stay rests here while the guest pays on the hosted page, until `payment/check` or `payment/restart` reads the session (there is no webhook). |
+| `booking` | `settle` is booking with the partner and reading the booking. It lasts until a booking ends, and a timeout or an unclear outcome leaves it here. Poll `GET /api/stays/:id`. |
+| `confirmed` | The partner reports the booking as `success`. `booking.code` is the booking reference. Terminal. |
+| `payment_failed` | A payment step failed or was cancelled. `RESTART_PAYMENT` returns to `ready_for_payment` while the hold is alive, otherwise to `expired`. Used by `stripe-test` (a cancelled, expired or unpaid session, or a payment that did not match). |
+| `booking_failed` | The partner refused, or reported the booking `failed` or `canceled`. Terminal. |
+
+`confirmed`, `booking_failed` and `expired` are terminal. `paying`, `booking`, `confirmed`, `payment_failed` and `booking_failed` are never expired by the hold alarm. `StayView.failure` is `payment_failed` or `booking_failed` in the state of the same name.
+
+`StayView` gains two fields, both always present (`shared/schemas/stay.ts`):
+
+- `payment: {mode, status}`. `mode` is `none`, `test-balance` or `stripe-test`, the provider the stay was created under. `status` is `unpaid`, `pending`, `paid`, `failed` or `refunded`. A stay saved before spec 08 reads as mode `none`.
+  - (amended 2026-11-25, payment spec) With `stripe-test`, `status` runs `pending` (session created, guest paying), then `paid` once the session is read as paid, or `failed` when no payment was taken. `paid` also holds while a refund is owed, so a `payment_failed` or `booking_failed` stay with `paid` means the charge is not yet returned. `refunded` means the refund went through. `unpaid` is the status after `payment/restart`.
+  - Refunds: a definite `booking_failed` after a charge, and a payment that did not match the acknowledged total, refund the whole charge once, under the idempotency key `nd-refund-<stay>-<charge>`. A refund that fails is never thrown; `refundAt` (not in the view) marks it owed and the alarm tries again each minute under the same key. An unknown outcome (a timeout or an unclear `book`) never refunds: the stay stays in `booking`. With `test-balance` no card is charged and Night Desk issues no refund.
+- `booking: {code, status} | null`. `code` is the partner's booking reference (visible ASCII, up to 64 characters), `status` is `processing`, `confirmed` or `failed`. It is null until `book` returns a reference.
+
+The view never carries the shopping id, the owner digest, the partner search id or any provider session or charge value.
+
+A failed `book` is not an HTTP error to the browser, because `settle` runs in the alarm. `mapBookFailure` and `classifyBookFailure` (`worker/partner/errors.ts`) sort it, `mapBookFailure` maps each of the three cases to the existing `partner_unavailable` with its own guest-safe sentence for the log and any caller, and `settle` decides what the stay does:
+
+| Partner outcome | Code | Stay result |
+|---|---|---|
+| 402 `BFF-PAY-INSUFFICIENT` (nothing debited) | `partner_unavailable`, "The desk could not settle this booking. Nothing was charged. Try again later." | `booking_failed`, no booking code |
+| `BookingFailed` from the supplier | `partner_unavailable`, "The hotel did not confirm this booking. Search again for another room." | `booking_failed`, with the booking code when the error carries one |
+| 502 that carries a `booking_code` | `partner_unavailable`, "The hotel has not confirmed this booking yet. Wait a minute and do not book again." | Stays in `booking` with that code as `processing`; `settle` reads it |
+| Timeout, or any other failure | the partner-proxy table | Stays in `booking`; `settle` reads the cart's booking and never posts `book` again |
+
+None of the messages carries partner text, the balance figures of a 402 or the booking reference. A booking read that ends `failed` or `canceled` gives `booking_failed`; one that ends `success` gives `confirmed`.
 
 ## Caching
 

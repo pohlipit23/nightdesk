@@ -5,11 +5,14 @@ import type { ZodType } from "zod";
 import type { Money } from "../../../shared/schemas/search";
 import {
   FieldsResponseSchema,
+  PaymentRedirectSchema,
   StayIdSchema,
   StayViewSchema,
+  type BeginPaymentRequest,
   type Contact,
   type CreateStayRequest,
   type FieldDef,
+  type PaymentRedirect,
   type StayView,
   type Traveler,
 } from "../../../shared/schemas/stay";
@@ -17,6 +20,12 @@ import { ApiClientError, apiFetch as defaultApiFetch } from "./client";
 
 /** Brief 05's CreateStayInput: exactly the POST /api/stays body. */
 export type CreateStayInput = CreateStayRequest;
+
+/** What pressing Pay answers: the stay, and where to pay when the provider has a hosted page (stripe-test only). */
+export interface PaymentStarted {
+  view: StayView;
+  redirect: PaymentRedirect | null;
+}
 
 type ApiFetch = <T>(path: string, init?: RequestInit) => Promise<T>;
 
@@ -62,18 +71,17 @@ function sameStay(id: string, view: StayView): StayView {
 
 export function createStaysApi(apiFetch: ApiFetch = defaultApiFetch) {
   // The path is built inside, so an invalid id rejects the returned promise instead of throwing at the call.
-  const send = async <T>(schema: ZodType<T>, path: () => string, init?: RequestInit): Promise<T> => {
+  const sendRaw = async (path: () => string, init?: RequestInit): Promise<unknown> => {
     const url = path();
-    let body: unknown;
     try {
-      body = await apiFetch<unknown>(url, init);
+      return await apiFetch<unknown>(url, init);
     } catch (err) {
       // A cancelled request keeps its own reason, whatever its type.
       if (init?.signal?.aborted) throw err;
       throw normalizeFailure(err);
     }
-    return unwrap(schema, body);
   };
+  const send = async <T>(schema: ZodType<T>, path: () => string, init?: RequestInit): Promise<T> => unwrap(schema, await sendRaw(path, init));
   const view = async (id: string, rest: string, init?: RequestInit): Promise<StayView> =>
     sameStay(id, await send(StayViewSchema, () => stayPath(id, rest), init));
   const write = (method: string, body: unknown): RequestInit => ({ method, headers: JSON_HEADERS, body: JSON.stringify(body) });
@@ -95,6 +103,39 @@ export function createStaysApi(apiFetch: ApiFetch = defaultApiFetch) {
     prebook: (id: string): Promise<StayView> => view(id, "/prebook", write("POST", {})),
 
     acknowledgePrice: (id: string, total: Money): Promise<StayView> => view(id, "/acknowledge-price", write("POST", { total })),
+
+    /**
+     * POST /api/stays/:id/payment. Pressing Pay is the guest's acceptance of the terms, so the body is always
+     * `{acceptTerms: true}`; call it only from that press. Starts the booking, so it is never retried automatically.
+     */
+    startPayment: (id: string): Promise<StayView> => {
+      const body: BeginPaymentRequest = { acceptTerms: true };
+      return view(id, "/payment", write("POST", body));
+    },
+
+    /**
+     * The same press, for a provider that may answer with a hosted page: `redirect` is set only for stripe-test and
+     * only when it is the one checkout origin (the shared schema); anything else beside the view is an unexpected
+     * response. Never retried automatically.
+     */
+    beginPayment: async (id: string): Promise<PaymentStarted> => {
+      const body: BeginPaymentRequest = { acceptTerms: true };
+      const raw = await sendRaw(() => stayPath(id, "/payment"), write("POST", body));
+      const data = unwrap(StayViewSchema, raw);
+      const beside = (raw as { redirect?: unknown }).redirect;
+      const redirect = beside === undefined ? { success: true as const, data: null } : PaymentRedirectSchema.safeParse(beside);
+      if (!redirect.success) throw new ApiClientError({ code: "internal", message: "Unexpected response.", correlationId: "unknown" }, 500);
+      return { view: sameStay(id, data), redirect: redirect.data };
+    },
+
+    /**
+     * POST /api/stays/:id/payment/check: asks the Worker to read the hosted payment. The request says nothing about
+     * what was paid; the Worker reads its own record of the provider's session.
+     */
+    checkPayment: (id: string): Promise<StayView> => view(id, "/payment/check", write("POST", {})),
+
+    /** POST /api/stays/:id/payment/restart: opens payment again after it failed or was cancelled. */
+    restartPayment: (id: string): Promise<StayView> => view(id, "/payment/restart", write("POST", {})),
   };
 }
 
@@ -108,3 +149,7 @@ export const saveTravelers = api.saveTravelers;
 export const saveContact = api.saveContact;
 export const prebook = api.prebook;
 export const acknowledgePrice = api.acknowledgePrice;
+export const startPayment = api.startPayment;
+export const beginPayment = api.beginPayment;
+export const checkPayment = api.checkPayment;
+export const restartPayment = api.restartPayment;

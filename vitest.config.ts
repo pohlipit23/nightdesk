@@ -25,6 +25,8 @@ export default defineConfig({
                 PARTNER_API_KEY: "test-partner-key",
                 PARTNER_API_BASE_URL: "https://partner.invalid/v1",
                 FIXTURE_MODE: fixtureMode,
+                // Bound here so the Worker tests walk the booking path whatever wrangler.jsonc says.
+                PAYMENT_PROVIDER: "test-balance",
               },
             },
           }),

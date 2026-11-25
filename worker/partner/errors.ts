@@ -1,5 +1,5 @@
 import type { ApiError, ApiErrorBody, ApiErrorCode } from "../../shared/errors";
-import type { PartnerFailure } from "./schemas";
+import { isBookingCode, type PartnerFailure } from "./schemas";
 
 export const GUEST_MESSAGES: Record<ApiErrorCode, string> = {
   session_required: "The desk does not know you yet. Reload the page and try again.",
@@ -200,6 +200,71 @@ export function contextFieldRef(
 export function contextFieldKey(failure: PartnerFailure, known: readonly string[]): string | undefined {
   return contextFieldRef(failure, known)?.key;
 }
+// What a failed `book` call tells the stay service. The partner says plainly when nothing was debited (402) or the
+// supplier refused (BookingFailed); a 502 that names a booking means the booking exists and its state is unknown.
+// Any other failure (a timeout, a network drop, a 5xx without a booking) is "unclear": book may have run.
+export type BookFailureKind = "insufficient" | "booking_failed" | "booking_unconfirmed";
+
+const INSUFFICIENT_ERROR_ID = "BFF-PAY-INSUFFICIENT";
+const BOOKING_FAILED_UPSTREAM = "BookingFailed";
+
+export interface BookFailure {
+  kind: BookFailureKind;
+  /** The booking the partner named, when it named a usable one: read it with GET /bookings/{code}. */
+  bookingCode?: string;
+}
+
+/** The booking reference a failure's context carries, when it is a plain reference that can go in a path. */
+export function bookingCodeOf(failure: PartnerFailure): string | undefined {
+  const code = contextOf(failure)?.booking_code;
+  return isBookingCode(code) ? code : undefined;
+}
+
+/**
+ * Sorts a failed `book` call: 402 BFF-PAY-INSUFFICIENT (nothing debited), BookingFailed (the supplier refused), or a
+ * 502 that carries a booking_code (the booking exists, the outcome is unknown). Anything else returns undefined and is
+ * an unclear outcome the caller must resolve by reading the booking, never by posting book again.
+ */
+export function classifyBookFailure(failure: PartnerFailure): BookFailure | undefined {
+  if (failure.kind !== "http") return undefined;
+  const id = failure.partnerError?.errorId;
+  if (failure.status === 402 && (id === undefined || id === INSUFFICIENT_ERROR_ID)) return { kind: "insufficient" };
+  const bookingCode = bookingCodeOf(failure);
+  const withCode = bookingCode === undefined ? {} : { bookingCode };
+  if (upstreamErrorOf(failure) === BOOKING_FAILED_UPSTREAM) return { kind: "booking_failed", ...withCode };
+  if (failure.status === 502 && bookingCode !== undefined) return { kind: "booking_unconfirmed", bookingCode };
+  return undefined;
+}
+
+// Each of the three maps to partner_unavailable. The message is the guest-safe sentence for that case only: the
+// insufficient case says nothing was charged because the partner debits nothing on a 402, and the other two make no
+// claim about a charge because the partner may or may not have refunded it.
+export const BOOK_MESSAGES: Readonly<Record<BookFailureKind, string>> = {
+  insufficient: "The desk could not settle this booking. Nothing was charged. Try again later.",
+  booking_failed: "The hotel did not confirm this booking. Search again for another room.",
+  booking_unconfirmed: "The hotel has not confirmed this booking yet. Wait a minute and do not book again.",
+};
+
+/**
+ * Maps a failed `book` call. The three cases `classifyBookFailure` knows get their own message; everything else is the
+ * partner-proxy table. Partner text, the balance figures a 402 carries and the booking reference never reach the body.
+ */
+export function mapBookFailure(failure: PartnerFailure, genId: () => string, options: MapOptions = {}): MappedFailure {
+  const classified = classifyBookFailure(failure);
+  if (classified === undefined) return mapPartnerFailure(failure, genId, { ...options, route: options.route ?? "book" });
+  const id = pickCorrelation(failure, genId);
+  const entry: LogEntry = {
+    event: classified.kind === "insufficient" ? "partner_balance_insufficient" : `partner_book_${classified.kind}`,
+    route: options.route ?? "book",
+    ...(failure.kind === "http" ? { partnerStatus: failure.status } : {}),
+    correlationId: id,
+  };
+  if (options.log) options.log(entry);
+  else defaultLog(entry);
+  const mapped = build(502, "partner_unavailable", id);
+  return { ...mapped, body: { error: { ...mapped.body.error, message: BOOK_MESSAGES[classified.kind] } } };
+}
+
 const OFFER_GONE_UPSTREAM = "OfferExpired";
 
 /**

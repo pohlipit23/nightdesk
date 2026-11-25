@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import { FRIGHT_LEVELS } from "../src/theme/tokens";
 import {
+  asPaymentNone,
   axe,
   CONTACT,
   continueButton,
@@ -22,6 +23,7 @@ import {
 // while card payment is closed, the payment page offers a demo way to the Deed of stay, built from the stay's own
 // details. It must never book or pay: no write to the stay API or anywhere else, and the confirmation says plainly it
 // is a demonstration. Fixture mode, the trials hotel (e2e/stay-support.ts).
+// The e2e Worker runs test-balance, where Pay is live and the skip is hidden, so every test here reads its stay as mode none (asPaymentNone).
 
 const skipButton = (page: Page) => page.getByRole("button", { name: /^Skip payment \(demo\)/ });
 const demoHeading = (page: Page) => page.getByRole("heading", { level: 1, name: "Deed of stay Booking confirmation, demonstration" });
@@ -41,6 +43,7 @@ test.describe("Skip payment (demo)", () => {
   for (const level of FRIGHT_LEVELS) {
     test(`at ${level}: the demo confirmation shows this stay, says it is a demonstration, and nothing is booked or paid`, async ({ page }) => {
       await open(page, level);
+      await asPaymentNone(page);
       const ready = await toPrebook(page, TRIALS.happy);
       await page.goto(`/payment/${ready.stayId}`);
       await expect(paymentHeading(page)).toBeFocused();
@@ -85,6 +88,7 @@ test.describe("Skip payment (demo)", () => {
 
   test("goes to the confirmation under hands on the glass at Witching Hour", async ({ page }) => {
     await open(page, "witching-hour");
+    await asPaymentNone(page);
     const ready = await toPrebook(page, TRIALS.happy);
     // The stage is a lazy chunk, fetched in the idle a few seconds after a turn route opens. A guest who skips at once
     // fetches it on the press, and a stage that arrives after the smear has started plays nothing by design; under a
@@ -104,6 +108,7 @@ test.describe("Skip payment (demo)", () => {
 
   test("Start a new search leaves no deed behind: Back does not reopen it with the guest's name", async ({ page }) => {
     await open(page, "lights-on");
+    await asPaymentNone(page);
     const ready = await toPrebook(page, TRIALS.happy);
     await page.goto(`/payment/${ready.stayId}`);
     await expect(paymentHeading(page)).toBeFocused();
@@ -126,6 +131,7 @@ test.describe("Skip payment (demo)", () => {
 
   test("the whole walk: search, the hotel, the ledger with the name signed in blood, payment, then the demo confirmation", async ({ page }) => {
     await open(page, "witching-hour");
+    await asPaymentNone(page);
     await knockForTrials(page);
     await openTrialsDoor(page);
     const stayId = await takeKey(page, TRIALS.happy);
@@ -153,6 +159,7 @@ test.describe("Skip payment (demo)", () => {
   // Amended 2026-11-22 (owner ruling): Lights On, not the OS reduced-motion setting, is what stops the motion.
   test("Lights On: the demo confirmation is still, with nothing running", async ({ page }) => {
     await open(page, "lights-on");
+    await asPaymentNone(page);
     const ready = await toPrebook(page, TRIALS.happy);
     await page.goto(`/payment/${ready.stayId}`);
     await expect(paymentHeading(page)).toBeFocused();

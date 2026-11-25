@@ -1,40 +1,65 @@
-import { useEffect, useRef } from "react";
-import { Link, useLocation } from "react-router";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, Navigate, useLocation, useParams, useSearchParams } from "react-router";
+import { classifyApiError, type ApiErrorKind } from "../../app/api-error-kind";
 import DeedOfStay from "../../components/deed/deed-of-stay";
+import { LapsePage } from "../../components/stay/lapse-page";
+import { LoadFailed, stayRetryAfter } from "../../components/stay/stay-gate";
 import { stayCopy } from "../../components/stay/stay-copy";
+import { ApiClientError } from "../../lib/api/client";
+import { checkPayment as checkPaymentApi } from "../../lib/api/stays";
+import { deedFromStay } from "../../lib/stay/deed-from-stay";
+import { hotelUrl } from "../../lib/stay/hotel-url";
+import { stayPagePath } from "../../lib/stay/route-for-state";
+import { useStay, type UseStayDeps } from "../../lib/stay/use-stay";
 import { useFrightView } from "../../theme/fright";
 import { deedWords } from "../../../shared/deed";
 import type { DeedProps } from "../../../shared/deed";
+import { StayIdSchema, type StayView } from "../../../shared/schemas/stay";
+import { bookingFailedNote, confirmationCopy } from "./copy";
 import { DEMO_CONFIRMATION_PATH, demoDeedOf } from "./demo-state";
 import "../../components/stay/stay.css";
 import "./confirmation.css";
 
 /**
- * `/confirmation/:stayId`: where the Deed of stay will be shown once a stay is confirmed (R07.10.4). Phase 1 takes no
- * payment and books nothing, so no stay can be confirmed and a real stay id shows only the not-found notice, the same
- * one the stay gate shows. Phase 2 reads the stay here (useStay), maps a `confirmed` stay to the props of
- * `DeedOfStay` (src/components/deed) and renders it.
+ * `/confirmation/:stayId`: where a stay that is being booked, booked or refused by the hotel is read (R08.6.3).
  *
- * (amended 2026-11-22, owner feedback) The one exception is the demo confirmation: "Skip payment (demo)" on the payment
- * page comes here with a deed built from that stay in the location's state (demo-state.ts). It is shown with a note and
- * a stamp that say it is a demonstration, and nothing here makes a request.
+ * - A stay id the Worker could have issued reads the live stay (`useStay`, which keeps reading while it is paying or
+ *   being booked): a plain waiting state, the Deed of stay with the partner's booking code once it is confirmed, and a
+ *   message with its next step when the hotel refuses. A stay in any other state is sent to the page it belongs on.
+ * - Anything else shows only the not-found notice, the same one the stay gate shows, and makes no request.
+ *
+ * (amended 2026-11-22, owner feedback) The reserved demo address is the one exception: "Skip payment (demo)" on the
+ * payment page comes here with a deed built from that stay in the location's state (demo-state.ts). It is shown with a
+ * note and a stamp that say it is a demonstration, and nothing here makes a request.
  */
 export default function ConfirmationRoute() {
   const location = useLocation();
-  // Only the reserved demo address reads a demo deed: a real stay id never shows one, whatever its history entry holds.
-  const demo = location.pathname === DEMO_CONFIRMATION_PATH ? demoDeedOf(location.state) : null;
-  return demo === null ? <NotConfirmed /> : <DemoConfirmation deed={demo} />;
+  const { stayId = "" } = useParams();
+  if (location.pathname === DEMO_CONFIRMATION_PATH) {
+    // Only the reserved demo address reads a demo deed: a real stay id never shows one, whatever its history entry holds.
+    const demo = demoDeedOf(location.state);
+    return demo === null ? <NotConfirmed /> : <DemoConfirmation deed={demo} />;
+  }
+  return StayIdSchema.safeParse(stayId).success ? <ConfirmationStay key={stayId} stayId={stayId} /> : <NotConfirmed />;
+}
+
+function Scene({ children }: { children: ReactNode }) {
+  const { presentation } = useFrightView();
+  return (
+    <div data-slot="stay-scene" data-presentation={presentation}>
+      {children}
+    </div>
+  );
 }
 
 function NotConfirmed() {
-  const { presentation } = useFrightView();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     document.title = `${stayCopy.notFound.plain} - Night Desk`;
     heading.current?.focus();
   }, []);
   return (
-    <div data-slot="stay-scene" data-presentation={presentation}>
+    <Scene>
       <section data-slot="stay-notice" data-kind="not-found">
         <h1 ref={heading} tabIndex={-1} data-slot="costume-heading">
           <span data-slot="costume-name">{stayCopy.notFound.costume}</span> <span data-slot="costume-plain">{stayCopy.notFound.plain}</span>
@@ -43,28 +68,255 @@ function NotConfirmed() {
           {stayCopy.notFound.action}
         </Link>
       </section>
+    </Scene>
+  );
+}
+
+/** What the polite live region says for the stay in front of the guest; empty while it loads or moves to another page. */
+function announcementFor(view: StayView | null, onThisPage: boolean): string {
+  if (view === null || !onThisPage) return "";
+  switch (view.state) {
+    case "paying":
+      return confirmationCopy.paying.note;
+    case "booking":
+      return confirmationCopy.waiting.note;
+    case "confirmed":
+      return confirmationCopy.confirmed.announcement;
+    case "booking_failed":
+      return confirmationCopy.failed.announcement;
+    default:
+      return "";
+  }
+}
+
+export interface ConfirmationDeps extends UseStayDeps {
+  /** Test seam over `POST /api/stays/:id/payment/check`. */
+  checkPayment?: (stayId: string) => Promise<StayView>;
+}
+
+export interface ConfirmationStayProps {
+  stayId: string;
+  /** Test seams for the stay hook (its reads, clock and timers) and the payment check. */
+  deps?: ConfirmationDeps;
+}
+
+type CheckProblem = { error: ApiErrorKind; n: number };
+
+/**
+ * A return from the hosted page (`?payment=return`, R08.6.4) asks the Worker to read the payment, once. The Worker
+ * reads its own record of the provider's session and answers with the stay, so nothing in the address is proof of
+ * payment; an address anyone types gets a 409 or the stay as it is. The query is removed at once (`replace`), and a ref
+ * keeps a second effect run (React StrictMode) from asking twice; the Worker also settles a repeated check once.
+ * Without the flag a stay that is `paying` is only read again: no check is made on a guess.
+ * A check that fails for a reason the guest can act on (a rate limit, a lost session, an unreadable answer) shows the
+ * shared notice with a retry, because nothing else would move a paying stay on (there is no webhook).
+ */
+function useReturnCheck(stayId: string, check: (stayId: string) => Promise<StayView>, apply: (view: StayView) => void, refresh: () => Promise<void>) {
+  const [search, setSearch] = useSearchParams();
+  const [returned] = useState(() => search.get("payment") === "return");
+  const [problem, setProblem] = useState<CheckProblem | null>(null);
+  const started = useRef(false);
+  const failures = useRef(0);
+  const run = useCallback(async () => {
+    setProblem(null);
+    try {
+      apply(await check(stayId));
+    } catch (err) {
+      // The stay is not one this check applies to (404, 409): read it and let the page route by what it is.
+      if (err instanceof ApiClientError && (err.status === 404 || err.status === 409)) {
+        await refresh();
+        return;
+      }
+      failures.current += 1;
+      const kind = classifyApiError(err);
+      setProblem({ error: kind.kind === "rate_limited" ? { kind: "rate_limited", retryAfter: stayRetryAfter(err, kind.retryAfter) } : kind, n: failures.current });
+    }
+  }, [apply, check, refresh, stayId]);
+  useEffect(() => {
+    if (!returned || started.current) return;
+    started.current = true;
+    setSearch(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("payment");
+        return next;
+      },
+      { replace: true },
+    );
+    void run();
+  }, [returned, run, setSearch]);
+  return { problem, retry: run };
+}
+
+/** The live confirmation of one stay. Exported with its seams for tests; the route builds it from the URL. */
+export function ConfirmationStay({ stayId, deps }: ConfirmationStayProps) {
+  const [now] = useState(() => deps?.now ?? (() => Date.now()));
+  const [check] = useState(() => deps?.checkPayment ?? checkPaymentApi);
+  const { status, view, error, refresh, apply } = useStay(stayId, deps);
+  const returnCheck = useReturnCheck(stayId, check, apply, refresh);
+  // Each failed read gets its own number, so a second rate limit starts a fresh countdown.
+  const [seen, setSeen] = useState<{ error: typeof error; n: number }>({ error, n: 0 });
+  if (seen.error !== error) setSeen({ error, n: seen.n + 1 });
+
+  const onThisPage = status === "confirmation";
+  // One live region for the whole page, so a change of state is announced although the notice that said the old one
+  // is replaced by another element. Each state's heading also takes focus when it appears.
+  const live = (
+    <p role="status" aria-live="polite" className="sr-only" data-part="live">
+      {announcementFor(view, onThisPage)}
+    </p>
+  );
+
+  let body: ReactNode;
+  if (status === "not_found") {
+    body = <NotConfirmed />;
+  } else if (returnCheck.problem !== null && status !== "lapse" && (view === null || view.state === "paying")) {
+    const { error: problem, n } = returnCheck.problem;
+    body = (
+      <Scene>
+        <LoadFailed key={`${problem.kind}-${n}`} kind={problem} onRetry={returnCheck.retry} now={now} />
+      </Scene>
+    );
+  } else if (status === "lapse" && view !== null) {
+    body = (
+      <Scene>
+        <LapsePage view={view} />
+      </Scene>
+    );
+  } else if (status === "ledger" && view !== null) {
+    body = <Navigate to={stayPagePath("ledger", view.stayId)} replace />;
+  } else if (status === "payment" && view !== null) {
+    body = <Navigate to={stayPagePath("payment", view.stayId)} replace />;
+  } else if (status === "price" && view !== null) {
+    body = <Navigate to={stayPagePath(view.priceChange?.resumeTo === "ready_for_payment" ? "payment" : "ledger", view.stayId)} replace />;
+  } else if (status === "error" || (status === "confirmation" && view === null)) {
+    body = (
+      <Scene>
+        <LoadFailed key={error?.kind === "rate_limited" ? `rate_limited-${seen.n}` : (error?.kind ?? "other")} kind={error ?? { kind: "other" }} onRetry={refresh} now={now} />
+      </Scene>
+    );
+  } else if (status === "confirmation" && view !== null) {
+    body = <ConfirmationOf view={view} />;
+  } else {
+    body = (
+      <Scene>
+        <div data-slot="stay-notice" data-kind="loading">
+          <p>{stayCopy.loading}</p>
+        </div>
+      </Scene>
+    );
+  }
+
+  return (
+    <>
+      {live}
+      {body}
+    </>
+  );
+}
+
+/** A stay that belongs on this page: waiting, booked or refused. */
+function ConfirmationOf({ view }: { view: StayView }) {
+  switch (view.state) {
+    case "paying":
+      return <Waiting words={confirmationCopy.paying} />;
+    case "booking":
+      return <Waiting words={confirmationCopy.waiting} />;
+    case "confirmed":
+      return <Confirmed view={view} />;
+    case "booking_failed":
+      return <BookingFailed view={view} />;
+    default:
+      // routeForState sends every other state to its own page before it gets here.
+      return null;
+  }
+}
+
+/** The plain waiting state: no spinner, no timer, nothing to press. The page reads the stay again by itself. */
+function Waiting({ words }: { words: { costume: string; plain: string; note: string; hint: string } }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    document.title = `${words.plain} - Night Desk`;
+    heading.current?.focus();
+  }, [words.plain]);
+  return (
+    <Scene>
+      <section data-slot="stay-notice" data-kind="waiting" aria-busy="true">
+        <h1 ref={heading} tabIndex={-1} data-slot="costume-heading">
+          <span data-slot="costume-name">{words.costume}</span> <span data-slot="costume-plain">{words.plain}</span>
+        </h1>
+        <p data-part="note">{words.note}</p>
+        <p data-part="note">{words.hint}</p>
+      </section>
+    </Scene>
+  );
+}
+
+/** The hotel refused the booking: what happened, what it cost the guest as far as the stay knows, and the next step. */
+function BookingFailed({ view }: { view: StayView }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    document.title = `${confirmationCopy.failed.plain} - Night Desk`;
+    heading.current?.focus();
+  }, []);
+  return (
+    <Scene>
+      <section data-slot="stay-notice" data-kind="booking-failed">
+        <h1 ref={heading} tabIndex={-1} data-slot="costume-heading">
+          <span data-slot="costume-name">{confirmationCopy.failed.costume}</span> <span data-slot="costume-plain">{confirmationCopy.failed.plain}</span>
+        </h1>
+        <p data-part="note">{bookingFailedNote(view.payment)}</p>
+        <Link to={hotelUrl(view)} data-part="action">
+          {confirmationCopy.failed.action}
+        </Link>
+      </section>
+    </Scene>
+  );
+}
+
+/** The booked stay: the Deed of stay with the partner's booking code, and the way to a new search. */
+function Confirmed({ view }: { view: StayView }) {
+  const deed = deedFromStay(view);
+  // The shared schema gives a confirmed stay its booking, so there is always a deed. Without a code there is nothing
+  // to sign, and the desk is still confirming.
+  if (deed === null) return <Waiting words={confirmationCopy.waiting} />;
+  return <DeedScene deed={deed} />;
+}
+
+/** The confirmation scene: candlelight over the desk, the deed, and the way back (redesigned Alt A). */
+function DeedScene({ deed, demo = false }: { deed: DeedProps; demo?: boolean }) {
+  const { presentation } = useFrightView();
+  const drawn = presentation === "full";
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    document.title = demo
+      ? `${deedWords.heading.costume}, ${deedWords.demo.plain.toLowerCase()} - Night Desk`
+      : `${deedWords.heading.costume}, ${deedWords.heading.plain.toLowerCase()} - Night Desk`;
+    root.current?.querySelector<HTMLElement>('[data-slot="deed"] h1')?.focus();
+  }, [demo]);
+  return (
+    <div data-slot="stay-scene" data-presentation={presentation}>
+      <div ref={root} data-slot="confirmation" data-demo={demo ? "" : undefined} data-presentation={presentation}>
+        {drawn ? <div data-part="candlelight" aria-hidden="true" /> : null}
+        {demo ? <p data-part="demo-note">{deedWords.demo.note}</p> : null}
+        <DeedOfStay {...deed} demo={demo} />
+        <div data-part="foot-bar">
+          {/* The demo replaces its entry, so Back after starting again does not reopen the deed with the guest's name in it. */}
+          <Link to="/" replace={demo} data-part="again">
+            {demo ? deedWords.demo.again : confirmationCopy.confirmed.again}
+          </Link>
+          {drawn ? (
+            <span data-part="filed-note" aria-hidden="true">
+              Filed at the Night Desk · Copy retained
+            </span>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }
 
-/** The demo confirmation: the note first, then the deed with its stamp, then the way back to a new search. */
+/** The demo confirmation: the deed made from the payment page's stay, marked as a demonstration. */
 function DemoConfirmation({ deed }: { deed: DeedProps }) {
-  const { presentation } = useFrightView();
-  const root = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    document.title = `${deedWords.heading.costume}, ${deedWords.demo.plain.toLowerCase()} - Night Desk`;
-    root.current?.querySelector<HTMLElement>('[data-slot="deed"] h1')?.focus();
-  }, []);
-  return (
-    <div data-slot="stay-scene" data-presentation={presentation}>
-      <div ref={root} data-slot="confirmation" data-demo="" data-presentation={presentation}>
-        <p data-part="demo-note">{deedWords.demo.note}</p>
-        <DeedOfStay {...deed} demo />
-        {/* Replace this entry, so Back after starting again does not reopen the deed with the guest's name in it. */}
-        <Link to="/" replace data-part="again">
-          {deedWords.demo.again}
-        </Link>
-      </div>
-    </div>
-  );
+  return <DeedScene deed={deed} demo />;
 }

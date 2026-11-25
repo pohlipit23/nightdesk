@@ -4,6 +4,7 @@ import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import { freeWindowStatus } from "../../shared/cancellation-timeline";
 import { createClock, createSleep } from "../../shared/testing/helpers";
+import { FIXTURE_PAY_OFFER_PREFIX } from "../payment/fixture-gateway";
 import {
   FIXTURE_ANCHOR_MS,
   FIXTURE_SCENARIOS,
@@ -155,7 +156,11 @@ describe.each(MOMENTS.map((ms) => [new Date(ms).toISOString(), ms] as const))("f
 
   it("serves every trials scenario offer", async () => {
     const { offers } = normalizeRooms(await client.rooms(TRIALS_SEARCH_ID, TRIALS_HOTEL_ID, ctx), "USD");
-    expect(offers.map((o) => o.id)).toEqual(["nd-trials-offer-1", ...FIXTURE_SCENARIOS.map((s) => `nd-fixture-offer-${s}`)]);
+    expect(offers.map((o) => o.id)).toEqual([
+      "nd-trials-offer-1",
+      ...FIXTURE_SCENARIOS.map((s) => `nd-fixture-offer-${s}`),
+      ...["cancelled", "expired", "unpaid"].map((s) => `${FIXTURE_PAY_OFFER_PREFIX}${s}`),
+    ]);
     expect(offers.every((o) => freeWindowStatus(o, now).kind === "open")).toBe(true);
   });
 

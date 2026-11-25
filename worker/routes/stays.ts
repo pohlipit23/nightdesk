@@ -4,12 +4,16 @@ import type { ZodError } from "zod";
 import { API_ERROR_CODES, FIELD_ERROR_KEY_PATTERN } from "../../shared/errors";
 import {
   AcknowledgePriceRequestSchema,
+  BeginPaymentRequestSchema,
+  CheckPaymentRequestSchema,
   CreateStayRequestSchema,
   FieldsResponseSchema,
   MAX_TRAVELERS,
   MAX_VALUE_KEYS,
   MAX_VALUE_LENGTH,
+  PaymentRedirectSchema,
   PrebookRequestSchema,
+  RestartPaymentRequestSchema,
   SaveContactRequestSchema,
   SaveTravelersRequestSchema,
   StayIdParamSchema,
@@ -200,6 +204,22 @@ async function respondView(c: Ctx, result: StayResult, stayId: string): Promise<
   return dataFrom(c, result, 200, checked.view);
 }
 
+// The payment start answers `{data: StayView}` and, when the guest has to pay on a hosted page, `redirect` beside it. The
+// redirect is checked against the one allowed checkout origin before it leaves; the view never carries it.
+async function respondStart(c: Ctx, result: StayResult, stayId: string): Promise<Response> {
+  if (isFailure(result)) return errorFrom(c, result);
+  if (!isSuccess(result)) return contractFailure(c, "result");
+  const checked = await checkView(c, result.data, stayId);
+  if ("failure" in checked) return contractFailure(c, checked.failure);
+  if (result.redirect === undefined) return dataFrom(c, result, 200, checked.view);
+  const redirect = PaymentRedirectSchema.safeParse(result.redirect);
+  if (!redirect.success) return contractFailure(c, "redirect");
+  return Response.json(
+    { data: checked.view, redirect: redirect.data },
+    { status: 200, headers: { "Cache-Control": "no-store", "X-Correlation-Id": c.get("correlationId"), ...fixtureHeaders(result) } },
+  );
+}
+
 // A body that fails the schema on a valid id: a stay of another session still answers 404 (R06.1.3), so the owner
 // is checked before the 400 is given. If the object cannot be asked, the 400 stands.
 async function rejectBody(c: Ctx, id: string, error: ZodError, scope?: "travelers" | "contact"): Promise<Response> {
@@ -274,7 +294,7 @@ async function postStay(c: Ctx, now: () => number, uuid: () => string): Promise<
   return dataFrom(c, result, 201, view);
 }
 
-/** The seven stay routes, mounted at /api/stays behind the session guard and RL_GENERAL. */
+/** The stay routes, mounted at /api/stays behind the session guard and RL_GENERAL. */
 export function createStayRoutes(options: StayRouteOptions = {}): Hono<AppEnv> {
   const now = options.now ?? (() => Date.now());
   const uuid = options.uuid ?? (() => crypto.randomUUID());
@@ -349,6 +369,36 @@ export function createStayRoutes(options: StayRouteOptions = {}): Hono<AppEnv> {
     if (!body.success) return rejectBody(c, id, body.error);
     const owner = await sessionDigest(c.get("sid"));
     return respondView(c, await staySession(c.env, id).acknowledge(owner, body.data, c.get("correlationId")), id);
+  });
+
+  // Pressing Pay is the guest's acceptance of the terms, so the body is exactly {acceptTerms: true}.
+  app.post("/:id/payment", limit(SMALL_BODY_BYTES), async (c) => {
+    const id = stayIdOf(c) ?? "";
+    const body = BeginPaymentRequestSchema.safeParse(await readJson(c));
+    if (!body.success) return rejectBody(c, id, body.error);
+    const owner = await sessionDigest(c.get("sid"));
+    // The hosted page returns the guest to the origin they are on now.
+    const origin = new URL(c.req.url).origin;
+    return respondStart(c, await staySession(c.env, id).beginPayment(owner, body.data, c.get("correlationId"), origin), id);
+  });
+
+  // A return from the hosted page only asks the Worker to read the provider's session. The body is empty: nothing the
+  // browser says (or the return URL carries) is read as proof of payment.
+  app.post("/:id/payment/check", limit(SMALL_BODY_BYTES), async (c) => {
+    const id = stayIdOf(c) ?? "";
+    const body = CheckPaymentRequestSchema.safeParse(await readOptionalJson(c));
+    if (!body.success) return rejectBody(c, id, body.error);
+    const owner = await sessionDigest(c.get("sid"));
+    return respondView(c, await staySession(c.env, id).checkPayment(owner, c.get("correlationId")), id);
+  });
+
+  // The one explicit restart of a payment that failed or was cancelled.
+  app.post("/:id/payment/restart", limit(SMALL_BODY_BYTES), async (c) => {
+    const id = stayIdOf(c) ?? "";
+    const body = RestartPaymentRequestSchema.safeParse(await readOptionalJson(c));
+    if (!body.success) return rejectBody(c, id, body.error);
+    const owner = await sessionDigest(c.get("sid"));
+    return respondView(c, await staySession(c.env, id).restartPayment(owner, c.get("correlationId")), id);
   });
 
   return app;

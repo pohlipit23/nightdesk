@@ -35,6 +35,7 @@ worker/                  The Cloudflare Worker.
   routes/                One file per route group (session, places, search, properties, stays).
   partner/               PartnerClient and schemas for partner API responses.
   stay/                  StaySession and StayRegistry Durable Objects, and the pure state machine.
+  payment/               (amended 2026-11-25, payment spec) The card provider seam: `PaymentGateway` (create, retrieve, expire and refund a hosted checkout session), the fixture gateway, the Stripe gateway, the minor-unit amount conversion and the test-key check.
   lib/                   Session cookie, rate limit, cache, error mapping.
 shared/                  Schemas and types used by both src/ and worker/. `shared/email/` holds the pure confirmation email template (literal colours, outside `lint:tokens`) (amended 2026-11-21, UI redesign).
 fixtures/partner/        Synthetic partner API responses. Invented data only.
@@ -47,6 +48,7 @@ scripts/                 Node scripts (*.mjs) used by npm scripts and hooks.
 - `src/` never imports from `worker/`. `worker/` never imports from `src/`. Both may import from `shared/`.
 - Only `src/lib/api/` calls `fetch` in the SPA. Features use its typed functions.
 - Only `worker/partner/` knows partner API paths, headers and response shapes. Routes call `PartnerClient` methods.
+- (amended 2026-11-25, payment spec) Only `worker/payment/` knows a card provider's paths, headers and field names. The stay service calls the `PaymentGateway` interface, and `createPaymentGateway` picks the fixture or the Stripe gateway.
 - The state machine in `worker/stay/` is a pure module with no I/O. The Durable Object class wraps it.
 - Features do not import from each other. Shared UI goes in `src/components/`, shared types in `shared/`.
 
@@ -69,5 +71,6 @@ scripts/                 Node scripts (*.mjs) used by npm scripts and hooks.
 | A pure calculation | The feature folder, or `shared/` if the Worker needs it too |
 | A new backend route | `worker/routes/`, after adding it to the plan's route table |
 | A new partner API call | A method on `PartnerClient` in `worker/partner/` plus a schema and a fixture |
+| A new card provider call (amended 2026-11-25, payment spec) | A method on `PaymentGateway` in `worker/payment/` plus the fixture gateway's answer for it |
 | A new sound cue | `src/sound/` |
 | A hook script | `scripts/` |

@@ -55,6 +55,8 @@ export function sampleStayView(over: Partial<StayView> = {}): StayView {
     contactEmail: null,
     priceChange: null,
     failure: null,
+    payment: { mode: "none", status: "unpaid" },
+    booking: null,
     ...over,
   };
 }

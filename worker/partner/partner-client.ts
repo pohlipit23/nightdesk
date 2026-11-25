@@ -3,6 +3,8 @@ import { resolveCurrency } from "../../shared/currency";
 import type { Contact, FieldDef, Traveler } from "../../shared/schemas/stay";
 import { SLOW_CALL_MS, consoleCallLogger, type CallLogger } from "../lib/call-logger";
 import {
+  PartnerBookSchema,
+  PartnerBookingSchema,
   PartnerCartSchema,
   PartnerOptionsSchema,
   PartnerPrebookSchema,
@@ -10,9 +12,14 @@ import {
   buildContactBody,
   buildTravelersBody,
   checkedOptionEntries,
+  noBookingForCart,
+  normalizeBook,
+  normalizeBooking,
   normalizeCart,
   normalizeOptions,
   normalizePrebook,
+  type BookResult,
+  type BookingResult,
   type CartResult,
   type OptionsGroup,
   type PrebookResult,
@@ -21,6 +28,7 @@ import {
   PartnerErrorObjectSchema,
   PartnerEnvelopeSchema,
   PartnerFailureError,
+  isBookingCode,
   PartnerImagesDataSchema,
   PartnerPlacesDataSchema,
   PartnerPropertySchema,
@@ -60,6 +68,13 @@ export interface PartnerClient {
   setTravelers(travelers: readonly Traveler[], fields: readonly FieldDef[], ctx: PartnerCallContext): Promise<void>;
   setContact(contact: Contact, fields: readonly FieldDef[], ctx: PartnerCallContext): Promise<void>;
   prebook(ctx: PartnerCallContext): Promise<PrebookResult>;
+  // Booking (spec 08). `book` debits the partner balance and books the hotel in one call. It is not idempotent: it is
+  // sent once, never retried, and after any timeout or unclear failure the caller reads the booking instead.
+  // `acceptTerms` sends accept_tnc: true; without it the field is left out.
+  book(input: { acceptTerms: boolean }, ctx: PartnerCallContext): Promise<BookResult>;
+  /** The booking for the cart in ctx.shoppingId, or null when none exists (nothing was booked or charged). */
+  bookingByShopping(ctx: PartnerCallContext): Promise<BookingResult | null>;
+  getBooking(code: string, ctx: PartnerCallContext): Promise<BookingResult>;
 }
 
 export type CallOutcome = number | "network" | "timeout";
@@ -68,6 +83,8 @@ export const RETRY_DELAY_MS = 250;
 export const TIMEOUT_SHORT_MS = 10_000;
 export const TIMEOUT_LONG_MS = 20_000;
 export const TIMEOUT_PREBOOK_MS = 30_000;
+// The partner documents book as a slow chain and asks for at least 240 s. A timeout does not mean the booking failed.
+export const TIMEOUT_BOOK_MS = 240_000;
 
 /** The X-Shopping-Id every call after the cart needs. Missing is a programming error, never a guess. */
 export function shoppingIdOf(ctx: PartnerCallContext): string {
@@ -451,6 +468,56 @@ export function createLivePartnerClient(config: LiveClientConfig): PartnerClient
       );
       const prebook = parseWith(PartnerPrebookSchema, r.data, r.correlationId);
       return withCorrelation(r.correlationId, () => normalizePrebook(prebook, resolveCurrency(ctx.currency)));
+    },
+
+    // Debits the partner balance and books the hotel. Sent once: shouldRetry never retries a POST, and this call has
+    // no other retry. Only the vertical and, when the guest accepted, accept_tnc go in the body: travelers and contact
+    // are already on the cart.
+    async book(input, ctx) {
+      const shoppingId = shoppingIdOf(ctx);
+      const r = jsonOf(
+        await run({
+          route: "book",
+          noRedirect: true,
+          method: "POST",
+          path: "shopping/book",
+          body: { vertical: "hotel", ...(input.acceptTerms ? { accept_tnc: true } : {}) },
+          ctx: { ...ctx, shoppingId, vertical: "hotel" },
+          timeoutMs: TIMEOUT_BOOK_MS,
+        }),
+      );
+      return normalizeBook(parseWith(PartnerBookSchema, r.data, r.correlationId));
+    },
+
+    // The booking for a cart, read by its shopping id after a book whose outcome is unknown.
+    async bookingByShopping(ctx) {
+      const shoppingId = shoppingIdOf(ctx);
+      const rest: PartnerCallContext = { ...ctx, shoppingId };
+      delete rest.vertical;
+      let r: RunResult;
+      try {
+        r = await run({ route: "booking_by_cart", noRedirect: true, method: "GET", path: "shopping/bookings", ctx: rest, timeoutMs: TIMEOUT_LONG_MS });
+      } catch (e) {
+        // "Booking not found" means nothing was booked for this cart: an answer, not a failure.
+        if (e instanceof PartnerFailureError && noBookingForCart(e.failure)) return null;
+        throw e;
+      }
+      const j = jsonOf(r);
+      const booking = parseWith(PartnerBookingSchema, j.data, j.correlationId);
+      return withCorrelation(j.correlationId, () => normalizeBooking(booking, undefined, resolveCurrency(ctx.currency)));
+    },
+
+    async getBooking(code, ctx) {
+      // A dot segment would move the request off /bookings/{code}.
+      if (!isBookingCode(code)) return fail({ kind: "config" });
+      const rest: PartnerCallContext = { ...ctx };
+      delete rest.shoppingId;
+      delete rest.vertical;
+      const j = jsonOf(
+        await run({ route: "booking", noRedirect: true, method: "GET", path: `bookings/${encodeURIComponent(code)}`, ctx: rest, timeoutMs: TIMEOUT_LONG_MS }),
+      );
+      const booking = parseWith(PartnerBookingSchema, j.data, j.correlationId);
+      return withCorrelation(j.correlationId, () => normalizeBooking(booking, code, resolveCurrency(ctx.currency)));
     },
   };
 }

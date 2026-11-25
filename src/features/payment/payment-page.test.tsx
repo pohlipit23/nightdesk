@@ -11,9 +11,17 @@ import type { FrightView } from "../../theme/fright";
 import { FRIGHT_LEVELS } from "../../theme/tokens";
 import { pageTurns } from "../../components/blood/page-turn";
 import { lampTo } from "../../components/stay/stay-test-utils";
+import { ApiClientError } from "../../lib/api/client";
 import PaymentPage from "./payment-page";
 import type { PaymentPageProps } from "./payment-page";
 import type { PaymentProvider } from "./payment-provider";
+
+// The real provider for a test-balance stay posts through the stays client; nothing here reaches the network.
+const api = vi.hoisted(() => ({ startPayment: vi.fn() }));
+vi.mock("../../lib/api/stays", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../lib/api/stays")>()),
+  startPayment: api.startPayment,
+}));
 
 // The page reads the level through useFrightView only; each case sets the view the dial would give.
 const fright = vi.hoisted(() => ({ view: null as FrightView | null }));
@@ -45,6 +53,7 @@ function show(props: Partial<PaymentPageProps> = {}, view = readyView()) {
     [
       { path: "/payment/:stayId", element: <PaymentPage now={() => NOW} {...props} view={view} /> },
       { path: "/hotel/:id", element: <h1>Hotel page</h1> },
+      { path: "/confirmation/:stayId", element: <h1>Confirmation page</h1> },
     ],
     { initialEntries: [`/payment/${SAMPLE_STAY_ID}`] },
   );
@@ -383,7 +392,7 @@ describe("hands on the glass at the hand-off to the confirmation (R07.9.6)", () 
 });
 
 describe("countersigned (R07.9)", () => {
-  it("shows the guest's thumbprint and the desk's countersignature at the foot of the sheet at Witching Hour, drawn and hidden from assistive technology", () => {
+  it("shows the guest's thumbprint with their name and the desk's countersignature at the foot of the sheet at Witching Hour, drawn and hidden from assistive technology", () => {
     fright.view = viewOf("witching-hour");
     show();
     const foot = document.querySelector('[data-part="countersign"]') as HTMLElement;
@@ -392,7 +401,8 @@ describe("countersigned (R07.9)", () => {
     const sheet = document.querySelector('[data-part="sheet"]') as HTMLElement;
     expect(sheet.lastElementChild).toBe(foot);
     expect(foot.querySelector('svg[data-part="signed-thumb"]')).toHaveAttribute("aria-hidden", "true");
-    expect(within(foot).getByText("Signed by the lead guest")).toBeVisible();
+    expect(within(foot).getByText("Undersigned")).toBeVisible();
+    expect(within(foot).getByText("Ada Thornfield")).toBeVisible();
     expect(within(foot).getByText("Countersigned by the night desk")).toBeVisible();
     expect(foot.querySelector('[data-slot="desk-mark"]')).toHaveAttribute("aria-hidden", "true");
   });
@@ -403,7 +413,8 @@ describe("countersigned (R07.9)", () => {
     show();
     const foot = document.querySelector('[data-part="countersign"]') as HTMLElement;
     expect(within(foot).getByText("Countersigned by the night desk")).toBeVisible();
-    expect(within(foot).getByText("Signed by the lead guest")).toBeVisible();
+    expect(within(foot).getByText("Undersigned")).toBeVisible();
+    expect(within(foot).getByText("Ada Thornfield")).toBeVisible();
     expect(foot.querySelector("svg")).toBeNull();
     expect(document.querySelector('[data-slot="blood-echo"], [data-slot="blood-canvas"], [data-slot="desk-mark"]')).toBeNull();
   });
@@ -429,11 +440,11 @@ describe("countersigned (R07.9)", () => {
 describe("the contract sheet, countersigned (amended 2026-11-22, ledger and payment layout)", () => {
   const sheet = () => document.querySelector('[data-slot="payment-page"] [data-part="sheet"]') as HTMLElement;
 
-  it("is a leaf of the book of accounts, with the ledger's sentence of contract from the stay's own facts (amended 2026-11-22, owner feedback)", () => {
+  it("is a leaf of the book of accounts, naming the undersigned guest in the contract sentence", () => {
     show();
     expect(within(sheet()).getByRole("heading", { level: 2, name: "The book of accounts Your stay and its price" })).toBeInTheDocument();
     expect(sheet().querySelector('[data-part="terms-clause"]')?.textContent).toBe(
-      "The undersigned takes Garden Twin at The Lantern Rooms for two nights and agrees to the house rules, which are few and are enforced.",
+      "Ada Thornfield takes Garden Twin at The Lantern Rooms for two nights and agrees to the house rules, which are few and are enforced.",
     );
   });
 
@@ -453,7 +464,7 @@ describe("the contract sheet, countersigned (amended 2026-11-22, ledger and paym
     for (const el of document.querySelectorAll('[data-part="entry-value"]')) {
       expect(el.closest('[aria-hidden="true"]')).toBeNull();
     }
-    expect(screen.getByText("Ada Thornfield")).toBeVisible();
+    expect(within(entry("name")).getByText("Ada Thornfield")).toBeVisible();
   });
 
   it("keeps the exact decimal amounts and the dates and terms in plain type", () => {
@@ -503,5 +514,118 @@ describe("the book of accounts by candlelight (amended 2026-11-22, owner feedbac
   it("seals the desk's countersignature in wax at Witching Hour", () => {
     show();
     expect(document.querySelector('[data-part="countersign"] [data-slot="desk-seal"] [data-part="wax-seal"]')).not.toBeNull();
+  });
+});
+
+describe("the test-balance provider on the page (R08.6.1, R08.6.2)", () => {
+  const live = () => readyView({ payment: { mode: "test-balance", status: "unpaid" } });
+  const booking = () => ({ ...live(), state: "booking" as const, payment: { mode: "test-balance" as const, status: "paid" as const } });
+  const apiError = (code: "invalid_state" | "rate_limited" | "session_rejected", status: number, retryAfter?: number) =>
+    new ApiClientError({ code, message: "m", correlationId: "c1", ...(retryAfter === undefined ? {} : { retryAfter }) }, status);
+  const press = () => userEvent.click(screen.getByRole("button", { name: PAY_NAME }));
+
+  afterEach(() => {
+    api.startPayment.mockReset();
+  });
+
+  it("makes Pay available, hides the demo skip, says test mode and says that a press accepts the terms", () => {
+    fright.view = viewOf("lights-on");
+    show({}, live());
+    const pay = screen.getByRole("button", { name: PAY_NAME });
+    expect(pay).not.toHaveAttribute("aria-disabled");
+    expect(pay).toHaveAccessibleDescription("Pressing Pay accepts the cancellation terms shown above.");
+    expect(screen.getByText("Test mode. No card is charged.")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Skip payment/ })).not.toBeInTheDocument();
+    expect(document.querySelector('[data-part="demo"]')).toBeNull();
+  });
+
+  it("keeps Pay inactive, the demo skip and no judge notice for a stay whose mode is none", () => {
+    fright.view = viewOf("lights-on");
+    show({}, readyView());
+    expect(screen.getByRole("button", { name: PAY_NAME })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: /Skip payment/ })).toBeInTheDocument();
+    expect(document.querySelector('[data-part="judge-notice"]')).toBeNull();
+    expect(screen.queryByText("Pressing Pay accepts the cancellation terms shown above.")).not.toBeInTheDocument();
+  });
+
+  it("a press posts for this stay once and moves in the app to its confirmation page", async () => {
+    fright.view = viewOf("lights-on");
+    api.startPayment.mockResolvedValue(booking());
+    const router = show({}, live());
+    await press();
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/confirmation/${SAMPLE_STAY_ID}`));
+    expect(api.startPayment).toHaveBeenCalledTimes(1);
+    expect(api.startPayment).toHaveBeenCalledWith(SAMPLE_STAY_ID);
+    expect(screen.getByRole("heading", { name: "Confirmation page" })).toBeInTheDocument();
+  });
+
+  it("takes a second press while the first is on its way as nothing", async () => {
+    fright.view = viewOf("lights-on");
+    let resolve: (v: ReturnType<typeof booking>) => void = () => undefined;
+    api.startPayment.mockImplementation(() => new Promise((r) => (resolve = r)));
+    const router = show({}, live());
+    await press();
+    await press();
+    expect(api.startPayment).toHaveBeenCalledTimes(1);
+    await act(async () => resolve(booking()));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/confirmation/${SAMPLE_STAY_ID}`));
+  });
+
+  it("plays the hands on the glass for the in-app move at Witching Hour, as a route start stays in the app", async () => {
+    fright.view = viewOf("witching-hour");
+    const off = pageTurns.mount();
+    const handoff = vi.fn(() => true);
+    show({ provider: { id: "t", isAvailable: () => true, begin: async () => ({ kind: "route", path: `/confirmation/${SAMPLE_STAY_ID}` }) }, handoff }, live());
+    await press();
+    await vi.waitFor(() => expect(pageTurns.getSnapshot()).not.toBeNull());
+    expect(handoff).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it("a 409 invalid_state reads the stay again, and the page that is still there says payment could not start", async () => {
+    fright.view = viewOf("lights-on");
+    api.startPayment.mockRejectedValue(apiError("invalid_state", 409));
+    const refresh = vi.fn(async () => undefined);
+    const router = show({ refresh }, live());
+    await press();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Payment could not start. Nothing was charged. Try again.");
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(router.state.location.pathname).toBe(`/payment/${SAMPLE_STAY_ID}`);
+  });
+
+  it("a rate limit shows the shared notice with its countdown, reads nothing again, and Try again presses Pay once more", async () => {
+    fright.view = viewOf("lights-on");
+    api.startPayment.mockRejectedValueOnce(apiError("rate_limited", 429, 0)).mockResolvedValueOnce(booking());
+    const refresh = vi.fn(async () => undefined);
+    const router = show({ refresh }, live());
+    await press();
+    expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="api-error-countdown"]')).toHaveTextContent("Too many requests. You can try again now.");
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/confirmation/${SAMPLE_STAY_ID}`));
+    expect(api.startPayment).toHaveBeenCalledTimes(2);
+  });
+
+  it("a rate limit holds Try again until its countdown ends", async () => {
+    fright.view = viewOf("lights-on");
+    api.startPayment.mockRejectedValue(apiError("rate_limited", 429, 8));
+    show({}, live());
+    await press();
+    expect(await screen.findByRole("heading", { name: "The spirits are restless" })).toBeInTheDocument();
+    expect(document.querySelector('[data-slot="api-error-countdown"]')).toHaveTextContent("Too many requests. Try again in 8 seconds.");
+    expect(screen.getByRole("button", { name: "Try again" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("a lost session shows the shared verification notice, and Try again presses Pay once more", async () => {
+    fright.view = viewOf("lights-on");
+    api.startPayment.mockRejectedValueOnce(apiError("session_rejected", 403)).mockResolvedValueOnce(booking());
+    const router = show({}, live());
+    await press();
+    expect(await screen.findByRole("heading", { name: "The night clerk needs to see your face" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/confirmation/${SAMPLE_STAY_ID}`));
+    expect(api.startPayment).toHaveBeenCalledTimes(2);
   });
 });

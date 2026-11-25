@@ -107,6 +107,61 @@ describe("stays client", () => {
     ]);
   });
 
+  it("startPayment posts exactly {acceptTerms: true} and returns the parsed view", async () => {
+    const booking = sampleStayView({ state: "booking", payment: { mode: "test-balance", status: "paid" } });
+    const { api, sent } = setup(() => Response.json({ data: booking }));
+    expect(await api.startPayment(SAMPLE_STAY_ID)).toEqual(booking);
+    expect(sent).toEqual([
+      { url: `/api/stays/${SAMPLE_STAY_ID}/payment`, method: "POST", body: { acceptTerms: true }, contentType: "application/json", signal: undefined },
+    ]);
+  });
+
+  it("startPayment refuses a bad id without a request, a view for another stay, and carries a 409 as ApiClientError", async () => {
+    const { api, sent } = setup(() => Response.json({ error: { code: "invalid_state", message: "m", correlationId: "c1" } }, { status: 409 }));
+    await expect(api.startPayment("../session")).rejects.toMatchObject({ status: 404, body: { code: "not_found" } });
+    expect(sent).toEqual([]);
+    await expect(api.startPayment(SAMPLE_STAY_ID)).rejects.toMatchObject({ status: 409, body: { code: "invalid_state" } });
+    const other = setup(() => Response.json({ data: sampleStayView({ stayId: "ffffffff-2222-4333-8444-555555555555" }) }));
+    await expect(other.api.startPayment(SAMPLE_STAY_ID)).rejects.toMatchObject({ body: { code: "internal" } });
+  });
+
+  it("beginPayment posts {acceptTerms: true} and returns the view with the checkout redirect beside it", async () => {
+    const paying = sampleStayView({ state: "paying", payment: { mode: "stripe-test", status: "pending" } });
+    const redirect = { kind: "redirect", url: "https://checkout.stripe.com/c/pay/cs_test_fx_paid" };
+    const { api, sent } = setup(() => Response.json({ data: paying, redirect }));
+    expect(await api.beginPayment(SAMPLE_STAY_ID)).toEqual({ view: paying, redirect });
+    expect(sent).toEqual([
+      { url: `/api/stays/${SAMPLE_STAY_ID}/payment`, method: "POST", body: { acceptTerms: true }, contentType: "application/json", signal: undefined },
+    ]);
+  });
+
+  it("beginPayment reads no redirect as none, and refuses a redirect to any other origin, a bad id and another stay's view", async () => {
+    const booking = sampleStayView({ state: "booking", payment: { mode: "test-balance", status: "paid" } });
+    expect(await setup(() => Response.json({ data: booking })).api.beginPayment(SAMPLE_STAY_ID)).toEqual({ view: booking, redirect: null });
+    for (const url of ["https://checkout.stripe.com.evil.test/x", "http://checkout.stripe.com/x", "https://pay.example.test/x"]) {
+      const bad = setup(() => Response.json({ data: booking, redirect: { kind: "redirect", url } }));
+      await expect(bad.api.beginPayment(SAMPLE_STAY_ID)).rejects.toMatchObject({ body: { code: "internal" } });
+    }
+    const { api, sent } = setup(() => Response.json({ data: booking }));
+    await expect(api.beginPayment("../session")).rejects.toMatchObject({ status: 404, body: { code: "not_found" } });
+    expect(sent).toEqual([]);
+    const other = setup(() => Response.json({ data: sampleStayView({ stayId: "ffffffff-2222-4333-8444-555555555555" }) }));
+    await expect(other.api.beginPayment(SAMPLE_STAY_ID)).rejects.toMatchObject({ body: { code: "internal" } });
+  });
+
+  it("checkPayment and restartPayment post an empty body to their own paths and return the parsed view", async () => {
+    const next = sampleStayView({ state: "booking", payment: { mode: "stripe-test", status: "paid" } });
+    const { api, sent } = setup(() => Response.json({ data: next }));
+    expect(await api.checkPayment(SAMPLE_STAY_ID)).toEqual(next);
+    expect(await api.restartPayment(SAMPLE_STAY_ID)).toEqual(next);
+    expect(sent.map(({ url, method, body, contentType }) => ({ url, method, body, contentType }))).toEqual([
+      { url: `/api/stays/${SAMPLE_STAY_ID}/payment/check`, method: "POST", body: {}, contentType: "application/json" },
+      { url: `/api/stays/${SAMPLE_STAY_ID}/payment/restart`, method: "POST", body: {}, contentType: "application/json" },
+    ]);
+    await expect(api.checkPayment("../session")).rejects.toMatchObject({ status: 404 });
+    expect(sent).toHaveLength(2);
+  });
+
   it("sends trimmed values, as the rules check them", async () => {
     const { api, sent } = setup(okView);
     await api.saveTravelers(SAMPLE_STAY_ID, [{ room: 0, type: "adult", values: { first_name: "  Ada " } }]);

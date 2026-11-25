@@ -39,9 +39,38 @@ export function isExpirableState(state: StayState): boolean {
   return EXPIRABLE_SET.has(state);
 }
 
-export const STAY_FAILURES = ["room_unavailable", "hold_failed"] as const;
+// payment_failed and booking_failed are the phase 2 failures: the state of the same name carries the failure of that name.
+export const STAY_FAILURES = ["room_unavailable", "hold_failed", "payment_failed", "booking_failed"] as const;
 export const StayFailureSchema = z.enum(STAY_FAILURES);
 export type StayFailure = z.infer<typeof StayFailureSchema>;
+
+// How the guest pays (spec 08). `none` is phase 1: the Pay control stays inactive.
+export const PAYMENT_MODES = ["none", "test-balance", "stripe-test"] as const;
+export const PaymentModeSchema = z.enum(PAYMENT_MODES);
+export type PaymentMode = z.infer<typeof PaymentModeSchema>;
+
+export const PAYMENT_STATUSES = ["unpaid", "pending", "paid", "failed", "refunded"] as const;
+export const PaymentStatusSchema = z.enum(PAYMENT_STATUSES);
+export type PaymentStatus = z.infer<typeof PaymentStatusSchema>;
+
+export const BOOKING_STATUSES = ["processing", "confirmed", "failed"] as const;
+export const BookingStatusSchema = z.enum(BOOKING_STATUSES);
+export type BookingStatus = z.infer<typeof BookingStatusSchema>;
+
+// A booking reference goes into a URL path on the partner side: visible ASCII only, and never a dot segment.
+export const BOOKING_CODE_PATTERN = /^[\x21-\x7e]{1,64}$/;
+export function isBookingCodeText(value: unknown): value is string {
+  return typeof value === "string" && BOOKING_CODE_PATTERN.test(value) && value !== "." && value !== "..";
+}
+
+export const PaymentViewSchema = z.strictObject({ mode: PaymentModeSchema, status: PaymentStatusSchema });
+export type PaymentView = z.infer<typeof PaymentViewSchema>;
+
+export const BookingViewSchema = z.strictObject({
+  code: z.string().refine(isBookingCodeText),
+  status: BookingStatusSchema,
+});
+export type BookingView = z.infer<typeof BookingViewSchema>;
 
 // Partner field keys, used as value map keys (R06.5.6).
 export const FIELD_KEY_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
@@ -177,6 +206,35 @@ export const PrebookRequestSchema = z.strictObject({});
 export const AcknowledgePriceRequestSchema = z.strictObject({ total: MoneySchema });
 export type AcknowledgePriceRequest = z.infer<typeof AcknowledgePriceRequestSchema>;
 
+// POST /api/stays/:id/payment (spec 08). Pressing Pay is the guest's acceptance of the terms, so only `true` is a request.
+export const BeginPaymentRequestSchema = z.strictObject({ acceptTerms: z.literal(true) });
+export type BeginPaymentRequest = z.infer<typeof BeginPaymentRequestSchema>;
+
+// POST /api/stays/:id/payment/check and /payment/restart take no input: an empty object or no body at all. The check
+// only asks the Worker to read the provider's session; nothing in the request says what was paid.
+export const CheckPaymentRequestSchema = z.strictObject({});
+export const RestartPaymentRequestSchema = z.strictObject({});
+
+// The one origin a guest is sent to for a hosted checkout (R08.6.4). The Worker refuses any other URL, and the app
+// follows only this origin.
+export const CHECKOUT_ORIGIN = "https://checkout.stripe.com";
+export function isCheckoutUrl(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 2048) return false;
+  try {
+    const url = new URL(value);
+    return url.origin === CHECKOUT_ORIGIN && url.username === "" && url.password === "" && url.pathname.startsWith("/");
+  } catch {
+    return false;
+  }
+}
+
+// What a payment start adds beside the view: where the guest goes to pay. The view itself never carries it.
+export const PaymentRedirectSchema = z.strictObject({
+  kind: z.literal("redirect"),
+  url: z.string().refine(isCheckoutUrl),
+});
+export type PaymentRedirect = z.infer<typeof PaymentRedirectSchema>;
+
 // A field list the Ledger can always complete: one definition per (scope, key), no traveler envelope key, every
 // select with a choice, and at most MAX_VALUE_KEYS fields per scope so a filled section fits one value map.
 export const FieldsResponseSchema = z
@@ -238,6 +296,10 @@ export const StayViewSchema = z.strictObject({
   contactEmail: z.string().min(1).max(MAX_VALUE_LENGTH).nullable(),
   priceChange: PriceChangeSchema.nullable(),
   failure: StayFailureSchema.nullable(),
+  // Only the mode and status of the payment; never a provider session or charge reference (R08.2.3).
+  payment: PaymentViewSchema,
+  // The partner's booking reference once `book` has returned one; null before that.
+  booking: BookingViewSchema.nullable(),
 })
   // The machine's invariants, checked where the view leaves the Worker and where the SPA reads it: the price dialog
   // and the payment page can rely on them (P06.5).
@@ -261,6 +323,12 @@ export const StayViewSchema = z.strictObject({
       ctx.addIssue({ code: "custom", path: ["contactEmail"], message: "not_a_contact_value" });
     }
     if (v.state === "failed" && v.failure === null) ctx.addIssue({ code: "custom", path: ["failure"], message: "missing" });
+    if ((v.state === "payment_failed" || v.state === "booking_failed") && v.failure !== v.state) {
+      ctx.addIssue({ code: "custom", path: ["failure"], message: "missing" });
+    }
+    if (v.state === "confirmed" && v.booking?.status !== "confirmed") {
+      ctx.addIssue({ code: "custom", path: ["booking"], message: "missing" });
+    }
     const checkIn = parseIsoDate(v.search.checkIn);
     const checkOut = parseIsoDate(v.search.checkOut);
     if (checkIn === undefined || checkOut === undefined || Math.round((checkOut - checkIn) / DAY_MS) !== v.search.nights) {
@@ -271,3 +339,8 @@ export const StayViewSchema = z.strictObject({
     }
   });
 export type StayView = z.infer<typeof StayViewSchema>;
+
+// The body of POST /api/stays/:id/payment: the usual `{data: StayView}`, plus `redirect` only when the guest has to
+// pay on a hosted page (stripe-test). test-balance and a repeated press carry no `redirect`.
+export const StartPaymentResponseSchema = z.strictObject({ data: StayViewSchema, redirect: PaymentRedirectSchema.optional() });
+export type StartPaymentResponse = z.infer<typeof StartPaymentResponseSchema>;

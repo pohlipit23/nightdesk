@@ -7,13 +7,20 @@ import type { Money } from "../../shared/schemas/search";
 import {
   ContactSchema,
   FieldDefSchema,
+  BookingStatusSchema,
+  PaymentModeSchema,
+  PaymentStatusSchema,
   StayFailureSchema,
   PriceChangeSchema,
   STAY_STATES,
+  isBookingCodeText,
   StaySearchSchema,
   TravelerSchema,
   type Contact,
+  type BookingStatus,
   type FieldDef,
+  type PaymentMode,
+  type PaymentStatus,
   type PriceChange,
   type StayFailure,
   type StaySearch,
@@ -71,7 +78,42 @@ export interface StayRecord {
   unconfirmed?: { travelers?: boolean; contact?: boolean };
   /** When the registry did not take the real expiry at create: the time to try again (the alarm does it). */
   registryRetryAt?: number | null;
+  /**
+   * Payment (spec 08). Absent on records written before it existed, which read as mode `none`. The Stripe values never
+   * leave the object.
+   */
+  payment?: PaymentRecord;
+  /** Epoch ms, written before `book` is posted. Once set, `book` is never posted again for this stay. */
+  bookStartedAt?: number | null;
+  /** The partner's booking reference and the last status read from it. */
+  booking?: { code: string; status: BookingStatus } | null;
+  /** Epoch ms of the next `settle` run; the alarm covers it. */
+  settleAt?: number | null;
+  /** Epoch ms of the next try at a refund that did not go through; the alarm covers it. Null when none is owed. */
+  refundAt?: number | null;
 }
+
+export interface PaymentRecord {
+  mode: PaymentMode;
+  status: PaymentStatus;
+  stripeSessionId?: string | null;
+  /** The provider's reference to the charge, set once the guest has paid. A refund is made against it. */
+  chargeRef?: string | null;
+  /** The provider's reference to the refund once it is made. */
+  refundRef?: string | null;
+  /** Checkout sessions created for this stay so far; the next attempt's idempotency key follows from it. */
+  attempts?: number;
+}
+
+const PaymentRecordSchema = z.object({
+  mode: PaymentModeSchema,
+  status: PaymentStatusSchema,
+  stripeSessionId: z.string().nullable().optional(),
+  chargeRef: z.string().nullable().optional(),
+  refundRef: z.string().nullable().optional(),
+  attempts: z.number().int().min(0).optional(),
+});
+const BookingRecordSchema = z.object({ code: z.string().refine(isBookingCodeText), status: BookingStatusSchema });
 
 export interface StayStore {
   load(): StayRecord | null;
@@ -114,7 +156,13 @@ export function isStayRecord(value: unknown): value is StayRecord {
     (r.priceChange === null || PriceChangeSchema.safeParse(r.priceChange).success) &&
     money(r.total) &&
     money(r.acknowledgedTotal) &&
-    object(r.digests)
+    object(r.digests) &&
+    // Fields added by spec 08 are optional, so a record from before it is still a stay.
+    (r.payment === undefined || PaymentRecordSchema.safeParse(r.payment).success) &&
+    (r.booking === undefined || r.booking === null || BookingRecordSchema.safeParse(r.booking).success) &&
+    (r.bookStartedAt === undefined || r.bookStartedAt === null || time(r.bookStartedAt)) &&
+    (r.settleAt === undefined || r.settleAt === null || time(r.settleAt)) &&
+    (r.refundAt === undefined || r.refundAt === null || time(r.refundAt))
   );
 }
 
@@ -188,5 +236,7 @@ export function toView(r: StayRecord): StayView {
     contactEmail: contactEmail(r.fields, r.contact),
     priceChange: r.priceChange === null ? null : clone(r.priceChange),
     failure: r.failure,
+    payment: r.payment === undefined ? { mode: "none", status: "unpaid" } : { mode: r.payment.mode, status: r.payment.status },
+    booking: r.booking === undefined || r.booking === null ? null : { code: r.booking.code, status: r.booking.status },
   };
 }

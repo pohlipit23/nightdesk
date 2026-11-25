@@ -30,8 +30,14 @@ import {
   PURGE_AFTER_MS,
   REGISTRY_RETRY_MS,
   CART_GRACE_MS,
+  PAYMENT_UNAVAILABLE_MESSAGE,
+  SETTLE_FAST_WINDOW_MS,
+  SETTLE_POLL_MS,
+  SETTLE_SLOW_POLL_MS,
   clampHoldExpiry,
   createStayService,
+  machinePhase,
+  nextAlarmAt,
   type StayDeps,
   type TransitionLog,
 } from "./stay-service";
@@ -40,7 +46,7 @@ import { OWNER, T0, sampleRecord } from "./test-support";
 
 const SHOPPING = ["openCart", "shoppingOptions", "setTravelers", "setContact", "prebook"] as const;
 type ShoppingMethod = (typeof SHOPPING)[number];
-type Method = ShoppingMethod | "rooms" | "property";
+type Method = ShoppingMethod | "rooms" | "property" | "book" | "bookingByShopping" | "getBooking";
 const usd = (amount: number): Money => ({ amount, currency: "USD" });
 
 async function sha256(text: string): Promise<string> {
@@ -74,6 +80,9 @@ function recordingPartner(clock: TestClock, over: Overrides = {}) {
     setTravelers: pick("setTravelers"),
     setContact: pick("setContact"),
     prebook: pick("prebook"),
+    book: pick("book"),
+    bookingByShopping: pick("bookingByShopping"),
+    getBooking: pick("getBooking"),
   };
   return { partner, calls, count: (m: Method) => calls.filter((c) => c === m).length };
 }
@@ -86,7 +95,8 @@ function setup(options: { over?: Overrides; initial?: StayRecord; deps?: Partial
   const partnerLogs: LogEntry[] = [];
   const alarms: number[] = [];
   const registry = { setExpiry: [] as number[], close: 0 };
-  const service = createStayService({
+  // `rebuild` makes a second service over the same store and partner, as a Durable Object that restarts would.
+  const build = () => createStayService({
     store,
     partner,
     now: () => clock.now(),
@@ -109,7 +119,8 @@ function setup(options: { over?: Overrides; initial?: StayRecord; deps?: Partial
     readHotel: async () => ({ name: "The Trial Rooms", dueAtHotel: ["Resort fee"] }),
     ...options.deps,
   });
-  return { clock, store, service, calls, count, logs, partnerLogs, alarms, registry };
+  const service = build();
+  return { clock, store, service, rebuild: build, calls, count, logs, partnerLogs, alarms, registry };
 }
 
 type Harness = ReturnType<typeof setup>;
@@ -1010,4 +1021,450 @@ describe.each(["2027-01-29T23:59:59.000Z", "2027-06-01T08:00:00.000Z"])("the fix
       expect(h.count("openCart")).toBe(1);
     },
   );
+});
+
+describe("payment provider wiring", () => {
+  it("selects phase 2 only for a provider that is not none", () => {
+    expect(machinePhase(undefined)).toBe(1);
+    expect(machinePhase("none")).toBe(1);
+    expect(machinePhase("test-balance")).toBe(2);
+    expect(machinePhase("stripe-test")).toBe(2);
+  });
+
+  it("records the provider mode at create and shows it in the view, unpaid and with no booking", async () => {
+    const h = setup({ deps: { paymentProvider: "test-balance" } });
+    expect(view(await h.service.create(command()))).toMatchObject({ payment: { mode: "test-balance", status: "unpaid" }, booking: null });
+    expect(h.store.load()?.payment).toEqual({ mode: "test-balance", status: "unpaid" });
+  });
+
+  it("leaves the record without a payment and the view at mode none when no provider is set", async () => {
+    const h = setup();
+    expect(view(await h.service.create(command()))).toMatchObject({ payment: { mode: "none", status: "unpaid" }, booking: null });
+    expect(h.store.load()?.payment).toBeUndefined();
+  });
+});
+
+describe("nextAlarmAt with a settle due", () => {
+  const base = { state: "booking", expiresAt: T0 + 20 * 60_000, purgeAt: T0 + PURGE_AFTER_MS } as const;
+
+  it("wakes at settleAt while it is before the purge, whatever the state", () => {
+    expect(nextAlarmAt({ ...base, settleAt: T0 + 3_000 })).toBe(T0 + 3_000);
+    expect(nextAlarmAt({ ...base, state: "ready_for_payment", settleAt: T0 + 3_000 })).toBe(T0 + 3_000);
+  });
+
+  it("keeps the hold expiry and the purge when no settle is due, or when it is later", () => {
+    expect(nextAlarmAt({ ...base, settleAt: null })).toBe(base.purgeAt);
+    expect(nextAlarmAt({ ...base })).toBe(base.purgeAt);
+    expect(nextAlarmAt({ ...base, state: "ready_for_payment", settleAt: base.purgeAt + 1 })).toBe(base.expiresAt);
+  });
+});
+
+describe("test-balance payment and settle", () => {
+  const PAID = { paymentProvider: "test-balance" } as const;
+  const press = (h: Harness, cid = "cid-pay") => h.service.beginPayment(OWNER, { acceptTerms: true }, cid);
+
+  async function ready(h: Harness, offerId = "nd-trials-offer-1"): Promise<StayView> {
+    const v = view(await walk(h, offerId, "prebook"));
+    expect(v.state).toBe("ready_for_payment");
+    return v;
+  }
+
+  // Presses Pay and lets the alarm run once, as the Durable Object does right after the save.
+  async function payAndSettle(h: Harness, offerId?: string): Promise<StayView> {
+    await ready(h, offerId);
+    view(await press(h));
+    await h.service.alarm();
+    return view(h.service.get(OWNER));
+  }
+
+  it("moves ready_for_payment through paying to booking in one save, with settle due now and no book call yet", async () => {
+    const h = setup({ deps: PAID });
+    await ready(h);
+    const v = view(await press(h));
+    expect(v).toMatchObject({ state: "booking", payment: { mode: "test-balance", status: "pending" }, booking: null, total: usd(30000), acknowledgedTotal: usd(30000) });
+    expect(h.logs.map((l) => `${l.from}>${l.to}`).slice(-2)).toEqual(["ready_for_payment>paying", "paying>booking"]);
+    expect(h.store.load()?.settleAt).toBe(h.clock.now());
+    expect(h.alarms.at(-1)).toBe(h.clock.now());
+    expect(h.count("book")).toBe(0);
+    // The view carries no shopping id, owner digest or provider value.
+    expect(JSON.stringify(v)).not.toContain("nd-fixture-cart");
+    expect(Object.keys(v.payment).sort()).toEqual(["mode", "status"]);
+  });
+
+  it("walks a held stay to confirmed with a fixture booking code: one book, one read, slot closed, purge kept at 24 hours", async () => {
+    const h = setup({ deps: PAID });
+    const v = await payAndSettle(h);
+    expect(v).toMatchObject({
+      state: "confirmed",
+      failure: null,
+      payment: { mode: "test-balance", status: "paid" },
+      booking: { code: "nd-fixture-booking.happy", status: "confirmed" },
+    });
+    expect(h.count("book")).toBe(1);
+    expect(h.count("getBooking")).toBe(1);
+    expect(h.registry.close).toBe(1);
+    expect(h.store.load()?.settleAt).toBeNull();
+    expect(h.alarms.at(-1)).toBe(T0 + PURGE_AFTER_MS);
+    expect(h.logs.at(-1)).toMatchObject({ from: "booking", to: "confirmed" });
+    // The recorded total equals the acknowledged total, so nothing is logged against it.
+    expect(h.partnerLogs.map((e) => e.event).filter((e) => e.startsWith("booking_total"))).toEqual([]);
+  });
+
+  it("books once however many times Pay is pressed and the alarm runs", async () => {
+    const h = setup({ deps: PAID });
+    await ready(h);
+    const first = view(await press(h, "cid-1"));
+    const again = view(await press(h, "cid-2"));
+    expect(again).toEqual(first);
+    await h.service.alarm();
+    await h.service.alarm();
+    const done = view(await press(h, "cid-3"));
+    expect(done).toMatchObject({ state: "confirmed", booking: { status: "confirmed" } });
+    await h.service.alarm();
+    expect(h.count("book")).toBe(1);
+    expect(h.count("getBooking")).toBe(1);
+    expect(h.registry.close).toBe(1);
+  });
+
+  it("does not run settle before it is due", async () => {
+    const h = setup({ deps: PAID });
+    await ready(h);
+    view(await press(h));
+    const record = h.store.load();
+    if (!record) throw new Error("no record");
+    h.store.save({ ...record, settleAt: h.clock.now() + 10_000 });
+    await h.service.alarm();
+    expect(h.count("book")).toBe(0);
+    expect(view(h.service.get(OWNER)).state).toBe("booking");
+  });
+
+  it("writes bookStartedAt to the store before it posts book", async () => {
+    const seen: Array<number | null | undefined> = [];
+    const ref: { h?: Harness } = {};
+    const h = setup({
+      deps: PAID,
+      over: {
+        book: async () => {
+          seen.push(ref.h?.store.load()?.bookStartedAt);
+          return fail({ kind: "timeout" });
+        },
+      },
+    });
+    ref.h = h;
+    await payAndSettle(h);
+    expect(seen).toEqual([h.clock.now()]);
+  });
+
+  it("books nothing for a record that already holds bookStartedAt, and only reads it", async () => {
+    const initial = sampleRecord({
+      state: "booking",
+      shoppingId: "nd-fixture-cart.happy",
+      payment: { mode: "test-balance", status: "pending" },
+      bookStartedAt: T0 - 5_000,
+      settleAt: T0,
+    });
+    const h = setup({ initial, deps: PAID });
+    await h.service.alarm();
+    expect(h.count("book")).toBe(0);
+    expect(h.count("bookingByShopping")).toBe(1);
+    expect(view(h.service.get(OWNER))).toMatchObject({ state: "confirmed", booking: { code: "nd-fixture-booking.happy", status: "confirmed" } });
+  });
+
+  describe("scenarios", () => {
+    it("balance-short: 402 is a definite booking_failed, nothing is read, the slot closes, and the view says nothing about refunds", async () => {
+      const h = setup({ deps: PAID });
+      const v = await payAndSettle(h, "nd-fixture-offer-balance-short");
+      expect(v).toMatchObject({ state: "booking_failed", failure: "booking_failed", payment: { mode: "test-balance", status: "failed" }, booking: null });
+      expect(h.count("book")).toBe(1);
+      expect(h.count("getBooking")).toBe(0);
+      expect(h.count("bookingByShopping")).toBe(0);
+      expect(h.registry.close).toBe(1);
+      expect(h.store.load()?.settleAt).toBeNull();
+      // The offer's own `refundable` flag is data; the outcome fields carry no refund wording.
+      expect(JSON.stringify({ state: v.state, failure: v.failure, payment: v.payment, booking: v.booking })).not.toMatch(/refund/i);
+      expect(h.partnerLogs.map((e) => e.event)).toContain("partner_balance_insufficient");
+    });
+
+    it("book-failed: the booking reads failed, so booking_failed with the reference kept as failed", async () => {
+      const h = setup({ deps: PAID });
+      const v = await payAndSettle(h, "nd-fixture-offer-book-failed");
+      expect(v).toMatchObject({ state: "booking_failed", failure: "booking_failed", booking: { code: "nd-fixture-booking.book-failed", status: "failed" } });
+      expect(h.count("book")).toBe(1);
+      expect(h.registry.close).toBe(1);
+    });
+
+    it("book-pending: stays in booking and reads again later, never posting book twice", async () => {
+      const h = setup({ deps: PAID });
+      const v = await payAndSettle(h, "nd-fixture-offer-book-pending");
+      expect(v).toMatchObject({ state: "booking", booking: { code: "nd-fixture-booking.book-pending", status: "processing" } });
+      expect(h.store.load()?.settleAt).toBe(h.clock.now() + SETTLE_POLL_MS);
+      expect(h.alarms.at(-1)).toBe(h.clock.now() + SETTLE_POLL_MS);
+      await h.service.alarm(); // not due yet
+      expect(h.count("getBooking")).toBe(1);
+      h.clock.advance(SETTLE_POLL_MS);
+      await h.service.alarm();
+      h.clock.advance(SETTLE_POLL_MS);
+      await h.service.alarm();
+      expect(view(h.service.get(OWNER)).state).toBe("booking");
+      expect(h.count("getBooking")).toBe(3);
+      expect(h.count("book")).toBe(1);
+      expect(h.registry.close).toBe(0);
+    });
+
+    it("book-pending: slows its reads after five minutes", async () => {
+      const h = setup({ deps: PAID });
+      await payAndSettle(h, "nd-fixture-offer-book-pending");
+      h.clock.advance(SETTLE_FAST_WINDOW_MS);
+      await h.service.alarm();
+      expect(h.store.load()?.settleAt).toBe(h.clock.now() + SETTLE_SLOW_POLL_MS);
+    });
+
+    it("book-pending: a hold that runs out does not expire a stay that is booking", async () => {
+      const h = setup({ deps: PAID });
+      await payAndSettle(h, "nd-fixture-offer-book-pending");
+      h.clock.advance(HOLD_DEFAULT_MS * 2);
+      await h.service.alarm();
+      expect(view(h.service.get(OWNER)).state).toBe("booking");
+    });
+
+    it("book-quiet: book times out, the cart's booking is read by the shopping id and confirmed, without a second book", async () => {
+      const h = setup({ deps: PAID });
+      const v = await payAndSettle(h, "nd-fixture-offer-book-quiet");
+      expect(v).toMatchObject({ state: "confirmed", booking: { code: "nd-fixture-booking.book-quiet", status: "confirmed" } });
+      expect(h.count("book")).toBe(1);
+      expect(h.count("bookingByShopping")).toBe(1);
+      expect(h.registry.close).toBe(1);
+    });
+
+    it("book-unplaced: book times out and no booking exists, so the stay stays in booking and book is never posted again", async () => {
+      const h = setup({ deps: PAID });
+      const v = await payAndSettle(h, "nd-fixture-offer-book-unplaced");
+      expect(v).toMatchObject({ state: "booking", failure: null, booking: null });
+      expect(h.store.load()?.bookStartedAt).toBe(h.clock.now());
+      for (let i = 0; i < 3; i += 1) {
+        h.clock.advance(SETTLE_POLL_MS);
+        await h.service.alarm();
+      }
+      expect(h.count("book")).toBe(1);
+      expect(h.count("bookingByShopping")).toBe(4);
+      expect(view(h.service.get(OWNER)).state).toBe("booking");
+      expect(h.registry.close).toBe(0);
+    });
+  });
+
+  describe("an alarm that never throws once book was posted", () => {
+    it("keeps the stay in booking and retries only the read when the booking read fails", async () => {
+      let reads = 0;
+      const h = setup({
+        deps: PAID,
+        over: {
+          getBooking: async () => {
+            reads += 1;
+            throw new Error("socket closed");
+          },
+        },
+      });
+      const v = await payAndSettle(h);
+      expect(v).toMatchObject({ state: "booking", booking: { code: "nd-fixture-booking.happy", status: "processing" } });
+      expect(h.store.load()?.settleAt).toBe(h.clock.now() + SETTLE_POLL_MS);
+      h.clock.advance(SETTLE_POLL_MS);
+      await expect(h.service.alarm()).resolves.toBeUndefined();
+      expect(reads).toBe(2);
+      expect(h.count("book")).toBe(1);
+    });
+
+    it("keeps the stay in booking when the partner answers a read with a failure", async () => {
+      const h = setup({ deps: PAID, over: { getBooking: async () => fail({ kind: "http", status: 503 }) } });
+      const v = await payAndSettle(h);
+      expect(v.state).toBe("booking");
+      expect(h.partnerLogs.map((e) => e.event)).toContain("settle_failed");
+      expect(h.count("book")).toBe(1);
+    });
+
+    it("reads the booking named by a 502 that carries a booking code, and does not post book again", async () => {
+      const h = setup({
+        deps: PAID,
+        over: {
+          book: async () => fail({ kind: "http", status: 502, partnerError: { errorId: "x", httpStatus: 502, context: { booking_code: "nd-fixture-booking.happy" } } }),
+        },
+      });
+      const v = await payAndSettle(h);
+      expect(v).toMatchObject({ state: "confirmed", booking: { code: "nd-fixture-booking.happy" } });
+      expect(h.count("book")).toBe(1);
+      expect(h.count("getBooking")).toBe(1);
+      expect(h.count("bookingByShopping")).toBe(0);
+    });
+  });
+
+  describe("the booking total against the acknowledged total", () => {
+    it("logs a mismatch by event name only, and still confirms", async () => {
+      const h = setup({ deps: PAID, over: { getBooking: async (code) => ({ code, status: "success", total: usd(12345) }) } });
+      const v = await payAndSettle(h);
+      expect(v.state).toBe("confirmed");
+      expect(h.partnerLogs.filter((e) => e.event === "booking_total_mismatch")).toHaveLength(1);
+      const logged = JSON.stringify(h.partnerLogs) + JSON.stringify(h.logs);
+      for (const text of ["Ada", "Lantern", "ada@example.test", "12345", "nd-fixture-booking"]) expect(logged).not.toContain(text);
+    });
+
+    it("logs a booking in another currency as a mismatch", async () => {
+      const h = setup({ deps: PAID, over: { getBooking: async (code) => ({ code, status: "success", total: { amount: 30000, currency: "EUR" } }) } });
+      await payAndSettle(h);
+      expect(h.partnerLogs.map((e) => e.event)).toContain("booking_total_mismatch");
+    });
+
+    it("logs unavailable when the booking records no total, and still confirms", async () => {
+      const h = setup({ deps: PAID, over: { getBooking: async (code) => ({ code, status: "success", total: null }) } });
+      const v = await payAndSettle(h);
+      expect(v.state).toBe("confirmed");
+      expect(h.partnerLogs.map((e) => e.event)).toContain("booking_total_unavailable");
+      expect(h.partnerLogs.map((e) => e.event)).not.toContain("booking_total_mismatch");
+    });
+  });
+
+  describe("beginPayment refusals", () => {
+    it.each(["none", "stripe-test"] as const)("answers 409 invalid_state, with no state change, when the provider is %s", async (provider) => {
+      const h = setup({ deps: { paymentProvider: provider } });
+      await ready(h);
+      const refused = failure(await press(h));
+      expect(refused).toMatchObject({ status: 409, error: { code: "invalid_state", message: PAYMENT_UNAVAILABLE_MESSAGE } });
+      expect(view(h.service.get(OWNER)).state).toBe("ready_for_payment");
+      expect(h.store.load()?.settleAt ?? null).toBeNull();
+    });
+
+    it("answers 409 invalid_state before the stay is ready for payment", async () => {
+      const h = setup({ deps: PAID });
+      await h.service.create(command());
+      expect(failure(await press(h))).toMatchObject({ status: 409, error: { code: "invalid_state", message: "This stay is held." } });
+    });
+
+    it("answers 404 to another owner, and changes nothing", async () => {
+      const h = setup({ deps: PAID });
+      await ready(h);
+      expect(failure(await h.service.beginPayment("b".repeat(64), { acceptTerms: true }, "cid-x"))).toMatchObject({ status: 404, error: { code: "not_found" } });
+      expect(view(h.service.get(OWNER)).state).toBe("ready_for_payment");
+    });
+
+    it("lets a hold that ran out lapse instead of paying it", async () => {
+      const h = setup({ deps: PAID });
+      await ready(h);
+      h.clock.advance(HOLD_DEFAULT_MS);
+      expect(failure(await press(h))).toMatchObject({ status: 409, error: { code: "invalid_state" } });
+      expect(view(h.service.get(OWNER)).state).toBe("expired");
+      expect(h.count("book")).toBe(0);
+    });
+
+    it("refuses a stay that ended in booking_failed", async () => {
+      const h = setup({ deps: PAID });
+      await payAndSettle(h, "nd-fixture-offer-balance-short");
+      expect(failure(await press(h))).toMatchObject({ status: 409, error: { code: "invalid_state" } });
+      expect(h.count("book")).toBe(1);
+    });
+  });
+
+  it("purges a confirmed stay at the 24 hour retention and answers 404 afterwards", async () => {
+    const h = setup({ deps: PAID });
+    await payAndSettle(h);
+    h.clock.advance(PURGE_AFTER_MS);
+    await h.service.alarm();
+    expect(h.store.purged).toBe(1);
+    expect(failure(h.service.get(OWNER)).status).toBe(404);
+  });
+});
+
+describe("properties", () => {
+  const PAID = { paymentProvider: "test-balance" } as const;
+  const DAY = 24 * 60 * 60_000;
+
+  type Op =
+    | { kind: "press" }
+    | { kind: "alarm" }
+    | { kind: "advance"; ms: number }
+    | { kind: "burst"; presses: number; alarms: number }
+    | { kind: "restart" };
+
+  const offers = fc.constantFrom(
+    "nd-trials-offer-1",
+    "nd-fixture-offer-book-pending",
+    "nd-fixture-offer-book-quiet",
+    "nd-fixture-offer-book-unplaced",
+    "nd-fixture-offer-balance-short",
+    "nd-fixture-offer-book-failed",
+  );
+  const op: fc.Arbitrary<Op> = fc.oneof(
+    { weight: 3, arbitrary: fc.constant({ kind: "press" as const }) },
+    { weight: 3, arbitrary: fc.constant({ kind: "alarm" as const }) },
+    { weight: 3, arbitrary: fc.constantFrom(0, SETTLE_POLL_MS, 30_000, 6 * 60_000, DAY).map((ms) => ({ kind: "advance" as const, ms })) },
+    { weight: 2, arbitrary: fc.record({ kind: fc.constant("burst" as const), presses: fc.integer({ min: 0, max: 4 }), alarms: fc.integer({ min: 0, max: 3 }) }) },
+    { weight: 1, arbitrary: fc.constant({ kind: "restart" as const }) },
+  );
+  // How the partner's `book` itself behaves: as the fixture scenario says, or with a failure that leaves its outcome unknown.
+  const bookMode = fc.constantFrom("fixture", "timeout", "network", "server_error");
+  const readsFail = fc.boolean();
+
+  // Feature: payment, Property 5: book is called at most once per stay
+  it("P08.5 book is posted at most once under repeated presses, repeated alarms, concurrent calls, restarts and timeouts", async () => {
+    await fc.assert(
+      fc.asyncProperty(offers, bookMode, readsFail, fc.array(op, { maxLength: 14 }), async (offerId, mode, brokenReads, ops) => {
+        const failures: Record<string, PartnerFailure> = {
+          timeout: { kind: "timeout" },
+          network: { kind: "network" },
+          server_error: { kind: "http", status: 500 },
+        };
+        const over: Overrides = {
+          ...(mode === "fixture" ? {} : { book: async () => fail(failures[mode] as PartnerFailure) }),
+          ...(brokenReads
+            ? {
+                getBooking: async () => {
+                  throw new Error("socket closed");
+                },
+              }
+            : {}),
+        };
+        const h = setup({ deps: PAID, over });
+        await walk(h, offerId, "prebook");
+        expect(view(h.service.get(OWNER)).state).toBe("ready_for_payment");
+
+        // The Durable Object runs every call under one lock; a restart brings a new service and a new lock.
+        let service = h.service;
+        let serial = createSerial();
+        const press = () => serial.run(() => service.beginPayment(OWNER, { acceptTerms: true }, "cid-press"));
+        const alarm = () => serial.run(() => service.alarm());
+
+        for (const o of ops) {
+          if (o.kind === "press") await press();
+          else if (o.kind === "alarm") await alarm();
+          else if (o.kind === "advance") h.clock.advance(o.ms);
+          else if (o.kind === "restart") {
+            service = h.rebuild();
+            serial = createSerial();
+          } else {
+            const calls: Promise<unknown>[] = [];
+            for (let i = 0; i < Math.max(o.presses, o.alarms); i += 1) {
+              if (i < o.presses) calls.push(press());
+              if (i < o.alarms) calls.push(alarm());
+            }
+            await Promise.all(calls);
+          }
+          expect(h.count("book")).toBeLessThanOrEqual(1);
+        }
+        // One more press and alarm after everything: still no second post.
+        await press();
+        await alarm();
+        expect(h.count("book")).toBeLessThanOrEqual(1);
+
+        const record = h.store.load();
+        if (record === null) return; // purged at 24 hours: nothing left to book
+        if (h.count("book") === 1) expect(typeof record.bookStartedAt).toBe("number");
+        // A timeout or any unclear failure, with no booking to read, leaves the stay in booking: never failed, never re-posted.
+        if (offerId === "nd-fixture-offer-book-unplaced" && h.count("book") === 1) {
+          expect(record).toMatchObject({ state: "booking", failure: null });
+          expect(record.booking ?? null).toBeNull();
+          expect(view(h.service.get(OWNER))).toMatchObject({ state: "booking", failure: null, booking: null });
+        }
+        // Once a booking reference is known it never changes.
+        if (record.booking) expect(record.booking.code).toMatch(/^nd-fixture-booking\./);
+      }),
+      { numRuns: 100 },
+    );
+  }, 60_000);
 });

@@ -4,7 +4,7 @@ import { classifyApiError, type ApiErrorKind } from "../../app/api-error-kind";
 import { ApiClientError } from "../api/client";
 import { getStay as defaultGetStay } from "../api/stays";
 import { msUntil } from "./hold-clock";
-import { routeForState, type StayRoute } from "./route-for-state";
+import { isPolledState, routeForState, type StayRoute } from "./route-for-state";
 
 export interface StayTimers {
   set(fn: () => void, ms: number): unknown;
@@ -43,6 +43,14 @@ export const HOLD_CHECK_MS = 60_000;
 export const RECONCILE_MS = 5_000;
 // The stay API's own limit for retryAfter (R06.10.8), kept whole instead of the shorter shell-wide cap.
 const MAX_STAY_RETRY_AFTER_SEC = 3600;
+
+// While a stay is paying or being booked (R08.6.3) it is read again after each pause, one read at a time: every
+// POLL_MS for the first POLL_SLOW_AFTER_MS, then every POLL_SLOW_MS for as long as the page is open. The Worker settles
+// at 3 s for five minutes and then at 30 s, so reading faster would only repeat an answer. A read that failed waits the
+// slow pause, so a rate limit is not pressed.
+export const POLL_MS = 3_000;
+export const POLL_SLOW_AFTER_MS = 120_000;
+export const POLL_SLOW_MS = 15_000;
 
 // One visit to one stay: the signal every read of it uses, and its single reconciling read (the pending handle and
 // the deadlines already reconciled), so nothing carries over to the next visit.
@@ -109,8 +117,11 @@ export function useStay(stayId: string, deps: UseStayDeps = {}): UseStayResult {
   // callback from an earlier stay or an unmounted page can change state or start a read.
   const life = useRef<Visit | null>(null);
 
+  // Whether the last finished read failed, so the next poll waits the slow pause.
+  const lastReadFailed = useRef(false);
+
   const load = useCallback(
-    (first: string, forVisit: number): Promise<void> => {
+    (first: string, forVisit: number, quiet = false): Promise<void> => {
       // Named inner function so the one reconciling read can call it again.
       const run = (id: string): Promise<void> => {
         const current = life.current;
@@ -124,6 +135,7 @@ export function useStay(stayId: string, deps: UseStayDeps = {}): UseStayResult {
         return new Promise<StayView>((resolve) => resolve(d.getStay(id, signal))).then(
           (view) => {
             if (stale()) return;
+            lastReadFailed.current = false;
             const lapsed = isLapsed(view, d.now());
             setSnap({ id, kind: "ready", view, lapsed });
             // The guest's clock says lapsed but the server still says open: ask once more for its verdict, once per
@@ -140,10 +152,13 @@ export function useStay(stayId: string, deps: UseStayDeps = {}): UseStayResult {
           },
           (err: unknown) => {
             if (stale()) return;
+            lastReadFailed.current = true;
             if (isNotFound(err)) {
               setSnap({ id, kind: "not_found" });
               return;
             }
+            // A poll that fails keeps the page as it is: the next one asks again, so a lost read is not an error page.
+            if (quiet) return;
             const error = errorKind(err);
             setSnap((prev) => {
               const kept = prev?.id === id && prev.kind !== "not_found" ? prev : null;
@@ -194,6 +209,29 @@ export function useStay(stayId: string, deps: UseStayDeps = {}): UseStayResult {
     arm();
     return () => d.timers.clear(handle);
   }, [watchedExpiry, stayId, visit, load, d]);
+
+  // Keeps reading a stay that is paying or being booked until the desk answers (R08.6.3). The effect depends on the
+  // state alone, so each new view of the same state does not restart the pause, and a final state ends the polling.
+  const polledState = shown?.view && isPolledState(shown.view.state) ? shown.view.state : null;
+  useEffect(() => {
+    if (polledState === null) return;
+    const startedAt = d.now();
+    let handle: unknown;
+    let live = true;
+    const arm = () => {
+      const slow = lastReadFailed.current || d.now() - startedAt >= POLL_SLOW_AFTER_MS;
+      handle = d.timers.set(() => {
+        void load(stayId, visit, true).then(() => {
+          if (live) arm();
+        });
+      }, slow ? POLL_SLOW_MS : POLL_MS);
+    };
+    arm();
+    return () => {
+      live = false;
+      d.timers.clear(handle);
+    };
+  }, [polledState, stayId, visit, load, d]);
 
   const refresh = useCallback(() => load(stayId, visit), [load, stayId, visit]);
 

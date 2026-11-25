@@ -1,8 +1,15 @@
+import bookingsFailed from "../../fixtures/partner/bookings.failed.json";
+import bookingsProcessing from "../../fixtures/partner/bookings.processing.json";
+import bookingsSuccess from "../../fixtures/partner/bookings.success.json";
 import errorRateLimited from "../../fixtures/partner/error.rate-limited.json";
 import optionsBookingContacts from "../../fixtures/partner/options.booking-contacts.json";
 import optionsTravelers from "../../fixtures/partner/options.travelers.json";
 import roomsTrials from "../../fixtures/partner/rooms.trials.json";
 import searchTrials from "../../fixtures/partner/search.trials.json";
+import shoppingBookInsufficient from "../../fixtures/partner/shopping-book.insufficient.json";
+import shoppingBookProcessing from "../../fixtures/partner/shopping-book.processing.json";
+import shoppingBookingsFound from "../../fixtures/partner/shopping-bookings.found.json";
+import shoppingBookingsNotFound from "../../fixtures/partner/shopping-bookings.not-found.json";
 import shoppingCartHeld from "../../fixtures/partner/shopping-cart.held.json";
 import shoppingCartPriceChanged from "../../fixtures/partner/shopping-cart.price-changed.json";
 import shoppingContactRejected from "../../fixtures/partner/shopping-contact.rejected.json";
@@ -27,12 +34,18 @@ import searchStreamScript from "../../fixtures/partner/search-stream.script.json
 import type { PartnerCallContext, PartnerClient } from "./partner-client";
 import { optionEntries, parseWith } from "./partner-client";
 import {
+  PartnerBookSchema,
+  PartnerBookingSchema,
   PartnerCartSchema,
   PartnerPrebookSchema,
   SCOPE_OF_GROUP,
+  noBookingForCart,
+  normalizeBook,
+  normalizeBooking,
   normalizeCart,
   normalizeOptions,
   normalizePrebook,
+  type BookingResult,
   type PartnerCart,
 } from "./shopping";
 import { DEFAULT_CURRENCY, currencyExponent, resolveCurrency } from "../../shared/currency";
@@ -89,6 +102,11 @@ export const FIXTURE_SCENARIOS = [
   "rejected", // contact 422 naming postcode
   "cart-fails", // cart 502
   "gone", // the cart is gone (404) on every later call
+  "balance-short", // book 402 BFF-PAY-INSUFFICIENT: nothing is debited
+  "book-failed", // book is accepted, then the booking reads failed
+  "book-pending", // book is accepted, and the booking reads processing for ever
+  "book-quiet", // book times out at once; a booking exists for the cart
+  "book-unplaced", // book times out at once; no booking exists for the cart
 ] as const;
 export type FixtureScenario = (typeof FIXTURE_SCENARIOS)[number] | "happy";
 const PREBOOK_FIXTURE: Partial<Record<FixtureScenario, string>> = {
@@ -108,6 +126,16 @@ export function scenarioOfOffer(offerId: string): FixtureScenario {
 export function scenarioOfShoppingId(shoppingId: string): FixtureScenario {
   if (!shoppingId.startsWith(FIXTURE_CART_PREFIX)) return "happy";
   const name = shoppingId.slice(FIXTURE_CART_PREFIX.length);
+  return (FIXTURE_SCENARIOS as readonly string[]).includes(name) ? (name as FixtureScenario) : "happy";
+}
+
+// A fixture booking carries its scenario in its reference, as the cart does in its shopping id, so reading it by code
+// (GET /bookings/{code} sends no shopping id) is stateless too.
+export const FIXTURE_BOOKING_PREFIX = "nd-fixture-booking.";
+
+export function scenarioOfBookingCode(code: string): FixtureScenario {
+  if (!code.startsWith(FIXTURE_BOOKING_PREFIX)) return "happy";
+  const name = code.slice(FIXTURE_BOOKING_PREFIX.length);
   return (FIXTURE_SCENARIOS as readonly string[]).includes(name) ? (name as FixtureScenario) : "happy";
 }
 
@@ -199,6 +227,13 @@ const BUNDLE: Record<string, unknown> = {
   "shopping-prebook.price-up.json": shoppingPrebookPriceUp,
   "shopping-prebook.price-down.json": shoppingPrebookPriceDown,
   "shopping-prebook.error-items.json": shoppingPrebookErrorItems,
+  "shopping-book.processing.json": shoppingBookProcessing,
+  "shopping-book.insufficient.json": shoppingBookInsufficient,
+  "bookings.success.json": bookingsSuccess,
+  "bookings.processing.json": bookingsProcessing,
+  "bookings.failed.json": bookingsFailed,
+  "shopping-bookings.found.json": shoppingBookingsFound,
+  "shopping-bookings.not-found.json": shoppingBookingsNotFound,
 };
 
 export const FIXTURE_NAMES: readonly string[] = Object.keys(BUNDLE);
@@ -379,6 +414,15 @@ export function createFixtureClient(
     return scenarioOfShoppingId(ctx.shoppingId);
   }
 
+  // The booking record a scenario reads as. A booking is always in the stay currency, as a fixture cart is.
+  function bookingFixture(scenario: FixtureScenario, doneName: string, knownCode?: string, ctx?: PartnerCallContext): BookingResult {
+    const name = scenario === "book-failed" ? "bookings.failed.json" : scenario === "book-pending" ? "bookings.processing.json" : doneName;
+    const currency = resolveCurrency(ctx?.currency);
+    const code = knownCode ?? `${FIXTURE_BOOKING_PREFIX}${scenario}`;
+    const booking = parseWith(PartnerBookingSchema, data(name));
+    return normalizeBooking({ ...booking, code, currency_code: currency }, code, currency);
+  }
+
   function goneIfVanished(scenario: FixtureScenario): void {
     if (scenario === "gone") fail({ kind: "http", status: 404, partnerError: { errorId: "nd-fixture-cart-gone", httpStatus: 404 } });
   }
@@ -533,6 +577,33 @@ export function createFixtureClient(
       if (scenario === "busy") errorFixture("error.rate-limited.json");
       const name = PREBOOK_FIXTURE[scenario] ?? "shopping-prebook.confirmed.json";
       return normalizePrebook(parseWith(PartnerPrebookSchema, data(name)), resolveCurrency(ctx.currency));
+    },
+
+    async book(_input, ctx) {
+      const scenario = scenarioOf(ctx);
+      goneIfVanished(scenario);
+      if (scenario === "balance-short") errorFixture("shopping-book.insufficient.json");
+      // A timeout at once: the 240 s partner wait is not replayed.
+      if (scenario === "book-quiet" || scenario === "book-unplaced") return fail({ kind: "timeout" });
+      const book = parseWith(PartnerBookSchema, data("shopping-book.processing.json"));
+      return normalizeBook({ ...book, booking_code: `${FIXTURE_BOOKING_PREFIX}${scenario}` });
+    },
+
+    async bookingByShopping(ctx) {
+      const scenario = scenarioOf(ctx);
+      if (scenario === "book-unplaced") {
+        try {
+          errorFixture("shopping-bookings.not-found.json");
+        } catch (e) {
+          if (e instanceof PartnerFailureError && noBookingForCart(e.failure)) return null;
+          throw e;
+        }
+      }
+      return bookingFixture(scenario, "shopping-bookings.found.json", undefined, ctx);
+    },
+
+    async getBooking(code, ctx) {
+      return bookingFixture(scenarioOfBookingCode(code), "bookings.success.json", code, ctx);
     },
   };
 }
