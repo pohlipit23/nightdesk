@@ -8,16 +8,17 @@
    whole photographs, plain boxes. The decoration hangs off the shell's [data-scenery="changing"] (Witching Hour;
    witching-hour.css does the same), never a level name. Every value is a token. */
 
-/* ---- Composition ---- */
+/* ---- Composition (mobile-first: photographs, then rooms, then text; wide: photographs beside rooms, text under both) ---- */
 
 [data-slot="door-panel"][data-kind="house"] {
   position: relative;
   isolation: isolate;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
-  grid-template-rows: auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
   grid-template-areas:
-    "view offers"
-    "text text";
+    "view"
+    "offers"
+    "text";
   align-items: stretch;
   gap: var(--nd-space-5) var(--nd-space-6);
 }
@@ -201,11 +202,19 @@
 
 [data-slot="room-list"] button[data-part="rate"] {
   cursor: pointer;
-  transition: background-color var(--nd-dur-2) var(--nd-ease-out);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--nd-dur-2) var(--nd-ease-out),
+    translate calc(var(--nd-dur-1) * var(--nd-motion-travel)) var(--nd-ease-out);
 }
 
 [data-slot="room-list"] button[data-part="rate"]:is(:hover, [data-preview~="hover"]) {
   background: color-mix(in srgb, var(--nd-brass) 18%, transparent);
+}
+
+[data-slot="room-list"] button[data-part="rate"]:active {
+  background: color-mix(in srgb, var(--nd-brass) 28%, transparent);
+  translate: 0 calc(1px * var(--nd-motion-travel));
 }
 
 [data-slot="room-list"] button[data-part="rate"]:focus-visible {
@@ -234,7 +243,8 @@
 
 [data-slot="room-list"] [data-part="rate-fob"] {
   flex-basis: 100%;
-  font-style: italic;
+  font-weight: var(--nd-weight-regular);
+  letter-spacing: var(--nd-tracking-label);
   color: var(--nd-bone-dim);
 }
 
@@ -270,11 +280,17 @@
   font-weight: var(--nd-weight-semibold);
   letter-spacing: normal;
   box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-slot="room-list"] [data-slot="button"][data-part="open-room"]:is(:hover, [data-preview~="hover"]) {
   background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
   box-shadow: none;
+}
+
+[data-slot="room-list"] [data-slot="button"][data-part="open-room"]:active:not([data-disabled]) {
+  background: color-mix(in srgb, var(--nd-brass) 32%, var(--nd-ground-raised));
+  translate: 0 calc(1px * var(--nd-motion-travel));
 }
 
 [data-slot="room-list"] [data-slot="button"][data-part="open-room"]:focus-visible {
@@ -298,6 +314,7 @@
   letter-spacing: normal;
   text-align: start;
   box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-slot="room-list"] [data-slot="button"][data-part="more-rooms"] small {
@@ -309,6 +326,11 @@
 [data-slot="room-list"] [data-slot="button"][data-part="more-rooms"]:is(:hover, [data-preview~="hover"]) {
   background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
   box-shadow: none;
+}
+
+[data-slot="room-list"] [data-slot="button"][data-part="more-rooms"]:active:not([data-disabled]) {
+  background: color-mix(in srgb, var(--nd-brass) 32%, var(--nd-ground-raised));
+  translate: 0 calc(1px * var(--nd-motion-travel));
 }
 
 [data-slot="room-list"] [data-slot="button"][data-part="more-rooms"]:focus-visible {
@@ -329,7 +351,7 @@
   display: grid;
   align-content: end;
   gap: var(--nd-space-2);
-  min-block-size: calc(var(--nd-space-8) * 5);
+  min-block-size: calc(var(--nd-space-8) * 3.5);
   padding: var(--nd-space-5) var(--nd-space-4) calc(var(--nd-space-6) + var(--nd-space-3));
   overflow: hidden;
   color: var(--nd-bone);
@@ -548,19 +570,18 @@ html[data-doc="hidden"] [data-slot="rooms-wait"] [data-part="scene"] * {
   padding: var(--nd-space-5);
 }
 
-/* ---- Narrow (below 768 px): photographs, then rooms, then text, in one column (amended 2026-11-22, owner: the
-   photographs on the first screen) ---- */
+/* ---- Wide (768 px and up): photographs beside rooms, the hotel's text under both ---- */
 
-@media (width < 48rem) {
+@media (width >= 48rem) {
   [data-slot="door-panel"][data-kind="house"] {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template-rows: auto auto;
     grid-template-areas:
-      "view"
-      "offers"
-      "text";
+      "view offers"
+      "text text";
   }
 
   [data-slot="rooms-wait"] {
-    min-block-size: calc(var(--nd-space-8) * 3.5);
+    min-block-size: calc(var(--nd-space-8) * 5);
   }
 }

@@ -243,6 +243,56 @@ describe("Hall", () => {
     expect(props.onWalkTo).toHaveBeenLastCalledWith(2);
   });
 
+  it("walks on at a vertical swipe up and steps back at a swipe down on the view, respecting frozen, threshold and waiting doors", () => {
+    const swipe = (target: Element, start: [number, number], end: [number, number]) => {
+      fireEvent.touchStart(target, { touches: [{ identifier: 1, clientX: start[0], clientY: start[1] }] });
+      fireEvent.touchEnd(target, { changedTouches: [{ identifier: 1, clientX: end[0], clientY: end[1] }] });
+    };
+
+    const { props, root, view, rerender } = renderHall({ current: 2, canShowMore: true });
+    // Swipe up walks forward.
+    swipe(view, [160, 300], [165, 240]);
+    expect(props.onWalkTo).toHaveBeenLastCalledWith(3);
+    // Swipe down steps back.
+    swipe(view, [160, 200], [156, 265]);
+    expect(props.onWalkTo).toHaveBeenLastCalledWith(1);
+
+    // Small vertical movement or primarily horizontal drag does not walk; normal door click still works.
+    vi.mocked(props.onWalkTo).mockClear();
+    swipe(view, [160, 300], [160, 270]);
+    swipe(view, [100, 300], [180, 250]);
+    expect(props.onWalkTo).not.toHaveBeenCalled();
+    // Wait out click guard is not triggered because neither gesture swiped; tap + click still opens current door.
+    const { props: tapProps, root: tapRoot, unmount: unmountTap } = renderHall({ current: 1 });
+    swipe(leaf(tapRoot, 1), [120, 200], [122, 195]);
+    fireEvent.click(leaf(tapRoot, 1));
+    expect(tapProps.onOpen).toHaveBeenCalledWith(1);
+    unmountTap();
+
+    // At the last door with more available, swipe up brings more doors in.
+    rerender({ current: 6, canShowMore: true });
+    swipe(view, [160, 300], [160, 220]);
+    expect(props.onShowMore).toHaveBeenCalledTimes(1);
+
+    // Once a door is opened (frozen), swipes are ignored.
+    vi.mocked(props.onWalkTo).mockClear();
+    vi.mocked(props.onShowMore).mockClear();
+    rerender({ current: 2, opened: 2 });
+    swipe(view, [160, 300], [160, 220]);
+    swipe(view, [160, 200], [160, 280]);
+    expect(props.onWalkTo).not.toHaveBeenCalled();
+    expect(props.onShowMore).not.toHaveBeenCalled();
+
+    // Waiting door leaf does not trigger swipe navigation.
+    const waiting = renderHall({ hotels: hotels(2), lit: 2, current: 0, status: "searching" });
+    const waitingLeaf = waiting.root.querySelector('[data-part="segment"][data-waiting] [data-part="leaf"]') as HTMLElement;
+    swipe(waitingLeaf, [160, 300], [160, 220]);
+    expect(waiting.props.onWalkTo).not.toHaveBeenCalled();
+    expect(waiting.props.onOpen).not.toHaveBeenCalled();
+    waiting.unmount();
+    expect(root).toBeInTheDocument();
+  });
+
   it("ignores every input once a door is opened, and marks the opened leaf", () => {
     const { props, root, view } = renderHall({ current: 1, opened: 1 });
     expect(leaf(root, 1)).toHaveAttribute("data-opening");

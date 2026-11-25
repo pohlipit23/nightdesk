@@ -6,9 +6,9 @@
    hold the controls' own ink text. See design.md "Signed in blood: the ledger". */
 
 [data-slot="ledger"] {
-  /* The sheet's two columns: the label, and the value written to its right. */
-  --label-col: 5.5rem;
-  --label-gap: var(--nd-space-3);
+  /* The sheet's two columns (mobile-first): the label, and the value written to its right. */
+  --label-col: 4.5rem;
+  --label-gap: var(--nd-space-2);
   /* A dried-brown note's colour: blood gone brown, held to the page's ink contrast (R07.8.11). */
   --note: color-mix(in srgb, var(--nd-blood-dry) 62%, var(--nd-brass-dim));
   /* The hand an entry is written in: plain mono ink here; the blood hand at Witching Hour (below). */
@@ -31,35 +31,6 @@
   min-inline-size: 0;
 }
 
-@media (width >= 45rem) {
-  [data-slot="ledger"] {
-    grid-template-columns: minmax(0, 1fr) 15rem;
-    gap: var(--nd-space-6);
-  }
-
-  [data-slot="ledger"] > [data-slot="stay-summary"] {
-    position: sticky;
-    inset-block-start: var(--nd-space-5);
-    /* Lines up with the sheet, below the plate. */
-    margin-block-start: calc(var(--nd-space-7) + var(--nd-space-2));
-  }
-
-  /* The summary is a note beside the contract, not a second page: smaller type, no lift off the wood. */
-  [data-slot="ledger"] > [data-slot="stay-summary"] [data-part="details"] {
-    gap: var(--nd-space-2);
-    padding: var(--nd-space-3);
-    box-shadow: none;
-  }
-
-  [data-slot="ledger"] > [data-slot="stay-summary"] [data-part="facts"] {
-    font-size: var(--nd-text-1);
-  }
-
-  [data-slot="ledger"] > [data-slot="stay-summary"] [data-part="total"] b {
-    font-size: var(--nd-text-4);
-  }
-}
-
 /* ---- The sheet (the terms of residence). ---- */
 [data-slot="ledger"] [data-part="sheet"] {
   position: relative;
@@ -67,7 +38,7 @@
   display: grid;
   gap: var(--nd-space-5);
   min-inline-size: 0;
-  padding: var(--nd-space-6) var(--nd-space-6) var(--nd-space-6) calc(var(--nd-space-6) + var(--nd-space-3));
+  padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-5) calc(var(--nd-space-4) + var(--nd-space-3));
   background: var(--nd-parchment);
   color: var(--nd-ink);
   border-radius: var(--nd-radius-1);
@@ -80,7 +51,7 @@
   content: "";
   position: absolute;
   inset-block: 0;
-  inset-inline-start: var(--nd-space-5);
+  inset-inline-start: var(--nd-space-3);
   inline-size: 1px;
   background: var(--nd-blood);
   pointer-events: none;
@@ -178,7 +149,7 @@
   block-size: var(--entry-h);
   padding-block-end: var(--nd-space-1);
   color: var(--nd-ink);
-  font: var(--nd-weight-medium) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-mono);
+  font: var(--nd-weight-semibold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-mono);
   letter-spacing: var(--nd-tracking-label);
   text-transform: uppercase;
   overflow-wrap: anywhere;
@@ -191,6 +162,11 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 0 var(--nd-space-4);
+}
+
+/* Narrow: the title and the given name share a line, the family name takes the next. */
+[data-slot="ledger"] [data-entry="name"] > [data-part="entry-value"] {
+  column-gap: var(--nd-space-3);
 }
 
 /* A line is a wrapper only: its ink, its help and its note are the entry's flex items. */
@@ -215,7 +191,15 @@
 }
 
 [data-slot="ledger"] [data-part="line"][data-key$=".title"] > [data-part="ink"] {
-  flex: 0 0 7rem;
+  flex: 0 0 6rem;
+}
+
+[data-slot="ledger"] [data-part="line"][data-key$=".given"] > [data-part="ink"] {
+  flex-basis: 6rem;
+}
+
+[data-slot="ledger"] [data-part="line"][data-key$=".family"] > [data-part="ink"] {
+  flex-basis: 100%;
 }
 
 /* A rule the Worker or the shared rules refused is dashed in the note's colour, and the note says why. */
@@ -247,6 +231,11 @@
 
 [data-slot="ledger"] [data-part="line"] [data-slot="select-trigger"] {
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-slot="ledger"] [data-part="line"] [data-slot="select-trigger"]:active:not([data-disabled]) {
+  translate: 0 1px;
 }
 
 [data-slot="ledger"] [data-part="line"] :is([data-slot="input"], [data-slot="select-trigger"]):focus-visible {
@@ -302,7 +291,7 @@
   align-items: center;
   block-size: var(--entry-h);
   color: color-mix(in srgb, var(--nd-ink) 72%, var(--nd-parchment));
-  font: italic var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
   overflow: hidden;
   white-space: nowrap;
   pointer-events: none;
@@ -313,7 +302,7 @@
 /* The guest's name is signed in the blood script (amended 2026-11-22, owner feedback), one weight, never synthesised.
    The real control takes the same hand, so its clear glyphs and its caret stand exactly under the blood. */
 [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-entry="name"] {
-  --entry-font: var(--nd-weight-regular) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-script);
+  --entry-font: var(--nd-weight-regular) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-script);
   font-synthesis: none;
 }
 
@@ -388,7 +377,7 @@
 }
 
 /* A margin note: set under the entry and hung out into the label column (the sheet's margin), in the dried colour, in
-   italics, with a bar on its inner edge. The words carry the error and what to do; the colour never carries it alone. */
+   italics (per design.md / e2e), with a bar on its inner edge. The words carry the error and what to do; the colour never carries it alone. */
 [data-slot="ledger"] [data-part="line"] [data-part="error"] {
   order: 1;
   flex: 1 1 calc(100% + var(--label-col) + var(--label-gap));
@@ -398,7 +387,7 @@
   padding: var(--nd-space-1) var(--nd-space-2);
   border-inline-start: 3px solid var(--note);
   color: var(--note);
-  font: italic var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+  font: italic var(--nd-weight-bold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
   overflow-wrap: anywhere;
 }
 
@@ -406,7 +395,7 @@
 [data-slot="ledger"] [data-part="room-name"] {
   margin: 0;
   color: var(--nd-ink);
-  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+  font: var(--nd-weight-bold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
   overflow-wrap: anywhere;
 }
 
@@ -434,7 +423,7 @@
   padding: var(--nd-space-3);
   border-inline-start: 3px solid var(--note);
   color: var(--note);
-  font: italic var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-display);
+  font: var(--nd-weight-bold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-display);
 }
 
 /* The way back to the rooms under a refusal the guest cannot put right: an underlined ink link, the target height. */
@@ -447,6 +436,12 @@
   font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
   text-decoration: underline;
   text-underline-offset: var(--nd-space-1);
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-slot="ledger"] [data-part="another-room"]:active {
+  translate: 0 1px;
+  color: var(--nd-blood);
 }
 
 [data-slot="ledger"] [data-part="another-room"]:focus-visible {
@@ -470,6 +465,11 @@
   /* TODO(token): the mock's primary action type is 17px (`.d-book`); --nd-text-3 (18px) is used. */
   font: var(--nd-weight-semibold) var(--nd-text-3) / 1 var(--nd-font-ui);
   letter-spacing: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-slot="ledger"] [data-part="actions"] > [data-part="continue"]:not([data-sign]):active:not([data-disabled]) {
+  translate: 0 1px;
 }
 
 [data-slot="ledger"] [data-part="said"] {
@@ -489,7 +489,7 @@
 [data-slot="ledger"] [data-part="problem"] > p {
   margin: 0;
   color: var(--note);
-  font: italic var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-display);
+  font: var(--nd-weight-bold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-display);
 }
 
 [data-slot="ledger"] [data-part="problem"] [data-slot="api-error"] {
@@ -500,39 +500,59 @@
   font: var(--nd-weight-bold) var(--nd-text-4) / var(--nd-leading-tight) var(--nd-font-display);
 }
 
-@media (width < 45rem) {
+@media (width >= 48rem) {
   [data-slot="ledger"] {
-    --label-col: 4.5rem;
-    --label-gap: var(--nd-space-2);
+    --label-col: 5.5rem;
+    --label-gap: var(--nd-space-3);
+    grid-template-columns: minmax(0, 1fr) 15rem;
+    gap: var(--nd-space-6);
+  }
+
+  [data-slot="ledger"] > [data-slot="stay-summary"] {
+    position: sticky;
+    inset-block-start: var(--nd-space-5);
+    /* Lines up with the sheet, below the plate. */
+    margin-block-start: calc(var(--nd-space-7) + var(--nd-space-2));
+  }
+
+  /* The summary is a note beside the contract, not a second page: smaller type, no lift off the wood. */
+  [data-slot="ledger"] > [data-slot="stay-summary"] [data-part="details"] {
+    gap: var(--nd-space-2);
+    padding: var(--nd-space-3);
+    box-shadow: none;
+  }
+
+  [data-slot="ledger"] > [data-slot="stay-summary"] [data-part="facts"] {
+    font-size: var(--nd-text-1);
+  }
+
+  [data-slot="ledger"] > [data-slot="stay-summary"] [data-part="total"] b {
+    font-size: var(--nd-text-4);
   }
 
   [data-slot="ledger"] [data-part="sheet"] {
-    padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-5) calc(var(--nd-space-4) + var(--nd-space-3));
+    padding: var(--nd-space-6) var(--nd-space-6) var(--nd-space-6) calc(var(--nd-space-6) + var(--nd-space-3));
   }
 
   [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-part="sheet"]::before {
-    inset-inline-start: var(--nd-space-3);
+    inset-inline-start: var(--nd-space-5);
   }
 
   [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-entry="name"] {
-    --entry-font: var(--nd-weight-regular) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-script);
+    --entry-font: var(--nd-weight-regular) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-script);
   }
 
-  /* Narrow: the title and the given name share a line, the family name takes the next. */
   [data-slot="ledger"] [data-entry="name"] > [data-part="entry-value"] {
-    column-gap: var(--nd-space-3);
+    column-gap: var(--nd-space-4);
   }
 
   [data-slot="ledger"] [data-part="line"][data-key$=".title"] > [data-part="ink"] {
-    flex-basis: 6rem;
+    flex: 0 0 7rem;
   }
 
-  [data-slot="ledger"] [data-part="line"][data-key$=".given"] > [data-part="ink"] {
-    flex-basis: 6rem;
-  }
-
+  [data-slot="ledger"] [data-part="line"][data-key$=".given"] > [data-part="ink"],
   [data-slot="ledger"] [data-part="line"][data-key$=".family"] > [data-part="ink"] {
-    flex-basis: 100%;
+    flex-basis: 8rem;
   }
 }
 

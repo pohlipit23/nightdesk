@@ -64,11 +64,19 @@ describe("BloodEcho (R07.8.2)", () => {
     expect(signed.container.querySelector("canvas")).toBeNull();
   });
 
-  it("cuts a long entry where it draws it, never altering the value", () => {
+  it("renders every character of a long entry while keeping echoLetters' default cap for callers", () => {
     const long = "x".repeat(80);
     const { container } = render(<BloodEcho value={long} />);
-    expect(container.querySelector('[data-slot="blood-echo"]')?.textContent).toHaveLength(MAX_ECHO_LETTERS);
+    expect(container.querySelector('[data-slot="blood-echo"]')?.textContent).toHaveLength(80);
     expect(echoLetters(long)).toHaveLength(MAX_ECHO_LETTERS);
+  });
+
+  it("shifts the single-line track by scrollLeft so long scrolled inputs stay aligned with the caret", () => {
+    const { container, rerender } = render(<BloodEcho value="very.long.guest.address.example@nightdesk.hotel" scrollLeft={64} />);
+    const track = container.querySelector('[data-part="track"]') as HTMLElement;
+    expect(track.style.transform).toBe("translateX(-64px)");
+    act(() => rerender(<BloodEcho value="very.long.guest.address.example@nightdesk.hotel" variant="signature" scrollLeft={64} />));
+    expect((container.querySelector('[data-part="track"]') as HTMLElement).style.transform).toBe("");
   });
 
   it("follows the text as it changes", () => {

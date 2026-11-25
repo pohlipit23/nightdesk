@@ -44,6 +44,7 @@
   color: inherit;
   transform: translateX(-50%);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* The dot: the colour of the letters until the lights come on. */
@@ -62,6 +63,47 @@
   transition-property: background-color, box-shadow;
   transition-duration: var(--nd-dur-2);
   transition-timing-function: var(--nd-ease-out);
+}
+
+/* Witching Hour only (:not([data-on])): a faint warm filament glint breathes over the dot so the hidden lamp feels
+   alive without adding clutter. Absent at Lights On ([data-on]) so zero animations run there. */
+[data-slot="brand-lamp"]:not([data-on])::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: calc(0.27em - 0.26em - var(--lamp-top));
+  translate: -50% 0;
+  inline-size: 0.52em;
+  block-size: 0.52em;
+  border-radius: var(--nd-radius-pill);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--nd-lamp-core) 65%, transparent) 0%,
+    color-mix(in srgb, var(--nd-lamp) 32%, transparent) 45%,
+    transparent 72%
+  );
+  pointer-events: none;
+  opacity: 0.2;
+  animation: nd-brand-filament var(--nd-dur-ambient) var(--nd-ease-in-out) infinite alternate;
+  animation-play-state: var(--nd-ambient-state);
+}
+
+[data-doc="hidden"] [data-slot="brand-lamp"]:not([data-on])::after {
+  animation-play-state: paused;
+}
+
+@keyframes nd-brand-filament {
+  from {
+    opacity: 0.12;
+  }
+  to {
+    opacity: 0.58;
+  }
+}
+
+[data-slot="brand-lamp"]:not([data-on]):is(:hover, :active)::before {
+  background: var(--nd-lamp-core);
+  box-shadow: 0 0 0.22em 0.04em color-mix(in srgb, var(--nd-lamp) 55%, transparent);
 }
 
 [data-slot="brand-lamp"][data-on]::before {
@@ -84,6 +126,10 @@
     box-sizing: border-box;
     border: 1px solid CanvasText;
     background: Canvas;
+  }
+
+  [data-slot="brand-lamp"]:not([data-on])::after {
+    display: none;
   }
 
   [data-slot="brand-lamp"][data-on]::before {

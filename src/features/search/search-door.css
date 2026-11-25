@@ -5,9 +5,9 @@
   box-sizing: border-box;
   position: relative;
   display: grid;
-  /* "safe": a door taller than the scene starts at the top and scrolls, never cut off above. */
-  place-items: safe center;
-  padding: var(--nd-space-4);
+  /* Mobile-first: start at the top on narrow phones; wide screens centre safely (at >= 48rem). */
+  place-items: start center;
+  padding: var(--nd-space-2);
   color: var(--nd-bone);
   background:
     radial-gradient(ellipse 60% 50% at 32% 30%, color-mix(in srgb, var(--nd-lamp) 16%, transparent), transparent 70%),
@@ -28,7 +28,7 @@
    the header (--shell-header, src/app/shell.css). */
 [data-slot="search-door"][data-mode="page"] {
   margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
-  min-block-size: calc(100svh - var(--shell-header));
+  min-block-size: calc(100dvh - var(--shell-header));
   overflow-x: clip;
 }
 
@@ -196,7 +196,12 @@
 }
 
 [data-slot="search-door"][data-presentation="full"] [data-part="word"] {
-  min-block-size: var(--nd-mark-4);
+  min-block-size: var(--nd-mark-3);
+}
+
+/* On narrow screens, tighten the empty Destination echo well so Knock sits closer to the first viewport. */
+[data-slot="search-door"][data-presentation="full"] [data-part="word"]:not(:has(*)) {
+  min-block-size: var(--nd-space-4);
 }
 
 /* The box itself is the shared field box below; Destination keeps its larger type. */
@@ -237,11 +242,11 @@
   border-color: var(--nd-ember);
 }
 
-/* ---- The grids (mock `.s-grid`): three columns wide, one narrow. ---- */
+/* ---- The grids (mock `.s-grid`): single column mobile-first, three columns from 48rem. ---- */
 [data-slot="search-door"] [data-part="grid"] {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--nd-space-3) var(--nd-space-5);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nd-space-2);
   align-items: start;
 }
 
@@ -252,8 +257,34 @@
   min-inline-size: 0;
 }
 
-[data-slot="search-door"] [data-field="stay-dates"] {
-  grid-column: span 2;
+/* One row per cell on phones: the label beside its value (mock `.s-row`). Stay dates keep their own layout. */
+[data-slot="search-door"] [data-part="cell"]:not([data-field="stay-dates"]),
+[data-slot="search-door"] [data-part="cell"]:not([data-field="stay-dates"]) > [data-slot="field"],
+[data-slot="search-door"] [data-part="count-field"] {
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr);
+  align-items: center;
+  gap: var(--nd-space-1) var(--nd-space-2);
+}
+
+[data-slot="search-door"] [data-part="cell"]:not([data-field="stay-dates"]) > [data-slot="field"] {
+  grid-column: 1 / -1;
+}
+
+[data-slot="search-door"] [data-part="cell"]:not([data-field="stay-dates"]) > [data-part="label"],
+[data-slot="search-door"] [data-part="cell"] > [data-slot="field"] > [data-part="label"],
+[data-slot="search-door"] [data-part="count-field"] > [data-slot="field-label"] {
+  grid-column: 1;
+  grid-row: span 2;
+}
+
+[data-slot="search-door"] [data-part="cell"]:not([data-field="stay-dates"]) > :not([data-part="label"], [data-slot="field"]),
+[data-slot="search-door"] [data-part="cell"] > [data-slot="field"] > :not([data-part="label"], [data-slot="field-error"]),
+[data-slot="search-door"] [data-part="count-field"] > :not([data-slot="field-label"], [data-slot="field-error"]) {
+  grid-column: 2;
+}
+
+[data-slot="search-door"] :is([data-slot="field"], [data-part="count-field"]) > [data-slot="field-error"] {
+  grid-column: 1 / -1;
 }
 
 /* The value well of a cell (mock `.s-st output`): where the echo is drawn, centred. */
@@ -278,16 +309,19 @@
   text-align: center;
 }
 
-/* ---- Stay dates. ---- */
+/* ---- Stay dates (mobile-first): echoes & Check-in span full width; trigger sits beside Check-out. ---- */
 [data-slot="search-door"] [data-part="picker"] {
   display: grid;
-  gap: var(--nd-space-1);
+  grid-template-columns: minmax(0, 1fr) var(--nd-target-min);
+  /* The trigger follows Check-out in the tab order, so it sits beside Check-out; echo-in sits above label. */
+  grid-template-areas: "echo-in echo-in" "label label" "in in" "echo-out echo-out" "out trigger";
+  gap: var(--nd-space-1) var(--nd-space-2);
   min-inline-size: 0;
 }
 
-[data-slot="search-door"] [data-field="stay-dates"] [data-part="value"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  justify-items: center;
+[data-slot="search-door"] [data-field="stay-dates"] [data-part="value"],
+[data-slot="search-door"] [data-part="dates"] {
+  display: contents;
 }
 
 [data-slot="search-door"] [data-part="date-echo"] {
@@ -297,11 +331,28 @@
   min-inline-size: 0;
 }
 
-[data-slot="search-door"] [data-part="dates"] {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: var(--nd-space-2);
-  align-items: center;
+[data-slot="search-door"] [data-part="date-echo"]:nth-child(1) {
+  grid-area: echo-in;
+}
+
+[data-slot="search-door"] [data-part="date-echo"]:nth-child(2) {
+  grid-area: echo-out;
+}
+
+[data-slot="search-door"] [data-field="stay-dates"] [data-part="picker"] > [data-part="label"] {
+  grid-area: label;
+}
+
+[data-slot="search-door"] [data-part="dates"] > :nth-child(1) {
+  grid-area: in;
+}
+
+[data-slot="search-door"] [data-part="dates"] > :nth-child(2) {
+  grid-area: out;
+}
+
+[data-slot="search-door"] [data-part="dates"] > :nth-child(3) {
+  grid-area: trigger;
 }
 
 [data-slot="search-door"] [data-part="dates"] [data-slot="date-picker-input"],
@@ -314,6 +365,11 @@
 
 [data-slot="search-door"] [data-field="sort"] [data-slot="select-trigger"] {
   text-align: start;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-slot="search-door"] [data-field="sort"] [data-slot="select-trigger"]:not([data-disabled]):active {
+  translate: 0 1px;
 }
 
 [data-slot="search-door"] [data-part="nights"] {
@@ -335,11 +391,19 @@
   color: var(--nd-ink);
   font: var(--nd-weight-semibold) var(--nd-text-6) / 1 var(--nd-font-ui);
   box-shadow: var(--nd-shadow-1);
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-slot="search-door"] :is([data-part="dates"] [data-slot="date-picker-trigger"], [data-slot="number-input-decrement"], [data-slot="number-input-increment"]):not([data-disabled]):hover {
   background:
     linear-gradient(color-mix(in srgb, var(--nd-brass-bright) 40%, transparent), color-mix(in srgb, var(--nd-brass-bright) 40%, transparent)),
+    var(--nd-brass-plate);
+}
+
+[data-slot="search-door"] :is([data-part="dates"] [data-slot="date-picker-trigger"], [data-slot="number-input-decrement"], [data-slot="number-input-increment"]):active:not([data-disabled]) {
+  translate: 0 1px;
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-shade) 18%, transparent), color-mix(in srgb, var(--nd-shade) 18%, transparent)),
     var(--nd-brass-plate);
 }
 
@@ -361,12 +425,12 @@
   cursor: not-allowed;
 }
 
-/* ---- Guests. ---- */
+/* ---- Guests (mobile-first single column; three columns from 48rem). ---- */
 [data-slot="search-door"] [data-part="rooms"] {
   grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--nd-space-3) var(--nd-space-5);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--nd-space-2);
   align-items: start;
   margin: 0;
   padding: 0;
@@ -374,16 +438,14 @@
   min-inline-size: 0;
 }
 
-/* The Rooms stepper lines up with the steppers of room 1, which sit one legend gap and one label line
-   lower (the room legend is level with the Rooms label). */
 [data-slot="search-door"] [data-part="rooms"] > [data-part="count-field"] > [data-slot="number-input"] {
-  margin-block-start: calc(var(--nd-text-1) * var(--nd-leading-snug));
+  margin-block-start: 0;
 }
-/* Each room sits beside the Rooms input, its adults and children side by side, ages below. */
+
 [data-slot="search-door"] [data-part="room"] {
-  grid-column: 2 / -1;
+  grid-column: auto;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--nd-space-2) var(--nd-space-5);
   margin: 0;
   padding: 0;
@@ -398,10 +460,6 @@
   letter-spacing: var(--nd-tracking-caps);
   text-transform: uppercase;
   color: var(--nd-brass-bright);
-}
-
-[data-slot="search-door"] [data-part="count-field"] {
-  gap: var(--nd-space-1);
 }
 
 /* "Rooms" and each room's legend read as the door's costume labels; the inputs inside a room are plain. */
@@ -464,6 +522,12 @@
   align-items: center;
 }
 
+/* On phones, collapse the empty Check-out echo below Check-in so Knock sits closer to the first viewport
+   without moving the label above Check-in when dates are picked. */
+[data-slot="search-door"][data-presentation="full"] [data-part="date-echo"]:nth-child(2):empty {
+  min-block-size: 0;
+}
+
 /* ---- Stars (mock `.s-seg`): three cells; checked is a red ring and a tick, never colour alone. ---- */
 [data-slot="search-door"] [data-part="stars"] {
   display: grid;
@@ -484,6 +548,11 @@
   padding: var(--nd-space-1) var(--nd-space-2);
   border-radius: 0;
   font-family: var(--nd-font-ui);
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-slot="search-door"] [data-part="stars"] [data-slot="checkbox"]:active:not([data-disabled]) {
+  translate: 0 1px;
 }
 
 [data-slot="search-door"] [data-part="stars"] [data-part="big"] {
@@ -522,9 +591,9 @@
 }
 
 /* Knock (mock `.s-go .h-btn`): Newsreader, a small plain line under the costume text. It is the door's one
-   Button, at `/` and in place alike (owner ruling 2026-11-22), and takes half the row. */
+   Button, at `/` and in place alike (owner ruling 2026-11-22), full-width on phones and half the row from 48rem. */
 [data-slot="search-door"] [data-part="go"] [data-slot="button"] {
-  flex: 0 1 calc(50% - var(--nd-space-1));
+  flex: 0 1 100%;
   flex-direction: column;
   gap: 0;
   min-block-size: calc(var(--nd-target-min) + var(--nd-space-3));
@@ -532,6 +601,16 @@
   font-size: var(--nd-text-2);
   font-weight: var(--nd-weight-semibold);
   letter-spacing: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-slot="search-door"] [data-part="go"] [data-slot="button"]:active:not([data-disabled]),
+[data-slot="search-door"] [data-part="clear"] [data-slot="button"]:active:not([data-disabled]) {
+  translate: 0 1px;
+}
+
+[data-slot="search-door"] [data-part="clear"] [data-slot="button"] {
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-slot="search-door"] [data-part="go"] [data-slot="button"] small {
@@ -596,6 +675,7 @@
 }
 
 [data-slot="search-door"] [data-part="odd"] {
+  display: none;
   justify-self: end;
   min-block-size: var(--nd-mark-1);
 }
@@ -628,22 +708,23 @@
   min-inline-size: var(--anchor-width, auto);
 }
 
-/* The calendar: Previous, the month heading and Next in one row, the months side by side under it. */
+/* The calendar (mobile-first): one month fits a 320 px screen (seven 44 px days and a small gutter);
+   two months side by side from 48rem (months={2}). */
 [data-slot="search-door"] [data-slot="date-picker-content"] {
   display: grid;
   grid-auto-flow: column;
   grid-template-rows: auto auto;
   gap: var(--nd-space-2) var(--nd-space-5);
-  padding: var(--nd-space-3);
+  max-inline-size: min(100%, 100dvw);
+  padding: var(--nd-space-1);
 }
 
 [data-slot="search-door"] [data-slot="date-picker-content"]:not(:popover-open, [data-open]) {
   display: none;
 }
 
-/* Two months wide (months={2} from 48rem), one month narrow. */
 [data-slot="search-door"] [data-slot="date-picker-content"] > div:first-child {
-  grid-column: span 2;
+  grid-column: auto;
   grid-row: 1;
   display: flex;
   align-items: center;
@@ -676,6 +757,7 @@
   block-size: var(--nd-target-min);
   padding: 0;
   text-align: center;
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-slot="search-door"] [data-slot="calendar-day"][data-range-middle] {
@@ -688,118 +770,107 @@
   opacity: var(--nd-opacity-struck);
 }
 
-/* Narrow (mock container below 720 px; our breakpoint is 48rem). */
-@media (width < 48rem) {
+/* Wide (tablet & desktop from 48rem; mobile-first). */
+@media (width >= 48rem) {
   [data-slot="search-door"] {
-    padding: var(--nd-space-2);
-    place-items: start center;
+    padding: var(--nd-space-4);
+    /* "safe": a door taller than the scene starts at the top and scrolls, never cut off above. */
+    place-items: safe center;
   }
 
-  [data-slot="search-door"][data-presentation="full"] [data-part="word"] {
-    min-block-size: var(--nd-mark-3);
+  [data-slot="search-door"][data-presentation="full"] [data-part="word"],
+  [data-slot="search-door"][data-presentation="full"] [data-part="word"]:not(:has(*)) {
+    min-block-size: var(--nd-mark-4);
+  }
+
+  [data-slot="search-door"][data-presentation="full"] [data-part="date-echo"]:nth-child(2):empty {
+    min-block-size: calc(var(--nd-mark-1) + var(--nd-space-3));
   }
 
   [data-slot="search-door"] [data-part="grid"],
   [data-slot="search-door"] [data-part="rooms"] {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--nd-space-2);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--nd-space-3) var(--nd-space-5);
   }
 
   [data-slot="search-door"] [data-field="stay-dates"] {
-    grid-column: auto;
+    grid-column: span 2;
   }
 
-  [data-slot="search-door"] [data-part="room"] {
-    grid-column: auto;
-    grid-template-columns: minmax(0, 1fr);
-  }
+  /* The Rooms stepper lines up with the steppers of room 1, which sit one legend gap and one label line
+     lower (the room legend is level with the Rooms label). */
   [data-slot="search-door"] [data-part="rooms"] > [data-part="count-field"] > [data-slot="number-input"] {
-    margin-block-start: 0;
+    margin-block-start: calc(var(--nd-text-1) * var(--nd-leading-snug));
   }
 
-  /* Each date's echo sits over its own input; two echoes side by side do not fit a phone. */
+  /* Each room sits beside the Rooms input, its adults and children side by side, ages below. */
+  [data-slot="search-door"] [data-part="room"] {
+    grid-column: 2 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   [data-slot="search-door"] [data-part="picker"] {
-    grid-template-columns: minmax(0, 1fr) var(--nd-target-min);
-    /* The trigger follows Check-out in the tab order, so it sits beside Check-out. */
-    grid-template-areas: "echo-in ." "label ." "in ." "echo-out ." "out trigger";
-    column-gap: var(--nd-space-2);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: none;
+    gap: var(--nd-space-1);
   }
 
-  [data-slot="search-door"] [data-field="stay-dates"] [data-part="value"],
+  [data-slot="search-door"] [data-field="stay-dates"] [data-part="value"] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-items: center;
+  }
+
   [data-slot="search-door"] [data-part="dates"] {
-    display: contents;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: var(--nd-space-2);
+    align-items: center;
   }
 
-  [data-slot="search-door"] [data-part="date-echo"]:nth-child(1) {
-    grid-area: echo-in;
-  }
-
-  [data-slot="search-door"] [data-part="date-echo"]:nth-child(2) {
-    grid-area: echo-out;
-  }
-
-  /* The label sits between the first echo and Check-in, directly over the inputs. */
-  [data-slot="search-door"] [data-field="stay-dates"] [data-part="picker"] > [data-part="label"] {
-    grid-area: label;
-  }
-
-  [data-slot="search-door"] [data-part="dates"] > :nth-child(1) {
-    grid-area: in;
-  }
-
-  [data-slot="search-door"] [data-part="dates"] > :nth-child(2) {
-    grid-area: out;
-  }
-
+  [data-slot="search-door"] [data-part="date-echo"]:nth-child(1),
+  [data-slot="search-door"] [data-part="date-echo"]:nth-child(2),
+  [data-slot="search-door"] [data-field="stay-dates"] [data-part="picker"] > [data-part="label"],
+  [data-slot="search-door"] [data-part="dates"] > :nth-child(1),
+  [data-slot="search-door"] [data-part="dates"] > :nth-child(2),
   [data-slot="search-door"] [data-part="dates"] > :nth-child(3) {
-    grid-area: trigger;
+    grid-area: auto;
   }
 
-  /* One row per cell: the label beside its value (mock `.s-row`). Stay dates keep their own layout. */
   [data-slot="search-door"] [data-part="cell"]:not([data-field="stay-dates"]),
   [data-slot="search-door"] [data-part="cell"]:not([data-field="stay-dates"]) > [data-slot="field"],
   [data-slot="search-door"] [data-part="count-field"] {
-    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr);
-    align-items: center;
-    gap: var(--nd-space-1) var(--nd-space-2);
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: var(--nd-space-1);
   }
 
-  [data-slot="search-door"] [data-part="cell"]:not([data-field="stay-dates"]) > [data-slot="field"] {
-    grid-column: 1 / -1;
-  }
-
+  [data-slot="search-door"] [data-part="cell"]:not([data-field="stay-dates"]) > [data-slot="field"],
   [data-slot="search-door"] [data-part="cell"]:not([data-field="stay-dates"]) > [data-part="label"],
   [data-slot="search-door"] [data-part="cell"] > [data-slot="field"] > [data-part="label"],
-  [data-slot="search-door"] [data-part="count-field"] > [data-slot="field-label"] {
-    grid-column: 1;
-    grid-row: span 2;
-  }
-
+  [data-slot="search-door"] [data-part="count-field"] > [data-slot="field-label"],
   [data-slot="search-door"] [data-part="cell"]:not([data-field="stay-dates"]) > :not([data-part="label"], [data-slot="field"]),
   [data-slot="search-door"] [data-part="cell"] > [data-slot="field"] > :not([data-part="label"], [data-slot="field-error"]),
-  [data-slot="search-door"] [data-part="count-field"] > :not([data-slot="field-label"], [data-slot="field-error"]) {
-    grid-column: 2;
-  }
-
+  [data-slot="search-door"] [data-part="count-field"] > :not([data-slot="field-label"], [data-slot="field-error"]),
   [data-slot="search-door"] :is([data-slot="field"], [data-part="count-field"]) > [data-slot="field-error"] {
-    grid-column: 1 / -1;
+    grid-column: auto;
+    grid-row: auto;
   }
 
   [data-slot="search-door"] [data-part="go"] [data-slot="button"] {
-    flex-basis: 100%;
+    flex-basis: calc(50% - var(--nd-space-1));
   }
 
   [data-slot="search-door"] [data-part="odd"] {
-    display: none;
+    display: block;
+  }
+
+  [data-slot="search-door"] [data-slot="date-picker-content"] {
+    max-inline-size: none;
+    padding: var(--nd-space-3);
   }
 
   [data-slot="search-door"] [data-slot="date-picker-content"] > div:first-child {
-    grid-column: auto;
-  }
-
-  /* One month fits a 320 px screen: seven 44 px days and a small gutter. */
-  [data-slot="search-door"] [data-slot="date-picker-content"] {
-    max-inline-size: 100vw;
-    padding: var(--nd-space-1);
+    grid-column: span 2;
   }
 }

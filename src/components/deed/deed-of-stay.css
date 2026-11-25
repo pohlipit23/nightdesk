@@ -10,7 +10,7 @@
   inline-size: 100%;
   max-inline-size: 44rem;
   margin-inline: auto;
-  padding: var(--nd-space-6) var(--nd-space-6) var(--nd-space-6) calc(var(--nd-space-6) + var(--nd-space-3));
+  padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-5) calc(var(--nd-space-4) + var(--nd-space-3));
   border-radius: var(--nd-radius-1);
   background: var(--nd-parchment);
   color: var(--nd-ink);
@@ -24,7 +24,7 @@
   content: "";
   position: absolute;
   inset-block: 0;
-  inset-inline-start: var(--nd-space-5);
+  inset-inline-start: var(--nd-space-3);
   inline-size: 1px;
   background: var(--nd-blood);
   pointer-events: none;
@@ -148,13 +148,14 @@
 [data-slot="deed"] [data-part="countersign-line"] {
   margin: 0;
   color: var(--nd-ink);
-  font: var(--nd-weight-medium) italic var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+  font: var(--nd-weight-medium) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-label);
 }
 
 /* At Lights On the name is plain ink: a line of ordinary text above the rule. */
 [data-slot="deed"] [data-slot="blood-echo"][data-presentation="plain"] {
   display: block;
-  font: var(--nd-weight-medium) italic var(--nd-text-5) / var(--nd-leading-snug) var(--nd-font-display);
+  font: var(--nd-weight-medium) var(--nd-text-5) / var(--nd-leading-snug) var(--nd-font-display);
 }
 
 /* The script's tall capitals and swashes need room above them, clear of "Signed by the lead guest". */
@@ -175,12 +176,12 @@
   gap: var(--nd-space-2) var(--nd-space-5);
 }
 
-@media (width < 45rem) {
+@media (width >= 48rem) {
   [data-slot="deed"] {
-    padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-5) calc(var(--nd-space-4) + var(--nd-space-3));
+    padding: var(--nd-space-6) var(--nd-space-6) var(--nd-space-6) calc(var(--nd-space-6) + var(--nd-space-3));
   }
 
   [data-slot="deed"][data-presentation="full"]::before {
-    inset-inline-start: var(--nd-space-3);
+    inset-inline-start: var(--nd-space-5);
   }
 }

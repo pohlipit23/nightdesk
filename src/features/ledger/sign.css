@@ -20,10 +20,11 @@
   background: transparent;
   color: var(--nd-ink);
   box-shadow: none;
-  font: var(--nd-weight-medium) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-mono);
+  font: var(--nd-weight-semibold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-mono);
   letter-spacing: var(--nd-tracking-label);
   text-transform: uppercase;
   isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign]:is(:hover, [data-preview~="hover"]) {
@@ -118,7 +119,7 @@
 [data-slot="ledger"] [data-part="sign-prompt"] {
   margin: 0;
   color: var(--nd-ink);
-  font: italic var(--nd-weight-medium) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
+  font: var(--nd-weight-medium) var(--nd-text-3) / var(--nd-leading-snug) var(--nd-font-display);
 }
 
 [data-slot="ledger"] [data-part="sign-hint"] {

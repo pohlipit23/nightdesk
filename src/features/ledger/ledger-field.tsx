@@ -115,6 +115,11 @@ export function LedgerField({ input, value, error, good, disabled = false, group
   const state = lineState(invalid, good);
   const { motion } = useFrightView();
   const entry = shownText(field, value);
+  const [scrollLeft, setScrollLeft] = useState(0);
+  const syncScroll = (el: HTMLInputElement) => {
+    const next = el.scrollLeft;
+    setScrollLeft((prev) => (prev === next ? prev : next));
+  };
   return (
     <Field data-part="line" data-key={input.key} data-type={field.type} data-state={state} invalid={invalid} disabled={disabled} name={input.key}>
       <FieldLabel data-part="label" className="sr-only">
@@ -135,7 +140,7 @@ export function LedgerField({ input, value, error, good, disabled = false, group
           </span>
         ) : null}
         {/* What was written, written again in blood on the rule, with drips from its letters: decoration, hidden from assistive technology (R07.8.2). */}
-        <BloodEcho value={entry} casing="none" hand={hand} />
+        <BloodEcho value={entry} casing="none" hand={hand} scrollLeft={entry === "" ? 0 : scrollLeft} />
         {field.type === "select" ? (
           <ListControl field={field} value={value} {...(autoComplete ? { autoComplete } : {})} onChange={onChange} onCommit={onCommit} />
         ) : (
@@ -147,7 +152,14 @@ export function LedgerField({ input, value, error, good, disabled = false, group
             aria-required={field.required ? "true" : undefined}
             value={value}
             onValueChange={(v) => onChange(v)}
-            onBlur={(e) => onCommit(e.currentTarget.value)}
+            onInput={(e) => syncScroll(e.currentTarget)}
+            onScroll={(e) => syncScroll(e.currentTarget)}
+            onKeyUp={(e) => syncScroll(e.currentTarget)}
+            onClick={(e) => syncScroll(e.currentTarget)}
+            onBlur={(e) => {
+              syncScroll(e.currentTarget);
+              onCommit(e.currentTarget.value);
+            }}
           />
         )}
         {state === "good" ? <BloodUnderline length={entry.length} motion={motion} /> : null}

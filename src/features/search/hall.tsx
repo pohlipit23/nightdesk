@@ -15,6 +15,10 @@ import WaitingDoors, { WAITING_DOORS, waitingSlots } from "./waiting-doors";
 
 /** The idle wait before each creep, as a share of the ambient cycle (4.5 s of the token's 6 s). */
 const CREEP_IDLE_SHARE = 0.75;
+/** Vertical touch swipe distance (px) required on the corridor view to step forward or back. */
+const SWIPE_THRESHOLD_PX = 40;
+/** Window (ms) after a touch swipe during which any trailing synthetic click is ignored. */
+const SWIPE_CLICK_GUARD_MS = 400;
 import { HallScenery, useCreep } from "./hall-scenery";
 import { figureDepth, hallLayout, sceneryFor, witchingHeadStart } from "./scenery-plan";
 import type { DoorSlot, HallProps } from "./types";
@@ -128,6 +132,10 @@ export function Hall({
     const scene = viewRef.current;
     if (!root || !scene) return;
     let frame = 0;
+    let touchStart: { id: number; x: number; y: number } | null = null;
+    let lastSwipeAt = -Infinity;
+    const isWaitingLeaf = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('[data-part="segment"][data-waiting] [data-part="leaf"]') !== null;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
       const target = event.target instanceof Element ? event.target : null;
@@ -137,14 +145,47 @@ export function Hall({
       if (handlers.current?.arrow(event.key === "ArrowUp" ? 1 : -1)) event.preventDefault();
     };
     const onClick = (event: MouseEvent) => {
+      if (Date.now() - lastSwipeAt < SWIPE_CLICK_GUARD_MS) return;
       const target = event.target instanceof Element ? event.target : null;
       // A waiting door's leaf (and what is on it) has no hotel to walk to or open, and a press on it is no press on
       // the hall behind it either. The rest of its segment (floor, ceiling, walls) is corridor like any other: a
       // press there still walks on to the next real hotel (R04.11.5).
-      if (target?.closest('[data-part="segment"][data-waiting] [data-part="leaf"]')) return;
+      if (isWaitingLeaf(target)) return;
       const leaf = target ? target.closest<HTMLElement>("[data-door-index]") : null;
       const index = leaf ? Number(leaf.dataset.doorIndex) : null;
       handlers.current?.clickAt(index !== null && Number.isInteger(index) ? index : null);
+    };
+    const onTouchStart = (event: TouchEvent) => {
+      if (handlers.current?.frozen || event.touches.length !== 1 || isWaitingLeaf(event.target)) {
+        touchStart = null;
+        return;
+      }
+      const touch = event.touches[0];
+      touchStart = touch ? { id: touch.identifier, x: touch.clientX, y: touch.clientY } : null;
+    };
+    const onTouchCancel = () => {
+      touchStart = null;
+    };
+    const onTouchEnd = (event: TouchEvent) => {
+      const start = touchStart;
+      touchStart = null;
+      if (!start || handlers.current?.frozen || isWaitingLeaf(event.target)) return;
+      let touch: Touch | undefined;
+      for (let i = 0; i < event.changedTouches.length; i++) {
+        const candidate = event.changedTouches[i];
+        if (candidate && candidate.identifier === start.id) {
+          touch = candidate;
+          break;
+        }
+      }
+      touch ??= event.changedTouches[0];
+      if (!touch) return;
+      const dx = touch.clientX - start.x;
+      const dy = touch.clientY - start.y;
+      if (Math.abs(dy) < SWIPE_THRESHOLD_PX || Math.abs(dy) <= Math.abs(dx)) return;
+      lastSwipeAt = Date.now();
+      // Swipe up walks deeper into the corridor; swipe down steps back.
+      handlers.current?.arrow(dy < 0 ? 1 : -1);
     };
     const onPointerMove = (event: PointerEvent) => {
       if (frame || event.pointerType === "touch" || handlers.current?.frozen) return;
@@ -161,10 +202,16 @@ export function Hall({
     };
     root.addEventListener("keydown", onKeyDown);
     scene.addEventListener("click", onClick);
+    scene.addEventListener("touchstart", onTouchStart, { passive: true });
+    scene.addEventListener("touchend", onTouchEnd, { passive: true });
+    scene.addEventListener("touchcancel", onTouchCancel, { passive: true });
     root.addEventListener("pointermove", onPointerMove, { passive: true });
     return () => {
       root.removeEventListener("keydown", onKeyDown);
       scene.removeEventListener("click", onClick);
+      scene.removeEventListener("touchstart", onTouchStart);
+      scene.removeEventListener("touchend", onTouchEnd);
+      scene.removeEventListener("touchcancel", onTouchCancel);
       root.removeEventListener("pointermove", onPointerMove);
       if (frame) cancelAnimationFrame(frame);
     };

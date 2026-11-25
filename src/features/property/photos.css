@@ -35,6 +35,7 @@
   border-radius: var(--nd-radius-1);
   background: transparent;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-slot="photo-viewer"] [data-part="thumb"] :is(img, [data-part="thumb-empty"]) {
@@ -247,6 +248,7 @@
   font-weight: var(--nd-weight-semibold);
   letter-spacing: normal;
   box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-slot="photo-viewer"] [data-slot="button"][data-part="full-size"]:is(:hover, [data-preview~="hover"]) {
@@ -254,8 +256,48 @@
   box-shadow: none;
 }
 
+[data-slot="photo-viewer"] [data-slot="button"][data-part="full-size"]:active:not([data-disabled]) {
+  background: color-mix(in srgb, var(--nd-brass) 32%, var(--nd-ground-raised));
+  translate: 0 calc(1px * var(--nd-motion-travel));
+}
+
 [data-slot="photo-viewer"] [data-slot="button"][data-part="full-size"]:focus-visible {
   box-shadow: var(--nd-shadow-focus);
+}
+
+/* ---- Failed image page notice (matching door notice ergonomics) ---- */
+
+[data-slot="photo-viewer"] [data-part="more-failed"] {
+  display: grid;
+  justify-items: start;
+  gap: var(--nd-space-2);
+  padding: var(--nd-space-3) var(--nd-space-4);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-parchment);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-3);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-snug);
+}
+
+[data-slot="photo-viewer"] [data-part="more-failed"] > p {
+  margin: 0;
+}
+
+[data-slot="photo-viewer"] [data-part="more-failed"] [data-slot="button"] {
+  border: var(--nd-focus-width) solid var(--nd-ink);
+  background: transparent;
+  color: var(--nd-ink);
+  font-family: var(--nd-font-ui);
+  font-weight: var(--nd-weight-semibold);
+  letter-spacing: normal;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-slot="photo-viewer"] [data-part="more-failed"] [data-slot="button"]:active:not([data-disabled]) {
+  background: color-mix(in srgb, var(--nd-ink) 12%, transparent);
+  translate: 0 calc(1px * var(--nd-motion-travel));
 }
 
 /* ---- Lights On: whole rectangles, plain thumbnails ---- */
@@ -273,19 +315,60 @@
   box-shadow: var(--nd-shadow-keyline);
 }
 
+/* ---- Full-size dialog (R05.2.4): whole photograph, ungraded and unmasked, keeping Close on screen ---- */
+
+[data-slot="dialog-content"][data-part="photo-dialog"] {
+  inline-size: min(calc(100dvw - var(--nd-space-4) * 2), 64rem);
+  max-width: min(calc(100dvw - var(--nd-space-4) * 2), 64rem);
+  gap: var(--nd-space-3);
+  padding: var(--nd-space-4);
+}
+
+[data-part="photo-dialog"] [data-part="full-photo"] {
+  display: grid;
+  place-items: center;
+  min-inline-size: 0;
+  background: var(--nd-ground-sunken);
+  border-radius: var(--nd-radius-1);
+  overflow: hidden;
+}
+
+[data-part="photo-dialog"] [data-part="full-photo"] img {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 70dvh;
+  object-fit: contain;
+  filter: none;
+  clip-path: none;
+}
+
 [data-part="photo-dialog"] [data-part="full-empty"] {
+  inline-size: 100%;
   block-size: 100%;
+  min-block-size: calc(var(--nd-space-8) * 3);
   background: var(--nd-ground-sunken);
   box-shadow: var(--nd-shadow-keyline);
 }
 
+[data-part="photo-dialog"] [data-part="full-caption"] {
+  margin: 0;
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-semibold);
+  line-height: var(--nd-leading-snug);
+  overflow-wrap: anywhere;
+}
+
+[data-part="photo-dialog"] > [data-slot="dialog-close"] {
+  justify-self: end;
+}
+
 /* ---- The mosaic (amended 2026-11-22, image mosaic) ----
-   One large tile (area a) and up to six small ones, by how many photographs are shown (data-count). Each
-   template has one cell per photograph, so there is never an empty frame, and the box's aspect ratio is
-   set by the template, not by any image, so nothing moves while the photographs load. The ratios keep the tiles
-   between square and 2:1 (most are 4:3). Below 768 px it collapses to the large tile and a row of two-up
-   tiles (an odd one out takes the whole row). The templates are written as longhands: the
-   `grid-template` shorthand did not apply in Chrome with this build's CSS. */
+   Mobile-first: on a phone, the large tile spans across at 16:9, and the rest sit three to a row in short 4:3
+   tiles across 6 tracks (span 2 for 3-up, span 3 for 2-up, 1 / -1 for 1). At 768 px and up, one large tile
+   (area a) and up to six small ones use asymmetric longhand grid templates (the `grid-template` shorthand did
+   not apply in Chrome with this build's CSS) so the box's aspect ratio is fixed before images load. */
 
 [data-slot="house-gallery"] {
   display: grid;
@@ -307,72 +390,16 @@
 [data-slot="photo-mosaic"] {
   position: relative;
   display: grid;
+  grid-template-areas: none;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: none;
   gap: var(--nd-space-2);
   inline-size: 100%;
   min-width: 0;
+  aspect-ratio: auto;
   color: var(--nd-bone);
 }
 
-[data-slot="photo-mosaic"][data-count="1"] {
-  grid-template-areas: "a";
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
-  aspect-ratio: 4 / 3;
-}
-
-[data-slot="photo-mosaic"][data-count="2"] {
-  grid-template-areas: "a a b";
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr);
-  aspect-ratio: 2 / 1;
-}
-
-[data-slot="photo-mosaic"][data-count="3"] {
-  grid-template-areas:
-    "a a b"
-    "a a c";
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  aspect-ratio: 2 / 1;
-}
-
-[data-slot="photo-mosaic"][data-count="4"] {
-  grid-template-areas:
-    "a a b c"
-    "a a d d";
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  aspect-ratio: 2 / 1;
-}
-
-[data-slot="photo-mosaic"][data-count="5"] {
-  grid-template-areas:
-    "a a b c"
-    "a a d e";
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  aspect-ratio: 2 / 1;
-}
-
-[data-slot="photo-mosaic"][data-count="6"] {
-  grid-template-areas:
-    "a a b"
-    "a a c"
-    "d e f";
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  grid-template-rows: repeat(3, minmax(0, 1fr));
-  aspect-ratio: 4 / 3;
-}
-
-[data-slot="photo-mosaic"][data-count="7"] {
-  grid-template-areas:
-    "a a b c"
-    "a a d e"
-    "f f g g";
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
-  aspect-ratio: 13 / 8;
-}
 [data-slot="photo-mosaic"] [data-part="tile"] {
   position: relative;
   display: block;
@@ -385,28 +412,37 @@
   background: var(--nd-ground-sunken);
   cursor: zoom-in;
   outline: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-[data-slot="photo-mosaic"] [data-part="tile"][data-area="a"] {
-  grid-area: a;
+/* Mobile tile spans and ratios use :where() so wide grid-area rules at >= 48rem cleanly override them. */
+:where([data-slot="photo-mosaic"] [data-part="tile"][data-area]) {
+  grid-area: auto;
+  grid-column: span 2;
+  aspect-ratio: 4 / 3;
 }
-[data-slot="photo-mosaic"] [data-part="tile"][data-area="b"] {
-  grid-area: b;
+
+:where([data-slot="photo-mosaic"] [data-part="tile"][data-hero]) {
+  grid-column: 1 / -1;
+  aspect-ratio: 16 / 9;
 }
-[data-slot="photo-mosaic"] [data-part="tile"][data-area="c"] {
-  grid-area: c;
+
+/* One small tile left over in the last row: 2-photo hotels take a balanced 2:1 row; 5-photo hotels match the
+   3-up row height so the mosaic stays compact on mobile. */
+:where([data-slot="photo-mosaic"][data-count="2"] [data-part="tile"]:last-of-type:not([data-hero])) {
+  grid-column: 1 / -1;
+  aspect-ratio: 2 / 1;
 }
-[data-slot="photo-mosaic"] [data-part="tile"][data-area="d"] {
-  grid-area: d;
+
+:where([data-slot="photo-mosaic"][data-count="5"] [data-part="tile"]:last-of-type:not([data-hero])) {
+  grid-column: 1 / -1;
+  aspect-ratio: 4 / 1;
 }
-[data-slot="photo-mosaic"] [data-part="tile"][data-area="e"] {
-  grid-area: e;
-}
-[data-slot="photo-mosaic"] [data-part="tile"][data-area="f"] {
-  grid-area: f;
-}
-[data-slot="photo-mosaic"] [data-part="tile"][data-area="g"] {
-  grid-area: g;
+
+/* Two left over (3 or 6 photographs): they share the row. */
+:where([data-slot="photo-mosaic"]:is([data-count="3"], [data-count="6"]) [data-part="tile"]:nth-last-of-type(-n + 2):not([data-hero])) {
+  grid-column: span 3;
+  aspect-ratio: 2 / 1;
 }
 
 /* The tile's box is the grid's; the photograph fills it from inside, so its own size never counts. */
@@ -451,7 +487,7 @@
 
 /* Witching Hour (amended 2026-11-22, hotel overview): each photograph peeks through an opening in the door. The
    tile itself is that surface (the door's wood shows through it), the photograph is clipped to the opening
-   (peek-geometry.ts), and the opening's rim is the wrapper's drop shadow of the clipped photograph, a raw wood
+   (peek-geometry.ts), and the opening's rim is a lightweight drop-shadow of the clipped photograph, a raw wood
    edge. Nothing is drawn over the photograph. */
 [data-slot="photo-mosaic"]:not([data-frame="plain"]) [data-part="tile"] {
   --peek-rim: var(--nd-raw);
@@ -459,18 +495,15 @@
   background: transparent;
 }
 
+/* Single lightweight pass on mobile (7 GPU passes across 7 tiles instead of 35); wide adds one cast shadow. */
 [data-slot="photo-mosaic"]:not([data-frame="plain"]) [data-part="peek"] {
-  filter:
-    drop-shadow(1px 0 0 var(--peek-rim))
-    drop-shadow(-1px 0 0 var(--peek-rim))
-    drop-shadow(0 1px 0 var(--peek-rim))
-    drop-shadow(0 -1px 0 var(--peek-rim))
-    drop-shadow(0 var(--nd-space-1) var(--nd-space-2) color-mix(in srgb, var(--nd-shade) 80%, transparent));
+  filter: drop-shadow(0 0 1px var(--peek-rim));
 }
 
 [data-slot="photo-mosaic"]:not([data-frame="plain"]) [data-part="tile"]:focus-visible {
   box-shadow: var(--nd-shadow-focus);
 }
+
 /* "Browse every photograph": the caption row's dark chip, under the mosaic. */
 [data-slot="house-gallery"] [data-slot="button"][data-part="browse-all"] {
   border: var(--nd-focus-width) solid var(--nd-brass-dim);
@@ -481,6 +514,7 @@
   font-weight: var(--nd-weight-semibold);
   letter-spacing: normal;
   box-shadow: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-slot="house-gallery"] [data-slot="button"][data-part="browse-all"]:is(:hover, [data-preview~="hover"]) {
@@ -488,42 +522,113 @@
   box-shadow: none;
 }
 
+[data-slot="house-gallery"] [data-slot="button"][data-part="browse-all"]:active:not([data-disabled]) {
+  background: color-mix(in srgb, var(--nd-brass) 32%, var(--nd-ground-raised));
+  translate: 0 calc(1px * var(--nd-motion-travel));
+}
+
 [data-slot="house-gallery"] [data-slot="button"][data-part="browse-all"]:focus-visible {
   box-shadow: var(--nd-shadow-focus);
 }
 
-/* A phone (amended 2026-11-22, owner: the photographs first, compact enough that the first rooms are reached
-   without much scrolling): the large tile across at 16:9, the rest three to a row in short 4:3 tiles. A last row of
-   one or two is shared out across the width at the same height, so it has no gap beside it. Six tracks, so a tile
-   spans two (three to a row), three (two to a row) or six (one). */
-@media (width < 48rem) {
-  [data-slot="photo-mosaic"][data-count] {
-    grid-template-areas: none;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    grid-template-rows: none;
-    aspect-ratio: auto;
+/* ---- Wide (768 px and up): asymmetric mosaic templates and cast shadow behind torn openings ---- */
+
+@media (width >= 48rem) {
+  [data-slot="dialog-content"][data-part="photo-dialog"] {
+    padding: var(--nd-space-5);
   }
 
-  [data-slot="photo-mosaic"] [data-part="tile"][data-area] {
-    grid-area: auto;
-    grid-column: span 2;
+  [data-slot="photo-mosaic"][data-count="1"] {
+    grid-template-areas: "a";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     aspect-ratio: 4 / 3;
   }
 
-  [data-slot="photo-mosaic"] [data-part="tile"][data-hero] {
-    grid-column: 1 / -1;
-    aspect-ratio: 16 / 9;
-  }
-
-  /* One small tile left over in the last row (2 or 5 photographs): it takes the row. */
-  [data-slot="photo-mosaic"]:is([data-count="2"], [data-count="5"]) [data-part="tile"]:last-of-type:not([data-hero]) {
-    grid-column: 1 / -1;
-    aspect-ratio: 4 / 1;
-  }
-
-  /* Two left over (3 or 6 photographs): they share the row. */
-  [data-slot="photo-mosaic"]:is([data-count="3"], [data-count="6"]) [data-part="tile"]:nth-last-of-type(-n + 2):not([data-hero]) {
-    grid-column: span 3;
+  [data-slot="photo-mosaic"][data-count="2"] {
+    grid-template-areas: "a a b";
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr);
     aspect-ratio: 2 / 1;
+  }
+
+  [data-slot="photo-mosaic"][data-count="3"] {
+    grid-template-areas:
+      "a a b"
+      "a a c";
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    aspect-ratio: 2 / 1;
+  }
+
+  [data-slot="photo-mosaic"][data-count="4"] {
+    grid-template-areas:
+      "a a b c"
+      "a a d d";
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    aspect-ratio: 2 / 1;
+  }
+
+  [data-slot="photo-mosaic"][data-count="5"] {
+    grid-template-areas:
+      "a a b c"
+      "a a d e";
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    aspect-ratio: 2 / 1;
+  }
+
+  [data-slot="photo-mosaic"][data-count="6"] {
+    grid-template-areas:
+      "a a b"
+      "a a c"
+      "d e f";
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(3, minmax(0, 1fr));
+    aspect-ratio: 4 / 3;
+  }
+
+  [data-slot="photo-mosaic"][data-count="7"] {
+    grid-template-areas:
+      "a a b c"
+      "a a d e"
+      "f f g g";
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr);
+    aspect-ratio: 13 / 8;
+  }
+
+  [data-slot="photo-mosaic"] [data-part="tile"][data-area] {
+    grid-column: auto;
+    aspect-ratio: auto;
+  }
+
+  [data-slot="photo-mosaic"] [data-part="tile"][data-area="a"] {
+    grid-area: a;
+  }
+  [data-slot="photo-mosaic"] [data-part="tile"][data-area="b"] {
+    grid-area: b;
+  }
+  [data-slot="photo-mosaic"] [data-part="tile"][data-area="c"] {
+    grid-area: c;
+  }
+  [data-slot="photo-mosaic"] [data-part="tile"][data-area="d"] {
+    grid-area: d;
+  }
+  [data-slot="photo-mosaic"] [data-part="tile"][data-area="e"] {
+    grid-area: e;
+  }
+  [data-slot="photo-mosaic"] [data-part="tile"][data-area="f"] {
+    grid-area: f;
+  }
+  [data-slot="photo-mosaic"] [data-part="tile"][data-area="g"] {
+    grid-area: g;
+  }
+
+  [data-slot="photo-mosaic"]:not([data-frame="plain"]) [data-part="peek"] {
+    filter:
+      drop-shadow(0 0 1px var(--peek-rim))
+      drop-shadow(0 var(--nd-space-1) var(--nd-space-2) color-mix(in srgb, var(--nd-shade) 75%, transparent));
   }
 }

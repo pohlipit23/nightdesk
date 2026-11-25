@@ -137,6 +137,10 @@
   animation-play-state: var(--nd-ambient-state);
 }
 
+html[data-doc="hidden"] [data-slot="candelabra"] [data-part="flame"] {
+  animation-play-state: paused;
+}
+
 @keyframes candle-glow {
   from {
     opacity: 0.78;
@@ -146,13 +150,13 @@
   }
 }
 
-/* ---- Stars pricked into a corner of the door, left of the handprint. ---- */
+/* ---- Stars pricked into a corner of the door: tucked clear of the plate on phones, left of the handprint wide. ---- */
 [data-slot="search-door"] [data-slot="pricks"] {
   position: absolute;
-  z-index: var(--nd-z-scenery);
-  inset-block-start: var(--nd-space-3);
-  inset-inline-end: calc(var(--nd-space-8) + var(--nd-space-4));
-  inline-size: var(--nd-space-8);
+  z-index: var(--nd-z-below);
+  inset-block-start: calc(var(--nd-space-8) + var(--nd-space-2));
+  inset-inline-end: var(--nd-space-2);
+  inline-size: var(--nd-space-7);
   block-size: auto;
   pointer-events: none;
 }
@@ -193,6 +197,12 @@
 }
 
 @media (width >= 48rem) {
+  [data-slot="search-door"] [data-slot="pricks"] {
+    inset-block-start: var(--nd-space-3);
+    inset-inline-end: calc(var(--nd-space-8) + var(--nd-space-4));
+    inline-size: var(--nd-space-8);
+  }
+
   [data-slot="search-door"] [data-slot="date-picker-content"]:has(> [data-part="moon-head"]) {
     grid-template-columns: repeat(2, auto);
   }

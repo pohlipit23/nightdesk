@@ -43,6 +43,8 @@
   box-shadow: none;
 }
 
+/* On a phone every total takes the first row: beside a drawn total the words had about 70 px at 320 px, so
+   "Non-refundable" broke inside the word and a fob stood one word to a line. */
 [data-slot="listbox-item"][data-part="key"] {
   position: relative;
   isolation: isolate;
@@ -50,8 +52,9 @@
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   grid-template-areas:
-    "num name key"
-    "num rt rt";
+    "num num key"
+    "name name name"
+    "rt rt rt";
   align-items: center;
   justify-content: stretch;
   gap: var(--nd-space-1) var(--nd-space-4);
@@ -64,6 +67,10 @@
   font-weight: var(--nd-weight-regular);
   opacity: 1;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--nd-dur-1) var(--nd-ease-out),
+    translate calc(var(--nd-dur-1) * var(--nd-motion-travel)) var(--nd-ease-out);
 }
 
 [data-slot="listbox-item"][data-part="key"][data-highlighted] {
@@ -72,6 +79,11 @@
 
 [data-slot="listbox-item"][data-part="key"][data-highlighted]:focus-visible {
   background: color-mix(in srgb, var(--nd-lamp) 8%, transparent);
+}
+
+[data-slot="listbox-item"][data-part="key"]:active:not([data-disabled]) {
+  background: color-mix(in srgb, var(--nd-lamp) 12%, transparent);
+  translate: 0 calc(1px * var(--nd-motion-travel));
 }
 
 [data-slot="listbox-item"][data-part="key"][data-selected] {
@@ -131,14 +143,8 @@
   font-weight: var(--nd-weight-bold);
   line-height: var(--nd-leading-snug);
   font-variant-numeric: tabular-nums lining-nums;
-  white-space: nowrap;
-}
-
-@media (width < 48rem) {
-  [data-part="key"] [data-part="total-type"] {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 [data-part="key"] [data-part="total-type"][data-state="chosen"] {
@@ -195,14 +201,16 @@
   line-height: var(--nd-leading-snug);
 }
 
+/* Below 1024 px the words beside a key are narrow (768 px: about 150 px), so a long fob wraps: normal
+   tracking and softer corners keep multi-line tags readable; from 1024 px it becomes a lozenge. */
 [data-part="key"] [data-part="fob"] {
   padding: var(--nd-space-1) var(--nd-space-2);
-  border-radius: var(--nd-radius-pill);
+  border-radius: var(--nd-radius-3);
   font-family: var(--nd-font-display);
   font-size: var(--nd-text-1);
   font-weight: var(--nd-weight-bold);
   line-height: var(--nd-leading-snug);
-  letter-spacing: var(--nd-tracking-label);
+  letter-spacing: normal;
   font-variant-numeric: lining-nums;
 }
 
@@ -259,15 +267,18 @@
   background: var(--nd-veil);
 }
 
-/* The reserve bar */
+/* The reserve bar (mobile-first: solid ground with safe-area bottom inset; wide lifts into door.css scroll-state) */
 [data-slot="reserve-bar"] {
   position: sticky;
   bottom: 0;
   z-index: var(--nd-z-bar);
   display: grid;
   gap: var(--nd-space-2);
-  padding-block: var(--nd-space-3);
+  padding: var(--nd-space-3);
+  padding-block-end: calc(var(--nd-space-3) + env(safe-area-inset-bottom, 0px));
   border-block-start: var(--nd-space-1) double var(--nd-brass-dim);
+  background: var(--nd-ground-sunken);
+  box-shadow: var(--nd-shadow-up);
   color: var(--nd-bone);
   font-family: var(--nd-font-ui);
 }
@@ -291,7 +302,7 @@
 [data-slot="reserve-bar"] [data-part="total"] {
   color: var(--nd-bone);
   font-family: var(--nd-font-display);
-  font-size: var(--nd-text-7);
+  font-size: var(--nd-text-6);
   font-weight: var(--nd-weight-bold);
   line-height: var(--nd-leading-tight);
   font-variant-numeric: tabular-nums lining-nums;
@@ -311,45 +322,52 @@
   font-family: var(--nd-font-ui);
   font-weight: var(--nd-weight-semibold);
   letter-spacing: normal;
+  -webkit-tap-highlight-color: transparent;
 }
 
-@media (width < 48rem) {
-  [data-slot="reserve-bar"] {
-    padding: var(--nd-space-3);
-    background: var(--nd-ground-sunken);
-    box-shadow: var(--nd-shadow-up);
-  }
-
-  [data-slot="reserve-bar"] [data-part="total"] {
-    font-size: var(--nd-text-6);
-  }
+[data-slot="reserve-bar"] [data-slot="button"][data-part="reserve"]:active:not([data-disabled]) {
+  translate: 0 calc(1px * var(--nd-motion-travel));
+  box-shadow: var(--nd-shadow-1);
 }
 
-/* Below 1024 px the words beside a key are narrow (768 px: about 150 px), so a long fob wraps: it drops
-   its tracking, and its ends round less, so two or three lines read as a tag and not as a lozenge. */
-@media (width < 64rem) {
-  [data-part="key"] [data-part="fob"] {
-    letter-spacing: normal;
-    border-radius: var(--nd-radius-3);
-  }
-}
-
-/* A long drawn total takes the whole first row, so it never squeezes the words out of the column. */
-[data-slot="listbox-item"][data-part="key"][data-long] {
-  grid-template-areas:
-    "num num key"
-    "name name name"
-    "rt rt rt";
-}
-
-/* On a phone every total takes the first row: beside a drawn total the words had about 70 px at 320 px, so
-   "Non-refundable" broke inside the word and a fob stood one word to a line. */
-@media (width < 30rem) {
+/* From 480 px the total sits beside the words, unless the drawn total is long. */
+@media (width >= 30rem) {
   [data-slot="listbox-item"][data-part="key"] {
+    grid-template-areas:
+      "num name key"
+      "num rt rt";
+  }
+
+  /* A long drawn total takes the whole first row, so it never squeezes the words out of the column. */
+  [data-slot="listbox-item"][data-part="key"][data-long] {
     grid-template-areas:
       "num num key"
       "name name name"
       "rt rt rt";
+  }
+}
+
+@media (width >= 48rem) {
+  [data-part="key"] [data-part="total-type"] {
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+
+  [data-slot="reserve-bar"] {
+    padding: var(--nd-space-3) 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  [data-slot="reserve-bar"] [data-part="total"] {
+    font-size: var(--nd-text-7);
+  }
+}
+
+@media (width >= 64rem) {
+  [data-part="key"] [data-part="fob"] {
+    border-radius: var(--nd-radius-pill);
+    letter-spacing: var(--nd-tracking-label);
   }
 }
 

@@ -59,6 +59,22 @@ describe("BloodCanvas (R07.6.3, R07.6.6)", () => {
     expect(container.querySelector("feColorMatrix")).not.toBeNull();
   });
 
+  it("omits the specular highlight by default on narrow mobile viewports (< 48rem) unless shine is explicitly enabled", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(width < 48rem)",
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    const narrow = render(<BloodCanvas sources={[]} seed={1} />);
+    expect(narrow.container.querySelector("feSpecularLighting")).toBeNull();
+    expect(narrow.container.querySelector("feColorMatrix")).not.toBeNull();
+    narrow.unmount();
+
+    const explicit = render(<BloodCanvas sources={[]} seed={1} shine />);
+    expect(explicit.container.querySelector("feSpecularLighting")).not.toBeNull();
+  });
+
   it("holds no colour literal in the filter or the canvas markup", () => {
     const { container } = render(<BloodCanvas sources={[]} seed={1} />);
     expect(container.innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/i);

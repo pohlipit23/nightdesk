@@ -18,10 +18,17 @@
 
 [data-slot="dialog-content"],
 [data-slot="alert-dialog-content"] {
+  position: fixed;
+  inset: 0;
+  margin: auto;
   box-sizing: border-box;
   display: grid;
   gap: var(--nd-space-4);
+  inline-size: min(var(--nd-measure), calc(100% - var(--nd-space-6)));
   max-width: min(var(--nd-measure), 100%);
+  block-size: fit-content;
+  max-block-size: calc(100dvh - var(--nd-space-6));
+  overflow-y: auto;
   padding: var(--nd-space-5);
   border: 0;
   border-block-start: var(--nd-focus-width) solid var(--nd-brass-dim);
@@ -35,6 +42,18 @@
   transition-property: opacity;
   transition-duration: var(--nd-dur-2);
   transition-timing-function: var(--nd-ease-out);
+}
+
+/* Gallery inline dialog previews sit inside their own relative frame instead of fixing to the viewport. */
+[data-slot="gallery-frame"] :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+  position: absolute;
+  inset: var(--nd-space-4) auto auto var(--nd-space-4);
+  margin: 0;
+  inline-size: auto;
+  max-inline-size: calc(100% - var(--nd-space-4) * 2);
+  max-block-size: none;
+  overflow-y: visible;
+  z-index: var(--nd-z-raised);
 }
 
 [data-slot="dialog-content"]:is([data-starting-style], [data-ending-style]),
@@ -146,11 +165,23 @@
 /* Toast */
 [data-slot="toast-region"] {
   position: fixed;
-  inset-block-end: var(--nd-space-4);
-  inset-inline-end: var(--nd-space-4);
+  inset-block-start: calc(var(--shell-header) + var(--nd-space-2));
+  inset-block-end: auto;
+  inset-inline: var(--nd-space-3);
+  margin: 0;
   z-index: var(--nd-z-toast);
   display: grid;
   gap: var(--nd-space-2);
+  pointer-events: none;
+}
+
+@media (width >= 48rem) {
+  [data-slot="toast-region"] {
+    inset-block-start: auto;
+    inset-inline-start: auto;
+    inset-block-end: var(--nd-space-4);
+    inset-inline-end: var(--nd-space-4);
+  }
 }
 
 [data-slot="toast"] {
@@ -162,6 +193,7 @@
   background: var(--nd-ground-raised);
   color: var(--nd-bone);
   box-shadow: var(--nd-shadow-keyline), var(--nd-shadow-4);
+  pointer-events: auto;
   opacity: 1;
   transition-property: opacity;
   transition-duration: var(--nd-dur-2);
@@ -185,6 +217,7 @@
   font-family: var(--nd-font-ui);
   text-decoration: underline;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Progress */

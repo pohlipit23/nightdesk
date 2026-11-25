@@ -68,7 +68,10 @@ MIT
 | Area | State |
 |---|---|
 | Foundation (Worker, SPA shell, session) | Done |
-| Design system (theme, fright dial, sound, wrapped UI SDK parts) | Done. Browse it at `/gallery` (noindex). |
+| Design system (theme, brand lamp, sound, wrapped UI SDK parts) | Done. Browse it at `/gallery` (noindex). |
 | Partner proxy (places, search, stream, property, rooms, cache, fixtures) | Done |
-| Search door and hall, property page, ledger, payment page | Not built. The routes are stubs. |
-| Phase 2 (card payment, booking, cancel, MCP server) | Not started |
+| Search door and hall (`/`, `/results`) | Done (Phase 1: talking board, streaming corridor, Lights On flat list) |
+| Property page (`/hotel/:id`) | Done (Phase 1: room door, photo mosaic/viewer, offers, cancellation & tax breakdown) |
+| Ledger and payment page (`/ledger/:stayId`, `/payment/:stayId`) | Done (Phase 1: signed-in-blood ledger, Book of Accounts payment review, price-shift handling) |
+| Deed of stay demo (`/gallery`, Skip payment demo) | Done (Phase 1: confirmation deed and email preview using demo/fixture data; no live charge) |
+| Phase 2 (live card payment, booking creation, cancellation, MCP server) | Not started |

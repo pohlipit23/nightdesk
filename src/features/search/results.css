@@ -54,6 +54,7 @@
   text-align: start;
   box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-3);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-slot="brass-plate"] > [data-part="summary"] {
@@ -113,39 +114,41 @@
     var(--nd-brass-plate);
 }
 
-[data-presentation="hall"] [data-slot="brass-plate"] {
-  position: absolute;
-  inset-block-start: var(--nd-space-3);
-  inset-inline-start: var(--nd-space-4);
-  z-index: var(--nd-z-bar);
-  max-inline-size: min(100% - var(--nd-space-6), 30ch);
+[data-slot="brass-plate"]:has([data-part="open"]:active:not([data-disabled])) {
+  translate: 0 1px;
 }
 
-/* Mid widths (hall.css lowers the horizon here, so the first blade sign hangs under the plate rather than
-   beside it): the plate's height is reserved. The place has a line of its own and is cut short there (the
-   whole summary is the Button's description, and the door in place shows every value), the dates and party
-   take the next line, then the action line. So a long destination never pushes the dates out or grows the
-   plate down onto the sign; only a party too long for one line adds a line. */
-@media (48rem <= width < 75rem) {
-  [data-presentation="hall"] [data-slot="brass-plate"] {
-    max-inline-size: min(100% - var(--nd-space-6), 36ch);
-    min-block-size: calc(var(--nd-text-2) * var(--nd-leading-snug) * 2 + var(--nd-text-1) * var(--nd-leading-snug) + var(--nd-space-2) * 2);
-    box-sizing: border-box;
-    align-content: start;
-  }
+/* Mobile-first hall plate: full-width strip at the top of the stage, 2-line summary (ellipsized place on line 1,
+   dates and party on line 2) so stay dates and guest count stay visible on 320px+ phones. */
+[data-presentation="hall"] [data-slot="brass-plate"] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: var(--nd-z-bar);
+  box-sizing: border-box;
+  max-inline-size: 100%;
+  min-block-size: var(--nd-space-8);
+  align-content: start;
+  padding: var(--nd-space-2) var(--nd-space-4);
+  border-radius: 0;
+}
 
-  [data-presentation="hall"] [data-slot="brass-plate"] > [data-part="summary"] {
-    justify-self: stretch;
-    min-inline-size: 0;
-  }
+/* Flush with the stage edges on mobile, the plate's focus ring is drawn inside it so the clipped stage keeps it. */
+[data-presentation="hall"] [data-slot="brass-plate"]:has([data-part="open"]:focus-visible) {
+  outline-offset: calc(var(--nd-focus-width) * -2);
+}
 
-  [data-presentation="hall"] [data-slot="brass-plate"] [data-part="place"] {
-    display: block;
-    max-inline-size: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
+[data-presentation="hall"] [data-slot="brass-plate"] > [data-part="summary"] {
+  justify-self: stretch;
+  min-inline-size: 0;
+}
+
+[data-presentation="hall"] [data-slot="brass-plate"] [data-part="place"] {
+  display: block;
+  max-inline-size: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 /* The notices (mock .d-notice): parchment, ink, a nailed-on shadow. */
@@ -310,8 +313,8 @@
 
 [data-slot="hotel-row"] {
   display: grid;
-  grid-template-columns: calc(var(--nd-space-8) + var(--nd-space-6)) minmax(0, 1fr);
-  gap: var(--nd-space-4);
+  grid-template-columns: calc(var(--nd-space-8) + var(--nd-space-2)) minmax(0, 1fr);
+  gap: var(--nd-space-3);
   align-items: start;
 }
 
@@ -321,8 +324,8 @@
 
 [data-slot="hotel-row"] > [data-part="thumb"] {
   display: block;
-  inline-size: calc(var(--nd-space-8) + var(--nd-space-6));
-  block-size: calc(var(--nd-space-8) + var(--nd-space-6));
+  inline-size: calc(var(--nd-space-8) + var(--nd-space-2));
+  block-size: calc(var(--nd-space-8) + var(--nd-space-2));
   border-radius: var(--nd-radius-1);
   object-fit: cover;
   filter: var(--nd-photo-grade);
@@ -390,45 +393,53 @@
   place-items: start center;
 }
 
-/* ---------- Narrow (the mock's phone layout below 720 px; 48rem as in hall.css) ---------- */
+/* ---------- Tablet & desktop (from 48rem; mobile-first) ---------- */
 
-@media (width < 48rem) {
-  /* Flush with the stage edges, the plate's focus ring is drawn inside it so the clipped stage keeps it. */
+/* Mid widths (hall.css lowers the horizon here, so the first blade sign hangs under the plate rather than
+   beside it): the plate floats in the top corner with its 3-line height reserved, place ellipsized on line 1,
+   dates and party on line 2, action line below. */
+@media (width >= 48rem) {
   [data-presentation="hall"] [data-slot="brass-plate"]:has([data-part="open"]:focus-visible) {
-    outline-offset: calc(var(--nd-focus-width) * -2);
+    outline-offset: var(--nd-focus-offset);
   }
 
   [data-presentation="hall"] [data-slot="brass-plate"] {
-    inset-block-start: 0;
-    inset-inline: 0;
-    max-inline-size: none;
-    min-block-size: var(--nd-space-8);
-    padding: var(--nd-space-2) var(--nd-space-4);
-    border-radius: 0;
-  }
-
-  /* Only the summary is cut short; the count and "Change search and filters" wrap, so the control
-     stays readable at any text size. */
-  [data-presentation="hall"] [data-slot="brass-plate"] > [data-part="summary"] {
-    max-inline-size: 100%;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  /* Plain inline text again, so the ellipsis can cut into the last part. */
-  [data-presentation="hall"] [data-slot="brass-plate"] [data-part="keep"] {
-    display: inline;
+    inset-block-start: var(--nd-space-3);
+    inset-inline-start: var(--nd-space-4);
+    inset-inline-end: auto;
+    max-inline-size: min(100% - var(--nd-space-6), 36ch);
+    min-block-size: calc(var(--nd-text-2) * var(--nd-leading-snug) * 2 + var(--nd-text-1) * var(--nd-leading-snug) + var(--nd-space-2) * 2);
+    padding: var(--nd-space-2) var(--nd-space-3);
+    border-radius: var(--nd-radius-1);
   }
 
   [data-slot="hotel-row"] {
-    grid-template-columns: calc(var(--nd-space-8) + var(--nd-space-2)) minmax(0, 1fr);
-    gap: var(--nd-space-3);
+    grid-template-columns: calc(var(--nd-space-8) + var(--nd-space-6)) minmax(0, 1fr);
+    gap: var(--nd-space-4);
   }
 
   [data-slot="hotel-row"] > [data-part="thumb"] {
-    inline-size: calc(var(--nd-space-8) + var(--nd-space-2));
-    block-size: calc(var(--nd-space-8) + var(--nd-space-2));
+    inline-size: calc(var(--nd-space-8) + var(--nd-space-6));
+    block-size: calc(var(--nd-space-8) + var(--nd-space-6));
+  }
+}
+
+/* Wide desktop (from 75rem): the plate sits clear of the first blade sign, so the full place wraps naturally. */
+@media (width >= 75rem) {
+  [data-presentation="hall"] [data-slot="brass-plate"] {
+    max-inline-size: min(100% - var(--nd-space-6), 30ch);
+    min-block-size: auto;
+  }
+
+  [data-presentation="hall"] [data-slot="brass-plate"] > [data-part="summary"] {
+    justify-self: start;
+  }
+
+  [data-presentation="hall"] [data-slot="brass-plate"] [data-part="place"] {
+    display: inline;
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
   }
 }
 
@@ -436,17 +447,17 @@
 @media (height < 32rem) {
   [data-presentation="hall"] [data-slot="search-notices"] {
     position: static;
-    margin: calc(var(--nd-space-8) + var(--nd-space-3)) auto var(--nd-space-3);
+    margin: calc(
+        var(--nd-text-2) * var(--nd-leading-snug) * 2 + var(--nd-text-1) * var(--nd-leading-snug) + var(--nd-space-2) * 2 + var(--nd-space-3) * 2
+      )
+      auto var(--nd-space-3);
     overflow: visible;
     pointer-events: auto;
   }
 }
 
-/* At mid widths the plate's reserved height (three lines) is taller than that offset: start under it. */
-@media (48rem <= width < 75rem) and (height < 32rem) {
+@media (width >= 75rem) and (height < 32rem) {
   [data-presentation="hall"] [data-slot="search-notices"] {
-    margin-block-start: calc(
-      var(--nd-text-2) * var(--nd-leading-snug) * 2 + var(--nd-text-1) * var(--nd-leading-snug) + var(--nd-space-2) * 2 + var(--nd-space-3) * 2
-    );
+    margin-block-start: calc(var(--nd-space-8) + var(--nd-space-3));
   }
 }

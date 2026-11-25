@@ -67,9 +67,26 @@ describe("BloodEcho signature, long names (R07.10.2, R07.9.1)", () => {
     expect(echo.textContent).toBe(LONG_NAME);
   });
 
-  it("still cuts a line's echo where it draws it", () => {
+  it("writes the whole text for a long line too, and still drips only from the first MAX_ECHO_LETTERS letters", () => {
     const { container } = render(<BloodEcho value={LONG_NAME} />);
-    expect(container.querySelector('[data-slot="blood-echo"]')?.textContent).toHaveLength(MAX_ECHO_LETTERS);
+    const echo = container.querySelector('[data-slot="blood-echo"]') as HTMLElement;
+    expect(echo.textContent).toBe(LONG_NAME);
+    expect(echo.querySelectorAll("[data-ch]")).toHaveLength([...LONG_NAME].length);
+    const sources = lastSources();
+    expect(sources.length).toBeGreaterThan(0);
+    for (const s of sources) expect(Number(s.key?.split(":")[0])).toBeLessThan(MAX_ECHO_LETTERS);
+  });
+
+  it("offsets measured drip sources by scrollLeft on single-line echoes", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetLeft", "get").mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-ch") ? Number(this.getAttribute("data-ch")) * 10 : 0;
+    });
+    const { rerender } = render(<BloodEcho value={LONG_NAME} scrollLeft={0} />);
+    const before = lastSources();
+    act(() => rerender(<BloodEcho value={LONG_NAME} scrollLeft={42} />));
+    const after = lastSources();
+    expect(after.map((s) => s.key)).toEqual(before.map((s) => s.key));
+    expect(after.map((s) => s.x)).toEqual(before.map((s) => s.x - 42));
   });
 });
 

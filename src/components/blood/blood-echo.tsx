@@ -19,6 +19,8 @@ export interface BloodEchoProps {
    * the lamp's sheen.
    */
   hand?: "display" | "script";
+  /** Horizontal scroll offset (px) of the underlying input so long single-line entries stay aligned with the caret. */
+  scrollLeft?: number;
   seed?: number;
 }
 
@@ -34,34 +36,35 @@ const sameSources = (a: readonly Source[], b: readonly Source[]): boolean =>
  * The typed text written in blood above its field, with drips from some of the letters (R07.8.2). Decoration only:
  * `aria-hidden`, never a control, and the field under it shows exactly what was typed. At full motion the text is
  * wet and the drips run, and it dries when they settle; at reduced motion it is drawn once in dried blood with no
- * canvas. At Lights On a line has no echo and a signature is plain ink (R07.8.8, R07.10.9). A line's echo is cut at
- * MAX_ECHO_LETTERS; a signature is the whole name and wraps, and only the first MAX_ECHO_LETTERS letters drip.
+ * canvas. At Lights On a line has no echo and a signature is plain ink (R07.8.8, R07.10.9). Every character of the
+ * value is rendered so long lines never vanish while the control's own glyphs are transparent, and only the first
+ * MAX_ECHO_LETTERS letters are measured for drips.
  */
-export default function BloodEcho({ value, variant = "line", casing = "upper", hand = "display", seed = 7 }: BloodEchoProps) {
+export default function BloodEcho({ value, variant = "line", casing = "upper", hand = "display", scrollLeft = 0, seed = 7 }: BloodEchoProps) {
   const { presentation, motion } = useFrightView();
-  const signature = variant === "signature";
-  const letters = useMemo(() => echoLetters(value, signature ? Number.POSITIVE_INFINITY : MAX_ECHO_LETTERS), [value, signature]);
+  const letters = useMemo(() => echoLetters(value, Number.POSITIVE_INFINITY), [value]);
   const text = letters.join("");
+  const offset = variant === "line" && scrollLeft > 0 ? scrollLeft : 0;
   const box = useRef<HTMLSpanElement>(null);
   const [sources, setSources] = useState<Source[]>([]);
   const [settledText, setSettledText] = useState<string | null>(null);
   const inkId = useBloodInkId("nd-echo-ink");
 
   // Where each letter stands, so its drip starts at its foot. jsdom has no layout, so there it is all zero. Only the
-  // first MAX_ECHO_LETTERS letters can drip, so a long signature costs no more than a short one.
+  // first MAX_ECHO_LETTERS letters can drip, so a long entry or signature costs no more than a short one.
   const measure = useCallback(() => {
     const root = box.current;
     if (root === null) return;
     const marks = root.querySelectorAll<HTMLElement>("[data-ch]");
     const placed = [...marks].slice(0, MAX_ECHO_LETTERS).map((el, i) => ({
       char: letters[i] ?? "",
-      x: el.offsetLeft + el.offsetWidth / 2,
+      x: el.offsetLeft + el.offsetWidth / 2 - offset,
       y: el.offsetTop + el.offsetHeight * 0.92,
     }));
     const next = dripSources(placed, variant === "signature" ? 3 : 5);
     // The same keys at the same places change nothing, so the canvas is not woken for a measure that found no move.
     setSources((prev) => (sameSources(prev, next) ? prev : next));
-  }, [letters, variant]);
+  }, [letters, variant, offset]);
 
   // Measured when the text, the motion, the variant, the casing or the hand changes (each changes the letters' widths).
   useLayoutEffect(() => {
@@ -117,11 +120,13 @@ export default function BloodEcho({ value, variant = "line", casing = "upper", h
     >
       {script ? <BloodInkFilter id={inkId} wet={!dry} /> : null}
       <span data-part="text" style={script ? { filter: `url(#${inkId})` } : undefined}>
-        {letters.map((char, i) => (
-          <span key={i} data-ch={i}>
-            {char}
-          </span>
-        ))}
+        <span data-part="track" style={offset > 0 ? { transform: `translateX(-${offset}px)` } : undefined}>
+          {letters.map((char, i) => (
+            <span key={i} data-ch={i}>
+              {char}
+            </span>
+          ))}
+        </span>
       </span>
       {/* Once dry, a late font or a rewrap that moves the letters draws the dried drips again under where they stand
           now (followLayout). Not while wet: a new letter's drip must run, not be drawn dry. */}

@@ -8,7 +8,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--nd-space-2) var(--nd-space-4);
-  padding: var(--nd-space-3) var(--nd-space-4);
+  padding: var(--nd-space-2) var(--nd-space-3);
   background: var(--nd-ground-sunken);
   border-block-end: var(--nd-focus-width) solid var(--nd-brass-dim);
   color: var(--nd-bone);
@@ -19,10 +19,12 @@
   min-width: 0;
 }
 
+/* The button and the name share one row on a phone, as in the mock; below about 360 px the name wraps
+   under the button. */
 [data-slot="door-top"] h1 {
   margin: 0;
   font-family: var(--nd-font-display);
-  font-size: var(--nd-text-6);
+  font-size: var(--nd-text-5);
   font-weight: var(--nd-weight-bold);
   line-height: var(--nd-leading-tight);
   text-wrap: balance;
@@ -53,10 +55,16 @@
   font-size: var(--nd-text-2);
   font-weight: var(--nd-weight-semibold);
   letter-spacing: normal;
+  -webkit-tap-highlight-color: transparent;
 }
 
 [data-slot="door-top"] [data-slot="button"][data-part="back"]:is(:hover, [data-preview~="hover"]) {
   background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
+}
+
+[data-slot="door-top"] [data-slot="button"][data-part="back"]:active:not([data-disabled]) {
+  background: color-mix(in srgb, var(--nd-brass) 30%, var(--nd-ground-raised));
+  translate: 0 calc(1px * var(--nd-motion-travel));
 }
 
 /* ---- House panel ---- */
@@ -183,15 +191,13 @@
   margin: 0;
 }
 
-@media (width < 48rem) {
+@media (width >= 48rem) {
   [data-slot="door-top"] {
-    padding: var(--nd-space-2) var(--nd-space-3);
+    padding: var(--nd-space-3) var(--nd-space-4);
   }
 
-  /* The button and the name share one row on a phone, as in the mock; below about 360 px the name wraps
-     under the button. */
   [data-slot="door-top"] h1 {
-    font-size: var(--nd-text-5);
+    font-size: var(--nd-text-6);
   }
 }
 

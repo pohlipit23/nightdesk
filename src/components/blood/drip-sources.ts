@@ -13,7 +13,7 @@ export interface Letter {
 
 export const MAX_DRIPS = 8;
 
-/** The most letters an echo draws; a longer entry is cut where it is drawn (the field holds all of it). */
+/** The most letters an echo measures for drips, so long entries stay bounded while every character still renders. */
 export const MAX_ECHO_LETTERS = 32;
 
 function hash(char: string, index: number): number {

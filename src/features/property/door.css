@@ -53,7 +53,7 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
   display: grid;
   justify-items: start;
   gap: var(--nd-space-3);
-  padding: var(--nd-space-3) var(--nd-space-4) 0;
+  padding: var(--nd-space-3) var(--nd-space-3) 0;
 }
 
 /* Nothing to say: the live region stays in the tree but the notices take no room. */
@@ -72,7 +72,8 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
   color: var(--nd-bone-dim);
   font-family: var(--nd-font-ui);
   font-size: var(--nd-text-2);
-  font-style: italic;
+  font-weight: var(--nd-weight-regular);
+  letter-spacing: var(--nd-tracking-label);
 }
 
 [data-slot="door-notice"] {
@@ -177,26 +178,50 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
   background: var(--nd-veil);
 }
 
-/* One tab's panel (the mockup's .d-panel): photographs left, keys right, the foot under the keys. */
+/* One tab's panel (the mockup's .d-panel): mobile-first stack with photographs before keys (amended
+   2026-11-24, owner: the room's photographs at the top), and the bar pinned to the foot of the viewport. */
 [data-slot="door-panel"] {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto;
   grid-template-areas:
-    "view offers"
-    "view foot";
-  gap: var(--nd-space-3) var(--nd-space-6);
-  padding: var(--nd-space-5);
+    "view"
+    "offers"
+    "foot";
+  gap: var(--nd-space-5);
+  padding: var(--nd-space-4) var(--nd-space-3) 0;
   min-inline-size: 0;
+}
+
+[data-slot="door-panel"][data-kind="house"] {
+  padding-block-end: var(--nd-space-5);
+}
+
+[data-slot="door-panel"][data-kind="room"] {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+/* A short room panel (one key, no photographs) still puts the bar at the foot of the viewport on mobile:
+   the open panel fills the rest of the door, and its last row (the foot) takes the space left under the keys. */
+[data-slot="door-wall"]:has(> [data-part="door-tabs"]) {
+  align-content: stretch;
+}
+
+[data-slot="door-wall"] > [data-part="door-tabs"] {
+  display: flex;
+  flex-direction: column;
+}
+
+[data-part="door-tabs"] > [data-part="door-panel"]:not([hidden]) {
+  flex: 1 0 auto;
+  display: grid;
 }
 
 [data-slot="door-panel"] > [data-area="view"] {
   grid-area: view;
   align-self: start;
   min-inline-size: 0;
-  /* The photographs stay in view while the keys beside them scroll. */
-  position: sticky;
-  top: var(--nd-space-3);
+  position: static;
 }
 
 [data-slot="door-panel"] > [data-area="offers"] {
@@ -207,12 +232,9 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
   min-inline-size: 0;
 }
 
-/* The photograph keeps its 4:3 shape and is never taller than the door leaves room for under the strip
-   and the plates, so the whole view (thumbnails, photograph, caption row) sits in the viewport as in the
-   mock. */
 [data-slot="door-panel"] > [data-area="view"] [data-slot="photo-frame"] {
   justify-self: center;
-  inline-size: min(100%, max(calc(var(--nd-space-8) * 6), calc((100dvh - var(--nd-space-8) * 8) * 4 / 3)));
+  inline-size: 100%;
 }
 
 [data-slot="door-panel"] > [data-area="foot"] {
@@ -227,6 +249,7 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
   position: sticky;
   bottom: 0;
   z-index: var(--nd-z-bar);
+  margin-inline: calc(var(--nd-space-3) * -1);
   container-type: scroll-state;
 }
 
@@ -263,74 +286,64 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
 /* The house panel (the overview) is laid out by overview.css: the photographs and the rooms side by side, the
    hotel's text under both. Amended 2026-11-22, hotel overview. */
 
-/* A room group without photographs: the keys and their foot in one column, a reading measure wide. */
+/* ---- Wide (768 px and up): photographs left, keys right, the foot under the keys ---- */
+
 @media (width >= 48rem) {
+  [data-slot="door-notices"] {
+    padding-inline: var(--nd-space-4);
+  }
+
+  [data-slot="door-wall"]:has(> [data-part="door-tabs"]) {
+    align-content: start;
+  }
+
+  [data-slot="door-wall"] > [data-part="door-tabs"] {
+    display: grid;
+  }
+
+  [data-part="door-tabs"] > [data-part="door-panel"]:not([hidden]) {
+    flex: none;
+  }
+
+  [data-slot="door-panel"] {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "view offers"
+      "view foot";
+    gap: var(--nd-space-3) var(--nd-space-6);
+    padding: var(--nd-space-5);
+  }
+
+  [data-slot="door-panel"][data-kind="room"] {
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  /* A room group without photographs: the keys and their foot in one column, a reading measure wide. */
   [data-slot="door-panel"][data-view="none"] {
     grid-template-columns: minmax(0, var(--nd-measure));
     grid-template-areas:
       "offers"
       "foot";
   }
-}
 
-/* A short window cannot hold the whole gallery: it scrolls with the page instead of sticking. */
-@media (height < 40rem) {
-  [data-slot="door-panel"] > [data-area="view"] {
-    position: static;
-  }
-}
-
-/* ---- Narrow (below 768 px): the keys before the photographs, the bar at the foot of the viewport ---- */
-
-@media (width < 48rem) {
-  [data-slot="door-notices"] {
-    padding-inline: var(--nd-space-3);
-  }
-
-  [data-slot="door-panel"] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
-    grid-template-areas:
-      "offers"
-      "view"
-      "foot";
-    gap: var(--nd-space-5);
-    padding: var(--nd-space-4) var(--nd-space-3) 0;
-  }
-
-  [data-slot="door-panel"][data-kind="house"] {
-    padding-block-end: var(--nd-space-5);
-  }
-
-  [data-slot="door-panel"] > [data-area="view"] {
-    position: static;
+  /* The photograph keeps its 4:3 shape and is never taller than the door leaves room for under the strip
+     and the plates, so the whole view (thumbnails, photograph, caption row) sits in the viewport as in the
+     mock. */
+  [data-slot="door-panel"] > [data-area="view"] [data-slot="photo-frame"] {
+    inline-size: min(100%, max(calc(var(--nd-space-8) * 6), calc((100dvh - var(--nd-space-8) * 8) * 4 / 3)));
   }
 
   [data-slot="door-panel"][data-kind="room"] > [data-area="foot"] {
-    margin-inline: calc(var(--nd-space-3) * -1);
+    margin-inline: 0;
   }
+}
 
-  /* A short room panel (one key, no photographs) still puts the bar at the foot of the viewport: the open
-     panel fills the rest of the door, and its last row (the foot) takes the space left under the keys. */
-  [data-slot="door-wall"]:has(> [data-part="door-tabs"]) {
-    align-content: stretch;
-  }
-
-  [data-slot="door-wall"] > [data-part="door-tabs"] {
-    display: flex;
-    flex-direction: column;
-  }
-
-  [data-part="door-tabs"] > [data-part="door-panel"]:not([hidden]) {
-    flex: 1 0 auto;
-    display: grid;
-  }
-
-  [data-slot="door-panel"][data-kind="room"] {
-    grid-template-rows: auto auto minmax(0, 1fr);
-  }
-
-  [data-slot="door-panel"] > [data-area="view"] [data-slot="photo-frame"] {
-    inline-size: 100%;
+/* On tall wide windows the photographs stay in view while the keys beside them scroll; a short window scrolls
+   the gallery with the page instead. */
+@media (width >= 48rem) and (height >= 40rem) {
+  [data-slot="door-panel"] > [data-area="view"] {
+    position: sticky;
+    top: var(--nd-space-3);
   }
 }

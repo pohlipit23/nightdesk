@@ -40,7 +40,7 @@
   overflow-wrap: anywhere;
 }
 
-/* The text sits over its own drips. A line's echo is one line: a longer entry is cut here and whole in the field. */
+/* The text sits over its own drips. A line's echo is one line, clipped to the control's width and scrolled with it. */
 [data-slot="blood-echo"] [data-part="text"] {
   position: relative;
   z-index: var(--nd-z-content);
@@ -53,6 +53,11 @@
   transition: color var(--nd-dur-3) var(--nd-ease-out);
 }
 
+/* Single-line echoes translate their inner track to follow horizontal scroll inside the clipped viewport. */
+[data-slot="blood-echo"][data-variant="line"] [data-part="track"] {
+  display: inline-block;
+}
+
 [data-slot="blood-echo"][data-casing="upper"] [data-part="text"] {
   text-transform: uppercase;
 }
@@ -62,14 +67,14 @@
   color: var(--nd-blood);
 }
 
-/* A name signed on a deed is larger and slanted, still in the display face. The plain signature is ink and takes
+/* A name signed on a deed is larger, still in the display face. The plain signature is ink and takes
    only the height of its text. */
 [data-slot="blood-echo"][data-variant="signature"]:not([data-presentation="plain"]) {
   min-block-size: calc(var(--nd-space-7) + var(--nd-space-4));
 }
 
 [data-slot="blood-echo"][data-variant="signature"] [data-part="text"] {
-  font: var(--nd-weight-medium) italic var(--nd-text-7) / var(--nd-leading-tight) var(--nd-font-display);
+  font: var(--nd-weight-medium) var(--nd-text-7) / var(--nd-leading-tight) var(--nd-font-display);
   letter-spacing: 0;
   /* A signature is the whole name, so it wraps inside the sheet instead of being cut at one line. */
   overflow: visible;

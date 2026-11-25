@@ -9,21 +9,20 @@
   display: grid;
   min-inline-size: 0;
   gap: var(--nd-space-2);
-  padding: var(--nd-space-3) var(--nd-space-4) 0;
+  padding: var(--nd-space-3) var(--nd-space-2) 0;
 }
 
 [data-slot="room-plates"] [data-slot="tabs-list"] {
   position: relative;
   display: grid;
   grid-auto-flow: column;
-  /* One definite width for every plate, a quarter of the strip (128 to 448 px), whatever the number of plates: the
-     house plate alone (while the rooms are being checked) keeps the size and place it has once the rooms' plates
-     hang beside it, and plates past the fourth are reached by scrolling the strip (amended 2026-11-22, hotel
-     overview). A percentage here is of the strip's own width, so it does not depend on its tracks. */
-  grid-auto-columns: clamp(calc(var(--nd-space-8) * 2), calc((100% - var(--nd-space-3) * 3) / 4), calc(var(--nd-space-8) * 7));
-  gap: var(--nd-space-3);
+  /* A definite width on a phone too, a third of the strip and never under 112 px, so the house plate does not
+     shrink when the rooms' plates arrive. */
+  grid-auto-columns: max(calc(var(--nd-space-8) + var(--nd-space-7)), calc((100% - var(--nd-space-2) * 2) / 3));
+  gap: var(--nd-space-2);
   padding: var(--nd-space-2) var(--nd-space-2) var(--nd-space-3);
   overflow-x: auto;
+  scroll-snap-type: x mandatory;
   scroll-padding-inline: var(--nd-space-3);
   scrollbar-width: thin;
   box-shadow: none;
@@ -38,7 +37,7 @@
   /* Room for four lines (a name on its two clamped lines, sleeps, from), so the row is as tall before the rooms
      arrive as after, long room names included. */
   min-height: calc(var(--nd-text-1) * var(--nd-leading-snug) * 4 + var(--nd-space-2) * 2);
-  padding: var(--nd-space-2) var(--nd-space-3);
+  padding: var(--nd-space-2);
   border-radius: var(--nd-radius-1);
   background:
     radial-gradient(circle at var(--nd-space-2) var(--nd-space-2), var(--nd-nail) 0 var(--nd-radius-1), transparent var(--nd-space-1)),
@@ -50,6 +49,8 @@
   text-align: center;
   box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
   rotate: -1.6deg;
+  scroll-snap-align: start;
+  -webkit-tap-highlight-color: transparent;
   transition:
     rotate calc(var(--nd-dur-2) * var(--nd-motion-travel)) var(--nd-ease-out),
     translate calc(var(--nd-dur-2) * var(--nd-motion-travel)) var(--nd-ease-out);
@@ -59,12 +60,22 @@
   rotate: 1.2deg;
 }
 
+[data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"]:active:not([data-disabled]) {
+  translate: 0 calc(1px * var(--nd-motion-travel));
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-1);
+}
+
 [data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"][data-selected] {
   rotate: 0deg;
   translate: 0 calc(-1 * var(--nd-space-1) * var(--nd-motion-travel));
   color: var(--nd-ink);
   font-weight: var(--nd-weight-regular);
   box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-3);
+}
+
+[data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"][data-selected]:active:not([data-disabled]) {
+  translate: 0 calc(var(--nd-space-1) * -0.5 * var(--nd-motion-travel));
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
 }
 
 [data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"]:is(:focus-visible, [data-preview~="focus"]) {
@@ -121,24 +132,23 @@
   }
 }
 
-@media (width < 48rem) {
+@media (width >= 48rem) {
   [data-slot="room-plates"] {
-    padding-inline: var(--nd-space-2);
+    padding-inline: var(--nd-space-4);
   }
 
   [data-slot="room-plates"] [data-slot="tabs-list"] {
-    /* A definite width here too, a third of the strip and never under 112 px, so the house plate does not shrink
-       when the rooms' plates arrive. */
-    grid-auto-columns: max(calc(var(--nd-space-8) + var(--nd-space-7)), calc((100% - var(--nd-space-2) * 2) / 3));
-    gap: var(--nd-space-2);
-    padding-inline: var(--nd-space-2);
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scrollbar-width: thin;
+    /* One definite width for every plate, a quarter of the strip (128 to 448 px), whatever the number of plates: the
+       house plate alone (while the rooms are being checked) keeps the size and place it has once the rooms' plates
+       hang beside it, and plates past the fourth are reached by scrolling the strip (amended 2026-11-22, hotel
+       overview). A percentage here is of the strip's own width, so it does not depend on its tracks. */
+    grid-auto-columns: clamp(calc(var(--nd-space-8) * 2), calc((100% - var(--nd-space-3) * 3) / 4), calc(var(--nd-space-8) * 7));
+    gap: var(--nd-space-3);
+    scroll-snap-type: none;
   }
 
   [data-slot="room-plates"] [data-slot="tabs-tab"][data-part="plate"] {
-    padding-inline: var(--nd-space-2);
-    scroll-snap-align: start;
+    padding-inline: var(--nd-space-3);
+    scroll-snap-align: none;
   }
 }

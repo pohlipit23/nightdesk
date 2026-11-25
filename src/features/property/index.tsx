@@ -594,15 +594,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
       ) : null;
     return (
       <div data-slot="door-panel" data-kind="room" data-view={photos.length > 0 ? "photos" : "none"}>
-        <RoomRates
-          group={group}
-          selectedOfferId={page.selectedOfferId}
-          expanded={page.expandedGroups.has(group.key)}
-          onSelect={(offerId) => dispatch({ type: "select", offerId })}
-          onShowMore={() => dispatch({ type: "show_more_rates", group: group.key })}
-          terms={terms}
-          markHeight={markHeight}
-        />
+        {/* First in the DOM too, so the tab order follows the page: on a phone the photographs lead (owner, 2026-11-24). */}
         {photos.length > 0 && (
           <section data-area="view" aria-label="Photographs">
             <PhotoViewer
@@ -618,6 +610,15 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
             />
           </section>
         )}
+        <RoomRates
+          group={group}
+          selectedOfferId={page.selectedOfferId}
+          expanded={page.expandedGroups.has(group.key)}
+          onSelect={(offerId) => dispatch({ type: "select", offerId })}
+          onShowMore={() => dispatch({ type: "show_more_rates", group: group.key })}
+          terms={terms}
+          markHeight={markHeight}
+        />
         <div data-area="foot">
           <ReserveBar
             selected={selected}

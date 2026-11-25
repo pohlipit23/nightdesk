@@ -29,11 +29,16 @@
   letter-spacing: var(--nd-tracking-label);
   box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition-property: translate, box-shadow;
+  transition-duration: var(--nd-dur-1);
+  transition-timing-function: var(--nd-ease-out);
 }
 
 [data-slot="button"]:is(:hover, [data-preview~="hover"]),
 [data-slot="carousel-previous"]:is(:hover, [data-preview~="hover"]),
 [data-slot="carousel-next"]:is(:hover, [data-preview~="hover"]),
+[data-slot="carousel-play-toggle"]:is(:hover, [data-preview~="hover"]),
 [data-slot="number-input-increment"]:is(:hover, [data-preview~="hover"]),
 [data-slot="number-input-decrement"]:is(:hover, [data-preview~="hover"]),
 [data-slot="date-picker-trigger"]:is(:hover, [data-preview~="hover"]),
@@ -48,9 +53,29 @@
   box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-3);
 }
 
+[data-slot="button"]:active:where(:not([data-disabled])),
+[data-slot="carousel-previous"]:active:where(:not([data-disabled])),
+[data-slot="carousel-next"]:active:where(:not([data-disabled])),
+[data-slot="carousel-play-toggle"]:active:where(:not([data-disabled])),
+[data-slot="number-input-increment"]:active:where(:not([data-disabled])),
+[data-slot="number-input-decrement"]:active:where(:not([data-disabled])),
+[data-slot="date-picker-trigger"]:active:where(:not([data-disabled])),
+[data-slot="combobox-trigger"]:active:where(:not([data-disabled])),
+[data-slot="dialog-close"]:active:where(:not([data-disabled])),
+[data-slot="alert-dialog-close"]:active:where(:not([data-disabled])),
+[data-slot="dialog-trigger"]:active:where(:not([data-disabled])),
+[data-slot="alert-dialog-trigger"]:active:where(:not([data-disabled])) {
+  translate: 0 calc(var(--nd-space-1) / 4 * var(--nd-motion-travel));
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-shade) 14%, transparent), color-mix(in srgb, var(--nd-shade) 14%, transparent)),
+    var(--nd-brass-plate);
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-1);
+}
+
 [data-slot="button"]:is(:focus-visible, [data-preview~="focus"]),
 [data-slot="carousel-previous"]:is(:focus-visible, [data-preview~="focus"]),
 [data-slot="carousel-next"]:is(:focus-visible, [data-preview~="focus"]),
+[data-slot="carousel-play-toggle"]:is(:focus-visible, [data-preview~="focus"]),
 [data-slot="number-input-increment"]:is(:focus-visible, [data-preview~="focus"]),
 [data-slot="number-input-decrement"]:is(:focus-visible, [data-preview~="focus"]),
 [data-slot="date-picker-trigger"]:is(:focus-visible, [data-preview~="focus"]),
@@ -70,6 +95,12 @@
 [data-slot="button"][data-variant="primary"]:is(:hover, [data-preview~="hover"]) {
   background:
     linear-gradient(color-mix(in srgb, var(--nd-lamp) 16%, transparent), color-mix(in srgb, var(--nd-lamp) 16%, transparent)),
+    var(--nd-blood);
+}
+
+[data-slot="button"][data-variant="primary"]:active:where(:not([data-disabled])) {
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-shade) 20%, transparent), color-mix(in srgb, var(--nd-shade) 20%, transparent)),
     var(--nd-blood);
 }
 
@@ -207,6 +238,17 @@
   color: var(--nd-bone);
   font-family: var(--nd-font-ui);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition-property: translate, color;
+  transition-duration: var(--nd-dur-1);
+  transition-timing-function: var(--nd-ease-out);
+}
+
+[data-slot="input-clear"]:active:where(:not([data-disabled])),
+[data-slot="date-picker-clear"]:active:where(:not([data-disabled])),
+[data-slot="combobox-clear"]:active:where(:not([data-disabled])) {
+  translate: 0 calc(var(--nd-space-1) / 4 * var(--nd-motion-travel));
+  color: var(--nd-brass-bright);
 }
 
 [data-slot="select-trigger"] {
@@ -215,6 +257,17 @@
   justify-content: space-between;
   gap: var(--nd-space-3);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition-property: translate, background-color;
+  transition-duration: var(--nd-dur-1);
+  transition-timing-function: var(--nd-ease-out);
+}
+
+[data-slot="select-trigger"]:active:where(:not([data-disabled])) {
+  translate: 0 calc(var(--nd-space-1) / 4 * var(--nd-motion-travel));
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-lamp) 8%, transparent), color-mix(in srgb, var(--nd-lamp) 8%, transparent)),
+    var(--nd-ground-sunken);
 }
 
 [data-slot="select-trigger"]::after {

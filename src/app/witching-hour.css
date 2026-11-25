@@ -128,8 +128,9 @@
   rotate: -4deg;
 }
 
-/* The sheet darkens towards its edge, under the text (an inset shade paints below the content). */
-[data-shell="main"][data-scenery="changing"] :is([data-slot="ledger"], [data-slot="payment-page"]) [data-part="sheet"] {
+/* The ledger sheet darkens towards its edge, under the text (an inset shade paints below the content).
+   The payment page owns its own Book of Accounts foxing and deeper inset shadow in payment.css. */
+[data-shell="main"][data-scenery="changing"] [data-slot="ledger"] [data-part="sheet"] {
   box-shadow:
     inset 0 0 var(--nd-space-5) color-mix(in srgb, var(--nd-wood-deep) 30%, transparent),
     var(--nd-shadow-3);

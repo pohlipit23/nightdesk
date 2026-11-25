@@ -60,6 +60,23 @@ describe("the blood script (amended 2026-11-22, owner feedback: the guest's name
     expect(container.querySelector('[data-slot="blood-echo"] > [data-slot="blood-defs"] filter[id^="nd-echo-ink"]')).toBeNull();
   });
 
+  it("omits specular lighting on narrow mobile viewports while preserving pooled ink and legible glyphs", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(width < 48rem)",
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    try {
+      const { container } = render(<BloodInk wet>Ada Lantern</BloodInk>);
+      expect(container.querySelector("filter feSpecularLighting")).toBeNull();
+      const nodes = [...container.querySelectorAll("filter > feMerge > feMergeNode")].map((n) => n.getAttribute("in"));
+      expect(nodes).toEqual(["goo", "SourceGraphic"]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("writes real text in blood that stays real text (BloodInk), and is plain text at Lights On", () => {
     const { container, rerender } = render(<BloodInk>Ada Lantern</BloodInk>);
     const ink = container.querySelector('[data-slot="blood-ink"]') as HTMLElement;

@@ -500,6 +500,23 @@ describe("signed in blood (R07.8, R07.9)", () => {
     expect(within(line).queryByText("Anna")).toBeNull();
   });
 
+  it("renders all characters of a >32-char email in the blood echo and syncs horizontal scrollLeft", async () => {
+    await renderLedger();
+    const longEmail = "alexandrina.featherstonehaugh@night-desk-estates.example";
+    const email = within(leadGroup()).getByRole("textbox", { name: /Email address/ }) as HTMLInputElement;
+    await userEvent.type(email, longEmail);
+    const line = email.closest("[data-key]") as HTMLElement;
+    const echo = line.querySelector('[data-slot="blood-echo"]') as HTMLElement;
+    expect(echo.textContent).toBe(longEmail);
+    expect(echo.querySelectorAll("[data-ch]")).toHaveLength(longEmail.length);
+    Object.defineProperty(email, "scrollLeft", { configurable: true, value: 96 });
+    act(() => {
+      email.dispatchEvent(new Event("scroll", { bubbles: true }));
+    });
+    const track = echo.querySelector('[data-part="track"]') as HTMLElement;
+    expect(track.style.transform).toBe("translateX(-96px)");
+  });
+
   it("underlines an accepted line in blood and sets an error as a margin note with no blot, the underline hidden from assistive technology", async () => {
     await renderLedger();
     const given = within(leadGroup()).getByRole("textbox", { name: /Given name/ });

@@ -422,14 +422,15 @@ test("phone: the reserve bar stays at the foot of the viewport while the panel r
     return bar === null ? Number.POSITIVE_INFINITY : bar.y + bar.height;
   };
   await expect.poll(barBottom).toBeLessThanOrEqual(844);
-  // The rates come before the photographs on a phone, in the DOM as on screen.
+  // The room's photographs come before the rates on a phone (amended 2026-11-24, owner), in the DOM as on screen.
   const order = await page.evaluate(() => {
-    const panel = document.querySelector('[data-slot="door-panel"][data-kind="room"]');
+    const panel = document.querySelector('[data-slot="door-panel"][data-kind="room"]:not([hidden])');
     const rates = panel?.querySelector('[data-area="offers"]');
     const view = panel?.querySelector('[data-area="view"]');
-    return rates && view ? rates.compareDocumentPosition(view) & Node.DOCUMENT_POSITION_FOLLOWING : -1;
+    if (!rates || !view) return null;
+    return { inDom: (view.compareDocumentPosition(rates) & Node.DOCUMENT_POSITION_FOLLOWING) > 0, above: view.getBoundingClientRect().top < rates.getBoundingClientRect().top };
   });
-  expect(order).toBeGreaterThan(0);
+  expect(order).toEqual({ inDom: true, above: true });
 });
 
 test.describe("unhappy paths", () => {

@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { useFrightView } from "../../theme/fright";
+import { useNarrowViewport } from "./use-narrow-viewport";
 import "./blood.css";
 import "./blood-script.css";
 
@@ -14,10 +15,13 @@ export function useBloodInkId(prefix = "nd-ink"): string {
  * "the guest name in a written-in-blood script"). The edge is roughed where the blood soaked into the paper, the
  * stroke is thickened and run through the same goo threshold as the canvas (R07.6.3), so thin hairlines pool, and the
  * glyphs are laid back over the pooled ink so no stroke or diacritic is lost to the threshold. Wet, it
- * also takes the specular highlight of the canvas's filter, the lamp's light on the surface; dry, the sheen is gone.
- * Hidden from assistive technology; the lighting colour is the defs' `color` (blood.css), so no colour is fixed here.
+ * also takes the specular highlight of the canvas's filter on wide viewports; dry or on narrow mobile GPUs, the sheen
+ * is omitted. Hidden from assistive technology; the lighting colour is the defs' `color` (blood.css), so no colour is
+ * fixed here.
  */
 export function BloodInkFilter({ id, wet }: { id: string; wet: boolean }) {
+  const narrow = useNarrowViewport();
+  const withShine = wet && !narrow;
   return (
     <svg data-slot="blood-defs" aria-hidden="true" focusable="false" width="0" height="0">
       <filter id={id} colorInterpolationFilters="sRGB" x="-8%" y="-40%" width="116%" height="190%">
@@ -26,7 +30,7 @@ export function BloodInkFilter({ id, wet }: { id: string; wet: boolean }) {
         <feMorphology in="rough" operator="dilate" radius="0.3" result="fat" />
         <feGaussianBlur in="fat" stdDeviation="0.5" result="soft" />
         <feColorMatrix in="soft" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 10 -3.6" result="goo" />
-        {wet ? (
+        {withShine ? (
           <>
             <feGaussianBlur in="goo" stdDeviation="1.4" result="height" />
             <feSpecularLighting in="height" surfaceScale="1.6" specularConstant="0.4" specularExponent="32" lightingColor="currentColor" result="shine">
@@ -40,7 +44,7 @@ export function BloodInkFilter({ id, wet }: { id: string; wet: boolean }) {
         <feMerge>
           <feMergeNode in="goo" />
           <feMergeNode in="SourceGraphic" />
-          {wet ? <feMergeNode in="shineOn" /> : null}
+          {withShine ? <feMergeNode in="shineOn" /> : null}
         </feMerge>
       </filter>
     </svg>
