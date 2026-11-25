@@ -38,6 +38,13 @@ describe("termsClause (the Terms of residence's sentence of contract)", () => {
     expect(termsClause({ ...view, search: { ...view.search, nights: 1 } })).toContain("for one night and");
     expect(termsClause({ ...view, search: { ...view.search, nights: 21 } })).toContain("for 21 nights and");
   });
+
+  it("uses the lead guest's name in place of 'The undersigned' when provided", () => {
+    const view = sampleStayView();
+    expect(termsClause(view, "Ada Thornfield")).toBe(`Ada Thornfield takes ${view.offer.rooms[0]!.name} at ${view.hotel.name} for two nights ${TAIL}`);
+    expect(termsClause(view, "   ")).toMatch(/^The undersigned takes /);
+    expect(termsClause(view, null)).toMatch(/^The undersigned takes /);
+  });
 });
 
 describe("nightsPhrase", () => {

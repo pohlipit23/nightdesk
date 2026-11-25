@@ -19,10 +19,15 @@ function roomsPhrase(rooms: readonly string[]): string {
   return `${named.length} rooms${list}`;
 }
 
-/** "The undersigned takes Trial Twin at The Trial Rooms for two nights and agrees to the house rules, which are few and are enforced." */
-export function termsClause(view: Pick<StayView, "hotel" | "search" | "offer">): string {
+/**
+ * "The undersigned takes Trial Twin at The Trial Rooms for two nights and agrees to the house rules, which are few and
+ * are enforced." When `undersigned` is given (on the payment review page once the lead guest has signed), the guest's
+ * name replaces "The undersigned".
+ */
+export function termsClause(view: Pick<StayView, "hotel" | "search" | "offer">, undersigned?: string | null): string {
   const hotel = view.hotel.name?.trim();
   const rooms = roomsPhrase(view.offer.rooms.map((r) => r.name));
   const at = hotel ? ` at ${hotel}` : "";
-  return `The undersigned takes ${rooms}${at} for ${nightsPhrase(view.search.nights)} and agrees to the house rules, which are few and are enforced.`;
+  const subject = undersigned?.trim() || "The undersigned";
+  return `${subject} takes ${rooms}${at} for ${nightsPhrase(view.search.nights)} and agrees to the house rules, which are few and are enforced.`;
 }

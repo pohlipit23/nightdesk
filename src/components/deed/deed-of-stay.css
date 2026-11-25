@@ -1,16 +1,17 @@
-/* The Deed of stay (R07.10): a parchment deed in the language of the ledger and the payment sheet. Typeset in ink
-   throughout; the only blood is the signature and the desk's mark, drawn by the blood components. Every value is a
-   token. Still at every level (the signature dries on its own at full motion). */
+/* The Deed of stay (R07.10, redesigned Alt A): gilded vellum certificate laid on mahogany wood, framed by an
+   ornamental double-line border, with a cast-brass hotel room key resting over the upper-right corner, dried finger
+   marks on the lower-left edge, and a crimson silk ribbon running behind the dripping wax seal. Typeset in ink
+   throughout; the only blood is the guest signature, desk countersignature, and subtle paper aging. Every value
+   derives from tokens. At Lights On plain parchment and ink with nothing drawn. */
 
 [data-slot="deed"] {
   position: relative;
   box-sizing: border-box;
   display: grid;
-  gap: var(--nd-space-4);
   inline-size: 100%;
-  max-inline-size: 44rem;
+  max-inline-size: 46rem;
   margin-inline: auto;
-  padding: var(--nd-space-5) var(--nd-space-4) var(--nd-space-5) calc(var(--nd-space-4) + var(--nd-space-3));
+  padding: var(--nd-space-5) var(--nd-space-4);
   border-radius: var(--nd-radius-1);
   background: var(--nd-parchment);
   color: var(--nd-ink);
@@ -19,15 +20,157 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-/* A margin rule at Witching Hour, as on the ledger and the payment sheet: decoration only. */
+[data-slot="deed"] [data-part="stamp-defs"] {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
+}
+
+/* ---- Gilded vellum surface and ornamental double-line certificate border (Witching Hour only) ---- */
+[data-slot="deed"][data-presentation="full"] {
+  overflow: clip;
+  padding: var(--nd-space-6) var(--nd-space-5);
+  background:
+    radial-gradient(ellipse 42% 30% at 94% 8%, color-mix(in srgb, var(--nd-blood-dry) 22%, transparent), transparent 68%),
+    radial-gradient(ellipse 46% 32% at 6% 92%, color-mix(in srgb, var(--nd-blood-dry) 26%, transparent), transparent 66%),
+    radial-gradient(
+      ellipse 68% 54% at 50% 45%,
+      var(--nd-parchment) 0%,
+      color-mix(in srgb, var(--nd-parchment) 86%, var(--nd-brass-dim)) 74%,
+      color-mix(in srgb, var(--nd-parchment) 72%, var(--nd-brass-dim)) 100%
+    );
+  box-shadow:
+    inset 0 0 var(--nd-space-7) color-mix(in srgb, var(--nd-wood-deep) 42%, transparent),
+    var(--nd-shadow-4);
+}
+
+/* Outer brass hairline frame. */
 [data-slot="deed"][data-presentation="full"]::before {
   content: "";
   position: absolute;
-  inset-block: 0;
-  inset-inline-start: var(--nd-space-3);
-  inline-size: 1px;
-  background: var(--nd-blood);
+  inset: var(--nd-space-3);
+  border: 1px solid color-mix(in srgb, var(--nd-brass-dim) 65%, transparent);
   pointer-events: none;
+}
+
+/* Inner heavy ink certificate frame. */
+[data-slot="deed"][data-presentation="full"]::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--nd-space-3) + var(--nd-space-1));
+  border: 2px solid color-mix(in srgb, var(--nd-ink) 78%, transparent);
+  pointer-events: none;
+}
+
+/* Cast-brass hotel key & fob resting diagonally over the upper-right of the vellum deed. */
+[data-slot="deed"] [data-part="key-fob"] {
+  display: none;
+  position: absolute;
+  inset-block-start: var(--nd-space-4);
+  inset-inline-end: var(--nd-space-4);
+  z-index: var(--nd-z-content);
+  align-items: center;
+  rotate: 8deg;
+  pointer-events: none;
+  filter: drop-shadow(0 var(--nd-space-2) var(--nd-space-3) color-mix(in srgb, var(--nd-shade) 62%, transparent));
+}
+
+[data-slot="deed"] [data-part="key-svg"] {
+  inline-size: calc(var(--nd-space-8) + var(--nd-space-2));
+  block-size: calc(var(--nd-space-6) + var(--nd-space-1));
+  margin-inline-end: calc(var(--nd-space-2) * -1);
+}
+
+[data-slot="deed"] [data-part="key-bow"] {
+  fill: none;
+  stroke: var(--nd-brass-bright);
+  stroke-width: 3.4;
+}
+
+[data-slot="deed"] [data-part="key-inner"] {
+  fill: none;
+  stroke: var(--nd-brass-dim);
+  stroke-width: 1.5;
+}
+
+[data-slot="deed"] [data-part="key-bit"] {
+  fill: none;
+  stroke: var(--nd-brass);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+}
+
+[data-slot="deed"] [data-part="fob-tag"] {
+  display: grid;
+  justify-items: center;
+  padding: var(--nd-space-2) var(--nd-space-4);
+  border-radius: var(--nd-radius-pill);
+  background: var(--nd-brass-plate);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-2);
+}
+
+[data-slot="deed"] [data-part="fob-kicker"] {
+  font: var(--nd-weight-semibold) var(--nd-text-1) / 1 var(--nd-font-mono);
+  letter-spacing: var(--nd-tracking-label);
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+
+[data-slot="deed"] [data-part="fob-label"] {
+  font: var(--nd-weight-bold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-display);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+
+/* Subtle dried finger-marks along the bottom-left edge of the certificate. */
+[data-slot="deed"] [data-part="corner-marks"] {
+  position: absolute;
+  inset-block-end: calc(var(--nd-space-3) * -1);
+  inset-inline-start: calc(var(--nd-space-3) * -1);
+  inline-size: calc(var(--nd-space-8) + var(--nd-space-7));
+  block-size: calc(var(--nd-space-8) + var(--nd-space-7));
+  fill: var(--nd-blood-dry);
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+/* Crimson silk ribbon running diagonally under the wax seal at the foot. */
+[data-slot="deed"] [data-part="ribbon"] {
+  position: absolute;
+  inset-block-end: calc(var(--nd-space-6) * -1);
+  inset-inline-end: var(--nd-space-7);
+  inline-size: calc(var(--nd-space-6) + var(--nd-space-2));
+  block-size: calc(var(--nd-space-8) * 2.6);
+  background: linear-gradient(90deg, var(--nd-blood-dry), var(--nd-blood) 48%, var(--nd-blood-dry));
+  rotate: -18deg;
+  box-shadow: var(--nd-shadow-2);
+  pointer-events: none;
+}
+
+/* Inner content container sits above the decorative ribbon and corner marks. */
+[data-slot="deed"] [data-part="body"] {
+  position: relative;
+  z-index: var(--nd-z-content);
+  display: grid;
+  gap: var(--nd-space-5);
+  min-inline-size: 0;
+}
+
+[data-slot="deed"] [data-part="head"] {
+  display: grid;
+  gap: var(--nd-space-3);
+  padding-block-end: var(--nd-space-4);
+  border-block-end: 2px solid color-mix(in srgb, var(--nd-ink) 80%, transparent);
+}
+
+[data-slot="deed"] [data-part="registry-kicker"] {
+  margin: 0;
+  color: color-mix(in srgb, var(--nd-ink) 74%, var(--nd-parchment));
+  font: var(--nd-weight-semibold) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-mono);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
 }
 
 /* Headings take focus only from script, on load; they show no ring. */
@@ -42,14 +185,12 @@
   align-items: baseline;
   gap: var(--nd-space-2) var(--nd-space-3);
   margin: 0;
-  padding-block-end: var(--nd-space-2);
-  border-block-end: 1px solid var(--nd-brass-dim);
   color: var(--nd-ink);
 }
 
 [data-slot="deed"] [data-slot="costume-name"] {
   color: var(--nd-ink);
-  font: var(--nd-weight-bold) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-display);
+  font: var(--nd-weight-bold) var(--nd-text-7) / var(--nd-leading-tight) var(--nd-font-display);
 }
 
 [data-slot="deed"] [data-slot="costume-plain"] {
@@ -57,19 +198,18 @@
   font: var(--nd-weight-regular) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
 }
 
-/* The demonstration's stamp (amended 2026-11-22, owner feedback): a rubber stamp in old blood across the deed's head,
-   typeset words in a ruled box, at every level, so a demo can never be taken for a booking. */
+/* The demonstration's rubber stamp: crooked double-bordered old blood, ink-distressed at Witching Hour. */
 [data-slot="deed"] [data-part="demo-stamp"] {
   justify-self: start;
   margin: 0;
   padding: var(--nd-space-1) var(--nd-space-3);
   border: 3px double var(--nd-blood);
-  border-radius: var(--nd-radius-2);
+  border-radius: var(--nd-radius-1);
   color: var(--nd-blood);
   font: var(--nd-weight-bold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-display);
   letter-spacing: var(--nd-tracking-caps);
   text-transform: uppercase;
-  rotate: -2deg;
+  rotate: -3deg;
 }
 
 [data-slot="deed"][data-presentation="plain"] [data-part="demo-stamp"] {
@@ -85,10 +225,10 @@
   line-height: var(--nd-leading-body);
 }
 
-/* The facts: a term and its value on one line, wrapping when they must, with a dotted rule as on the payment sheet. */
+/* The facts: crisp ink key-value rows over dotted rules. */
 [data-slot="deed"] [data-part="facts"] {
   display: grid;
-  gap: var(--nd-space-1);
+  gap: var(--nd-space-2);
   margin: 0;
 }
 
@@ -99,7 +239,7 @@
   align-items: baseline;
   gap: 0 var(--nd-space-3);
   padding-block: var(--nd-space-1);
-  border-block-end: 1px dotted;
+  border-block-end: 1px dotted color-mix(in srgb, var(--nd-ink) 50%, transparent);
 }
 
 [data-slot="deed"] dt {
@@ -117,11 +257,11 @@
 }
 
 [data-slot="deed"] [data-part="hotel"] {
-  font: var(--nd-weight-bold) var(--nd-text-4) / var(--nd-leading-snug) var(--nd-font-display);
+  font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-snug) var(--nd-font-display);
 }
 
 [data-slot="deed"] [data-part="total"] {
-  font: var(--nd-weight-bold) var(--nd-text-5) / var(--nd-leading-tight) var(--nd-font-display);
+  font: var(--nd-weight-bold) var(--nd-text-6) / var(--nd-leading-tight) var(--nd-font-display);
 }
 
 /* The booking code is a mark of the desk's own: mono, spaced, never wrapped mid-code. */
@@ -131,11 +271,11 @@
   overflow-wrap: anywhere;
 }
 
-/* The signatures: the lead guest's, signed in blood over a rule, then the desk's. */
+/* The signatures: lead guest signed in blood script over a rule, beside/above the ribbon-anchored wax seal. */
 [data-slot="deed"] [data-part="signatures"] {
   display: grid;
-  gap: var(--nd-space-4);
-  padding-block-start: var(--nd-space-4);
+  gap: var(--nd-space-5);
+  padding-block-start: var(--nd-space-5);
   border-block-start: var(--nd-space-1) double var(--nd-brass-dim);
 }
 
@@ -152,13 +292,11 @@
   letter-spacing: var(--nd-tracking-label);
 }
 
-/* At Lights On the name is plain ink: a line of ordinary text above the rule. */
 [data-slot="deed"] [data-slot="blood-echo"][data-presentation="plain"] {
   display: block;
   font: var(--nd-weight-medium) var(--nd-text-5) / var(--nd-leading-snug) var(--nd-font-display);
 }
 
-/* The script's tall capitals and swashes need room above them, clear of "Signed by the lead guest". */
 [data-slot="deed"] [data-slot="blood-echo"][data-hand="script"]:not([data-presentation="plain"]) {
   margin-block-start: var(--nd-space-3);
 }
@@ -178,10 +316,24 @@
 
 @media (width >= 48rem) {
   [data-slot="deed"] {
-    padding: var(--nd-space-6) var(--nd-space-6) var(--nd-space-6) calc(var(--nd-space-6) + var(--nd-space-3));
+    padding: var(--nd-space-6);
   }
 
-  [data-slot="deed"][data-presentation="full"]::before {
-    inset-inline-start: var(--nd-space-5);
+  [data-slot="deed"][data-presentation="full"] {
+    padding: var(--nd-space-7) var(--nd-space-6);
+  }
+
+  [data-slot="deed"] [data-part="key-fob"] {
+    display: inline-flex;
+  }
+
+  [data-slot="deed"][data-presentation="full"] [data-part="head"] {
+    padding-inline-end: calc(var(--nd-space-8) * 3.4);
+  }
+
+  [data-slot="deed"] [data-part="signatures"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    gap: var(--nd-space-6);
   }
 }

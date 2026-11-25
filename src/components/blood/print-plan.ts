@@ -1,4 +1,4 @@
-// Where a turn's prints land (R07.7.2): pure and seeded, so a turn is the same on every run.
+// Where a turn's prints land (R07.7.2, redesigned Alt A): pure and seeded, so a turn is the same on every run.
 
 import { mulberry32 } from "./blood-engine";
 import { MAX_PRINTS } from "./page-turn-timing";
@@ -13,32 +13,49 @@ export interface PrintPlan {
   size: number;
   /** A left hand is the mirror of the right. */
   mirrored: boolean;
+  /** How heavily this print drags downward across the frosted glass (0.35 to 1.0). */
+  drag: number;
 }
 
-/** The handprint drawing's own proportions (70 by 190 units, see handprint() in handprint.tsx). */
-export const PRINT_ASPECT = 190 / 70;
+/** The handprint drawing's own proportions (260 by 390 units, see handprint() in handprint.tsx). */
+export const PRINT_ASPECT = 390 / 260;
 /** The drawing's width and height in its own units; the print turns and mirrors about the middle of this box. */
-export const PRINT_VIEWBOX = { w: 70, h: 190 } as const;
+export const PRINT_VIEWBOX = { w: 260, h: 390 } as const;
+
+/**
+ * Anchored composition zones across the backlit frosted pane (left-mid, upper-right, lower-centre) so the three hands
+ * frame the corridor light without piling atop one another, jittered per turn by the seeded RNG.
+ */
+const ZONES: readonly { x: number; y: number; rot: number; drag: number; mirrored: boolean }[] = [
+  { x: 28, y: 47, rot: -14, drag: 0.45, mirrored: false },
+  { x: 67, y: 38, rot: 11, drag: 1.0, mirrored: true },
+  { x: 45, y: 63, rot: -20, drag: 0.4, mirrored: false },
+];
 
 export function printPlan(turn: number, count: number = MAX_PRINTS): PrintPlan[] {
   const rng = mulberry32(Math.imul(turn, 7919) + 13);
-  return Array.from({ length: Math.min(Math.max(count, 0), MAX_PRINTS) }, (_, i) => ({
-    x: 16 + rng() * 68,
-    y: 26 + rng() * 40,
-    rotate: (rng() - 0.5) * 50,
-    size: 1.7 + rng() * 0.9,
-    mirrored: i % 2 === 1,
-  }));
+  const total = Math.min(Math.max(count, 0), MAX_PRINTS);
+  return Array.from({ length: total }, (_, i) => {
+    const zone = ZONES[i % ZONES.length]!;
+    return {
+      x: Math.min(84, Math.max(16, zone.x + (rng() - 0.5) * 14)),
+      y: Math.min(72, Math.max(26, zone.y + (rng() - 0.5) * 12)),
+      rotate: zone.rot + (rng() - 0.5) * 14,
+      size: 2.35 + rng() * 0.65,
+      mirrored: zone.mirrored,
+      drag: zone.drag,
+    };
+  });
 }
 
 /**
- * The two places a print drips from, in the drawing's own 70 by 190 units: each lies inside the palm (the ellipse at
- * 35,40 with radii 17 and 19) where the dragged fingers leave it, so the drip starts on drawn blood. They are scaled
- * to the print's size, then mirrored and turned with it.
+ * The two places a print drips from, in the drawing's own 260 by 390 units: each lies inside the anatomical palm heel
+ * (the thenar and hypothenar pads where the dragged smears leave the hand), so every drip starts on drawn blood. They
+ * are scaled to the print's size, then mirrored and turned with it.
  */
 export const DRIP_POINTS: readonly { u: number; v: number }[] = [
-  { u: 33, v: 58 },
-  { u: 45, v: 54 },
+  { u: 94, v: 244 },
+  { u: 162, v: 242 },
 ];
 
 export interface DripOrigin {

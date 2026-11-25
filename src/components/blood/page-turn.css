@@ -1,6 +1,8 @@
-/* Hands on the glass (R07.7): a whole-screen layer over the page while the route changes. It never takes a press or
-   focus, shows nothing at Lights On or reduced motion (the stage is not rendered there), and never goes to white.
-   Movement is transform and opacity; durations are tokens; the timeline is set in script by data-phase. */
+/* Hands on the glass (R07.7, redesigned Alt A): backlit frosted partition glass over the page while the route changes.
+   2.7 s paced choreography: amber backlit frost fogs in, three anatomical bloody hands slam and drag slowly downward
+   with live stick-slip drips, then an organic crimson eclipse settles and lifts cleanly onto the next step. Never
+   takes a press or focus, shows nothing at Lights On or reduced motion, and never goes to white. Every colour and
+   duration derives from tokens. */
 
 [data-slot="page-turn"] {
   position: fixed;
@@ -10,67 +12,158 @@
   pointer-events: none;
 }
 
-[data-slot="page-turn"][data-phase="fade"] {
-  animation: nd-turn-fade var(--nd-dur-2) var(--nd-ease-out) both;
+[data-slot="page-turn"] [data-part="defs"] {
+  position: absolute;
+  inline-size: 0;
+  block-size: 0;
+  overflow: hidden;
 }
 
+/* Specular highlight colour on wet blood edges: the corridor lamp's own warm core. */
+[data-slot="page-turn"] [data-part="defs"] filter {
+  color: var(--nd-lamp-core);
+}
+
+[data-slot="page-turn"][data-phase="fade"] {
+  animation: nd-turn-fade calc(var(--nd-dur-2) * 1.45) var(--nd-ease-out) both;
+}
+
+/* Backlit amber corridor lamplight behind frosted partition glass: makes dark crimson silhouettes unmistakably clear
+   without artificial circular halos around individual hands. */
 [data-slot="page-turn"] [data-part="veil"] {
   position: absolute;
   inset: 0;
-  background: var(--nd-scrim);
-  animation: nd-turn-veil var(--nd-dur-2) var(--nd-ease-out) both;
+  background:
+    radial-gradient(
+      ellipse 70% 60% at 50% 40%,
+      color-mix(in srgb, var(--nd-lamp) 30%, transparent) 0%,
+      color-mix(in srgb, var(--nd-ember) 18%, transparent) 42%,
+      color-mix(in srgb, var(--nd-ground-raised) 94%, transparent) 84%,
+      var(--nd-ground) 100%
+    ),
+    linear-gradient(180deg, var(--nd-wood-deep) 0%, var(--nd-ground) 100%);
+  animation: nd-turn-veil calc(var(--nd-dur-2) * 1.4) var(--nd-ease-out) both;
 }
 
-/* The canvas of drips fills the layer; it sits over the veil and under the hands. */
+/* Subtle lamp dip as the third hand lands. */
+[data-slot="page-turn"][data-prints="3"] [data-part="veil"] {
+  opacity: 0.84;
+  transition: opacity var(--nd-dur-2) var(--nd-ease-in-out);
+}
+
+/* Frosted glass grain and subtle vertical streaks. */
+[data-slot="page-turn"] [data-part="frost"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0.3;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* Mahogany transom partition frame and deep edge vignette. */
+[data-slot="page-turn"] [data-part="frame"] {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(var(--nd-space-7)),
+    color-mix(in srgb, var(--nd-lamp-core) 3%, transparent) var(--nd-space-7) calc(var(--nd-space-7) + 1px),
+    transparent calc(var(--nd-space-7) + 1px) calc(var(--nd-space-8) * 2)
+  );
+  box-shadow:
+    inset 0 0 calc(var(--nd-space-8) * 1.5) color-mix(in srgb, var(--nd-shade) 92%, transparent),
+    inset 0 0 0 var(--nd-space-3) var(--nd-wood-deep),
+    inset 0 0 0 calc(var(--nd-space-3) + 2px) var(--nd-line);
+}
+
+/* The canvas of stick-slip drips sits over the frosted glass and under the hands. */
 [data-slot="page-turn"] [data-slot="blood-canvas"] {
   z-index: auto;
 }
 
+/* Anatomical bloody handprint: lands with an impact settle, then slowly drags downward across the glass. */
 [data-slot="page-turn"] [data-part="hand"] {
   position: absolute;
   inset-inline-start: var(--x);
   inset-block-start: var(--y);
   inline-size: calc(var(--nd-space-8) * var(--size));
-  block-size: calc(var(--nd-space-8) * var(--size) * 190 / 70);
+  block-size: calc(var(--nd-space-8) * var(--size) * 390 / 260);
   transform: translate(-50%, -50%) rotate(var(--r)) scaleX(var(--flip));
   pointer-events: none;
+  will-change: transform, opacity;
 }
 
 [data-slot="page-turn"] [data-part="hand"] svg {
   display: block;
   inline-size: 100%;
   block-size: 100%;
-  animation: nd-turn-print var(--nd-dur-1) var(--nd-ease-out) both;
+  overflow: visible;
+  animation:
+    nd-turn-print calc(var(--nd-dur-1) * 1.3) var(--nd-ease-out) both,
+    nd-turn-drag calc(var(--nd-dur-walk) * 1.15) var(--nd-ease-in-out) var(--nd-dur-1) both;
 }
 
-/* The print is wet at the edge and dry inside; the dragged fingers under it are the dry colour. */
+/* Wet arterial edge around deep dried blood palm and fingers. */
 [data-slot="page-turn"] [data-part="print"] {
   fill: var(--nd-blood);
   stroke: var(--nd-blood-wet);
-  stroke-width: 1;
+  stroke-width: 1.5;
+}
+
+[data-slot="page-turn"] [data-part="arch"] {
+  fill: var(--nd-blood-dry);
+  stroke: none;
+  opacity: 0.3;
+}
+
+[data-slot="page-turn"] [data-part="core"] {
+  fill: var(--nd-blood-dry);
+  stroke: none;
+  opacity: 0.65;
 }
 
 [data-slot="page-turn"] [data-part="smear"] {
   fill: var(--nd-blood-dry);
-  opacity: 0.9;
+  opacity: 0.85;
+  transform-origin: 50% 11%;
+  animation: nd-turn-smear-stretch calc(var(--nd-dur-walk) * 1.15) var(--nd-ease-in-out) var(--nd-dur-1) both;
 }
 
-/* The wipe: a sheet of dried blood with a torn leading edge crosses from the left and covers the screen. The sheet is
-   108% as wide as the layer and its torn edge starts at 93% of that sheet, so at rest even the deepest bite of the edge
-   (93% of 108% is 100.4%) lies past the viewport and nothing of the page shows through on the right. */
+[data-slot="page-turn"] [data-part="smear-heel"] {
+  opacity: 0.72;
+}
+
+/* Organic crimson-to-obsidian eclipse veil: rises smoothly over the glass at data-phase="smear", replacing the old
+   cartoon zig-zag wipe. */
 [data-slot="page-turn"] > [data-part="wipe"] {
   position: absolute;
-  inset-block: 0;
-  inset-inline: 0 -8%;
-  background: var(--nd-blood-dry);
-  clip-path: polygon(0 0, 96% 0, 100% 8%, 94% 17%, 99% 29%, 95% 41%, 100% 54%, 93% 66%, 98% 78%, 95% 90%, 100% 100%, 0 100%);
-  /* 105% of the sheet is 113% of the layer: the whole sheet, torn edge included, starts clear of the screen on the left. */
-  transform: translateX(-105%);
-  transition: transform var(--nd-dur-3) var(--nd-ease-out);
+  inset: 0;
+  background: radial-gradient(
+    ellipse 92% 82% at 50% 45%,
+    color-mix(in srgb, var(--nd-blood-dry) 95%, var(--nd-ground)) 0%,
+    color-mix(in srgb, var(--nd-blood-dry) 32%, var(--nd-ground)) 64%,
+    var(--nd-ground) 100%
+  );
+  opacity: 0;
+  transition: opacity calc(var(--nd-dur-3) * 0.83) var(--nd-ease-in-out);
 }
 
 [data-slot="page-turn"]:is([data-phase="smear"], [data-phase="fade"]) > [data-part="wipe"] {
-  transform: translateX(0);
+  opacity: 1;
+}
+
+/* Quiet deadpan staff note at the foot of the frosted glass. */
+[data-slot="page-turn"] [data-part="caption"] {
+  position: absolute;
+  inset-block-end: var(--nd-space-5);
+  inset-inline: var(--nd-space-6);
+  margin: 0;
+  text-align: end;
+  color: color-mix(in srgb, var(--nd-bone-dim) 72%, transparent);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-ui);
+  letter-spacing: var(--nd-tracking-label);
+  animation: nd-turn-veil var(--nd-dur-3) var(--nd-ease-out) both;
 }
 
 @keyframes nd-turn-veil {
@@ -91,14 +184,36 @@
   }
 }
 
-/* A print lands with a small settle: a little larger and clear, then its size. The movement scales by travel. */
+/* Impact slap: lands slightly enlarged and snaps onto the glass. */
 @keyframes nd-turn-print {
   from {
     opacity: 0;
-    transform: scale(calc(1 + 0.3 * var(--nd-motion-travel)));
+    scale: calc(1 + 0.26 * var(--nd-motion-travel));
   }
   to {
     opacity: 1;
-    transform: scale(calc(1 + 0 * var(--nd-motion-travel)));
+    scale: 1;
+  }
+}
+
+/* Heavy downward drag down the frosted pane. */
+@keyframes nd-turn-drag {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(var(--nd-space-8) * var(--drag, 0.5) * var(--nd-motion-travel));
+  }
+}
+
+/* Wet smears elongate as the palm slides downward. */
+@keyframes nd-turn-smear-stretch {
+  from {
+    transform: scaleY(0.18);
+    opacity: 0.25;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 0.88;
   }
 }

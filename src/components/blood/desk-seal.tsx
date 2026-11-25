@@ -16,23 +16,31 @@ const SEAL_DRIPS: readonly Source[] = [
   { x: 74, y: 21.5, rate: 1, drops: 1, key: "seal:c" },
 ];
 
+export interface DeskSealProps {
+  seed?: number;
+  /** When true (payment countersign reveal), plays the wax stamp-down animation and delays drips until active. */
+  stamp?: boolean;
+  /** When false, holds the canvas drips until the countersignature reveal begins. Defaults to true. */
+  active?: boolean;
+}
+
 /**
  * The night desk's countersignature, sealed (amended 2026-11-22, owner feedback: "wax seal and blood dripping from the
  * hotel's countersignature"): the desk's scrawl in blood, a seal of dark wax pressed beside it with the house's key in
  * it, and blood running slowly from the scrawl (the canvas, thick and slow, at full motion only; at reduced motion the
- * scrawl and the seal stand still, dried, and nothing runs). Decoration only, hidden from assistive technology; at Lights On nothing is drawn and the caller's
- * words stand alone.
+ * scrawl and the seal stand still, dried, and nothing runs). Decoration only, hidden from assistive technology; at Lights
+ * On nothing is drawn and the caller's words stand alone.
  */
-export function DeskSeal({ seed = 11 }: { seed?: number }) {
+export function DeskSeal({ seed = 11, stamp = false, active = true }: DeskSealProps) {
   const { presentation, motion } = useFrightView();
   // Forced colours hide the whole seal (desk-seal.css): no canvas runs under it then.
   const forced = useForcedColors();
   if (presentation === "plain") return null;
   return (
-    <span data-slot="desk-seal" aria-hidden="true">
+    <span data-slot="desk-seal" data-stamp={stamp && active ? "" : undefined} aria-hidden="true">
       <span data-part="seal-mark">
         <DeskMark motion={motion} />
-        {motion === "full" && !forced ? (
+        {motion === "full" && !forced && active ? (
           <span data-part="seal-drips">
             <BloodCanvas sources={SEAL_DRIPS} seed={seed} config={{ maxBeads: 8, drain: 9000, stick: 1400, gravity: 90 }} />
           </span>

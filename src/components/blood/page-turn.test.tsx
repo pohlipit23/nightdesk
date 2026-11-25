@@ -80,12 +80,14 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("the page turn's clock", () => {
-  it("lands its prints (never more than four), then the smear, then the fade, inside about 1.4 s", () => {
+  it("lands its prints (never more than four), then the eclipse smear, then the fade, inside 2 to 3 s (Alt A)", () => {
     expect(MAX_PRINTS).toBeLessThanOrEqual(4);
     expect(PRINT_AT_MS).toHaveLength(MAX_PRINTS);
-    expect(PRINT_AT_MS).toEqual([0, 300, 600]);
-    expect(PAGE_TURN_MS).toBeLessThanOrEqual(1500);
-    expect(phaseAt(0)).toEqual({ prints: 1, smear: false, fade: false, done: false });
+    expect(PRINT_AT_MS).toEqual([350, 850, 1350]);
+    expect(PAGE_TURN_MS).toBeGreaterThanOrEqual(2000);
+    expect(PAGE_TURN_MS).toBeLessThanOrEqual(3000);
+    expect(phaseAt(0)).toEqual({ prints: 0, smear: false, fade: false, done: false });
+    expect(phaseAt(PRINT_AT_MS[0] as number)).toEqual({ prints: 1, smear: false, fade: false, done: false });
     expect(phaseAt(SMEAR_AT_MS)).toMatchObject({ prints: MAX_PRINTS, smear: true, fade: false });
     expect(phaseAt(FADE_AT_MS)).toMatchObject({ fade: true, done: false });
     expect(phaseAt(PAGE_TURN_MS).done).toBe(true);
@@ -116,7 +118,7 @@ describe("the page turn's clock", () => {
   });
 
   it("finds the next change, and none after the cap", () => {
-    expect(nextChangeAfter(0)).toBe(300);
+    expect(nextChangeAfter(0)).toBe(PRINT_AT_MS[0]);
     expect(nextChangeAfter(PAGE_TURN_MS)).toBeNull();
   });
 
@@ -167,54 +169,48 @@ describe("the page turn's clock", () => {
   });
 
   it("turns the drip points about the print's centre, as the stylesheet does", () => {
-    // Centre of a 1000 by 1000 screen at the drawing's own scale (a 70 px print of size 1): units are px.
-    const upright = { x: 50, y: 50, rotate: 0, size: 1, mirrored: false };
+    // Centre of a 1000 by 1000 screen at the drawing's own scale (a 260 px print of size 1): units are px.
+    const upright: PrintPlan = { x: 50, y: 50, rotate: 0, size: 1, mirrored: false, drag: 0.5 };
     const first = DRIP_POINTS[0] as { u: number; v: number };
-    const dx = first.u - 35;
-    const dy = first.v - 95;
-    const [a0] = dripOrigins(upright, { w: 1000, h: 1000 }, 70);
+    const dx = first.u - PRINT_VIEWBOX.w / 2;
+    const dy = first.v - PRINT_VIEWBOX.h / 2;
+    const [a0] = dripOrigins(upright, { w: 1000, h: 1000 }, PRINT_VIEWBOX.w);
     expect(a0?.x).toBeCloseTo(500 + dx, 6);
     expect(a0?.y).toBeCloseTo(500 + dy, 6);
     // A quarter turn swings the offset: (dx, dy) becomes (-dy, dx).
-    const [turned] = dripOrigins({ ...upright, rotate: 90 }, { w: 1000, h: 1000 }, 70);
+    const [turned] = dripOrigins({ ...upright, rotate: 90 }, { w: 1000, h: 1000 }, PRINT_VIEWBOX.w);
     expect(turned?.x).toBeCloseTo(500 - dy, 6);
     expect(turned?.y).toBeCloseTo(500 + dx, 6);
     // Mirrored, the sideways offset flips.
-    const [mirrored] = dripOrigins({ ...upright, mirrored: true }, { w: 1000, h: 1000 }, 70);
+    const [mirrored] = dripOrigins({ ...upright, mirrored: true }, { w: 1000, h: 1000 }, PRINT_VIEWBOX.w);
     expect(mirrored?.x).toBeCloseTo(500 - dx, 6);
     expect(mirrored?.y).toBeCloseTo(500 + dy, 6);
     // The offsets scale with the print: a print twice as wide moves each point twice as far from the centre.
-    const [wide] = dripOrigins(upright, { w: 1000, h: 1000 }, 140);
+    const [wide] = dripOrigins(upright, { w: 1000, h: 1000 }, PRINT_VIEWBOX.w * 2);
     expect(wide?.x).toBeCloseTo(500 + 2 * dx, 6);
     expect(wide?.y).toBeCloseTo(500 + 2 * dy, 6);
   });
 
-  // Feature: ui-redesign, Property: a drip starts on the drawn hand (the palm, where the smear leaves it), not beside it
-  it("starts every drip inside the palm and on a dragged finger of the drawing, in the drawing's own units", () => {
+  // Feature: ui-redesign, Property: anatomical handprint has palm, fingers, smears, no halos, and drips inside the palm heel
+  it("draws the anatomical handprint with palm, smears, and drip origins inside the palm heel", () => {
     const { container } = render(handprint());
-    const palm = container.querySelector('[data-part="print"] ellipse') as SVGEllipseElement;
-    const [cx, cy, rx, ry] = ["cx", "cy", "rx", "ry"].map((name) => Number(palm.getAttribute(name)));
-    const smear = [...container.querySelectorAll('[data-part="smear"] rect')].map((r) => ({
-      x: Number(r.getAttribute("x")),
-      y: Number(r.getAttribute("y")),
-      w: Number(r.getAttribute("width")),
-      h: Number(r.getAttribute("height")),
-      r: Number(r.getAttribute("rx")),
-    }));
-    const inRoundedRect = (u: number, v: number, s: (typeof smear)[number]) => {
-      if (u < s.x || u > s.x + s.w || v < s.y || v > s.y + s.h) return false;
-      // The corners are quarter circles of radius `r`.
-      const nearX = u < s.x + s.r ? s.x + s.r : u > s.x + s.w - s.r ? s.x + s.w - s.r : u;
-      const nearY = v < s.y + s.r ? s.y + s.r : v > s.y + s.h - s.r ? s.y + s.h - s.r : v;
-      return Math.hypot(u - nearX, v - nearY) <= s.r;
-    };
+    const print = container.querySelector('[data-part="print"]');
+    const smear = container.querySelector('[data-part="smear"]');
+    const core = container.querySelector('[data-part="core"]');
+    expect(print?.querySelectorAll("path").length).toBeGreaterThanOrEqual(15);
+    expect(smear?.querySelectorAll("path").length).toBeGreaterThanOrEqual(5);
+    expect(core?.querySelectorAll("ellipse").length).toBeGreaterThanOrEqual(5);
+    // No halo ellipse outside the anatomical print group.
+    expect(container.querySelectorAll("svg > ellipse")).toHaveLength(0);
     expect(DRIP_POINTS).toHaveLength(2);
     for (const { u, v } of DRIP_POINTS) {
-      expect(((u - (cx as number)) / (rx as number)) ** 2 + ((v - (cy as number)) / (ry as number)) ** 2).toBeLessThan(1);
-      expect(smear.some((s) => inRoundedRect(u, v, s))).toBe(true);
+      expect(u).toBeGreaterThan(60);
+      expect(u).toBeLessThan(200);
+      expect(v).toBeGreaterThan(150);
+      expect(v).toBeLessThan(280);
     }
-    expect(PRINT_VIEWBOX).toEqual({ w: 70, h: 190 });
-    expect(container.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 70 190");
+    expect(PRINT_VIEWBOX).toEqual({ w: 260, h: 390 });
+    expect(container.querySelector("svg")?.getAttribute("viewBox")).toBe("0 0 260 390");
   });
 
   // Feature: ui-redesign, Property: no turn shows more than four prints
@@ -368,15 +364,20 @@ describe("PageTurnStage", () => {
 
   it("lands the prints one by one, with a hand-slap for each, then the smear and the fade", () => {
     const { layer, hands, step } = stageOnClock();
-    expect(hands()).toBe(1);
+    expect(hands()).toBe(0);
     expect(layer()).toHaveAttribute("data-phase", "cover");
+    expect(play).not.toHaveBeenCalled();
+    step(PRINT_AT_MS[0] as number);
+    expect(hands()).toBe(1);
     expect(play).toHaveBeenCalledTimes(1);
     expect(play).toHaveBeenCalledWith("hand-slap");
-    step(CUE_GAP_MS);
+    step((PRINT_AT_MS[1] as number) - (PRINT_AT_MS[0] as number));
     expect(hands()).toBe(2);
-    step(CUE_GAP_MS);
+    step((PRINT_AT_MS[2] as number) - (PRINT_AT_MS[1] as number));
     expect(hands()).toBe(MAX_PRINTS);
     expect(play).toHaveBeenCalledTimes(MAX_PRINTS);
+    expect(layer()).toHaveAttribute("data-phase", "cover");
+    step(SMEAR_AT_MS - (PRINT_AT_MS[2] as number));
     expect(layer()).toHaveAttribute("data-phase", "smear");
     step(FADE_AT_MS - SMEAR_AT_MS);
     expect(layer()).toHaveAttribute("data-phase", "fade");
@@ -394,7 +395,7 @@ describe("PageTurnStage", () => {
 
   it("voices what it can when it arrives late, and draws only the prints that have landed", () => {
     const time = manualClock();
-    time.advance(450);
+    time.advance((PRINT_AT_MS[1] as number) + 100);
     const store = createPageTurnStore(time.clock);
     const { container } = render(<PageTurnStage turn={{ id: 1, startedAt: 0 }} store={store} />);
     expect(container.querySelectorAll('[data-part="hand"]')).toHaveLength(2);
@@ -438,7 +439,7 @@ describe("PageTurnStage", () => {
     expect(document.querySelector('[data-slot="page-turn"]')).toBeNull();
   });
   it("makes no hand-slap after reduced motion cuts the turn, even while sound stays on", () => {
-    const { rerender, turn, store, step } = stageOnClock();
+    const { rerender, turn, store, step } = stageOnClock(PRINT_AT_MS[0] as number);
     expect(play).toHaveBeenCalledTimes(1);
     state.view = REDUCED;
     rerender(<PageTurnStage turn={{ ...turn, startedAt: 0 }} store={store} />);
@@ -459,9 +460,9 @@ describe("PageTurnStage", () => {
     vi.useFakeTimers();
     const time = manualClock();
     const store = createPageTurnStore(time.clock);
-    // The render reads 590 ms; by the time the effect looks at the clock it is 610 ms, past the 600 ms smear.
-    const readings = [590, 610];
-    const spy = vi.spyOn(store, "now").mockImplementation(() => readings.shift() ?? 610);
+    // The render reads just before the smear; by the time the effect looks at the clock it is past SMEAR_AT_MS.
+    const readings = [SMEAR_AT_MS - 10, SMEAR_AT_MS + 10];
+    const spy = vi.spyOn(store, "now").mockImplementation(() => readings.shift() ?? SMEAR_AT_MS + 10);
     const { container } = render(<PageTurnStage turn={{ id: 1, startedAt: 0 }} store={store} />);
     expect(container.querySelector('[data-slot="page-turn"]')).toHaveAttribute("data-phase", "cover");
     act(() => void vi.advanceTimersByTime(0));
@@ -471,7 +472,7 @@ describe("PageTurnStage", () => {
 
   it("plays nothing when it first mounts after the smear began: the page has cut already", () => {
     const time = manualClock();
-    time.advance(SMEAR_AT_MS + 40);
+    time.advance(SMEAR_AT_MS + WIPE_START_SLACK_MS + 10);
     const store = createPageTurnStore(time.clock);
     store.mount();
     store.start();
@@ -491,17 +492,17 @@ describe("PageTurnStage", () => {
       voiced.push(gate.allow(cue, clockNow.read()));
     });
     try {
-      // The first slap runs 20 ms late (a render, a busy thread): the second print is due at 300 ms, only 280 ms after it.
-      const { step, hands } = stageOnClock(20);
-      expect(dispatched).toEqual([20]);
-      step(280);
+      // Mount late enough that the first print runs only 280 ms before the second print is due.
+      const lateStart = (PRINT_AT_MS[1] as number) - (CUE_GAP_MS - 20);
+      const { step, hands } = stageOnClock(lateStart);
+      expect(dispatched).toEqual([lateStart]);
+      step(CUE_GAP_MS - 20);
       expect(hands()).toBe(2);
-      expect(dispatched).toEqual([20]);
+      expect(dispatched).toEqual([lateStart]);
       step(20);
-      expect(dispatched).toEqual([20, 320]);
-      step(CUE_GAP_MS);
-      expect(dispatched).toEqual([20, 320, 620]);
-      step(PAGE_TURN_MS);
+      expect(dispatched).toEqual([lateStart, lateStart + CUE_GAP_MS]);
+      step((PRINT_AT_MS[2] as number) - (lateStart + CUE_GAP_MS));
+      expect(dispatched).toEqual([lateStart, lateStart + CUE_GAP_MS, PRINT_AT_MS[2]]);
       expect(dispatched).toHaveLength(MAX_PRINTS);
       for (let i = 1; i < dispatched.length; i++) {
         expect((dispatched[i] as number) - (dispatched[i - 1] as number)).toBeGreaterThanOrEqual(CUE_MIN_GAP_MS);
@@ -513,8 +514,9 @@ describe("PageTurnStage", () => {
   });
 
   it("stops a slap that is still waiting for its gap when the turn is cut", () => {
-    const { rerender, turn, store, step } = stageOnClock(20);
-    step(280);
+    const lateStart = (PRINT_AT_MS[1] as number) - (CUE_GAP_MS - 20);
+    const { rerender, turn, store, step } = stageOnClock(lateStart);
+    step(CUE_GAP_MS - 20);
     expect(play).toHaveBeenCalledTimes(1);
     state.view = REDUCED;
     rerender(<PageTurnStage turn={{ ...turn, startedAt: 0 }} store={store} />);
@@ -523,7 +525,7 @@ describe("PageTurnStage", () => {
   });
 
   it("cuts instead of starting the wipe and the fade together when the timer runs from the cover into the fade", () => {
-    const { layer, hands, step, store } = stageOnClock();
+    const { layer, hands, step, store } = stageOnClock(PRINT_AT_MS[0] as number);
     expect(layer()).toHaveAttribute("data-phase", "cover");
     step(FADE_AT_MS + 20);
     expect(layer()).toBeNull();
@@ -548,7 +550,7 @@ describe("PageTurnStage", () => {
 
   it("places the drips on the rendered palms and moves them when the screen is resized", () => {
     const { step } = stageOnClock();
-    step(CUE_GAP_MS);
+    step(PRINT_AT_MS[1] as number);
     const before = canvas.sources.map((s) => ({ x: s.x, y: s.y }));
     expect(before).toHaveLength(4);
     const size = { w: window.innerWidth, h: window.innerHeight };

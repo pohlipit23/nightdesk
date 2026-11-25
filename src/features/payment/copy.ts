@@ -36,10 +36,10 @@ export const paymentCopy = {
     perNight: (amount: string, nights: number): string => `${amount} average per night, ${plural(nights, "night", "nights")}`,
   },
   /**
-   * The page is a leaf of the hotel's old book of accounts (amended 2026-11-22, owner feedback: "a much creepier
-   * overhaul"), no longer the ledger's sheet again; the plain meaning beside it.
+   * The page is an open double-spread of the hotel's old book of accounts (Alt A redesign), with its plain meaning
+   * beside it.
    */
-  sheet: { costume: "The book of accounts", plain: "Your stay and its price" },
+  sheet: { costume: "The book of accounts", plain: "Your stay and its price", folio: "Folio IV · No erasures" },
   /**
    * Faint notes in the book's margins, in an old hand, that come up as the page is read. Decoration, hidden from
    * assistive technology: about the book and the house, never the guest, never money, a date or a term.
@@ -62,7 +62,11 @@ export const paymentCopy = {
     missing: "Not recorded",
   },
   /** The contract's foot (R07.9.1). Costume only: it says who signed, never that anything is booked. */
-  countersign: { line: "Countersigned by the night desk", signed: "Signed by the lead guest" },
+  countersign: {
+    line: "Countersigned by the night desk",
+    signed: "Signed by the lead guest",
+    undersigned: "Undersigned",
+  },
   /**
    * The demo way to the confirmation while card payment is closed (amended 2026-11-22, owner feedback: "mock the
    * standard confirmation page skipping payment"). It books nothing and charges nothing, and says so.
@@ -89,6 +93,8 @@ export const paymentCopy = {
      * they see (WCAG 2.5.3, the coordinator rule for costume controls): "Pay the ferryman, pay USD 486 and book".
      */
     name: (total: string): string => `Pay the ferryman, pay ${total} and book`,
+    /** Under the live control (R08.6.2): the press is the guest's acceptance of the terms. */
+    terms: "Pressing Pay accepts the cancellation terms shown above.",
     /** For the agent bridge: what pressing it would do once payment opens. */
     agentConfirm: "Charges the card and books the room",
     /** Under the inactive control (R06.8.4): what is true, then why. */

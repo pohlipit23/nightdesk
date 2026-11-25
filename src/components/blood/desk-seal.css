@@ -1,6 +1,6 @@
-/* The desk's countersignature, sealed (amended 2026-11-22, owner feedback): the scrawl with its drips, and the wax seal
-   beside it. Decoration only; it never takes a press. Colours are tokens: the wax is the old blood of the house, its
-   rim and die pressed darker, with the lamp's light caught on its raised edge. */
+/* The desk's countersignature, sealed (amended 2026-11-22, owner feedback; stamped reveal Alt A): the scrawl with its
+   drips, and the wax seal beside it. Decoration only; it never takes a press. Colours are tokens: the wax is the old
+   blood of the house, its rim pressed darker and its struck key catching brass light. */
 
 /* On a narrow sheet the seal goes under the scrawl rather than past the paper's edge; the scrawl keeps its size, since
    the drips are placed in its pixels. */
@@ -36,6 +36,26 @@
   filter: drop-shadow(0 var(--nd-space-1) var(--nd-space-1) color-mix(in srgb, var(--nd-shade) 45%, transparent));
 }
 
+/* Stamped reveal on Payment Review: the scrawl strokes across first, then the wax seal presses firmly down. */
+[data-slot="desk-seal"][data-stamp] [data-part="wax-seal"] {
+  animation: nd-wax-stamp calc(var(--nd-dur-3) * 0.9) var(--nd-ease-out) calc(var(--nd-dur-2) * 1.35 * var(--nd-motion-travel)) both;
+}
+
+@keyframes nd-wax-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(calc(1 + 0.42 * var(--nd-motion-travel)));
+  }
+  70% {
+    opacity: 1;
+    transform: scale(calc(1 - 0.04 * var(--nd-motion-travel)));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
 [data-slot="desk-seal"] [data-part="wax"] {
   fill: var(--nd-blood);
   stroke: var(--nd-blood-dry);
@@ -50,8 +70,8 @@
 
 [data-slot="desk-seal"] [data-part="die"] {
   fill: none;
-  stroke: var(--nd-blood-dry);
-  stroke-width: 2.6;
+  stroke: color-mix(in srgb, var(--nd-brass-bright) 72%, var(--nd-blood-dry));
+  stroke-width: 2.4;
   stroke-linecap: round;
 }
 

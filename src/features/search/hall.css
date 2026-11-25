@@ -190,6 +190,16 @@
   fill: currentColor;
 }
 
+[data-slot="hall"] [data-part="core"] {
+  fill: var(--nd-blood-dry);
+  opacity: 0.65;
+}
+
+[data-slot="hall"] [data-part="arch"] {
+  fill: var(--nd-blood-dry);
+  opacity: 0.28;
+}
+
 [data-slot="hall"] [data-part="smear"] {
   fill: var(--nd-blood-dry);
   opacity: 0.85;

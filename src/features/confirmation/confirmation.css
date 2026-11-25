@@ -1,15 +1,65 @@
-/* The demo confirmation (amended 2026-11-22, owner feedback): a note that says it is a demonstration, the Deed of stay
-   with its stamp, and the way back to a new search, on the stay scene's door wood. Every value is a token. */
+/* The confirmation scene (redesigned Alt A): guttering candlelight over mahogany desk wood, demo note slip, gilded
+   vellum Deed of stay, and way back to a new search. Every value derives from tokens. */
 
 [data-slot="confirmation"] {
+  position: relative;
+  isolation: isolate;
   display: grid;
   gap: var(--nd-space-5);
   inline-size: 100%;
-  max-inline-size: 44rem;
+  max-inline-size: 46rem;
   margin-inline: auto;
 }
 
-/* The note: a slip in the dark well, typeset, before the deed. */
+/* Guttering candlelight over the mahogany desk (Witching Hour only; paused at Lights On or hidden tab). */
+[data-slot="confirmation"] [data-part="candlelight"] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--nd-z-below);
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 74% 68% at 50% 45%,
+    transparent 28%,
+    color-mix(in srgb, var(--nd-shade) 66%, transparent) 72%,
+    color-mix(in srgb, var(--nd-shade) 90%, transparent)
+  );
+}
+
+[data-slot="confirmation"] [data-part="candlelight"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 78% 16%, color-mix(in srgb, var(--nd-lamp) 28%, transparent), transparent 36%),
+    radial-gradient(ellipse 60% 48% at 50% 38%, color-mix(in srgb, var(--nd-lamp) 9%, transparent), transparent 70%);
+  animation: nd-confirm-candle calc(var(--nd-dur-ambient) * 0.8) var(--nd-ease-in-out) infinite;
+  animation-play-state: var(--nd-ambient-state);
+}
+
+html[data-doc="hidden"] [data-slot="confirmation"] [data-part="candlelight"]::after {
+  animation-play-state: paused;
+}
+
+@keyframes nd-confirm-candle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  23% {
+    opacity: 0.74;
+  }
+  31% {
+    opacity: 0.96;
+  }
+  58% {
+    opacity: 0.68;
+  }
+  74% {
+    opacity: 0.88;
+  }
+}
+
+/* The demo note: a dark desk slip bordered in brass, before the deed. */
 [data-slot="confirmation"] [data-part="demo-note"] {
   margin: 0;
   padding: var(--nd-space-3) var(--nd-space-4);
@@ -19,10 +69,17 @@
   font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-body) var(--nd-font-ui);
 }
 
+[data-slot="confirmation"] [data-part="foot-bar"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--nd-space-3);
+}
+
 [data-slot="confirmation"] [data-part="again"] {
   display: inline-flex;
   align-items: center;
-  justify-self: start;
   min-block-size: var(--nd-target-min);
   color: var(--nd-bone);
   font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
@@ -34,4 +91,10 @@
   outline: var(--nd-focus-width) solid var(--nd-ecto);
   outline-offset: var(--nd-focus-offset);
   box-shadow: var(--nd-shadow-focus);
+}
+
+[data-slot="confirmation"] [data-part="filed-note"] {
+  color: var(--nd-bone-dim);
+  font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-mono);
+  letter-spacing: var(--nd-tracking-label);
 }
