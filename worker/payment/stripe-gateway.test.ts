@@ -90,7 +90,7 @@ describe("Stripe gateway", () => {
       success_url: "https://nightdesk.example/confirmation/" + STAY + "?payment=return",
       cancel_url: "https://nightdesk.example/payment/" + STAY + "?payment=cancelled",
       expires_at: "1800001860",
-      "payment_method_types[0]": "card",
+      "allowed_payment_method_types[0]": "card",
       "line_items[0][quantity]": "1",
       "line_items[0][price_data][currency]": "usd",
       "line_items[0][price_data][unit_amount]": "30000",

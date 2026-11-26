@@ -127,7 +127,9 @@ export function createStripeGateway(options: StripeGatewayOptions): PaymentGatew
       form.set("cancel_url", input.cancelUrl);
       form.set("expires_at", String(input.expiresAt));
       // Card only: a delayed payment method would end `complete` and `unpaid` with no webhook to hear its outcome.
-      form.set("payment_method_types[0]", "card");
+      // `payment_method_types` was removed from this call in API version 2026-09-30 (a 400 now); `allowed_payment_method_types`
+      // filters the dashboard defaults instead. https://docs.stripe.com/changelog/endive/2026-09-30/remove-payment-method-types-checkout-sessions
+      form.set("allowed_payment_method_types[0]", "card");
       form.set("line_items[0][quantity]", "1");
       form.set("line_items[0][price_data][currency]", total.currency.toLowerCase());
       form.set("line_items[0][price_data][unit_amount]", String(toProviderAmount(total.amount, total.currency)));
