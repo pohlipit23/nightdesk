@@ -15,7 +15,7 @@
     "FIXTURE_MODE": "false",
     "TURNSTILE_SITE_KEY": "0x4AAAAAAGIKCXeZFT0M-ae5",
     "DEFAULT_CURRENCY": "USD",
-    "PAYMENT_PROVIDER": "test-balance"
+    "PAYMENT_PROVIDER": "stripe-test"
   },
   "secrets": { "required": ["PARTNER_API_KEY", "PARTNER_API_BASE_URL", "TURNSTILE_SECRET_KEY", "SESSION_SECRET"] },
   "ratelimits": [
