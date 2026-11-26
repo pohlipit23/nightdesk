@@ -507,8 +507,14 @@ html[data-doc="hidden"] [data-slot="payment-page"] [data-part="candlelight"]::af
 /* ---- Contract foot (R07.9.1 + staged reveal): lead guest thumbprint & undersigned name, then animated desk seal ---- */
 [data-slot="payment-page"] [data-part="sheet"] > section[data-part="countersign"] {
   grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
-  align-items: end;
+  align-items: start;
   gap: var(--nd-space-2) var(--nd-space-4);
+}
+/* Below 24rem the desk's seal (a 96 px scrawl) no longer fits beside the thumbprint, so the desk goes under it. */
+@media (width < 24rem) {
+  [data-slot="payment-page"] [data-part="sheet"] > section[data-part="countersign"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 [data-slot="payment-page"] [data-part="signed"],

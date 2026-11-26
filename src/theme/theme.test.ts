@@ -145,8 +145,10 @@ describe("motion audit", () => {
           const prop = decl[1] as string;
           const value = decl[2] as string;
           if (!/^[a-z-]+$/.test(prop)) continue;
-          expect(["transform", "opacity"], `${m[1]}: ${prop}`).toContain(prop);
-          if (prop === "transform" && /translate|scale/.test(value) && !/translateY\(0\)|scaleY\(1\)/.test(value)) {
+          expect(["transform", "translate", "scale", "rotate", "opacity"], `${m[1]}: ${prop}`).toContain(prop);
+          const moves = prop === "transform" ? /translate|scale/.test(value) : prop === "translate" || prop === "scale";
+          const atRest = /^\s*(?:(?:translateY\(0\)|scaleY\(1\)|scale\(1\))\s*)+$|^\s*(?:0 0|1)\s*$/.test(value);
+          if (moves && !atRest) {
             expect(value, `${m[1]} movement`).toContain("var(--nd-motion-travel)");
           }
         }

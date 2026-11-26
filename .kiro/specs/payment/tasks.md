@@ -2,7 +2,7 @@
 
 ## Overview
 
-Three tasks. Task 1 is the Worker, Task 2 is the app plus deploy with the test-balance provider, Task 3 is Stripe test mode (fixture-first, live when the owner supplies a key). Requirements: `requirements.md`. Design: `design.md`.
+Four tasks. Task 1 is the Worker, Task 2 is the app plus deploy with the test-balance provider, Task 3 is Stripe test mode (fixture-first, live when the owner supplies a key), Task 4 is the close-out. Status checked 2026-11-26: the code for 1.1 to 3.4 is committed on `main` (fc755b2) and merged with `nightdesk/main` (d59ce3e), not pushed and not deployed. The full gate passed (4.2). The live steps need the owner (a go-ahead and a Stripe test key). Requirements: `requirements.md`. Design: `design.md`.
 
 Conventions that apply to every task:
 
@@ -42,7 +42,7 @@ Conventions that apply to every task:
     - Route tests: schema, ownership, 404 on another session's stay. 402 gives `booking_failed` with no refund wording.
   - Demo: a Vitest integration test walks a held stay to `confirmed` with a fixture booking code. `npm run test:worker` and `npm run typecheck` pass.
 
-- [x] 2. App: Pay, confirmation page and end-to-end flow, then deploy
+- [ ] 2. App: Pay, confirmation page and end-to-end flow, then deploy
   - Objective: a guest in fixture mode presses Pay and reaches the Deed with a booking code.
   - [x] 2.1 Provider and payment page
     - `startPayment(stayId)` in `src/lib/api/`. `getPaymentProvider(view)` reads `view.payment.mode`. Add `{kind: "route"}` to `PaymentStart` and the `test-balance` provider; keep `noop` for `none`. Pay becomes available and `SkipPayment` is hidden. The in-app hand-off uses the `staysInApp` seam.
@@ -56,12 +56,16 @@ Conventions that apply to every task:
   - [x]* 2.3 Tests
     - Component tests for the provider factory, Pay and the confirmation states.
     - Extend the Playwright main flow through payment to the Deed at `lights-on` and `witching-hour`: axe on the new page (zero serious or critical), one keyboard-only run, the Lights On motion assertions. Unhappy paths: balance short, booking failed, booking pending.
-  - [x] 2.4 Deploy
-    - `npm run dev` in fixture mode completes search to Deed. `npm run test:e2e`, `npm run typecheck` and `npm run lint` pass. Set `PAYMENT_PROVIDER` in `wrangler.jsonc` from `none` (its value until now) to `test-balance` and deploy through CI.
-    - Ask the owner for a go-ahead before one real staging booking (it debits the staging balance and tests the non-lead guest risk).
-    - Update `status.md` and `docs/kiro-log.md`.
+  - [x] 2.4 Deploy configuration and local check
+    - `PAYMENT_PROVIDER` in `wrangler.jsonc` set from `none` (its value until task 2.4) to `test-balance`. `npm run dev` in fixture mode completes search to Deed.
+    - _Requirements: R08.4.4_
+  - [ ] 2.5 Deploy through CI (owner go-ahead)
+    - After 4.2 is green and the work is committed, deploy through CI with `PAYMENT_PROVIDER=test-balance`. Once deployed, any session can press Pay and debit the staging balance, so wait for the owner's go-ahead. Check `/api/health` reports `paymentProvider` `test-balance` and status ok.
+    - _Requirements: R08.4.4, R08.7.3_
+  - [ ] 2.6 One real staging booking (owner go-ahead)
+    - Run one real booking from the deployed or local app against staging. It debits the staging balance and tests the open risk that non-lead guests reach the hotel gateway with `title` and `last_name` null. Record the result, with no real booking code, in `status.md` and `docs/kiro-log.md`.
 
-- [x] 3. Stripe test mode (fixture-first, live when the owner has a key)
+- [ ] 3. Stripe test mode (fixture-first, live when the owner has a key)
   - Objective: add hosted Checkout as the `stripe-test` provider.
   - [x] 3.1 Worker
     - `worker/payment/` with `PaymentGateway`, a fixture gateway and a Stripe gateway. `beginPayment` for `stripe-test` moves to `paying`, stores the session id and returns `{kind: "redirect", url}`.
@@ -80,4 +84,55 @@ Conventions that apply to every task:
     - **Property 7: The Stripe session amount in minor units equals the acknowledged total** for any amount and currency.
     - Cancelled or unpaid session gives `payment_failed`; a mismatched amount is refused; calling check twice settles once; the refund happens exactly once and only on a definite failure; no response contains the key or raw Stripe text.
     - Playwright intercepts the navigation to the Stripe origin with `page.route` and fulfils it with a redirect to the success URL. Cover cancel, expired and a double return.
-  - Demo: the fixture e2e passes. Once the owner supplies a Stripe test secret key, set it with `wrangler secret put STRIPE_SECRET_KEY` using own CLI access, flip `PAYMENT_PROVIDER` to `stripe-test`, and run a real hosted-checkout test payment that ends on a Deed with a staging booking code.
+  - Demo, fixture part (done): the fixture e2e passes.
+  - [ ] 3.5 Live Stripe test (needs the owner's Stripe test secret key)
+    - The owner creates a Stripe account and gives me a test secret key (`sk_test_` or `rk_test_`). Set it with `wrangler secret put STRIPE_SECRET_KEY` using own CLI access, giving the owner a single-line PowerShell command for any step that is theirs. Flip `PAYMENT_PROVIDER` to `stripe-test`.
+    - Run a real hosted-checkout test payment (card 4242 4242 4242 4242) that ends on a Deed with a staging booking code. Also try a cancelled return and a closed tab, and record what happens.
+    - _Requirements: R08.5, R08.6.4, R08.6.5_
+
+- [x] 4. Close-out
+  - Objective: leave the repository green and committed so the live steps can run.
+  - [x] 4.1 Resolve the merge conflict markers in `playwright.config.ts`
+    - Done 2026-11-26. The merge of `nightdesk/main` conflicted with the two-server Stripe e2e setup. Kept the two servers and the `stripe-test` project, and took the incoming CI build command (`npx vite build` plus the bundle size check in CI, `npm run build` locally) for the main server. `npm run typecheck` is clean.
+    - _Requirements: R08.7.1_
+  - [x] 4.2 Run the full gate
+    - `npm run typecheck`, `npm run lint`, `npm test`, `npm run test:worker` and `npm run test:e2e` all pass with `FIXTURE_MODE="true"`. The `stay-gate` unit tests have timed out under load before; rerun them alone before treating one as a failure. Update `status.md` with the results.
+    - Done 2026-11-26 on the merged tree: `typecheck` and `lint` clean; `npm run test:worker` 711 passed; `npm test` 3135 passed (215 files); `npm run test:e2e` 266 passed and 8 failed in the 15.5 min run, and all 8 passed on a rerun alone, so they were load flakes (`hall-motion-visible` walk-in, `ledger-scenarios` hold to sign, `performance` hall restore, `property` 410, two in `search`, two in `stay-flow`).
+    - _Requirements: R08.7.1, R08.7.2_
+  - [x] 4.3 Finish the merge and review the diff
+    - Resolve the remaining conflict in `docs/kiro-log.md` (keep both sides' rows), then complete the merge commit. Check the diff for key-shaped strings, `.dev.vars` content and real personal data (`security.md`). Do not push without the owner's go-ahead.
+    - Done 2026-11-26: both conflicts resolved (`playwright.config.ts`, `docs/kiro-log.md` with both sides kept), merge commit d59ce3e, key-shaped string scan of the diff found nothing. Not pushed. Three files stay modified and uncommitted that are not part of this spec: `src/components/blood/page-turn.css`, `src/features/payment/payment.css`, `src/theme/theme.test.ts` (the owner's motion audit work). Open: 13 hook rows in `docs/kiro-log.md` carry a local Windows path (`c:\Users\...`); clean them before pushing.
+    - _Requirements: R08.7.2_
+
+## Notes
+
+- Tasks marked with `*` are optional and can be skipped for a faster MVP. The testing steering rule asks to keep the property tests, so keep them.
+- Each task references specific requirements for traceability.
+- Tasks 2.5, 2.6 and 3.5 are owner-gated: the first two debit the staging balance, and 3.5 needs a Stripe test key the owner does not have yet.
+- There is no Stripe webhook. A guest who pays on Stripe and closes the tab is booked only when they return to the confirmation link (`payment/check`).
+- Properties P1 to P7 are tagged `// Feature: payment, Property N` in the test files named in `status.md`.
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    { "id": 0, "tasks": ["1.1"] },
+    { "id": 1, "tasks": ["1.2"] },
+    { "id": 2, "tasks": ["1.3"] },
+    { "id": 3, "tasks": ["1.4", "1.5"] },
+    { "id": 4, "tasks": ["2.1"] },
+    { "id": 5, "tasks": ["2.2"] },
+    { "id": 6, "tasks": ["2.3", "2.4"] },
+    { "id": 7, "tasks": ["3.1"] },
+    { "id": 8, "tasks": ["3.2"] },
+    { "id": 9, "tasks": ["3.3", "3.4"] },
+    { "id": 10, "tasks": ["4.1"] },
+    { "id": 11, "tasks": ["4.2"] },
+    { "id": 12, "tasks": ["4.3"] },
+    { "id": 13, "tasks": ["2.5"] },
+    { "id": 14, "tasks": ["2.6"] },
+    { "id": 15, "tasks": ["3.5"] }
+  ]
+}
+```
