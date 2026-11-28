@@ -64,7 +64,7 @@ async function expectBill(page: Page, stayId: string, mode: "none" | "test-balan
   // deployed default until payment is switched on, read through `asPaymentNone`) it is inactive with its honest reason.
   const pay = payButton(page);
   await expect(pay).toHaveText("Pay the ferryman");
-  await expect(pay).toHaveAttribute("data-agent-confirm", "Charges the card and books the room");
+  await expect(pay).toHaveAttribute("data-agent-confirm", "Pays the total and books the room");
   if (mode === "none") {
     await expect(pay).toHaveAttribute("aria-disabled", "true");
     await expect(pay).toHaveAccessibleDescription(/Card payment opens in the next release/);

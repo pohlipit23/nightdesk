@@ -155,7 +155,7 @@ describe("PaymentPage", () => {
     show({ provider });
     const pay = screen.getByRole("button", { name: PAY_NAME });
     expect(pay).toHaveTextContent("Pay the ferryman");
-    expect(pay).toHaveAttribute("data-agent-confirm", "Charges the card and books the room");
+    expect(pay).toHaveAttribute("data-agent-confirm", "Pays the total and books the room");
     expect(pay).toHaveAttribute("aria-disabled", "true");
     expect(pay).toHaveAccessibleDescription(/Card payment opens in the next release/);
     await userEvent.click(pay);

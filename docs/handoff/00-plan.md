@@ -49,7 +49,7 @@ The 2026-11-19 direction splits imagery from words, and the list above still hol
 | Data source | Altovo Partner API, staging host, dedicated key with a raised rate limit. Server to server only. |
 | Hotel content | Comes live from the partner API. No KV content store. Edge cache only (Cache API with ETag revalidation). |
 | Payment | (Amended 2026-11-25, payment spec 08, owner decision) Stripe test mode replaces WowPay, and WowPay is dropped. The `PAYMENT_PROVIDER` var picks one of `none` (the Pay control stays inactive), `test-balance` (no card; Pay books at once from the partner's staging balance; ships first) or `stripe-test` (Stripe hosted Checkout in test mode, then the same booking path; built fixture-first and live when the owner supplies a test secret key). Card data never touches Night Desk. Spec: `.kiro/specs/payment/`. Superseded text: WowPay hosted checkout in sandbox mode, with Stripe test mode as the fallback if WowPay was not proven on staging by Nov 27. |
-| Bookings | Real bookings on staging, using the email address the guest enters. Refundable offers only. Automatic cancel by the Night Audit job (phase 2). |
+| Bookings | Real bookings on staging, using the email address the guest enters. Any rate the partner returns can be booked, refundable or not (owner, 2026-11-21: staging books any rate); only an expired offer is blocked. (Amended 2026-11-26, owner: the Night Audit job is dropped. Staging bookings are not cancelled automatically, and there is no cron trigger, scheduled handler or cancel call.) |
 | Frontend | Vite, React 19, TypeScript, client-rendered SPA. UI SDK (`@ui-sdk/react`, Vercel Labs) for all interactive components. Tailwind v4. One design-tokens file. |
 | Design tokens | Built outside Kiro, by the owner in Claude Code. Delivered into `src/theme/` as `tokens.css`, `tokens.ts`, `fonts.css` and the font files. Kiro consumes them and never creates, edits or regenerates them. See section 10. |
 | UI SDK version | Track the latest beta. A daily automated bump must pass the test suite before merging. Freeze on Dec 2. |
@@ -64,7 +64,7 @@ The 2026-11-19 direction splits imagery from words, and the list above still hol
 | Keys | (Added 2026-11-19 by the owner) Each brass key is exactly one offer. Keys hang on the room door beside their raked totals, grouped by room, instead of on one rack. There are no empty hooks. A non-bookable offer's total is raked through. |
 | Raked marks | (Added 2026-11-19 by the owner) Claw marks are drawn only by the shared `RakedText` and `Tally` components, owned by brief 02. Every raked value also exists as plain text. |
 | Hall and flat list | (Added 2026-11-19 by the owner) The 3D hall is one view of the results list. The flat list is the same data and is what keyboard and screen reader users operate at every fright level. |
-| Fright dial | (Added 2026-11-19 by the owner) The values are `lights-on`, `dusk` (default) and `witching-hour`. Lights On is a plain presentation: a flat results list instead of the hall, typeset prices instead of raked marks, whole ungraded photographs, no scenery, no blood. |
+| Fright dial | (Added 2026-11-19 by the owner) (Amended 2026-11-21, UI redesign) The values are `lights-on` and `witching-hour` (default); Dusk is removed and a stored `dusk` reads as Witching Hour. Lights On is a plain presentation: a flat results list instead of the hall, typeset prices instead of raked marks, whole ungraded photographs, no scenery, no blood. |
 | Hotel content | (Added 2026-11-19 by the owner) Nothing is ever drawn into or over a hotel's own photograph, and nothing invented is added to a hotel's text. |
 | Counts | (Added 2026-11-19 by the owner) Never show a count the data does not contain (rooms left, sold-out rooms). |
 | Fonts | (Added 2026-11-19 by the owner) Bodoni Moda (display), Newsreader (body), IBM Plex Mono (codes). They arrive with the externally supplied tokens (section 10). |
@@ -82,9 +82,9 @@ Must-ship items are marked M. Stretch items are marked S, in priority order.
 | Rooms | Keys on the room door, grouped by room. Each brass key is exactly one offer, beside its total raked into the wood. A total raked through means the offer cannot be booked. No empty hooks. | Live offers per property | M |
 | Price | "Skeletons in the closet": open the closet and every tax and on-site fee is listed. | `price_info.tax_amount`, property `fees`, `onsite_payments` | M |
 | Cancellation | "The curse clause": a timeline showing until when the stay can be cancelled for free and what it costs after. | `cancellations[]`, `free_cancellation_deadline` | M |
-| Payment and wait | "Pay the ferryman": the ferry crosses while the booking confirms. | Card payment, then booking status from `processing` to `success` | M (phase 2) |
-| Accessibility | A fright dial with three levels: Lights On (`lights-on`), Dusk (`dusk`), Witching Hour (`witching-hour`). Lights On is a plain presentation: flat results list, typeset prices, whole ungraded photographs, no scenery, no blood. | `prefers-reduced-motion`, user choice | M |
-| Sound | Ambient hall bed (`ambient-hall`) plus functional cues: door knock on search complete (`door-knock`), key jingle on room select (`key-jingle`), pen scratch on a valid ledger field (`pen-scratch`), coin drop on payment. | UI events | M |
+| Payment and wait | "Pay the ferryman": the ferry crosses while the booking confirms. (Amended 2026-11-26: built on `/confirmation/:id` at Witching Hour only, its place on the water is the stay state, `paying` then `booking`; Lights On shows the plain waiting notice. It never delays the Deed.) | Card payment, then booking status from `processing` to `success` | M (phase 2) |
+| Accessibility | (Amended 2026-11-21, UI redesign) Two fright levels, chosen with the brand lamp: Lights On (`lights-on`) and Witching Hour (`witching-hour`, the default); the dial and Dusk are gone. Lights On is a plain presentation: flat results list, typeset prices, whole ungraded photographs, no scenery, no blood. | `prefers-reduced-motion`, user choice | M |
+| Sound | Ambient hall bed (`ambient-hall`) plus functional cues: door knock on search complete (`door-knock`), key jingle on room select (`key-jingle`), pen scratch on a valid ledger field (`pen-scratch`), coin drop on payment (`coin-drop`, built 2026-11-26: plays once when the confirmation page first shows a paying or booking stay). | UI events | M |
 | Price change | "The price has shifted": an effect that forces the guest to acknowledge a changed price. | `price_changed` at cart, prebook re-check | M |
 | Guest details | A guest ledger whose required columns come from the API. | Dynamic fields from `/shopping/options` | M |
 | Errors | "The spirits are restless" with a live countdown. | 429 `Retry-After`, timeouts | M |
@@ -109,7 +109,7 @@ Cloudflare Worker (Hono)
    |     |- Cache API (property content, images metadata, places)
    |     |- PartnerClient -> Altovo Partner API (staging), key in a Worker secret
    |     `- StaySession Durable Object (one per stay)
-   `- (phase 2) Workflow: booking saga; Cron: Night Audit; MCP server
+   `- (phase 2, amended 2026-11-26) the booking saga runs on the StaySession Durable Object alarm, not a Workflow. Night Audit cron and the partner API MCP server are dropped (owner, 2026-11-26)
 ```
 
 ### Backend routes (phase 1)
@@ -160,7 +160,7 @@ Phase 2 adds: `paying -> booking -> confirmed | payment_failed | booking_failed 
 
 (Amended 2026-11-25, payment spec) The phase 2 edges are built in `worker/stay/machine.ts` and are open only when `PAYMENT_PROVIDER` is not `none`: `ready_for_payment -> paying` (`BEGIN_PAYMENT`, only at the acknowledged total), `paying -> booking` (`PAYMENT_CONFIRMED`), `paying -> payment_failed` (`PAYMENT_FAILED`), `payment_failed -> ready_for_payment` or `expired` (`RESTART_PAYMENT`, the explicit restart, back only while the hold is alive), `booking -> confirmed` (`BOOK_CONFIRMED`, needs a booking code) and `booking -> booking_failed` (`BOOK_FAILED`). `cancelled` is reserved for a later spec. `confirmed`, `booking_failed` and `expired` are terminal, and the hold alarm never expires `paying`, `booking`, `confirmed`, `payment_failed` or `booking_failed`. `StayView` carries `payment: {mode, status}` and `booking: {code, status} | null`, and nothing else from the payment provider or the partner.
 
-Deploy note (amended 2026-11-25, payment spec task 2.4): `PAYMENT_PROVIDER` is `test-balance` in `wrangler.jsonc` now that the Pay control is wired. Once deployed, any session can call `POST /api/stays/:id/payment` on a stay in `ready_for_payment` and debit the partner's staging balance. The deploy is a manual owner step, and one real staging booking needs the owner's go-ahead.
+Deploy note (amended 2026-11-26): `wrangler.jsonc` holds `PAYMENT_PROVIDER` `stripe-test` since commit a33b58d, and that build is live (`/api/health` shows `paymentProvider` `stripe-test`). With `test-balance`, any session can call `POST /api/stays/:id/payment` on a stay in `ready_for_payment` and debit the partner's staging balance. The deploy is a manual owner step, and one real staging booking needs the owner's go-ahead.
 
 Invariants worth property-based tests: a stay never moves backward except through an explicit restart; `prebooked` is only reachable with travelers and contact saved; `ready_for_payment` is only reachable from a prebook with no error items; an acknowledged price is the price charged.
 
@@ -176,7 +176,7 @@ Invariants worth property-based tests: a stay never moves backward except throug
 |---|---|---|
 | 1 | Nov 19 to Nov 26 | Everything up to and including the payment page: foundation, design system, backend proxy, search, property and rooms, guest ledger, prebook, payment page showing the full price breakdown with the Pay control present but inactive. |
 | WowPay check (dropped 2026-11-25, payment spec) | Nov 27 | Superseded: WowPay is dropped and Stripe test mode replaces it. No check is needed. |
-| 2 | Nov 27 to Dec 1 | Payment, booking saga (Workflow + Durable Object), confirmation deed, Night Audit cron, cancel, partner API MCP server packaged as a Kiro Power, night porter if time allows. |
+| 2 | Nov 27 to Dec 1 | Payment, booking saga (Durable Object alarm), confirmation deed, night porter if time allows. (Amended 2026-11-26, owner: the Night Audit cron, cancel and the partner API MCP server packaged as a Kiro Power are dropped.) |
 | Freeze | Dec 2 | No dependency upgrades after this. Record the demo video. |
 | Submit | Dec 3 to Dec 4 | Write-up, video upload, Devpost submission with a day of buffer. |
 

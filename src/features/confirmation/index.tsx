@@ -11,12 +11,14 @@ import { deedFromStay } from "../../lib/stay/deed-from-stay";
 import { hotelUrl } from "../../lib/stay/hotel-url";
 import { stayPagePath } from "../../lib/stay/route-for-state";
 import { useStay, type UseStayDeps } from "../../lib/stay/use-stay";
+import { useSound } from "../../sound/use-sound";
 import { useFrightView } from "../../theme/fright";
 import { deedWords } from "../../../shared/deed";
 import type { DeedProps } from "../../../shared/deed";
 import { StayIdSchema, type StayView } from "../../../shared/schemas/stay";
 import { bookingFailedNote, confirmationCopy } from "./copy";
 import { DEMO_CONFIRMATION_PATH, demoDeedOf } from "./demo-state";
+import Ferry from "./ferry";
 import "../../components/stay/stay.css";
 import "./confirmation.css";
 
@@ -219,9 +221,9 @@ export function ConfirmationStay({ stayId, deps }: ConfirmationStayProps) {
 function ConfirmationOf({ view }: { view: StayView }) {
   switch (view.state) {
     case "paying":
-      return <Waiting words={confirmationCopy.paying} />;
+      return <Waiting words={confirmationCopy.paying} stage="paying" />;
     case "booking":
-      return <Waiting words={confirmationCopy.waiting} />;
+      return <Waiting words={confirmationCopy.waiting} stage="booking" />;
     case "confirmed":
       return <Confirmed view={view} />;
     case "booking_failed":
@@ -232,13 +234,25 @@ function ConfirmationOf({ view }: { view: StayView }) {
   }
 }
 
-/** The plain waiting state: no spinner, no timer, nothing to press. The page reads the stay again by itself. */
-function Waiting({ words }: { words: { costume: string; plain: string; note: string; hint: string } }) {
+/**
+ * The waiting state: nothing to press, and the page reads the stay again by itself. At Witching Hour the ferry crosses
+ * as far as the stay has got (paying, then booking) and one coin cue plays when the page first shows payment taken.
+ * It never holds the Deed back: the next read replaces this notice whatever the ferry is doing.
+ */
+function Waiting({ words, stage }: { words: { costume: string; plain: string; note: string; hint: string }; stage: "paying" | "booking" }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const { presentation } = useFrightView();
+  const { play } = useSound();
+  const coined = useRef(false);
   useEffect(() => {
     document.title = `${words.plain} - Night Desk`;
     heading.current?.focus();
   }, [words.plain]);
+  useEffect(() => {
+    if (coined.current) return;
+    coined.current = true;
+    play("coin-drop");
+  }, [play]);
   return (
     <Scene>
       <section data-slot="stay-notice" data-kind="waiting" aria-busy="true">
@@ -247,12 +261,11 @@ function Waiting({ words }: { words: { costume: string; plain: string; note: str
         </h1>
         <p data-part="note">{words.note}</p>
         <p data-part="note">{words.hint}</p>
+        {presentation === "full" ? <Ferry stage={stage} /> : null}
       </section>
     </Scene>
   );
-}
-
-/** The hotel refused the booking: what happened, what it cost the guest as far as the stay knows, and the next step. */
+}/** The hotel refused the booking: what happened, what it cost the guest as far as the stay knows, and the next step. */
 function BookingFailed({ view }: { view: StayView }) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -279,7 +292,7 @@ function Confirmed({ view }: { view: StayView }) {
   const deed = deedFromStay(view);
   // The shared schema gives a confirmed stay its booking, so there is always a deed. Without a code there is nothing
   // to sign, and the desk is still confirming.
-  if (deed === null) return <Waiting words={confirmationCopy.waiting} />;
+  if (deed === null) return <Waiting words={confirmationCopy.waiting} stage="booking" />;
   return <DeedScene deed={deed} />;
 }
 

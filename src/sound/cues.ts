@@ -162,6 +162,28 @@ const doorTap: CueDefinition = {
     thud(ctx, destination, when, DOOR_TAP_LEVEL);
   },
 };
+// The coin laid on the ferryman's palm (payment taken): a small noise tick, then two bright, short rings.
+const coinDrop: CueDefinition = {
+  durationSec: 0.6,
+  start(ctx, destination, when) {
+    const tick = ctx.createBufferSource();
+    const high = ctx.createBiquadFilter();
+    const tickGain = ctx.createGain();
+    tick.buffer = noiseBuffer(ctx, 0.02);
+    high.type = "highpass";
+    high.frequency.setValueAtTime(4000, when);
+    tickGain.gain.setValueAtTime(0.25, when);
+    tickGain.gain.exponentialRampToValueAtTime(SILENCE, when + 0.015);
+    tick.connect(high);
+    high.connect(tickGain);
+    tickGain.connect(destination);
+    releaseWith(tick, high, tickGain);
+    tick.start(when);
+    tick.stop(when + 0.02);
+    sineLayer(ctx, destination, when + 0.01, { fromHz: 2637, toHz: 2600, sweepSec: 0.2, peak: 0.3, fadeSec: 0.35, stopSec: 0.37 });
+    sineLayer(ctx, destination, when + 0.09, { fromHz: 3520, toHz: 3480, sweepSec: 0.2, peak: 0.22, fadeSec: 0.4, stopSec: 0.42 });
+  },
+};
 export const CUES: Readonly<Record<SoundCue, CueDefinition>> = {
   "door-knock": doorKnock,
   "key-jingle": keyJingle,
@@ -169,4 +191,5 @@ export const CUES: Readonly<Record<SoundCue, CueDefinition>> = {
   "hand-slap": handSlap,
   "thumb-press": thumbPress,
   "door-tap": doorTap,
+  "coin-drop": coinDrop,
 };

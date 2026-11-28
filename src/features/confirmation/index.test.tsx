@@ -14,7 +14,13 @@ import { PaymentRoute } from "../payment";
 import { DEMO_CONFIRMATION_PATH, demoDeedOf } from "./demo-state";
 import ConfirmationRoute, { ConfirmationStay } from "./index";
 
+const playCue = vi.hoisted(() => vi.fn());
+vi.mock("../../sound/use-sound", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../sound/use-sound")>();
+  return { ...actual, useSound: () => ({ ...actual.useSound(), play: playCue }) };
+});
 afterEach(async () => {
+  playCue.mockClear();
   vi.restoreAllMocks();
   await lampTo("witching-hour");
 });
@@ -546,5 +552,43 @@ describe("the live confirmation after a return from the hosted page (?payment=re
     await screen.findByRole("heading", { level: 1, name: /Booking not confirmed/ });
     expect(screen.queryByText(/was refunded/)).not.toBeInTheDocument();
     expect(screen.getByText(/No refund is recorded on this stay yet\./)).toBeVisible();
+  });
+});
+
+describe("the ferry and the coin while the desk waits", () => {
+  it.each([
+    ["paying", "paying"],
+    ["booking", "booking"],
+  ] as const)("at Witching Hour the ferry stands for a %s stay, is hidden from assistive technology and the coin sounds once", async (state, stage) => {
+    openLive([viewIn(state)]);
+    await screen.findByRole("heading", { level: 1, name: /Confirming your/ });
+    const ferry = document.querySelector('[data-part="ferry"]') as HTMLElement;
+    expect(ferry).toHaveAttribute("data-stage", stage);
+    expect(ferry).toHaveAttribute("aria-hidden", "true");
+    expect(playCue.mock.calls).toEqual([["coin-drop"]]);
+  });
+
+  it("moves the ferry on and does not play the coin again when the stay moves from paying to booking", async () => {
+    const { timers } = openLive([viewIn("paying"), viewIn("booking")]);
+    await screen.findByRole("heading", { level: 1, name: /Confirming your payment/ });
+    await poll(timers);
+    await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
+    expect(document.querySelector('[data-part="ferry"]')).toHaveAttribute("data-stage", "booking");
+    expect(playCue).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws no ferry at Lights On, and the plain notice is all there is", async () => {
+    await lampTo("lights-on");
+    openLive([viewIn("booking")]);
+    await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
+    expect(document.querySelector('[data-part="ferry"]')).toBeNull();
+  });
+
+  it("gives way to the Deed when the booking is confirmed", async () => {
+    const { timers } = openLive([viewIn("booking"), viewIn("confirmed")]);
+    await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
+    await poll(timers);
+    await waitFor(() => expect(document.querySelector('[data-slot="deed"]')).not.toBeNull());
+    expect(document.querySelector('[data-part="ferry"]')).toBeNull();
   });
 });

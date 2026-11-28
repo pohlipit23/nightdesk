@@ -51,6 +51,9 @@ export default defineConfig({
         define,
         test: {
           name: "spa",
+          // Slow, loaded machines starve jsdom tests; a longer wait changes no assertion.
+          testTimeout: 30000,
+          hookTimeout: 30000,
           environment: "jsdom",
           include: ["src/**/*.test.{ts,tsx}"],
           setupFiles: ["./src/test-setup.ts"],

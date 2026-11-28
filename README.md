@@ -49,6 +49,8 @@ Each e2e shard uploads a blob report; the `e2e-report` job merges them into one 
 | `FIXTURE_MODE` | var | `"true"` serves fixtures instead of the partner API |
 | `TURNSTILE_SITE_KEY` | var | Public Turnstile site key |
 | `DEFAULT_CURRENCY` | var | Defaults to `USD` |
+| `PAYMENT_PROVIDER` | var | `none`, `test-balance` or `stripe-test`. The deployed build uses `stripe-test`. |
+| `STRIPE_SECRET_KEY` | secret | Stripe test-mode key (`sk_test_` or `rk_test_` only). Optional. Used only by `stripe-test` outside fixture mode. |
 
 Local values go in `.dev.vars` (gitignored). The Turnstile site key for the browser is read at build time from the `TURNSTILE_SITE_KEY` environment variable and falls back to Cloudflare's always-pass test key.
 
@@ -68,7 +70,15 @@ See [`docs/handoff/00-plan.md`](docs/handoff/00-plan.md). Short version: `/api/*
 
 ## Judge instructions
 
-Placeholder. Filled in during phase 2.
+The app is live at https://nightdesk.09-09-09.com and needs no account.
+
+1. Open the site. The brand lamp on the dot of the i in "Night Desk" switches between Witching Hour (the default, with motion and sound) and Lights On (a plain list, no motion).
+2. Search for a destination, dates and guests. Walk the hall (or use the flat list) and open a hotel.
+3. Pick a room key, fill in the guest ledger and hold the thumbprint to sign (Enter or Space signs at once).
+4. On the payment page press Pay. Payment is in Stripe test mode and no real card is charged. On the Stripe page use card `4242 4242 4242 4242`, any future expiry date and any three digits.
+5. You come back to the confirmation page, where the ferry crosses while the booking confirms, then the Deed of stay shows the booking code. The booking is made on the partner's staging system.
+
+Nothing in the haunting blocks or delays the booking. Hotel names, photographs and terms are the partner's own; the invented text about the house is fiction.
 
 ## License
 
@@ -85,4 +95,4 @@ MIT
 | Property page (`/hotel/:id`) | Done (Phase 1: room door, photo mosaic/viewer, offers, cancellation & tax breakdown) |
 | Ledger and payment page (`/ledger/:stayId`, `/payment/:stayId`) | Done (Phase 1: signed-in-blood ledger, Book of Accounts payment review, price-shift handling) |
 | Deed of stay demo (`/gallery`, Skip payment demo) | Done (Phase 1: confirmation deed and email preview using demo/fixture data; no live charge) |
-| Phase 2 (live card payment, booking creation, cancellation, MCP server) | Not started |
+| Payment, booking and confirmation (Stripe test mode, booking on the partner's staging system, the ferry and the Deed of stay) | Done. The Night Audit job, cancellation and a partner API MCP server were dropped by the owner on 2026-11-26. |

@@ -96,7 +96,7 @@ export const paymentCopy = {
     /** Under the live control (R08.6.2): the press is the guest's acceptance of the terms. */
     terms: "Pressing Pay accepts the cancellation terms shown above.",
     /** For the agent bridge: what pressing it would do once payment opens. */
-    agentConfirm: "Charges the card and books the room",
+    agentConfirm: "Pays the total and books the room",
     /** Under the inactive control (R06.8.4): what is true, then why. */
     unavailable: "The ferryman takes no fares yet. Card payment opens in the next release. Nothing is charged and nothing is booked.",
     /** While a price change waits for an answer (R06.7.2). */

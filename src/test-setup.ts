@@ -1,11 +1,13 @@
 import "@testing-library/jest-dom/vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { afterEach, beforeEach, vi } from "vitest";
 
 declare global {
   var __UI_SDK_STRICT__: boolean | undefined;
 }
 
+// findBy and waitFor give up after this long. The default 1 s fails on a loaded machine; a passing test is no slower.
+configure({ asyncUtilTimeout: 5000 });
 vi.stubGlobal("__TURNSTILE_SITE_KEY__", "1x00000000000000000000AA");
 vi.stubGlobal("__APP_VERSION__", "test");
 

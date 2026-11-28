@@ -111,7 +111,7 @@ describe("door-tap (R07.4.7)", () => {
 });
 
 describe("shared sine layer", () => {
-  it.each(["door-knock", "hand-slap", "thumb-press", "door-tap"] as const)("%s cleans up every node it makes", (name) => {
+  it.each(["door-knock", "hand-slap", "thumb-press", "door-tap", "coin-drop"] as const)("%s cleans up every node it makes", (name) => {
     const { ctx, rec, destination } = recordingContext();
     CUES[name].start(ctx, destination, 0);
     for (const source of rec.sources) source.onended?.();
@@ -123,5 +123,14 @@ describe("shared sine layer", () => {
     CUES["thumb-press"].start(thumb.ctx, thumb.destination, 0);
     expect(thumb.rec.gains.map((g) => g.first)).toEqual([0.55]);
     expect(thumb.rec.gains.map((g) => g.ramps)).toEqual([[0.001]]);
+  });
+});
+describe("coin-drop", () => {
+  it("rings within its stated length and stays quiet next to the knock", () => {
+    const { ctx, rec, destination } = recordingContext();
+    CUES["coin-drop"].start(ctx, destination, 0);
+    expect(CUES["coin-drop"].durationSec).toBeLessThanOrEqual(0.6);
+    expect(Math.max(...rec.gains.map((g) => g.first ?? 0))).toBeLessThan(0.9);
+    expect(rec.gains.every((g) => g.connected)).toBe(true);
   });
 });

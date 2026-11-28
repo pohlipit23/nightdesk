@@ -98,3 +98,51 @@ html[data-doc="hidden"] [data-slot="confirmation"] [data-part="candlelight"]::af
   font: var(--nd-weight-regular) var(--nd-text-1) / var(--nd-leading-snug) var(--nd-font-mono);
   letter-spacing: var(--nd-tracking-label);
 }
+
+/* The ferry (Witching Hour only; the component is not rendered at Lights On). Its place on the water is the stay's
+   state: paying starts the crossing, booking brings it near the far shore. */
+[data-slot="stay-notice"] [data-part="ferry"] {
+  --nd-ferry-at: 0%;
+  position: relative;
+  block-size: var(--nd-space-7);
+  inline-size: 100%;
+  margin-block-start: var(--nd-space-5);
+  pointer-events: none;
+}
+[data-slot="stay-notice"] [data-part="ferry"][data-stage="booking"] {
+  --nd-ferry-at: 70%;
+}
+[data-slot="stay-notice"] [data-part="ferry-boat"] {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: var(--nd-ferry-at);
+  inline-size: var(--nd-space-7);
+  color: var(--nd-wood-deep);
+  transition-property: inset-inline-start;
+  transition-duration: var(--nd-dur-walk);
+  transition-timing-function: var(--nd-ease-walk);
+  animation: nd-ferry-bob var(--nd-dur-ambient) var(--nd-ease-in-out) infinite;
+  animation-play-state: var(--nd-ambient-state);
+}
+html[data-doc="hidden"] [data-slot="stay-notice"] [data-part="ferry-boat"] {
+  animation-play-state: paused;
+}
+[data-slot="stay-notice"] [data-part="ferry-lantern"] {
+  fill: var(--nd-lamp-core);
+}
+[data-slot="stay-notice"] [data-part="ferry-water"] {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: var(--nd-space-1);
+  background: color-mix(in srgb, var(--nd-lamp) 30%, transparent);
+}
+@keyframes nd-ferry-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(calc(var(--nd-space-1) * var(--nd-motion-travel)));
+  }
+}

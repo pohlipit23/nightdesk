@@ -71,7 +71,7 @@ Imagery and words follow different rules:
 | Phase | Dates | Contents |
 |---|---|---|
 | 1 | Nov 19 to Nov 26 | Everything up to and including the payment page. The Pay control is present but inactive. |
-| 2 | Nov 27 to Dec 1 | Test payment (amended 2026-11-25, payment spec: Stripe test mode and the test-balance provider, not WowPay), booking saga, confirmation, Night Audit job, cancel, partner API MCP server, night porter if time allows. The Deed of stay page and the confirmation email are designed and built beforehand (UI redesign, `.kiro/specs/ui-redesign/`) and only connected here (amended 2026-11-21, UI redesign). |
+| 2 | Nov 27 to Dec 1 | Test payment (amended 2026-11-25, payment spec: Stripe test mode and the test-balance provider, not WowPay), booking saga, confirmation, night porter if time allows. (Amended 2026-11-26, owner: the Night Audit job, cancel and the partner API MCP server are dropped; staging bookings are not cancelled automatically.) The Deed of stay page and the confirmation email are designed and built beforehand (UI redesign, `.kiro/specs/ui-redesign/`) and only connected here (amended 2026-11-21, UI redesign). |
 | Freeze | Dec 2 | No dependency upgrades. Record the demo video. |
 
 Do not build phase 2 features during phase 1, but do not design phase 1 in a way that blocks them. The stay state machine must leave room for payment and booking states.

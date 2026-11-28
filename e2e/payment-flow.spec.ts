@@ -102,6 +102,12 @@ test.describe("Pay to the Deed", () => {
       const sentence = "The desk is confirming your booking with the hotel. This can take a minute.";
       await expect(page.locator('[data-kind="waiting"] [data-part="note"]').first()).toHaveText(sentence);
       await expect(page.getByRole("status").filter({ hasText: sentence })).toHaveCount(1);
+      // The ferry crosses with the stay at Witching Hour only; it is scenery, so nothing names it.
+      await expect(page.locator('[data-part="ferry"]')).toHaveCount(level === "witching-hour" ? 1 : 0);
+      if (level === "witching-hour") await expect(page.locator('[data-part="ferry"]')).toHaveAttribute("aria-hidden", "true");
+      // The ferry crosses with the stay at Witching Hour only; it is scenery, so nothing names it.
+      await expect(page.locator('[data-part="ferry"]')).toHaveCount(level === "witching-hour" ? 1 : 0);
+      if (level === "witching-hour") await expect(page.locator('[data-part="ferry"]')).toHaveAttribute("aria-hidden", "true");
       expect(await axe(page), "waiting").toEqual([]);
       // Past two reads (3 s apart): still waiting, nothing booked, nothing refused, no deed.
       await page.waitForTimeout(7000);
@@ -180,6 +186,8 @@ test.describe("Pay to the Deed: motion", () => {
     await expect(waitingHeading(page)).toBeFocused({ timeout: BOOKED });
     await page.waitForTimeout(400);
     expect(await runningAnimations(page), "waiting page").toBe(0);
+    await expect(page.locator('[data-part="ferry"]')).toHaveCount(0);
+    await expect(page.locator('[data-part="ferry"]')).toHaveCount(0);
     await expect(page.locator("canvas")).toHaveCount(0);
     expect(await turned(), "a page turn was drawn").toBe(false);
   });

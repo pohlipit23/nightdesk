@@ -17,7 +17,7 @@ describe("PayButton", () => {
     const button = pay();
     expect(button).toHaveTextContent(/^Pay the ferryman$/);
     expect(button.getAttribute("aria-label")?.startsWith(button.textContent ?? "-")).toBe(true);
-    expect(button).toHaveAttribute("data-agent-confirm", "Charges the card and books the room");
+    expect(button).toHaveAttribute("data-agent-confirm", "Pays the total and books the room");
   });
 
   it("is aria-disabled, still focusable, with the reason linked, while the provider is unavailable (R06.8.4)", async () => {

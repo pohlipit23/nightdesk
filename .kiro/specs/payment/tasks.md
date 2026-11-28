@@ -59,7 +59,7 @@ Conventions that apply to every task:
   - [x] 2.4 Deploy configuration and local check
     - `PAYMENT_PROVIDER` in `wrangler.jsonc` set from `none` (its value until task 2.4) to `test-balance`. `npm run dev` in fixture mode completes search to Deed.
     - _Requirements: R08.4.4_
-  - [ ] 2.5 Deploy through CI (owner go-ahead)
+  - [x] 2.5 Deploy through CI (owner go-ahead; done 2026-11-26 with `stripe-test`, commit a33b58d, so the deployed build never ran `test-balance`)
     - After 4.2 is green and the work is committed, deploy through CI with `PAYMENT_PROVIDER=test-balance`. Once deployed, any session can press Pay and debit the staging balance, so wait for the owner's go-ahead. Check `/api/health` reports `paymentProvider` `test-balance` and status ok.
     - _Requirements: R08.4.4, R08.7.3_
   - [ ] 2.6 One real staging booking (owner go-ahead)
@@ -85,7 +85,7 @@ Conventions that apply to every task:
     - Cancelled or unpaid session gives `payment_failed`; a mismatched amount is refused; calling check twice settles once; the refund happens exactly once and only on a definite failure; no response contains the key or raw Stripe text.
     - Playwright intercepts the navigation to the Stripe origin with `page.route` and fulfils it with a redirect to the success URL. Cover cancel, expired and a double return.
   - Demo, fixture part (done): the fixture e2e passes.
-  - [ ] 3.5 Live Stripe test (needs the owner's Stripe test secret key)
+  - [ ] 3.5 Live Stripe test (the Worker has a test key and the live build uses `stripe-test`; the result of the live run is not recorded, owner step)
     - The owner creates a Stripe account and gives me a test secret key (`sk_test_` or `rk_test_`). Set it with `wrangler secret put STRIPE_SECRET_KEY` using own CLI access, giving the owner a single-line PowerShell command for any step that is theirs. Flip `PAYMENT_PROVIDER` to `stripe-test`.
     - Run a real hosted-checkout test payment (card 4242 4242 4242 4242) that ends on a Deed with a staging booking code. Also try a cancelled return and a closed tab, and record what happens.
     - _Requirements: R08.5, R08.6.4, R08.6.5_
@@ -108,7 +108,7 @@ Conventions that apply to every task:
 
 - Tasks marked with `*` are optional and can be skipped for a faster MVP. The testing steering rule asks to keep the property tests, so keep them.
 - Each task references specific requirements for traceability.
-- Tasks 2.5, 2.6 and 3.5 are owner-gated: the first two debit the staging balance, and 3.5 needs a Stripe test key the owner does not have yet.
+- Tasks 2.6 and 3.5 are owner-gated (2.5 is done, see its line): 2.6 debits the staging balance, and 3.5 is the live Stripe run, which the owner has not recorded.
 - There is no Stripe webhook. A guest who pays on Stripe and closes the tab is booked only when they return to the confirmation link (`payment/check`).
 - Properties P1 to P7 are tagged `// Feature: payment, Property N` in the test files named in `status.md`.
 

@@ -17,10 +17,20 @@ function pick(event, keys) {
   return "";
 }
 
+/** A path from the event as a repo-relative path with forward slashes, so no local directory reaches the log. */
+export function repoRelative(value) {
+  const slashed = String(value).replace(/\\/g, "/");
+  if (!/^[A-Za-z]:\/|^\//.test(slashed)) return slashed;
+  const at = slashed.search(/(?:^|\/)(?:\.kiro|docs|src|worker|shared|scripts|e2e)\//);
+  return at < 0 ? slashed.slice(slashed.lastIndexOf("/") + 1) : slashed.slice(slashed.charAt(at) === "/" ? at + 1 : at);
+}
 export function describeTask(event) {
+  const specValue = pick(event, ["specName", "spec_name", "spec", "specId", "name"]);
+  const spec = repoRelative(specValue);
+  const folder = /(?:^|\/)specs\/([^/]+)\//.exec(spec)?.[1];
   return {
-    spec: pick(event, ["specName", "spec_name", "spec", "specId", "name"]) || "unknown spec",
-    task: pick(event, ["taskId", "task_id", "id", "taskName", "title"]) || "unknown task",
+    spec: folder ?? (spec || "unknown spec"),
+    task: pick(event, ["taskId", "task_id", "id", "taskName", "title"]) || "task (the hook event named none)",
   };
 }
 

@@ -297,23 +297,23 @@ Conventions that apply to every task:
   - [x] 5.4 Final checkpoint - Ensure all tests pass
     - Run `npm run typecheck`, `npm test`, `npm run lint` and `npm run e2e`. Ask the owner if questions arise.
 
-- [ ] 7. Owner UAT fixes (amended 2026-11-21, owner UAT)
-  - [ ] 7.1 Remove the price ceiling and hotel name filters from the door
+- [x] 7. Owner UAT fixes (amended 2026-11-21, owner UAT)
+  - [x] 7.1 Remove the price ceiling and hotel name filters from the door
     - Remove the "Maximum total price" and "Hotel name contains" cells from `sort-and-filters.tsx`, their draft fields, validation, Knock reasons and Clear filters handling from `form-draft.ts`, their copy (`doorCopy.priceMax`, `doorCopy.name`, `priceMaxError`, `nameFilterError`, `priceCaption`, `PARAM_NAMES.pmax`, `PARAM_NAMES.name`) from `copy.ts`, and their styles from `search-door.css`.
     - Drop `priceMax` and `name` from `SearchState.filter` and drop `pmax` and `name` from `SEARCH_PARAMS` in `src/lib/handoff/search-url.ts`: an older link with them still decodes, with them ignored as unknown parameters. Keep `filter.priceMax` and `filter.name` in `shared/schemas/search.ts` and `worker/routes/search-request.ts`; `filter.name` stays in use by `src/features/property/property-search.ts` (05 OQ1).
     - Update the affected tests (search door, form draft, echo, copy, search request, results page, notices, URL codec).
     - _Requirements: 4.2, 8.2, 8.3, 8.5, 8.6, 8.7, 8.11, 8.12; P04.10, P04.15_
-  - [ ] 7.2 Open the calendar on focus or click of a date input
+  - [x] 7.2 Open the calendar on focus or click of a date input
     - In `stay-dates-field.tsx` with a `createDatePickerController()` controller and `openDatePickerKeepingFocus` from `src/components/date-picker.tsx`: open on focus and click with focus left in the input; cancel an outside-press close from a date input; a one-shot flag stops a close from reopening; close when focus leaves the field; Alt+Down moves focus into the open calendar.
     - Component tests for open on focus and click, typing still committing, Escape, Tab out, Alt+Down and closing after the end date; an e2e assertion in `e2e/search.spec.ts`.
     - _Requirements: 2.8_
-  - [ ] 7.3 Clearer field boxes on the door
+  - [x] 7.3 Clearer field boxes on the door
     - In `search-door.css`, scoped to the door: brass-edged boxes on a sunken well with a 52 px hit area for the Destination combobox, the date inputs, the Guests number inputs and the Sort by trigger. Shared `controls.css` and the ledger are not changed.
     - _Requirements: 10.8_
-  - [ ] 7.4 Back navigation test
+  - [x] 7.4 Back navigation test
     - In `e2e/search.spec.ts`: at Dusk, search, open the trials hotel, take a key to the ledger, Back until `/results`, assert the hall is visible and the list is `sr-only`; at Lights On assert the list is the visible presentation.
     - _Requirements: 12.11, 13.1_
-  - [ ] 7.5 Checkpoint - Ensure all tests pass
+  - [x] 7.5 Checkpoint - Ensure all tests pass
     - Run `npm run typecheck`, `npm run lint`, `npm test` and `npm run e2e`.
 
 - [ ] 6. Stretch (only after briefs 05 and 06 are done, in this order)

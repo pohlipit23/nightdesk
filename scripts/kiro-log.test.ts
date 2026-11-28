@@ -2,13 +2,21 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { appendRow, cell, describeTask, formatRow, summarise } from "./kiro-log.mjs";
+import { appendRow, cell, describeTask, formatRow, repoRelative, summarise } from "./kiro-log.mjs";
 
 describe("kiro log", () => {
   it("reads spec and task from several event shapes", () => {
     expect(describeTask({ specName: "partner-proxy", taskId: "7.2" })).toEqual({ spec: "partner-proxy", task: "7.2" });
     expect(describeTask({ spec: { name: "foundation" }, task: { id: 3 } })).toEqual({ spec: "foundation", task: "3" });
-    expect(describeTask({})).toEqual({ spec: "unknown spec", task: "unknown task" });
+    expect(describeTask({})).toEqual({ spec: "unknown spec", task: "task (the hook event named none)" });
+  });
+  it("logs a spec name and a repo-relative path, never a local directory", () => {
+    const event = { name: "C:\\Users\\someone\\Sites\\nightdesk\\.kiro\\specs\\payment\\tasks.md" };
+    expect(describeTask(event).spec).toBe("payment");
+    expect(repoRelative("C:\\Users\\someone\\Sites\\nightdesk\\docs\\kiro-log.md")).toBe("docs/kiro-log.md");
+    expect(repoRelative("/home/runner/work/nightdesk/src/app/main.tsx")).toBe("src/app/main.tsx");
+    expect(repoRelative("docs/kiro-log.md")).toBe("docs/kiro-log.md");
+    expect(JSON.stringify(describeTask(event))).not.toMatch(/Users|someone/);
   });
 
   it("keeps a cell on one line with no pipes or long dashes", () => {
