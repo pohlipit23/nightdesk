@@ -34,7 +34,7 @@ Last updated: 2026-11-26 (review follow-ups built, see that section; spec 08 tes
 - Dropped by the owner: the Night Audit job and cancel (F1) and the partner API MCP server and Power (F2), recorded in `00-plan.md` and `product.md`.
 - Docs aligned (F6 to F13, F15): `00-plan.md` (two levels, any rate, alarm not Workflow, deploy note), `tech.md`, payment and front-desk-search `tasks.md`, specs 05, 06 and 07 requirements, `README.md` (judge instructions with the test card, status), `docs/asset-licences.md`. The Pay control's `data-agent-confirm` is now "Pays the total and books the room". `scripts/kiro-log.mjs` logs the spec folder and a repo-relative path. `hooks.md` already listed the status-update hook.
 - Test stability (F16): jsdom `findBy` and `waitFor` wait 5 s and spa tests 30 s (`src/test-setup.ts`, `vitest.config.ts`); local Playwright runs 2 workers (`ND_E2E_WORKERS` overrides; CI is unchanged at 1). Two `npm test` runs (3144 passed each) and two `npm run test:e2e` runs (274 passed each) in a row, no failures.
-- Open: F14, `img-src` in `public/_headers` is still `https:`. It needs the partner's live image hosts, which only a live partner response shows (`npm run contract:live` with the owner's key).
+- F14 done 2026-11-26: `img-src` in `public/_headers` is `'self' https://i.travelapi.com https://img.example.test data: blob:` (the partner photo host from the owner, plus the reserved `.test` host the fixtures use for e2e). A hotel whose photos come from another host shows none until that host is added.
 
 ## Owner decisions and rules in force (UAT 1 and 2, UI redesign)
 
