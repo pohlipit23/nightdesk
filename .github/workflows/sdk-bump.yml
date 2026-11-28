@@ -1,31 +1,30 @@
 name: UI SDK bump
-
+# Runs with the built-in GITHUB_TOKEN. Pushes made with it start no workflows, so this job dispatches CI on the
+# bump branch itself, waits for it, then fast-forwards main and dispatches the deploy. The repo is private on the
+# free plan, so there is no branch protection or auto-merge to lean on; the CI wait is the gate.
 on:
   schedule:
     - cron: "0 1 * * *"
   workflow_dispatch:
-
 permissions:
   contents: write
-  pull-requests: write
-
+  actions: write
 jobs:
   bump:
     if: vars.SDK_FREEZE != 'true'
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.BUMP_TOKEN }}
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm }
       - run: npm ci
       - id: bump
         run: node scripts/sdk-bump.mjs
-      - name: Open pull request and enable auto-merge
+      - name: Run CI on the bump branch
         if: steps.bump.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ secrets.BUMP_TOKEN }}
           VERSION: ${{ steps.bump.outputs.version }}
         run: |
           branch="sdk-bump/$VERSION"
@@ -35,5 +34,16 @@ jobs:
           git add package.json package-lock.json
           git commit -m "UI SDK bump $VERSION"
           git push --force --set-upstream origin "$branch"
-          gh pr create --title "UI SDK bump $VERSION" --body "Automated bump of @ui-sdk/* to the latest beta." --base main --head "$branch" || true
-          gh pr merge "$branch" --auto --squash
+          gh workflow run ci.yml --ref "$branch"
+          run_id=""
+          for i in $(seq 1 30); do
+            run_id=$(gh run list --workflow ci.yml --branch "$branch" --event workflow_dispatch --limit 1 --json databaseId,headSha --jq ".[] | select(.headSha == \"$(git rev-parse HEAD)\") | .databaseId")
+            [ -n "$run_id" ] && break
+            sleep 5
+          done
+          [ -n "$run_id" ] || { echo "CI run did not start"; exit 1; }
+          gh run watch "$run_id" --exit-status
+          git fetch origin main
+          git merge-base --is-ancestor origin/main HEAD || { echo "main moved while CI ran; the next run will retry"; exit 1; }
+          git push origin "HEAD:main"
+          gh workflow run deploy.yml --ref main
