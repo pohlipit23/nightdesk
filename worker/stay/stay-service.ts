@@ -86,6 +86,8 @@ export const REFUND_RETRY_MS = MINUTE;
 export const SETTLE_POLL_MS = 3_000;
 export const SETTLE_SLOW_POLL_MS = 30_000;
 export const SETTLE_FAST_WINDOW_MS = 5 * MINUTE;
+// How often the alarm reads a hosted payment that is still `paying`, so a paid stay books without the guest returning.
+export const PAYING_POLL_MS = 30_000;
 
 export function invalidStateMessage(state: StayState): string {
   return `This stay is ${state.replace(/_/g, " ")}.`;
@@ -629,7 +631,35 @@ export function createStayService(deps: StayDeps): StayService {
   }
 
   // Returns the record as stored when it returns: after a failure the working copy may hold changes that never landed.
+  // A hosted payment still `paying`: the alarm reads the session, because there is no webhook and the guest may never
+  // come back. Only a paid or an ended session moves the stay; one still open is left for the guest to finish.
+  async function pollPaying(r: StayRecord): Promise<StayRecord> {
+    const gateway = deps.payment;
+    const id = r.payment?.stripeSessionId ?? null;
+    const cid = deps.genId();
+    let current = r;
+    try {
+      if (gateway !== undefined && id !== null) {
+        const session = await gateway.retrieveSession(id);
+        if (paidIn(session)) await acceptPaid(r, session, cid);
+        else if (session.status !== "open") await failPayment(r, cid);
+      }
+    } catch (e) {
+      const f = asFailure(e);
+      logEntry({ event: "paying_poll_failed", route: "settle", ...(f.kind === "http" ? { partnerStatus: f.status } : {}), correlationId: cid });
+      current = deps.store.load() ?? r;
+    }
+    if (current.state === "paying") {
+      current.settleAt = deps.now() + PAYING_POLL_MS;
+      deps.store.save(current);
+    }
+    return current;
+  }
+
   async function settleNow(r: StayRecord): Promise<StayRecord> {
+    if (r.state === "paying" && r.payment?.mode === "stripe-test" && typeof r.settleAt === "number" && deps.now() >= r.settleAt) {
+      return pollPaying(r);
+    }
     if (r.state !== "booking" || typeof r.settleAt !== "number" || deps.now() < r.settleAt) return r;
     const correlationId = deps.genId();
     let current = r;
@@ -707,6 +737,7 @@ export function createStayService(deps: StayDeps): StayService {
     const before = r.state;
     if (!apply(r, { type: "BEGIN_PAYMENT" }, cid)) return err(409, "invalid_state", invalidStateMessage(before), cid);
     r.payment = { mode: "stripe-test", status: "pending", stripeSessionId: session.id, chargeRef: null, attempts: attempt };
+    r.settleAt = deps.now() + PAYING_POLL_MS;
     await persist(r, before);
     return { ok: true, status: 200, data: toView(r), fixture: fixture(), redirect: { kind: "redirect", url } };
   }
@@ -732,6 +763,7 @@ export function createStayService(deps: StayDeps): StayService {
     const before = r.state;
     if (!apply(r, { type: "PAYMENT_FAILED" }, cid)) return err(409, "invalid_state", invalidStateMessage(before), cid);
     setPaymentStatus(r, "failed");
+    r.settleAt = null;
     await persist(r, before);
     return ok(toView(r));
   }
@@ -751,6 +783,7 @@ export function createStayService(deps: StayDeps): StayService {
       logEntry({ event: "payment_amount_mismatch", route: "payment_check", correlationId: cid });
       if (!apply(r, { type: "PAYMENT_FAILED" }, cid)) return err(409, "invalid_state", invalidStateMessage(before), cid);
       r.payment = { ...(r.payment ?? { mode: "stripe-test" as const }), status: "paid", chargeRef: charge };
+      r.settleAt = null;
       await persist(r, before);
       await refundCharge(r, cid);
       return ok(toView(r));

@@ -17,6 +17,7 @@ import {
   CHECKOUT_LIFETIME_MS,
   PAYMENT_CHECK_FAILED_MESSAGE,
   PAYMENT_REFUND_PENDING_MESSAGE,
+  PAYING_POLL_MS,
   PAYMENT_START_FAILED_MESSAGE,
   REFUND_RETRY_MS,
   SETTLE_POLL_MS,
@@ -342,6 +343,41 @@ describe("checkPayment", () => {
     await h.service.alarm();
     expect(h.bookCalls).toHaveLength(1);
     expect(h.gw.count("retrieve")).toBe(1);
+  });
+
+  it("books a paid stay from the alarm when the guest never returns, and leaves an open session alone", async () => {
+    const h = setup();
+    await ready(h);
+    await press(h);
+    expect(h.store.load()?.settleAt).toBe(h.clock.now() + PAYING_POLL_MS);
+    expect(h.alarms.at(-1)).toBe(h.clock.now() + PAYING_POLL_MS);
+    await h.service.alarm(); // not due yet
+    expect(h.gw.count("retrieve")).toBe(0);
+    h.clock.advance(PAYING_POLL_MS);
+    await h.service.alarm(); // the fixture session reads as paid
+    expect(view(h.service.get(OWNER)).state).toBe("booking");
+    await h.service.alarm();
+    expect(view(h.service.get(OWNER))).toMatchObject({ state: "confirmed", payment: { status: "paid" } });
+    expect(h.bookCalls).toHaveLength(1);
+    await h.service.alarm();
+    expect(h.bookCalls).toHaveLength(1);
+  });
+
+  it("reads a paying stay again later when the session cannot be read, and fails one that ended unpaid", async () => {
+    const broken = setup({ gateway: { retrieveSession: async () => { throw new PaymentGatewayError({ kind: "network" }); } } });
+    await ready(broken);
+    await press(broken);
+    broken.clock.advance(PAYING_POLL_MS);
+    await broken.service.alarm();
+    expect(view(broken.service.get(OWNER)).state).toBe("paying");
+    expect(broken.store.load()?.settleAt).toBe(broken.clock.now() + PAYING_POLL_MS);
+    const left = setup({ scenario: "expired" });
+    await ready(left);
+    await press(left);
+    left.clock.advance(PAYING_POLL_MS);
+    await left.service.alarm();
+    expect(view(left.service.get(OWNER))).toMatchObject({ state: "payment_failed", payment: { status: "failed" } });
+    expect(left.store.load()?.settleAt ?? null).toBeNull();
   });
 
   it("answers payment_failed for a session the guest left without paying, and closes it so it cannot be paid later", async () => {
