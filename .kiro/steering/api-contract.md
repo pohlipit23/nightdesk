@@ -132,7 +132,7 @@ A failed `book` is not an HTTP error to the browser, because `settle` runs in th
 | 502 that carries a `booking_code` | `partner_unavailable`, "The hotel has not confirmed this booking yet. Wait a minute and do not book again." | Stays in `booking` with that code as `processing`; `settle` reads it |
 | Timeout, or any other failure | the partner-proxy table | Stays in `booking`; `settle` reads the cart's booking and never posts `book` again |
 
-None of the messages carries partner text, the balance figures of a 402 or the booking reference. A booking read that ends `failed` or `canceled` gives `booking_failed`; one that ends `success` gives `confirmed`.
+None of the messages carries partner text, the balance figures of a 402 or the booking reference. A booking read that ends `failed` or `canceled` gives `booking_failed`; one that ends `success` gives `confirmed`. (amended 2026-11-30, owner: staging bookings are mock bookings) A `stripe-test` stay whose card payment was read as paid also gives `confirmed` on any booking read that is not `failed` or `canceled`, so a booking that stays `processing` still ends on the Deed. A `test-balance` stay still waits for `success`.
 
 ## Caching
 

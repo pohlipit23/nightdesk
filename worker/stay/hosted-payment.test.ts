@@ -601,8 +601,24 @@ describe("refund after a booking that definitely failed", () => {
     expect(h.gw.refunds[0]).toContain(SAMPLE_STAY_ID);
   });
 
-  it("keeps the charge and the hold on an unknown outcome: a timeout, a booking still processing", async () => {
-    for (const offer of ["book-unplaced", "book-pending"]) {
+  it("takes a paid stay whose booking still reads processing as booked, once, with no refund", async () => {
+    const h = setup();
+    await payAndReturn(h, "nd-fixture-offer-book-pending");
+    await h.service.alarm();
+    expect(view(h.service.get(OWNER))).toMatchObject({
+      state: "confirmed",
+      payment: { status: "paid" },
+      booking: { code: "nd-fixture-booking.book-pending", status: "confirmed" },
+    });
+    h.clock.advance(SETTLE_POLL_MS);
+    await h.service.alarm();
+    expect(h.bookCalls).toHaveLength(1);
+    expect(h.gw.count("refund")).toBe(0);
+    expect(h.registry.close).toBe(1);
+  });
+
+  it("keeps the charge and the hold on an unknown outcome: a timeout with no booking found", async () => {
+    for (const offer of ["book-unplaced"]) {
       const h = setup();
       await payAndReturn(h, `nd-fixture-offer-${offer}`);
       await h.service.alarm();

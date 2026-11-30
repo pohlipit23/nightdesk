@@ -592,6 +592,11 @@ export function createStayService(deps: StayDeps): StayService {
     }
     logEntry({ event: "booking_read", route: "settle", bookingStatus: booking.status, correlationId });
     if (booking.status === "success") return finishBooked(r, booking, correlationId);
+    // Owner, 2026-11-30: staging bookings are mock bookings that can read `processing` for ever. A card payment that
+    // went through is taken as booked once the partner holds a booking that has not failed.
+    if (booking.status !== "failed" && booking.status !== "canceled" && holdsCharge(r) && r.payment?.status === "paid") {
+      return finishBooked(r, booking, correlationId);
+    }
     // A canceled booking is no sale: the same ending as a refused one.
     if (booking.status === "failed" || booking.status === "canceled") return finishFailed(r, correlationId);
     // processing, confirmed (held, not sold) or a status Night Desk does not know: not finished.
