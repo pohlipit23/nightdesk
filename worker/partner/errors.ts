@@ -39,6 +39,8 @@ export interface LogEntry {
   route: string;
   partnerStatus?: number;
   fieldPath?: string;
+  /** A booking status as Night Desk names it (never the partner's text). */
+  bookingStatus?: string;
   correlationId: string;
 }
 

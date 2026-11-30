@@ -590,6 +590,7 @@ export function createStayService(deps: StayDeps): StayService {
       r.booking = { code: booking.code, status: "processing" };
       deps.store.save(r);
     }
+    logEntry({ event: "booking_read", route: "settle", bookingStatus: booking.status, correlationId });
     if (booking.status === "success") return finishBooked(r, booking, correlationId);
     // A canceled booking is no sale: the same ending as a refused one.
     if (booking.status === "failed" || booking.status === "canceled") return finishFailed(r, correlationId);
