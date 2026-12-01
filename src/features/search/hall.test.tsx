@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HotelSummary } from "../../../shared/schemas/search";
 import { CELL_H, MAX_TALLY_MARKS, tallyBox } from "../../components/raked-strokes";
@@ -17,6 +18,8 @@ vi.mock("../../theme/fright", async (importOriginal) => ({
 import { doorSideOf } from "../../lib/handoff/door-signal";
 import { waitingStatus } from "./copy";
 import Hall from "./hall";
+import HallControls from "./hall-controls";
+import type { SearchStatus } from "./types";
 import { HallCameraContext, HallFrozenLayoutContext } from "./hall-camera";
 import type { FrozenLayout } from "./hall-camera";
 import { walkerStop, WAITING_DOORS } from "./waiting-doors";
@@ -184,13 +187,47 @@ describe("Hall", () => {
     expect(screen.getByRole("button", { name: "Walk on, next hotel" })).toHaveAccessibleDescription("This is the last door.");
     expect(screen.getByRole("button", { name: "Step back, previous hotel" })).not.toHaveAttribute("aria-disabled", "true");
 
-    rerender({ hotels: [], lit: 0, current: null, statusLine: "Searching for hotels" });
+    // (amended 2026-12-01, R04.11.4) With no door the reason follows the search: still answering while it runs,
+    // the no-results line once it is over with none. "No doors yet." is gone.
+    rerender({ hotels: [], lit: 0, current: null, status: "searching", statusLine: waitingStatus(0) });
     for (const name of ["Step back, previous hotel", "Open the door, view this hotel", "Walk on, next hotel"]) {
       const button = screen.getByRole("button", { name });
       expect(button).toHaveAttribute("aria-disabled", "true");
-      expect(button).toHaveAccessibleDescription("No doors yet.");
+      expect(button).toHaveAccessibleDescription("The hotels are still answering.");
+    }
+    expect(screen.getByText("The hotels are still answering.")).toBeVisible();
+    rerender({ status: "complete", statusLine: "No hotels found" });
+    for (const name of ["Step back, previous hotel", "Open the door, view this hotel", "Walk on, next hotel"]) {
+      expect(screen.getByRole("button", { name })).toHaveAccessibleDescription("No hotels found for these dates.");
+    }
+    expect(screen.queryByText("No doors yet.")).toBeNull();
+  });
+
+  it("names the reason for an empty hall by where the search stands (R04.11.4, amended 2026-12-01)", () => {
+    const open = () => screen.getByRole("button", { name: "Open the door, view this hotel" });
+    const { rerender } = renderHall({ hotels: [], lit: 0, current: null, status: "empty", statusLine: "No hotels found" });
+    expect(open()).toHaveAccessibleDescription("No hotels found for these dates.");
+    rerender({ filtered: true });
+    expect(open()).toHaveAccessibleDescription("No hotels match these dates and filters.");
+    for (const status of ["stopped", "timed_out", "error"] as const) {
+      rerender({ status, filtered: false });
+      expect(open()).toHaveAccessibleDescription("The search ended before any hotel answered.");
     }
   });
+
+  it("keeps the same three Buttons, and focus on them, when the first door lands", () => {
+    const { rerender } = renderHall({ hotels: [], lit: 0, current: null, status: "searching", statusLine: waitingStatus(0) });
+    const before = ["Step back, previous hotel", "Open the door, view this hotel", "Walk on, next hotel"].map((name) => screen.getByRole("button", { name }));
+    const open = before[1] as HTMLElement;
+    act(() => open.focus());
+    rerender({ hotels: hotels(1), lit: 1, current: 0, statusLine: waitingStatus(1) });
+    const after = ["Step back, previous hotel", "Open the door, view this hotel", "Walk on, next hotel"].map((name) => screen.getByRole("button", { name }));
+    expect(after).toEqual(before);
+    expect(document.activeElement).toBe(open);
+    expect(open).not.toHaveAttribute("aria-disabled", "true");
+    expect(open).not.toHaveAccessibleDescription();
+  });
+
 
   it("walks and opens through the Buttons", () => {
     const { props } = renderHall({ current: 2 });
@@ -1075,5 +1112,53 @@ describe("Hall, the camera move", () => {
     expect(root.style.getPropertyValue("--hall-yaw")).toBe("");
     expect(root.querySelector('[data-part="fill"]')).toBeNull();
     expect(root).not.toHaveAttribute("data-camera");
+  });
+});
+
+describe("properties", () => {
+  // Feature: front-desk-search, Property P04.20: An enabled Open the door exists if and only if a real door is current
+  it("P04.20: the rendered bar has an enabled Open the door exactly when a real door is current, and its three Buttons always", () => {
+    const statuses: SearchStatus[] = ["idle", "searching", "complete", "empty", "timed_out", "stopped", "error"];
+    fc.assert(
+      fc.property(
+        fc.constantFrom(...statuses),
+        fc.integer({ min: 0, max: 12 }),
+        fc.option(fc.integer({ min: -1, max: 13 }), { nil: null }),
+        fc.boolean(),
+        (status, doorCount, current, canShowMore) => {
+          cleanup();
+          render(
+            <HallControls
+              statusLine="Checking the rooms."
+              doorCount={doorCount}
+              status={status}
+              current={current}
+              canShowMore={canShowMore}
+              onStepBack={() => {}}
+              onWalkOn={() => {}}
+              onOpen={() => {}}
+              onShowMore={() => Promise.resolve()}
+              plainLines
+            />,
+          );
+          const real = current !== null && current >= 0 && current < doorCount;
+          const names = ["Step back, previous hotel", "Open the door, view this hotel", "Walk on, next hotel"];
+          const buttons = names.map((name) => screen.getByRole("button", { name }));
+          const open = buttons[1] as HTMLElement;
+          expect(open.getAttribute("aria-disabled") !== "true").toBe(real);
+          for (const button of buttons) {
+            const disabled = button.getAttribute("aria-disabled") === "true";
+            const ids = (button.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean);
+            expect(ids.length).toBe(disabled ? 1 : 0);
+            for (const id of ids) expect(document.getElementById(id)?.textContent ?? "").not.toBe("");
+          }
+          const running = status === "idle" || status === "searching";
+          expect(open.getAttribute("aria-describedby") !== null && document.getElementById(open.getAttribute("aria-describedby") ?? "")?.textContent === "The hotels are still answering.").toBe(!real && running);
+          expect(screen.queryByText("No doors yet.")).toBeNull();
+        },
+      ),
+      { numRuns: 100 },
+    );
+    cleanup();
   });
 });

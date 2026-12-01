@@ -45,6 +45,7 @@ export function Hall({
   searchKey,
   nights,
   canShowMore,
+  filtered = false,
   onShowMore,
   onWalkTo,
   onOpen,
@@ -336,6 +337,8 @@ export function Hall({
         key={searchKey}
         statusLine={statusLine}
         doorCount={doors.length}
+        status={status}
+        filtered={filtered}
         current={hasCurrent ? at : null}
         canShowMore={canShowMore}
         onStepBack={() => step(-1)}

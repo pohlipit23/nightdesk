@@ -44,6 +44,8 @@ export const doorCopy = {
     hotelsGroup: "Hotels",
     empty: "No place by that name in our directory",
     loading: "Looking up places",
+    /** After 2 s without an answer (R04.1.12, amended 2026-12-01). */
+    slow: "Still looking. The directory is slow tonight.",
     error: "Destination - the place list could not be loaded.",
     retry: "Try again",
   },
@@ -291,7 +293,10 @@ export const hallCopy = {
   reasons: {
     firstDoor: "This is the first door.",
     lastDoor: "This is the last door.",
-    noDoors: "No doors yet.",
+    /** While the search runs with no door yet (R04.11.4, amended 2026-12-01). */
+    stillAnswering: "The hotels are still answering.",
+    /** A stopped, timed-out or failed search with no door; its notice says what to do next. */
+    endedEmpty: "The search ended before any hotel answered.",
   },
   searching: resultsCopy.searching,
 } as const;

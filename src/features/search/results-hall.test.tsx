@@ -84,4 +84,58 @@ describe("ResultsPage with the hall", () => {
     expect(router.state.location.pathname).toBe("/hotel/h2");
     expect(router.state.location.state).toMatchObject({ v: 1, searchId: "s-1", doorIndex: 1 });
   });
+
+  // (amended 2026-12-01, R04.11.4) No dead controls while the hotels answer, and no "No doors yet." after.
+  function mount(state: SearchState) {
+    const clock = createClock(Date.now());
+    const timers = createFakeTimers(clock);
+    const calls: StreamCallbacks[] = [];
+    const streamSearch = vi.fn((_req: SearchRequest, cb: StreamCallbacks) => {
+      calls.push(cb);
+      return new Promise<StreamEnd>(() => undefined);
+    });
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/results",
+          element: (
+            <ResultsPage
+              deps={{ now: clock.now, setTimer: timers.set, clearTimer: timers.clear, streamSearch, fetchSearchPage: vi.fn(), held: createHeldStore() }}
+            />
+          ),
+        },
+      ],
+      { initialEntries: [resultsHref(state)] },
+    );
+    render(<RouterProvider router={router} />);
+    return (frame: StreamFrame) => act(() => calls.at(-1)?.onFrame(frame));
+  }
+  const bar = () => ["Step back, previous hotel", "Open the door, view this hotel", "Walk on, next hotel"].map((name) => screen.getByRole("button", { name }));
+
+  it("keeps the bar's Buttons in place while the hotels answer, says why, and enables them when the first door lands", () => {
+    const emit = mount(STATE);
+    emit({ type: "meta", searchId: "s-2" });
+    const waiting = bar();
+    for (const button of waiting) {
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toHaveAccessibleDescription("The hotels are still answering.");
+    }
+    // The reason is a description, never live text: the polite region keeps to R04.5.6.
+    expect(screen.getByRole("status", { name: "" })).toHaveTextContent("Searching for hotels");
+    expect(screen.getByRole("status", { name: "" })).not.toHaveTextContent(/still answering/);
+    emit({ type: "results", hotels: [hotel("h1"), hotel("h2")] });
+    expect(bar()).toEqual(waiting);
+    expect(waiting[1]).not.toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByText("The hotels are still answering.")).toBeNull();
+    expect(screen.getByRole("status", { name: "" })).not.toHaveTextContent(/still answering/);
+  });
+
+  it("gives a finished search with no hotels the no-results line, with the filters when there were some", () => {
+    const emit = mount({ ...STATE, filter: { stars: [5] } });
+    emit({ type: "meta", searchId: "s-3" });
+    emit({ type: "done", totalCount: 0 });
+    expect(screen.getByRole("button", { name: "Open the door, view this hotel" })).toHaveAccessibleDescription("No hotels match these dates and filters.");
+    expect(screen.queryByText("No doors yet.")).toBeNull();
+    expect(screen.queryByText("The hotels are still answering.")).toBeNull();
+  });
 });

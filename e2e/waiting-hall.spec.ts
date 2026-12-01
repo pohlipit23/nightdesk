@@ -299,6 +299,33 @@ test.describe("the waiting hall at Witching Hour (R07.4)", () => {
     }
   });
 
+  // Amended 2026-12-01 (R04.11.4): no dead controls while the hotels answer. The three Buttons are there from the
+  // first paint, disabled and focusable, with the reason "The hotels are still answering."; the first door enables
+  // them in place, so focus on the bar stays where it was.
+  test("the bar says the hotels are still answering, then the same Buttons open the first door", async ({ page }) => {
+    const { release } = await openWaiting(page);
+    const names = ["Step back, previous hotel", "Open the door, view this hotel", "Walk on, next hotel"];
+    const openDoor = page.getByRole("button", { name: names[1] });
+    try {
+      for (const name of names) {
+        const button = page.getByRole("button", { name, exact: true });
+        await expect(button).toHaveAttribute("aria-disabled", "true");
+        await expect(button).toHaveAccessibleDescription("The hotels are still answering.");
+      }
+      await expect(page.getByText("The hotels are still answering.")).toBeVisible();
+      await expect(page.getByText("No doors yet.")).toHaveCount(0);
+      await openDoor.focus();
+      await page.evaluate(() => {
+        (document.activeElement as HTMLElement & { __nd?: boolean }).__nd = true;
+      });
+    } finally {
+      release();
+    }
+    await expect(openDoor).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
+    await expect(page.getByText("The hotels are still answering.")).toHaveCount(0);
+    expect(await page.evaluate(() => (document.activeElement as HTMLElement & { __nd?: boolean }).__nd === true), "focus stayed on the same Button").toBe(true);
+  });
+
   test("the hotels land: the same doors take their hotels with no cut, the strips warm and the Walker goes", async ({ page }) => {
     const { release } = await openWaiting(page);
     // Mark the live elements: a remount would lose the mark.

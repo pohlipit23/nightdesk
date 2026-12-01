@@ -418,6 +418,7 @@ function ResultsScene({ state, deps }: { state: SearchState; deps?: Partial<Hote
             searchKey={search.key}
             nights={stayNights(state)}
             canShowMore={canShowMore}
+            filtered={filtered}
             onShowMore={search.showMore}
             onWalkTo={walkTo}
             onOpen={openDoor}

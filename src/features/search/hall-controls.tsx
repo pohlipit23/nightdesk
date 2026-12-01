@@ -2,6 +2,8 @@ import { useId, useLayoutEffect, useRef } from "react";
 import { Button } from "../../components/button";
 import { doorSideOf } from "../../lib/handoff/door-signal";
 import { hallCopy, openDoorTag, resultsCopy } from "./copy";
+import { hallControlState } from "./hall-control-state";
+import type { SearchStatus } from "./types";
 
 /** "Walk on, next hotel": the costume word, then the plain meaning from copy.ts. */
 export const accessibleName = (costume: string, plain: string): string =>
@@ -11,6 +13,10 @@ export interface HallControlsProps {
   /** "Door 2 of 9. ..." or "Searching for hotels"; plain text, announced by the page's live region. */
   statusLine: string;
   doorCount: number;
+  /** Where the search stands; it gives the reason while the hall has no door (R04.11.4). */
+  status: SearchStatus;
+  /** The search had filters, so an empty hall's reason names them. */
+  filtered?: boolean;
   /** 0-based current door, null while the hall has no doors. */
   current: number | null;
   canShowMore: boolean;
@@ -30,6 +36,8 @@ export interface HallControlsProps {
 export function HallControls({
   statusLine,
   doorCount,
+  status,
+  filtered = false,
   current,
   canShowMore,
   onStepBack,
@@ -39,23 +47,18 @@ export function HallControls({
   plainLines = false,
 }: HallControlsProps) {
   const ids = useId();
-  const noDoors = doorCount === 0 || current === null;
-  const atFirst = !noDoors && current === 0;
-  const atLast = !noDoors && current === doorCount - 1;
-  const prevDisabled = noDoors || atFirst;
-  const nextDisabled = noDoors || (atLast && !canShowMore);
+  // The three Buttons are always here, so the tab order never changes while the hotels answer; with no door
+  // they are disabled and say why from where the search stands (R04.11.4, amended 2026-12-01).
+  const state = hallControlState({ status, doorCount, current, canShowMore, filtered });
+  const atLast = state.hasCurrent && current === doorCount - 1;
   const reasonIds = {
     none: `${ids}-none`,
     first: `${ids}-first`,
     last: `${ids}-last`,
-  };
-  let prevReason = atFirst ? reasonIds.first : undefined;
-  let nextReason = nextDisabled ? reasonIds.last : undefined;
-  if (noDoors) {
-    prevReason = reasonIds.none;
-    nextReason = reasonIds.none;
-  }
-
+  } as const;
+  const prevReason = state.prev.reason ? reasonIds[state.prev.reason] : undefined;
+  const openReason = state.open.reason ? reasonIds[state.open.reason] : undefined;
+  const nextReason = state.next.reason ? reasonIds[state.next.reason] : undefined;
   // New doors join the far end without moving the current door, so a successful "Show more hotels" removes
   // its own Button. If it still had focus, focus goes on to "Walk on" instead of falling to the page.
   const showsMore = canShowMore && atLast;
@@ -99,7 +102,7 @@ export function HallControls({
         <Button
           data-part="step-back"
           aria-label={accessibleName(hallCopy.stepBack.text, hallCopy.stepBack.name)}
-          disabled={prevDisabled}
+          disabled={state.prev.disabled}
           focusableWhenDisabled
           aria-describedby={prevReason}
           onClick={() => onStepBack()}
@@ -110,9 +113,9 @@ export function HallControls({
           data-part="open"
           variant="primary"
           aria-label={accessibleName(hallCopy.openDoor.text, hallCopy.openDoor.name)}
-          disabled={noDoors}
+          disabled={state.open.disabled}
           focusableWhenDisabled
-          aria-describedby={noDoors ? reasonIds.none : undefined}
+          aria-describedby={openReason}
           onClick={() => onOpen()}
         >
           {label(hallCopy.openDoor.text, hallCopy.openDoor.name)}
@@ -121,7 +124,7 @@ export function HallControls({
           ref={walkOnRef}
           data-part="walk-on"
           aria-label={accessibleName(hallCopy.walkOn.text, hallCopy.walkOn.name)}
-          disabled={nextDisabled}
+          disabled={state.next.disabled}
           focusableWhenDisabled
           aria-describedby={nextReason}
           onClick={() => onWalkOn()}
@@ -143,10 +146,10 @@ export function HallControls({
             {resultsCopy.showMore}
           </Button>
         )}
-        {(prevReason || nextReason) && (
+        {(prevReason || openReason || nextReason) && (
           <p data-part="reasons">
-            {noDoors && <span id={reasonIds.none}>{hallCopy.reasons.noDoors}</span>}
-            {atFirst && <span id={reasonIds.first}>{hallCopy.reasons.firstDoor}</span>}
+            {openReason && <span id={reasonIds.none}>{state.noneText}</span>}
+            {prevReason === reasonIds.first && <span id={reasonIds.first}>{hallCopy.reasons.firstDoor}</span>}
             {nextReason === reasonIds.last && <span id={reasonIds.last}>{hallCopy.reasons.lastDoor}</span>}
           </p>
         )}

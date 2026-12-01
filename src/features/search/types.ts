@@ -138,6 +138,8 @@ export interface HallProps {
   /** Nights of the stay, for the wall tallies (Requirement 11.21). */
   nights: number;
   canShowMore: boolean;
+  /** The search had filters: an empty hall's reason says so (R04.11.4, amended 2026-12-01). */
+  filtered?: boolean;
   onShowMore(): Promise<void>;
   onWalkTo(index: number): void;
   onOpen(index: number): void;

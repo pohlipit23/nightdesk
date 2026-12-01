@@ -316,6 +316,30 @@ Conventions that apply to every task:
   - [x] 7.5 Checkpoint - Ensure all tests pass
     - Run `npm run typecheck`, `npm run lint`, `npm test` and `npm run e2e`.
 
+- [x] 8. Loading-state fixes (amended 2026-12-01)
+  - [x] 8.1 Measure the live destination lookup
+    - Time `GET /api/places` on `https://nightdesk.09-09-09.com` in a real browser, for a cache miss and a cache hit, and time the partner's `hotels/places` alone with the local staging key, to say where the time goes. Record the numbers in requirement R04.1.13.
+    - Only if every common query misses the cache: propose (do not apply) a TTL or prefix-warming change for `worker/routes/places.ts`, checked against the Cloudflare Cache API docs, and ask the owner.
+    - _Requirements: 1.13_
+  - [x] 8.2 Slow line and ceiling for the places lookup
+    - In `use-places.ts`: `PLACES_SLOW_MS = 2000` and `PLACES_CEILING_MS = 12000`, both timed from the request's start through the injected `setTimer`; `PlacesLookup.slow` is true while the current request is past the slow mark; at the ceiling the request is aborted and the lookup reports `error`; an answer, a newer text, a retry or unmount clears both timers.
+    - In `copy.ts`: `doorCopy.destination.slow` = "Still looking. The directory is slow tonight." In `destination-field.tsx`: the list status reads the slow line while `slow` is true (the SDK's `ComboboxStatus` is `role="status"`, `aria-live="polite"`, `aria-atomic`, so the change is announced once).
+    - Tests: `use-places.test.ts` (the harness records each timer's delay; slow line, ceiling, retry after the ceiling, a late answer after the ceiling dropped, an answer before 2 s never slow) and `destination-field.test.tsx` (the status text changes once, the ceiling shows the error and Try again). `e2e/search.spec.ts`: a held `/api/places` shows the slow line, then the error with Try again, and Try again lists the places.
+    - _Requirements: 1.6, 1.12, 1.13, 1.14_
+  - [x]* 8.3 Write property test for the places lookup timing
+    - **Property 19: The slow line and the ceiling follow the request's wait (P04.19)**
+    - In `src/features/search/use-places.test.ts`, `describe("properties")`.
+    - **Validates: Requirements 1.12, 1.13**
+  - [x] 8.4 No dead hall controls while the hotels answer
+    - In `hall-controls.tsx`: the three Buttons stay rendered, disabled and focusable with no Door; their reason comes from the search status (`hallControlReason` in `hall-control-state.ts`): "The hotels are still answering." while searching, the no-results plain line once the search is over with no hotels, "The search ended before any hotel answered." after a stopped, timed-out or failed search with none. `hall.tsx` passes `status` and `filtered`; `results-page.tsx` passes `filtered`; `HallProps` gains an optional `filtered`. Remove `hallCopy.reasons.noDoors`. Accessible names keep the costume word first (WCAG 2.5.3) and the status line of R07.4.4 is unchanged.
+    - Tests: amend the zero-door case in `hall.test.tsx` (it asserted "No doors yet." for an empty hall whose status was `complete`, which this task replaces), add the searching, empty, filtered and stopped cases; `results-hall.test.tsx` for the page; `e2e/waiting-hall.spec.ts` for the waiting hall's bar.
+    - _Requirements: 11.3, 11.5_
+  - [x]* 8.5 Write property test for the hall controls
+    - **Property 20: An enabled Open the door exists if and only if a real door is current (P04.20)**
+    - In `src/features/search/hall-control-state.test.ts` (pure rules) and over the rendered `HallControls` in `hall.test.tsx`.
+    - **Validates: Requirements 11.3, 11.5**
+  - [x] 8.6 Checkpoint - Ensure all tests pass
+    - Run `npm run typecheck`, `npm test` and the e2e files `e2e/search.spec.ts` and `e2e/waiting-hall.spec.ts`. Do not deploy.
 - [ ] 6. Stretch (only after briefs 05 and 06 are done, in this order)
   - [ ]* 6.1 Guest ghosts next to the guests control
     - _Requirements: 14.1, 14.2, 14.3, 14.9_

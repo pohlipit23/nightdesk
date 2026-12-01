@@ -183,6 +183,38 @@ test.describe("destination list", () => {
     await options.first().click();
     await expect(page.getByRole("combobox", { name: /destination/i })).toHaveValue("Singapore, Singapore");
   });
+
+  // Amended 2026-12-01 (R04.1.12, R04.1.13): a lookup that waits says so after 2 s, once, in the list's polite
+  // status, and is given up at 12 s with the error and Try again. The places request is held by the test.
+  test("a slow lookup says the directory is slow, then offers Try again, which lists the places", async ({ page }) => {
+    test.setTimeout(60_000);
+    await open(page, "lights-on");
+    let hold = true;
+    const held: Array<() => Promise<void>> = [];
+    await page.route(/\/api\/places\?/, async (route) => {
+      if (!hold) return route.continue();
+      await new Promise<void>((resolve) => held.push(async () => resolve()));
+      await route.abort().catch(() => undefined);
+    });
+    await page.goto("/");
+    const field = page.getByRole("combobox", { name: /destination/i });
+    await field.click();
+    await page.keyboard.type("Bangkok");
+    const status = page.locator('[data-slot="combobox-status"]');
+    await expect(status).toHaveAttribute("aria-live", "polite");
+    await expect(status).toHaveText("Looking up places");
+    const typedAt = Date.now();
+    await expect(status).toHaveText("Still looking. The directory is slow tonight.", { timeout: 5_000 });
+    expect(Date.now() - typedAt, "the slow line waits for the slow mark").toBeGreaterThan(1_000);
+    const error = page.locator("#destination-error");
+    await expect(error).toContainText("Destination - the place list could not be loaded.", { timeout: 15_000 });
+    await expect(field).toHaveValue("Bangkok");
+    hold = false;
+    for (const free of held.splice(0)) await free();
+    await error.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("option").first()).toContainText("Bangkok");
+    await expect(error).toHaveCount(0);
+  });
 });
 
 test.describe("stay dates", () => {
@@ -520,7 +552,12 @@ for (const level of ["witching-hour", "lights-on"] as const) {
 
     await page.goto(resultsUrl("nd-fixture-empty", "The Quiet Fells"));
     await expect(page.getByText("Nobody answers")).toBeVisible();
-    await expect(page.getByText("No hotels found for these dates.")).toBeVisible();
+    await expect(page.getByRole("heading").getByText("No hotels found for these dates.")).toBeVisible();
+    // (amended 2026-12-01, R04.11.4) In the hall the bar's reason is the same no-results line, not "No doors yet."
+    if (level === "witching-hour") {
+      await expect(page.getByRole("button", { name: "Open the door, view this hotel" })).toHaveAccessibleDescription("No hotels found for these dates.");
+    }
+    await expect(page.getByText("No doors yet.")).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Change dates" })).toBeVisible();
     expect(await axe(page), "empty").toEqual([]);
 

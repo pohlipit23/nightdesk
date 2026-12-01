@@ -64,7 +64,8 @@ export function DestinationField({ text, location, onChange, placesDeps }: Desti
   const items = rows.length > 0 ? [{ type: "group" as const, label: copy.placesGroup, items: rows }] : [];
   const byKey = (key: string): Place | undefined => places.places.find((p) => placeKey(p) === key);
   const chosenKey = location ? placeKey({ id: location.id, locationType: location.type }) : null;
-  const statusText = STATUS_TEXT[places.status];
+  // Past the slow mark the status says so, once, in the list's polite status region (R04.1.12).
+  const statusText = places.status === "loading" && places.slow ? copy.slow : STATUS_TEXT[places.status];
 
   return (
     <div data-part="where">
