@@ -39,6 +39,8 @@ Anything that carries no data is scenery (the figure at the end of the hall, sta
 
 The haunting never blocks, delays or fakes the booking. A guest in a hurry can complete the flow at least as fast as on a plain booking site.
 
+(amended 2026-12-01, owner: the app may be scarier.) Jump scares, sudden loud cues, a red "RUN" flash and a skull favicon swap are allowed at Witching Hour. A scare may cover the page for a moment, but the page underneath is already loaded, announced to screen readers and usable, and any click or key ends the scare. Nothing scares at Lights On. Nothing flashes more than three times in any one second (WCAG 2.3.1), so a true strobe stays out.
+
 ## Must avoid
 
 These would read as a copy of a prior winning entry, or break the tone:
@@ -47,7 +49,7 @@ These would read as a copy of a prior winning entry, or break the tone:
 - A light-mode/dark-mode reveal as the concept.
 - A flashlight cursor.
 - Escape-room puzzles or any mini-game beside the booking.
-- Jump scares, strobes, a red "RUN" flash, a skull favicon swap.
+- (amended 2026-12-01, owner) Jump scares, the "RUN" flash and the skull favicon swap are no longer banned; see the scare rule above. Strobes (more than three flashes in one second) still are.
 - (amended 2026-11-21, UI redesign) A signature, print or page-turn flourish that blocks, delays or fakes a step. The hold-to-sign thumb must sign at once from the keyboard, and every page turn is a cut at Lights On (amended 2026-11-22: the OS reduced-motion setting is ignored; Lights On is the way to stop the motion).
 - Any gag where the UI blocks, traps or fakes the booking.
 - "You can never check out" jokes, guests called "souls", prices shown as "your soul".
@@ -57,8 +59,8 @@ These would read as a copy of a prior winning entry, or break the tone:
 
 Imagery and words follow different rules:
 
-- Imagery may show blood, damage and a presence in the house: silhouettes, hands, marks and stains. It must avoid faces, wounds and detailed bodies. (amended 2026-11-21, UI redesign): blood may also be written, run and smeared as an interface material (the ledger entries, prints on the glass, a signed deed). It is never on a person, never a face, never over a hotel's photograph or text, and never the money, dates or terms.
-- Words do not change register. The night staff voice stays dry and deadpan. Copy must avoid wounds on people, faces, threats to the guest, shouted horror text and anything about guests not leaving. See `copy-voice.md`. (amended 2026-11-21, UI redesign): copy may now name blood and make morgue-adjacent dry jokes about the house or the paperwork; "gore" is no longer a blanket ban.
+- Imagery may show blood, damage and a presence in the house: silhouettes, hands, marks and stains. It must avoid faces, wounds and detailed bodies. (amended 2026-11-21, UI redesign): blood may also be written, run and smeared as an interface material (the ledger entries, prints on the glass, a signed deed). It is never on a person, never a face, never over a hotel's photograph or text, and never the money, dates or terms. (amended 2026-12-01, owner): faces, wounds and detailed bodies are now allowed in the imagery. They are still never drawn into or over a hotel's photograph or text, never over the money, dates or terms, and absent at Lights On.
+- Words do not change register. The night staff voice stays dry and deadpan. Copy must avoid wounds on people, faces, threats to the guest, shouted horror text and anything about guests not leaving. See `copy-voice.md`. (amended 2026-11-21, UI redesign): copy may now name blood and make morgue-adjacent dry jokes about the house or the paperwork; "gore" is no longer a blanket ban. (amended 2026-12-01, owner): words may get scarier. The night staff voice stays the voice of labels, errors, money, dates and terms. The house itself may speak in scares and scenery at Witching Hour: shouted horror text, threats to the guest, faces and wounds described. That text is part of the scare, so it is absent at Lights On. The bans on "never check out" jokes, "souls" and claims about real hotels still hold. See `copy-voice.md`.
 
 ## Scope
 

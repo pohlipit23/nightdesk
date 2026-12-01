@@ -51,6 +51,8 @@ export interface AudioContextLike {
   createBiquadFilter(): BiquadFilterNodeLike;
   createBuffer(channels: number, length: number, sampleRate: number): AudioBufferLike;
   createBufferSource(): BufferSourceNodeLike;
+  /** iOS also reports "interrupted" (a call, Siri, the app in the background); like "suspended", it is recoverable. */
+  readonly state?: "running" | "suspended" | "closed" | "interrupted";
   resume(): Promise<void>;
   suspend(): Promise<void>;
 }

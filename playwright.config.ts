@@ -8,6 +8,9 @@ const PORT = Number(process.env.ND_E2E_PORT ?? 4173);
 const STRIPE_PORT = PORT + 1;
 const STRIPE_OUT_DIR = `.wrangler/e2e-stripe-${STRIPE_PORT}/dist`;
 const STRIPE_SPECS = /stripe-[^/\\]*\.spec\.ts$/;
+// The WebKit smoke walk runs only on a macOS runner on main (ci.yml, `npm run e2e:webkit`): Playwright's WebKit on Windows
+// cannot draw 3D transforms and has no Web Audio, so it is no evidence of Safari. `npm run e2e` leaves it out.
+const WEBKIT_SPEC = /webkit-smoke\.spec\.ts$/;
 
 // Secrets for the preview Worker come from .dev.vars.e2e (gitignored) through CLOUDFLARE_ENV=e2e.
 // FIXTURE_MODE is a var, set through ND_E2E in vite.config.ts. Test keys only.
@@ -39,8 +42,9 @@ export default defineConfig({
   // ignores that setting too; the tests that emulate it check that Witching Hour still plays.
   use: { baseURL: `http://localhost:${PORT}`, trace: "retain-on-failure", reducedMotion: "no-preference" },
   projects: [
-    { name: "chromium", testIgnore: STRIPE_SPECS, use: { ...devices["Desktop Chrome"] } },
+    { name: "chromium", testIgnore: [STRIPE_SPECS, WEBKIT_SPEC], use: { ...devices["Desktop Chrome"] } },
     { name: "stripe-test", testMatch: STRIPE_SPECS, use: { ...devices["Desktop Chrome"], baseURL: `http://localhost:${STRIPE_PORT}` } },
+    { name: "webkit-smoke", testMatch: WEBKIT_SPEC, use: { ...devices["Desktop Safari"] } },
   ],
   // Two servers, each its own build, because the Worker's vars are baked into a build (vite.config.ts). They start in
   // this order, one after the other: `vite preview` reads the build it serves from .wrangler/deploy/config.json, which

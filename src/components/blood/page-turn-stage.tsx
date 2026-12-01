@@ -9,6 +9,7 @@ import { useSound } from "../../sound/use-sound";
 import { useFrightView } from "../../theme/fright";
 import { space } from "../../theme/tokens";
 import BloodCanvas from "./blood-canvas";
+import noiseTileUrl from "./noise-tile.png";
 import type { Source } from "./blood-engine";
 import { handprint } from "./handprint";
 import type { PageTurnStore, TurnState } from "./page-turn";
@@ -71,7 +72,6 @@ export default function PageTurnStage({ turn, store }: PageTurnStageProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const edgeFilterId = `nd-hand-edge-${uid}`;
   const smearFilterId = `nd-hand-smear-${uid}`;
-  const frostFilterId = `nd-glass-frost-${uid}`;
   const { ms: elapsed, wipeStart } = useElapsed(turn, store);
   const phase = phaseAt(elapsed);
   const plan = useMemo(() => printPlan(turn.id), [turn.id]);
@@ -132,7 +132,7 @@ export default function PageTurnStage({ turn, store }: PageTurnStageProps) {
 
   return (
     <div data-slot="page-turn" data-phase={stageOf(phase)} data-prints={String(landedCount)} aria-hidden="true" inert>
-      {/* Shared SVG filters for organic fluid handprint edges, ragged smear streaks, and frosted partition grain. */}
+      {/* Shared SVG filters for organic fluid handprint edges, ragged smear streaks, and the ragged smear. */}
       <svg data-part="defs" focusable="false" width="0" height="0">
         <defs>
           <filter id={edgeFilterId} x="-15%" y="-15%" width="130%" height="135%" colorInterpolationFilters="sRGB">
@@ -152,16 +152,12 @@ export default function PageTurnStage({ turn, store }: PageTurnStageProps) {
             <feTurbulence type="fractalNoise" baseFrequency="0.08 0.015" numOctaves={3} seed={turn.id + 14} result="n" />
             <feDisplacementMap in="SourceGraphic" in2="n" scale="5.5" xChannelSelector="R" yChannelSelector="G" />
           </filter>
-          <filter id={frostFilterId} x="0%" y="0%" width="100%" height="100%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves={3} stitchTiles="stitch" />
-            <feColorMatrix type="saturate" values="0" />
-          </filter>
         </defs>
       </svg>
 
       {/* Backlit frosted corridor partition glass (amber corridor light behind frost, no halo rings around hands). */}
       <div data-part="veil" />
-      <div data-part="frost" style={{ filter: `url(#${frostFilterId})` }} />
+      <div data-part="frost" style={{ backgroundImage: `url(${noiseTileUrl})` }} />
       <div data-part="frame" />
 
       <BloodCanvas sources={sources} seed={turn.id} shine={false} maxDpr={1} config={{ maxBeads: 18, stick: 450, gravity: 155 }} />

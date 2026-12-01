@@ -5,6 +5,7 @@ import type { FrightLevel } from "../src/theme/tokens";
 import {
   axe,
   call,
+  deedUnderScare,
   knockForTrials,
   open as openStay,
   openTrialsDoor,
@@ -16,6 +17,7 @@ import {
   takeKey,
   toPrebook,
   TRIALS,
+  watchScare,
 } from "./stay-support";
 
 // Stripe test mode through the hosted page (spec 08, task 3.4), fixture mode. These specs run in the `stripe-test`
@@ -85,10 +87,19 @@ test.describe("Stripe test mode through the hosted page", () => {
       const visits = await interceptCheckout(page, view.stayId, { current: "success" });
       const presses = watchPosts(page, "payment");
       const checks = watchPosts(page, "payment/check");
+      // The lift (spec lift-scare, amended 2026-12-01, owner): Pay was pressed in this tab before the hosted page, so the
+      // return ends the ride with the scare at Witching Hour, however fast the booking lands. Nothing is faked.
+      const scared = await watchScare(page);
       await payButton(page).click();
 
       await expect(page).toHaveURL(new RegExp(`/confirmation/${view.stayId}$`), { timeout: BOOKED });
+      // At Witching Hour the scare plays over the Deed, which is already focused, booked and announced beneath it.
+      if (level === "witching-hour") await deedUnderScare(page, BOOKED);
       await expect(deedHeading(page)).toBeFocused({ timeout: BOOKED });
+      await expect(page.getByRole("status").filter({ hasText: "Your booking is confirmed. The deed of stay is below." })).toHaveCount(1);
+      expect(await scared(), "the scare shows at Witching Hour only").toBe(level === "witching-hour");
+      // The scare leaves by its 2.5 s cap (amended 2026-12-01, owner).
+      await expect(page.locator('[data-part="lift-scare"]')).toHaveCount(0, { timeout: 3000 });
       // One press went to the hosted page once; the return was checked once, and the address query is gone.
       expect(presses).toHaveLength(1);
       expect(visits).toHaveLength(1);

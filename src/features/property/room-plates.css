@@ -152,3 +152,18 @@
     scroll-snap-align: none;
   }
 }
+/* Safari before 18.2 ignores scrollbar-width; the same scroll area gets the WebKit scrollbar from tokens. Where the
+   standard property works this block does not apply, so it never overrides it. */
+@supports not (scrollbar-width: thin) {
+  [data-slot="room-plates"] [data-slot="tabs-list"]::-webkit-scrollbar {
+    block-size: var(--nd-space-2);
+    inline-size: var(--nd-space-2);
+  }
+  [data-slot="room-plates"] [data-slot="tabs-list"]::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  [data-slot="room-plates"] [data-slot="tabs-list"]::-webkit-scrollbar-thumb {
+    background: var(--nd-brass-dim);
+    border-radius: var(--nd-radius-1);
+  }
+}

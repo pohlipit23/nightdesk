@@ -89,7 +89,7 @@
 
 /* A disclosure that reads as underlined type, not as a brass plate. */
 [data-slot="button"][data-part="closet-toggle"],
-[data-slot="button"][data-part="closet-toggle"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="button"][data-part="closet-toggle"][data-preview~="hover"] {
   justify-self: start;
   justify-content: flex-start;
   flex-wrap: wrap;
@@ -108,6 +108,29 @@
   text-decoration: underline;
   text-underline-offset: var(--nd-space-1);
   -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) {
+  [data-slot="button"][data-part="closet-toggle"]:is(:hover, [data-preview~="hover"]) {
+  justify-self: start;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  column-gap: var(--nd-space-2);
+  row-gap: 0;
+  min-height: var(--nd-target-min);
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  font-weight: var(--nd-weight-semibold);
+  letter-spacing: normal;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: var(--nd-space-1);
+  -webkit-tap-highlight-color: transparent;
+  }
 }
 
 [data-slot="button"][data-part="closet-toggle"]::before {

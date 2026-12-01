@@ -6,6 +6,8 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { CSSProperties } from "react";
 import { doorSideOf } from "../../lib/handoff/door-signal";
 import { profileOf, useFrightView } from "../../theme/fright";
+import { swipeStep } from "./hall-swipe";
+import { tiltFor, type TiltBox } from "./hall-tilt";
 import { nextDoor, previousDoor, segmentDarkness, toDoors, visibleSlots, waitingDarkness } from "./doors";
 import HallControls from "./hall-controls";
 import HallDoor from "./hall-door";
@@ -15,8 +17,6 @@ import WaitingDoors, { WAITING_DOORS, waitingSlots } from "./waiting-doors";
 
 /** The idle wait before each creep, as a share of the ambient cycle (4.5 s of the token's 6 s). */
 const CREEP_IDLE_SHARE = 0.75;
-/** Vertical touch swipe distance (px) required on the corridor view to step forward or back. */
-const SWIPE_THRESHOLD_PX = 40;
 /** Window (ms) after a touch swipe during which any trailing synthetic click is ignored. */
 const SWIPE_CLICK_GUARD_MS = 400;
 import { HallScenery, useCreep } from "./hall-scenery";
@@ -30,6 +30,8 @@ interface Handlers {
   /** A click in the view, on a door leaf (its index) or elsewhere (null). */
   clickAt(index: number | null): void;
   frozen: boolean;
+  /** False at Lights On: no tilt is written. */
+  tilts: boolean;
 }
 
 export function Hall({
@@ -123,7 +125,7 @@ export function Hall({
 
   const handlers = useRef<Handlers | null>(null);
   useLayoutEffect(() => {
-    handlers.current = { arrow, clickAt, frozen };
+    handlers.current = { arrow, clickAt, frozen, tilts: profile.travel > 0 };
   });
 
   // Native listeners: the view is aria-hidden and only a pointer target; its keyboard path is the bar and
@@ -183,25 +185,36 @@ export function Hall({
       if (!touch) return;
       const dx = touch.clientX - start.x;
       const dy = touch.clientY - start.y;
-      if (Math.abs(dy) < SWIPE_THRESHOLD_PX || Math.abs(dy) <= Math.abs(dx)) return;
+      const step = swipeStep(dx, dy);
+      if (step === null) return;
       lastSwipeAt = Date.now();
-      // Swipe up walks deeper into the corridor; swipe down steps back.
-      handlers.current?.arrow(dy < 0 ? 1 : -1);
+      handlers.current?.arrow(step);
     };
+    // The hall's box is kept from the observer (size) and from scroll and resize (position), so the pointer frame never
+    // forces a layout read. The tilt is written on the eye, the only reader, so the rest of the 3D subtree is not restyled.
+    let box: TiltBox = { left: 0, top: 0, width: 0, height: 0 };
+    const measureBox = () => {
+      const r = root.getBoundingClientRect();
+      box = { left: r.left, top: r.top, width: r.width, height: r.height };
+    };
+    measureBox();
+    const sizeObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measureBox);
+    sizeObserver?.observe(root);
+    window.addEventListener("scroll", measureBox, { passive: true });
+    window.addEventListener("resize", measureBox);
     const onPointerMove = (event: PointerEvent) => {
-      if (frame || event.pointerType === "touch" || handlers.current?.frozen) return;
+      if (frame || event.pointerType === "touch" || handlers.current?.frozen || !handlers.current?.tilts) return;
+      const pointer = { x: event.clientX, y: event.clientY };
       frame = requestAnimationFrame(() => {
         frame = 0;
-        if (handlers.current?.frozen) return;
-        const box = root.getBoundingClientRect();
-        if (box.width === 0 || box.height === 0) return;
-        // -0.5 to 0.5 across the hall, as the mock; CSS scales by the tilt degrees and --nd-motion-travel.
-        const tilt = (n: number) => Math.min(0.5, Math.max(-0.5, n)).toFixed(3);
-        root.style.setProperty("--hall-tilt-x", tilt((event.clientX - box.left) / box.width - 0.5));
-        root.style.setProperty("--hall-tilt-y", tilt((event.clientY - box.top) / box.height - 0.5));
+        if (handlers.current?.frozen || !handlers.current?.tilts) return;
+        const value = tiltFor(pointer, box);
+        const eye = scene.querySelector<HTMLElement>('[data-part="eye"]');
+        if (!value || !eye) return;
+        eye.style.setProperty("--hall-tilt-x", value.x);
+        eye.style.setProperty("--hall-tilt-y", value.y);
       });
-    };
-    root.addEventListener("keydown", onKeyDown);
+    };    root.addEventListener("keydown", onKeyDown);
     scene.addEventListener("click", onClick);
     scene.addEventListener("touchstart", onTouchStart, { passive: true });
     scene.addEventListener("touchend", onTouchEnd, { passive: true });
@@ -214,6 +227,9 @@ export function Hall({
       scene.removeEventListener("touchend", onTouchEnd);
       scene.removeEventListener("touchcancel", onTouchCancel);
       root.removeEventListener("pointermove", onPointerMove);
+      sizeObserver?.disconnect();
+      window.removeEventListener("scroll", measureBox);
+      window.removeEventListener("resize", measureBox);
       if (frame) cancelAnimationFrame(frame);
     };
   }, []);
@@ -354,3 +370,5 @@ export function Hall({
 }
 
 export default Hall;
+
+

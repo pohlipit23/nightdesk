@@ -70,11 +70,15 @@ export function createSoundBridge(deps: SoundBridgeDeps): SoundBridge {
   const unlock = (event?: Event) => {
     // A touch pointerdown is not user activation, so wait for touchend or click.
     if (event?.type === "pointerdown" && (event as PointerEvent).pointerType === "touch") return;
-    removeGestureListeners();
     engine.unlock();
+    // Listeners stay while the context is not running (a refused or interrupted resume), so the next gesture retries.
+    if (!engine.needsGesture()) removeGestureListeners();
     sync();
   };
-  for (const type of UNLOCK_GESTURES) deps.gestureTarget?.addEventListener(type, unlock, true);
+  const addGestureListeners = () => {
+    for (const type of UNLOCK_GESTURES) deps.gestureTarget?.addEventListener(type, unlock, true);
+  };
+  addGestureListeners();
   const onStorage = (event: Event) => {
     const key = (event as StorageEvent).key;
     if (key !== null && key !== undefined && key !== SOUND_STORAGE_KEY) return;
@@ -83,7 +87,11 @@ export function createSoundBridge(deps: SoundBridgeDeps): SoundBridge {
   };
   deps.storageTarget?.addEventListener("storage", onStorage);
   const offLevel = deps.subscribeLevel(sync);
-  const offEngine = engine.subscribe(sync);
+  const offEngine = engine.subscribe(() => {
+    if (engine.needsGesture()) addGestureListeners();
+    else if (engine.getStatus() !== "locked") removeGestureListeners();
+    sync();
+  });
   sync();
 
   return {

@@ -108,10 +108,12 @@
   box-shadow: var(--nd-shadow-focus), var(--nd-shadow-bevel), var(--nd-shadow-3);
 }
 
-[data-slot="brass-plate"]:has([data-part="open"]:hover) {
+@media (hover: hover) {
+  [data-slot="brass-plate"]:has([data-part="open"]:hover) {
   background:
     linear-gradient(color-mix(in srgb, var(--nd-brass-bright) 30%, transparent), color-mix(in srgb, var(--nd-brass-bright) 30%, transparent)),
     var(--nd-brass-plate);
+  }
 }
 
 [data-slot="brass-plate"]:has([data-part="open"]:active:not([data-disabled])) {

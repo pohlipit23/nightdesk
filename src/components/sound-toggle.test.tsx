@@ -73,6 +73,19 @@ describe("SoundToggle", () => {
     expect(control).toHaveAccessibleDescription(SOUND_UNAVAILABLE);
   });
 
+  it("keeps the note in one polite live region that is always mounted, and the control described by it", () => {
+    state.api = { status: "ready", pressed: false, silentHere: false };
+    const { container, rerender } = render(<SoundToggle />);
+    const live = container.querySelector('[data-part="sound-live"]');
+    expect(live).toHaveAttribute("role", "status");
+    expect(live).toBeEmptyDOMElement();
+    state.api = { status: "unavailable", pressed: false, silentHere: false };
+    rerender(<SoundToggle />);
+    expect(container.querySelector('[data-part="sound-live"]')).toBe(live);
+    expect(live).toHaveTextContent(SOUND_UNAVAILABLE);
+    expect(screen.getByRole("button", { name: "Sound" })).toHaveAccessibleDescription(SOUND_UNAVAILABLE);
+  });
+
   it("uses plain copy with no exclamation marks", () => {
     for (const text of [SILENT_AT_LIGHTS_ON, SOUND_UNAVAILABLE]) expect(text).not.toContain("!");
   });
@@ -93,6 +106,7 @@ describe("SoundToggle with the sound bridge", () => {
       setMuted: (m) => void muted.push(m),
       setLevel: vi.fn(),
       getStatus: () => "ready",
+      needsGesture: () => false,
       subscribe: (l) => (engineListeners.add(l), () => void engineListeners.delete(l)),
     };
     state.bridge = createSoundBridge({

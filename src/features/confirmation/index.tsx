@@ -8,9 +8,10 @@ import { stayCopy } from "../../components/stay/stay-copy";
 import { ApiClientError } from "../../lib/api/client";
 import { checkPayment as checkPaymentApi } from "../../lib/api/stays";
 import { deedFromStay } from "../../lib/stay/deed-from-stay";
+import { forgetPayPress, payPressedThisVisit } from "../../lib/stay/pay-press";
 import { hotelUrl } from "../../lib/stay/hotel-url";
 import { stayPagePath } from "../../lib/stay/route-for-state";
-import { useStay, type UseStayDeps } from "../../lib/stay/use-stay";
+import { useStay, type StayTimers, type UseStayDeps } from "../../lib/stay/use-stay";
 import { useSound } from "../../sound/use-sound";
 import { useFrightView } from "../../theme/fright";
 import { deedWords } from "../../../shared/deed";
@@ -18,9 +19,12 @@ import type { DeedProps } from "../../../shared/deed";
 import { StayIdSchema, type StayView } from "../../../shared/schemas/stay";
 import { bookingFailedNote, confirmationCopy } from "./copy";
 import { DEMO_CONFIRMATION_PATH, demoDeedOf } from "./demo-state";
-import Ferry from "./ferry";
+import { scareLatchStart, SCRAPE_EVERY_MS, SCRAPE_FIRST_MS, SCRAPE_MAX, stepScareLatch } from "./booking-wait";
+import BookingWaitScene from "./booking-wait-scene";
+import ConfirmedScare from "./confirmed-scare";
 import "../../components/stay/stay.css";
 import "./confirmation.css";
+import "./lift.css";
 
 /**
  * `/confirmation/:stayId`: where a stay that is being booked, booked or refused by the hotel is read (R08.6.3).
@@ -94,7 +98,14 @@ function announcementFor(view: StayView | null, onThisPage: boolean): string {
 export interface ConfirmationDeps extends UseStayDeps {
   /** Test seam over `POST /api/stays/:id/payment/check`. */
   checkPayment?: (stayId: string) => Promise<StayView>;
+  /** Test seam for the lift's own timers (the roof scrape and the scare), apart from the stay's reads. */
+  sceneTimers?: StayTimers;
 }
+
+const browserSceneTimers: StayTimers = {
+  set: (fn, ms) => setTimeout(fn, ms),
+  clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+};
 
 export interface ConfirmationStayProps {
   stayId: string;
@@ -161,6 +172,8 @@ export function ConfirmationStay({ stayId, deps }: ConfirmationStayProps) {
   if (seen.error !== error) setSeen({ error, n: seen.n + 1 });
 
   const onThisPage = status === "confirmation";
+  const { presentation } = useFrightView();
+  const scare = useScare(stayId, onThisPage ? (view?.state ?? null) : null, view, presentation === "full", deps?.sceneTimers);
   // One live region for the whole page, so a change of state is announced although the notice that said the old one
   // is replaced by another element. Each state's heading also takes focus when it appears.
   const live = (
@@ -213,8 +226,77 @@ export function ConfirmationStay({ stayId, deps }: ConfirmationStayProps) {
     <>
       {live}
       {body}
+      {scare.playing ? <ConfirmedScare timers={scare.timers} onEnd={scare.end} /> : null}
     </>
   );
+}
+
+/**
+ * The lift's clock on this page (Witching Hour only). Every state the page shows is fed to the latch, so the scare
+ * plays once, when this visit saw the stay waiting and then confirmed, or when the guest pressed Pay for this stay in
+ * this browser visit (the booking may be confirmed before the first read; amended 2026-12-01, owner). The press is read
+ * once at mount and forgotten once the stay shows a final state and the scare is no longer owed, so a reload after
+ * that does not scare. (amended 2026-12-01, owner: the scare is always shown, however fast or slow the booking was.)
+ * A fired latch arms the scare, and it plays as soon as the Deed is there to show and the document is visible: a
+ * booking confirmed while the tab was hidden scares when the guest comes back, and the press is kept until then, so a
+ * reload in between still scares. At Lights On an armed scare is dropped and the press forgotten; Lights On also ends
+ * a scare that is playing. While the stay waits, something scrapes across the roof now and then; a move from paying
+ * to booking does not restart that schedule.
+ */
+function useScare(stayId: string, shown: StayView["state"] | null, view: StayView | null, full: boolean, seam: StayTimers | undefined) {
+  const [timers] = useState(() => seam ?? browserSceneTimers);
+  const [latch, setLatch] = useState(() => scareLatchStart(payPressedThisVisit(stayId)));
+  const [armed, setArmed] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [visible, setVisible] = useState(() => document.visibilityState !== "hidden");
+  useEffect(() => {
+    const onChange = () => setVisible(document.visibilityState !== "hidden");
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
+  }, []);
+  const final = shown === "confirmed" || shown === "booking_failed";
+  if (shown !== null && shown !== latch.previous) {
+    const step = stepScareLatch(latch, shown);
+    setLatch(step.latch);
+    if (step.fire) setArmed(full);
+  }
+  if (armed && !full) setArmed(false);
+  if (armed && full && visible && view !== null && deedFromStay(view) !== null) {
+    setArmed(false);
+    setPlaying(true);
+  }
+  useEffect(() => {
+    if (final && !armed) forgetPayPress(stayId);
+  }, [final, armed, stayId]);
+  if (playing && !full) setPlaying(false);
+  const end = useCallback(() => setPlaying(false), []);
+
+  const { play } = useSound();
+  const playRef = useRef(play);
+  useEffect(() => {
+    playRef.current = play;
+  }, [play]);
+  const scrapes = useRef(0);
+  const scraping = full && (shown === "paying" || shown === "booking");
+  useEffect(() => {
+    if (!scraping) return;
+    let handle: unknown = null;
+    const next = (ms: number) => {
+      if (scrapes.current >= SCRAPE_MAX) return;
+      handle = timers.set(() => {
+        handle = null;
+        scrapes.current += 1;
+        playRef.current("roof-scrape");
+        next(SCRAPE_EVERY_MS);
+      }, ms);
+    };
+    next(scrapes.current === 0 ? SCRAPE_FIRST_MS : SCRAPE_EVERY_MS);
+    return () => {
+      if (handle !== null) timers.clear(handle);
+    };
+  }, [scraping, timers]);
+
+  return { playing: playing && full, end, timers };
 }
 
 /** A stay that belongs on this page: waiting, booked or refused. */
@@ -235,9 +317,9 @@ function ConfirmationOf({ view }: { view: StayView }) {
 }
 
 /**
- * The waiting state: nothing to press, and the page reads the stay again by itself. At Witching Hour the ferry crosses
- * as far as the stay has got (paying, then booking) and one coin cue plays when the page first shows payment taken.
- * It never holds the Deed back: the next read replaces this notice whatever the ferry is doing.
+ * The waiting state: nothing to press, and the page reads the stay again by itself. At Witching Hour the lift rides
+ * down with its floor needle at the stay's state (paying, then booking), and one coin cue plays when the page first
+ * shows payment taken. It never holds the Deed back: the next read replaces this notice whatever the lift is doing.
  */
 function Waiting({ words, stage }: { words: { costume: string; plain: string; note: string; hint: string }; stage: "paying" | "booking" }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -253,28 +335,39 @@ function Waiting({ words, stage }: { words: { costume: string; plain: string; no
     coined.current = true;
     play("coin-drop");
   }, [play]);
+  // At Witching Hour the lift fills the screen and its plate says the status; the notice's words stay in the DOM,
+  // visually hidden, so focus and what is read out do not change (lift.css, `data-lift`).
+  const drawn = presentation === "full";
   return (
     <Scene>
-      <section data-slot="stay-notice" data-kind="waiting" aria-busy="true">
+      {drawn ? <BookingWaitScene stage={stage} /> : null}
+      <section data-slot="stay-notice" data-kind="waiting" data-lift={drawn ? "" : undefined} aria-busy="true">
         <h1 ref={heading} tabIndex={-1} data-slot="costume-heading">
           <span data-slot="costume-name">{words.costume}</span> <span data-slot="costume-plain">{words.plain}</span>
         </h1>
         <p data-part="note">{words.note}</p>
         <p data-part="note">{words.hint}</p>
-        {presentation === "full" ? <Ferry stage={stage} /> : null}
       </section>
     </Scene>
   );
-}/** The hotel refused the booking: what happened, what it cost the guest as far as the stay knows, and the next step. */
+}
+
+/**
+ * The hotel refused the booking: what happened, what it cost the guest as far as the stay knows, and the next step.
+ * At Witching Hour the lift hangs between floors, dark and still.
+ */
 function BookingFailed({ view }: { view: StayView }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const { presentation } = useFrightView();
   useEffect(() => {
     document.title = `${confirmationCopy.failed.plain} - Night Desk`;
     heading.current?.focus();
   }, []);
+  const drawn = presentation === "full";
   return (
     <Scene>
-      <section data-slot="stay-notice" data-kind="booking-failed">
+      {drawn ? <BookingWaitScene stage="stopped" /> : null}
+      <section data-slot="stay-notice" data-kind="booking-failed" data-lift={drawn ? "" : undefined}>
         <h1 ref={heading} tabIndex={-1} data-slot="costume-heading">
           <span data-slot="costume-name">{confirmationCopy.failed.costume}</span> <span data-slot="costume-plain">{confirmationCopy.failed.plain}</span>
         </h1>

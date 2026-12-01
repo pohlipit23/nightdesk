@@ -78,7 +78,7 @@ jobs:
       # The cache holds the browser only; its system libraries still come from apt.
       - if: steps.browsers.outputs.cache-hit == 'true'
         run: npx playwright install-deps chromium
-      - run: npx playwright test --shard=${{ matrix.shard }}/8
+      - run: npx playwright test --project=chromium --project=stripe-test --shard=${{ matrix.shard }}/8
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
@@ -131,6 +131,26 @@ jobs:
           echo "e2e shards: $RESULT"
           test "$RESULT" = success
 
+  # WebKit in a real macOS runner, only for main (deploy.yml calls this workflow on a push to main, and its deploy job
+  # needs this one). Pull requests and other branches keep the Chromium suite alone. Playwright's WebKit on Windows
+  # cannot draw 3D transforms and has no Web Audio, so it is never run there as evidence of Safari.
+  webkit-smoke:
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - run: npm run e2e:webkit
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: webkit-smoke-results
+          path: test-results
+          retention-days: 7
+          if-no-files-found: ignore
   theme-guard:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest

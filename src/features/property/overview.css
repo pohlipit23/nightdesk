@@ -208,8 +208,14 @@
     translate calc(var(--nd-dur-1) * var(--nd-motion-travel)) var(--nd-ease-out);
 }
 
-[data-slot="room-list"] button[data-part="rate"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="room-list"] button[data-part="rate"][data-preview~="hover"] {
   background: color-mix(in srgb, var(--nd-brass) 18%, transparent);
+}
+
+@media (hover: hover) {
+  [data-slot="room-list"] button[data-part="rate"]:is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-brass) 18%, transparent);
+  }
 }
 
 [data-slot="room-list"] button[data-part="rate"]:active {
@@ -283,9 +289,16 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-[data-slot="room-list"] [data-slot="button"][data-part="open-room"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="room-list"] [data-slot="button"][data-part="open-room"][data-preview~="hover"] {
   background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
   box-shadow: none;
+}
+
+@media (hover: hover) {
+  [data-slot="room-list"] [data-slot="button"][data-part="open-room"]:is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
+  box-shadow: none;
+  }
 }
 
 [data-slot="room-list"] [data-slot="button"][data-part="open-room"]:active:not([data-disabled]) {
@@ -323,9 +336,16 @@
   color: var(--nd-bone-dim);
 }
 
-[data-slot="room-list"] [data-slot="button"][data-part="more-rooms"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="room-list"] [data-slot="button"][data-part="more-rooms"][data-preview~="hover"] {
   background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
   box-shadow: none;
+}
+
+@media (hover: hover) {
+  [data-slot="room-list"] [data-slot="button"][data-part="more-rooms"]:is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
+  box-shadow: none;
+  }
 }
 
 [data-slot="room-list"] [data-slot="button"][data-part="more-rooms"]:active:not([data-disabled]) {

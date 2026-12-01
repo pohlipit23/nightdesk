@@ -50,3 +50,7 @@ jobs:
           done
           echo "$body"
           echo "$body" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const h=JSON.parse(s);if(h.status!=='ok'||h.version!==process.env.EXPECTED_VERSION||h.fixtureMode!==false){console.error('Health check failed: need status ok, the deployed version and fixture mode off');process.exit(1)}})"
+      - name: Asset cache check
+        env:
+          HEALTH_URL: ${{ vars.HEALTH_URL }}
+        run: node scripts/check-asset-cache.mjs

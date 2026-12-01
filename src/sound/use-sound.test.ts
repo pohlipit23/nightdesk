@@ -19,6 +19,7 @@ function setup(opts: { level?: FrightLevel; stored?: string | null; status?: "lo
     setMuted: vi.fn((m: boolean) => void calls.push(`muted:${m}`)),
     setLevel: vi.fn(),
     getStatus: () => status,
+    needsGesture: () => false,
     subscribe: (l) => {
       engineListeners.add(l);
       return () => void engineListeners.delete(l);

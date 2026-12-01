@@ -1,0 +1,585 @@
+/* The lift (spec lift-scare). Witching Hour only: neither the scene nor the scare is rendered at Lights On. Every value
+   derives from tokens; movement is transform and opacity only, scaled by --nd-motion-travel.
+   (amended 2026-12-01, owner) The waiting lift fills the screen under the header, and the scare runs for up to 2.5 s. */
+
+/* ---- The floor dial (the scene and the scare share it) ---- */
+[data-part="lift-dial"] {
+  display: block;
+  inline-size: 100%;
+  overflow: visible;
+}
+[data-part="lift-dial-face"] {
+  fill: var(--nd-ground-raised);
+  stroke: var(--nd-brass);
+  stroke-width: 2;
+}
+[data-part="lift-dial-tick"] {
+  stroke: var(--nd-brass-bright);
+  stroke-width: 2;
+}
+[data-part="lift-dial-label"] {
+  fill: var(--nd-brass-bright);
+  font-family: var(--nd-font-display);
+  font-weight: var(--nd-weight-medium);
+  letter-spacing: var(--nd-tracking-label);
+}
+[data-part="lift-dial-hub"] {
+  fill: var(--nd-brass);
+}
+[data-part="lift-needle"] {
+  stroke: var(--nd-brass-bright);
+  stroke-width: 3;
+  stroke-linecap: round;
+  transform-box: view-box;
+  /* The hub sits at the middle of the dial's foot (60, 56 of 120 by 64). */
+  transform-origin: 50% 87.5%;
+  transform: rotate(-55deg);
+  transition-property: transform;
+  transition-duration: var(--nd-dur-walk);
+  transition-timing-function: var(--nd-ease-walk);
+}
+[data-part="lift-needle"][data-needle="booking"] {
+  transform: rotate(0deg);
+}
+[data-part="lift-needle"][data-needle="between"] {
+  transform: rotate(27deg);
+}
+[data-part="lift-needle"][data-needle="ground"] {
+  transform: rotate(55deg);
+}
+
+/* The dial hangs at the top of the car, just under the header. */
+[data-part="lift-dial-mount"] {
+  position: absolute;
+  inset-block-start: calc(var(--shell-header) + var(--nd-space-4));
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  inline-size: min(56vw, calc(var(--nd-space-8) * 4));
+  padding: var(--nd-space-3) var(--nd-space-4) var(--nd-space-2);
+  border: var(--nd-focus-width) solid var(--nd-brass-dim);
+  border-radius: var(--nd-radius-3) var(--nd-radius-3) var(--nd-radius-1) var(--nd-radius-1);
+  background: var(--nd-ground-raised);
+  box-shadow: var(--nd-shadow-3);
+}
+
+/* ---- The car's walls: wood with two rows of raised panels (the waiting scene and the scare share them) ---- */
+[data-part="lift-walls"] {
+  position: absolute;
+  inset-block: calc(var(--shell-header) + var(--nd-space-8) * 2) var(--nd-space-8);
+  inset-inline: max(var(--nd-space-4), 6%);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: var(--nd-space-5);
+}
+[data-part="lift-panel"] {
+  border: var(--nd-focus-width) solid var(--nd-line);
+  border-radius: var(--nd-radius-1);
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-lamp) 6%, transparent), color-mix(in srgb, var(--nd-shade) 30%, transparent)),
+    linear-gradient(var(--nd-wood), var(--nd-wood-deep));
+  box-shadow: var(--nd-shadow-panel);
+}
+
+/* ---- Waiting: the notice's words stay for assistive technology, the lift is what the eye sees ---- */
+[data-slot="stay-notice"][data-kind="waiting"][data-lift] {
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+[data-slot="stay-notice"][data-kind="waiting"][data-lift] > * {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* A refused booking keeps its plain notice, over the stopped lift. */
+[data-slot="stay-notice"][data-kind="booking-failed"][data-lift] {
+  position: relative;
+  z-index: var(--nd-z-content);
+}
+
+/* ---- The waiting scene: the inside of the car, edge to edge, under the header ---- */
+[data-part="lift"] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--nd-z-scenery);
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--nd-wood-grain);
+}
+[data-part="lift"] > * {
+  position: absolute;
+}
+[data-part="lift-light"] {
+  inset: 0;
+}
+[data-part="lift-glow"] {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 70% 55% at 50% 34%, color-mix(in srgb, var(--nd-lamp) 30%, transparent), transparent 72%);
+}
+[data-part="lift-bulb"] {
+  position: absolute;
+  inset-block-start: 34%;
+  inset-inline-start: 50%;
+  translate: -50% -50%;
+  inline-size: var(--nd-space-4);
+  block-size: var(--nd-space-5);
+  border-radius: var(--nd-radius-pill);
+  background: var(--nd-lamp);
+  box-shadow: 0 0 var(--nd-space-6) var(--nd-space-2) color-mix(in srgb, var(--nd-lamp) 45%, transparent);
+}
+[data-part="lift-roof-shadow"] {
+  inset-block-start: var(--shell-header);
+  inset-inline-start: 0;
+  inline-size: 60%;
+  block-size: auto;
+  opacity: 0;
+}
+[data-part="lift-roof-shadow"] ellipse {
+  fill: color-mix(in srgb, var(--nd-shade) 80%, transparent);
+}
+[data-part="lift-roof-shadow"] path {
+  fill: none;
+  stroke: var(--nd-blood-dry);
+  stroke-width: 2;
+}
+/* The gate across the whole front of the car: upright bars and the folding lattice. */
+[data-part="lift-gate"],
+[data-part="scare-gate-leaf"] {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(var(--nd-space-8) - var(--nd-space-3)),
+      var(--nd-nail) calc(var(--nd-space-8) - var(--nd-space-3)) calc(var(--nd-space-8) - var(--nd-space-2)),
+      var(--nd-brass-dim) calc(var(--nd-space-8) - var(--nd-space-2)) var(--nd-space-8)
+    ),
+    repeating-linear-gradient(45deg, transparent 0 var(--nd-space-7), color-mix(in srgb, var(--nd-brass-dim) 60%, transparent) var(--nd-space-7) calc(var(--nd-space-7) + var(--nd-space-1))),
+    repeating-linear-gradient(-45deg, transparent 0 var(--nd-space-7), color-mix(in srgb, var(--nd-brass-dim) 60%, transparent) var(--nd-space-7) calc(var(--nd-space-7) + var(--nd-space-1)));
+}
+[data-part="lift-gate"] {
+  inset: 0;
+}
+/* A hand grips a bar of the gate, early in the wait; blood runs down the bar under it. */
+[data-part="lift-hand"] {
+  inset-block-start: 38%;
+  inset-inline-start: 12%;
+  block-size: 36vh;
+  inline-size: auto;
+  opacity: 0;
+}
+[data-part="lift-hand-bar"] {
+  fill: var(--nd-brass-dim);
+}
+[data-part="lift-hand-palm"],
+[data-part="lift-finger"] {
+  fill: color-mix(in srgb, var(--nd-bone-dim) 72%, var(--nd-blood-dry));
+  stroke: var(--nd-ground);
+  stroke-width: 2;
+}
+[data-part="lift-nail"] {
+  fill: var(--nd-blood-dry);
+}
+[data-part="lift-hand-stain"] {
+  fill: var(--nd-blood);
+}
+[data-part="lift-hand-run"] {
+  fill: var(--nd-blood-wet);
+}
+[data-part="lift-vignette"] {
+  inset: 0;
+  background: radial-gradient(ellipse 72% 68% at 50% 45%, transparent 34%, color-mix(in srgb, var(--nd-shade) 88%, transparent));
+}
+/* The plate low on the car: the only words the lift shows (hidden from assistive technology; the notice says them). */
+[data-part="lift-plate"] {
+  box-sizing: border-box;
+  inset-block-end: max(var(--nd-space-7), env(safe-area-inset-bottom, 0px));
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  inline-size: min(calc(100% - var(--nd-space-6)), 26rem);
+  margin: 0;
+  padding: var(--nd-space-3) var(--nd-space-4);
+  border-radius: var(--nd-radius-1);
+  background: var(--nd-brass-plate);
+  color: var(--nd-ink);
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-3);
+  font: var(--nd-weight-semibold) var(--nd-text-2) / var(--nd-leading-snug) var(--nd-font-ui);
+  text-align: center;
+}
+
+/* Flicker from the first moment: two short dips in each slow cycle, more than two seconds apart. */
+[data-part="lift"][data-stage="paying"] [data-part="lift-light"],
+[data-part="lift"][data-stage="booking"] [data-part="lift-light"] {
+  animation: nd-lift-flicker var(--nd-dur-ambient) var(--nd-ease-in-out) infinite;
+  animation-play-state: var(--nd-ambient-state);
+}
+/* Something drags across the roof within a couple of seconds, once a cycle. */
+[data-part="lift"][data-stage="paying"] [data-part="lift-roof-shadow"],
+[data-part="lift"][data-stage="booking"] [data-part="lift-roof-shadow"] {
+  animation: nd-lift-scrape calc(var(--nd-dur-ambient) * 2) var(--nd-ease-in-out) infinite;
+  animation-play-state: var(--nd-ambient-state);
+}
+/* The hand grips the gate about two seconds in and holds on for most of a long cycle. */
+[data-part="lift"][data-stage="paying"] [data-part="lift-hand"],
+[data-part="lift"][data-stage="booking"] [data-part="lift-hand"] {
+  animation: nd-lift-grip calc(var(--nd-dur-ambient) * 3) var(--nd-ease-out) infinite;
+  animation-play-state: var(--nd-ambient-state);
+}
+html[data-doc="hidden"] [data-part="lift"] :is([data-part="lift-light"], [data-part="lift-roof-shadow"], [data-part="lift-hand"]) {
+  animation-play-state: paused;
+}
+
+/* Stopped between floors: dark and still, under the plain notice. */
+[data-part="lift"][data-stage="stopped"] [data-part="lift-light"] {
+  opacity: 0.12;
+}
+[data-part="lift"][data-stage="stopped"] [data-part="lift-bulb"] {
+  background: var(--nd-lamp-dying);
+  box-shadow: none;
+}
+[data-part="lift"][data-stage="stopped"] [data-part="lift-walls"] {
+  opacity: 0.45;
+}
+[data-part="lift"][data-stage="stopped"] [data-part="lift-vignette"] {
+  background: radial-gradient(ellipse 60% 55% at 50% 45%, color-mix(in srgb, var(--nd-shade) 40%, transparent), color-mix(in srgb, var(--nd-shade) 92%, transparent));
+}
+
+@keyframes nd-lift-flicker {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  4% {
+    opacity: 0.2;
+  }
+  7% {
+    opacity: 0.95;
+  }
+  44% {
+    opacity: 1;
+  }
+  47% {
+    opacity: 0.3;
+  }
+  51% {
+    opacity: 1;
+  }
+}
+@keyframes nd-lift-scrape {
+  0% {
+    opacity: 0;
+    transform: translateX(calc(-100% * var(--nd-motion-travel)));
+  }
+  8% {
+    opacity: 0.95;
+  }
+  40% {
+    opacity: 0.95;
+  }
+  48%,
+  100% {
+    opacity: 0;
+    transform: translateX(calc(180% * var(--nd-motion-travel)));
+  }
+}
+@keyframes nd-lift-grip {
+  0%,
+  10% {
+    opacity: 0;
+    transform: translateX(calc(var(--nd-space-4) * -1 * var(--nd-motion-travel)));
+  }
+  13% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  72% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: translateY(calc(var(--nd-space-5) * var(--nd-motion-travel)));
+  }
+}
+
+/* ---- The scare: over the page (and over a page turn) for at most 2.5 s, letting every press through ---- */
+[data-part="lift-scare"] {
+  position: fixed;
+  inset: 0;
+  /* Over the hands on the glass, which share the toast layer, so the end of the ride is never hidden under a turn. */
+  z-index: calc(var(--nd-z-toast) + 1);
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 1;
+}
+[data-part="lift-scare"]:is([data-phase="reveal"], [data-phase="done"]) {
+  opacity: 0;
+  transition-property: opacity;
+  transition-duration: var(--nd-dur-2);
+  transition-timing-function: var(--nd-ease-out);
+}
+/* The stage overhangs the screen, so the camera shake never shows the page at its edges. */
+[data-part="scare-stage"] {
+  position: absolute;
+  inset: calc(var(--nd-space-6) * -1);
+}
+[data-part="scare-stage"] > * {
+  position: absolute;
+  inset: 0;
+}
+[data-part="lift-scare"][data-phase="face"] [data-part="scare-stage"] {
+  animation: nd-scare-shake var(--nd-dur-1) linear 4;
+}
+
+/* The car at the ground floor: lamplight over wood, the needle dropping to G as it jolts. */
+[data-part="scare-car"] {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 34%, color-mix(in srgb, var(--nd-lamp) 24%, transparent), transparent 72%),
+    var(--nd-wood-grain);
+}
+[data-part="lift-scare"][data-phase="jolt"] [data-part="scare-car"] {
+  animation: nd-lift-jolt var(--nd-dur-1) var(--nd-ease-out) 2;
+}
+[data-part="lift-scare"] [data-part="lift-needle"] {
+  animation: nd-lift-needle-drop var(--nd-dur-2) var(--nd-ease-out) both;
+}
+[data-part="lift-scare"]:is([data-phase="gate"], [data-phase="reveal"], [data-phase="done"]) [data-part="scare-car"] {
+  opacity: 0;
+}
+
+/* The light goes out. */
+[data-part="scare-dark"] {
+  background: var(--nd-ground);
+  opacity: 0;
+  transition-property: opacity;
+  transition-duration: var(--nd-dur-1);
+}
+[data-part="lift-scare"]:is([data-phase="dark"], [data-phase="face"]) [data-part="scare-dark"] {
+  opacity: 1;
+}
+[data-part="lift-scare"]:is([data-phase="gate"], [data-phase="reveal"], [data-phase="done"]) [data-part="scare-dark"] {
+  opacity: 0;
+  transition-duration: var(--nd-dur-2);
+}
+
+/* The face rushes out of the dark to fill the gate, overshoots, and holds there trembling. */
+[data-part="scare-face-wrap"] {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  opacity: 0;
+  transition-property: opacity;
+  transition-duration: var(--nd-dur-2);
+}
+[data-part="lift-scare"][data-phase="face"] [data-part="scare-face-wrap"] {
+  opacity: 1;
+  transition-duration: var(--nd-dur-1);
+  animation: nd-scare-tremble var(--nd-dur-1) linear var(--nd-dur-3) 9;
+}
+/* As tall as the screen allows, so the eyes and the screaming mouth are both in view on a wide screen and a phone. */
+[data-part="scare-face"] {
+  block-size: min(100vh, 160vw);
+  inline-size: auto;
+  aspect-ratio: 4 / 5;
+  max-inline-size: none;
+}
+[data-part="lift-scare"]:is([data-phase="face"], [data-phase="gate"], [data-phase="reveal"], [data-phase="done"]) [data-part="scare-face"] {
+  animation: nd-scare-rush var(--nd-dur-3) var(--nd-ease-out) both;
+}
+[data-part="face-void"],
+[data-part="face-socket"],
+[data-part="face-mouth"] {
+  fill: var(--nd-ground);
+}
+[data-part="face-skin-lit"] {
+  stop-color: var(--nd-bone-dim);
+}
+[data-part="face-skin-mid"] {
+  stop-color: color-mix(in srgb, var(--nd-bone-dim) 60%, var(--nd-blood-dry));
+}
+[data-part="face-skin-dark"] {
+  stop-color: color-mix(in srgb, var(--nd-blood-dry) 45%, var(--nd-shade));
+}
+[data-part="face-hollow"] {
+  fill: color-mix(in srgb, var(--nd-shade) 55%, transparent);
+}
+[data-part="face-brow"] {
+  fill: color-mix(in srgb, var(--nd-shade) 72%, transparent);
+}
+/* The eyes are lit from inside: a steady red glow, never a flash. */
+[data-part="face-glow-core"] {
+  stop-color: var(--nd-lamp-dying);
+  stop-opacity: 0.7;
+}
+[data-part="face-glow-edge"] {
+  stop-color: var(--nd-lamp-dying);
+  stop-opacity: 0;
+}
+[data-part="face-eye"] {
+  fill: var(--nd-blood-wet);
+}
+[data-part="face-pupil"] {
+  fill: var(--nd-ground);
+}
+[data-part="face-bleed"],
+[data-part="face-blood"] {
+  fill: var(--nd-blood);
+}
+[data-part="face-bleed-wet"] {
+  fill: var(--nd-blood-wet);
+}
+[data-part="face-lips"] {
+  fill: var(--nd-blood-dry);
+}
+[data-part="face-throat-core"] {
+  stop-color: var(--nd-blood-dry);
+}
+[data-part="face-throat-edge"] {
+  stop-color: var(--nd-ground);
+}
+[data-part="face-teeth"] {
+  fill: var(--nd-bone-dim);
+  stroke: var(--nd-ground);
+  stroke-width: 2;
+}
+[data-part="face-crack"] {
+  fill: none;
+  stroke: color-mix(in srgb, var(--nd-ground) 75%, var(--nd-blood-dry));
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The gate in front of everything; a hand grips its bars on each side. Its two leaves tear open onto the page. */
+[data-part="scare-gate"] {
+  overflow: hidden;
+}
+[data-part="scare-gate-leaf"] {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 50%;
+  transition-property: transform;
+  transition-duration: var(--nd-dur-3);
+  transition-timing-function: var(--nd-ease-swing);
+}
+[data-part="scare-gate-leaf"][data-side="start"] {
+  inset-inline-start: 0;
+}
+[data-part="scare-gate-leaf"][data-side="end"] {
+  inset-inline-end: 0;
+}
+[data-part="lift-scare"]:is([data-phase="gate"], [data-phase="reveal"], [data-phase="done"]) [data-part="scare-gate-leaf"][data-side="start"] {
+  transform: translateX(calc(-100% * var(--nd-motion-travel)));
+}
+[data-part="lift-scare"]:is([data-phase="gate"], [data-phase="reveal"], [data-phase="done"]) [data-part="scare-gate-leaf"][data-side="end"] {
+  transform: translateX(calc(100% * var(--nd-motion-travel)));
+}
+[data-part="scare-hand"] {
+  position: absolute;
+  inset-block-start: 26%;
+  /* On a phone the hands stay at the edges, clear of the eyes. */
+  block-size: min(48vh, 60vw);
+  inline-size: auto;
+  opacity: 0;
+  transition-property: opacity;
+  transition-duration: var(--nd-dur-1);
+}
+[data-part="scare-gate-leaf"][data-side="start"] [data-part="scare-hand"] {
+  inset-inline-start: 0;
+}
+[data-part="scare-gate-leaf"][data-side="end"] [data-part="scare-hand"] {
+  inset-inline-end: 0;
+  scale: -1 1;
+}
+[data-part="lift-scare"]:is([data-phase="face"], [data-phase="gate"], [data-phase="reveal"], [data-phase="done"]) [data-part="scare-hand"] {
+  opacity: 1;
+}
+[data-part="scare-hand-bar"] {
+  fill: var(--nd-brass-dim);
+}
+[data-part="scare-hand-palm"],
+[data-part="scare-hand-finger"] {
+  fill: color-mix(in srgb, var(--nd-bone-dim) 70%, var(--nd-blood-dry));
+  stroke: var(--nd-ground);
+  stroke-width: 2;
+}
+[data-part="scare-hand-nail"] {
+  fill: var(--nd-blood-dry);
+}
+[data-part="scare-hand-blood"] {
+  fill: var(--nd-blood);
+}
+[data-part="scare-hand-run"] {
+  fill: var(--nd-blood-wet);
+}
+
+@keyframes nd-lift-jolt {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(calc(var(--nd-space-4) * var(--nd-motion-travel)));
+  }
+  60% {
+    transform: translateY(calc(var(--nd-space-2) * -1 * var(--nd-motion-travel)));
+  }
+}
+@keyframes nd-lift-needle-drop {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(55deg);
+  }
+}
+@keyframes nd-scare-rush {
+  0% {
+    opacity: 0;
+    transform: scale(calc(1 - 0.88 * var(--nd-motion-travel)));
+  }
+  20% {
+    opacity: 1;
+  }
+  70% {
+    transform: scale(calc(1 + 0.25 * var(--nd-motion-travel)));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(calc(1 + 0.05 * var(--nd-motion-travel)));
+  }
+}
+@keyframes nd-scare-shake {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  25% {
+    transform: translate(calc(var(--nd-space-4) * var(--nd-motion-travel)), calc(var(--nd-space-2) * -1 * var(--nd-motion-travel)));
+  }
+  50% {
+    transform: translate(calc(var(--nd-space-3) * -1 * var(--nd-motion-travel)), calc(var(--nd-space-3) * var(--nd-motion-travel)));
+  }
+  75% {
+    transform: translate(calc(var(--nd-space-2) * var(--nd-motion-travel)), calc(var(--nd-space-4) * var(--nd-motion-travel)));
+  }
+}
+@keyframes nd-scare-tremble {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  33% {
+    transform: translate(calc(var(--nd-space-1) * var(--nd-motion-travel)), calc(var(--nd-space-1) * -1 * var(--nd-motion-travel)));
+  }
+  66% {
+    transform: translate(calc(var(--nd-space-1) * -1 * var(--nd-motion-travel)), calc(var(--nd-space-1) * var(--nd-motion-travel)));
+  }
+}

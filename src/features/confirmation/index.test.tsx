@@ -1,10 +1,12 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StrictMode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FRIGHT, lampTo, seriousViolations } from "../../components/stay/stay-test-utils";
+import BrandLamp, { LAMP_NAME_LIGHTS_OFF, LAMP_NAME_LIGHTS_ON } from "../../components/brand-lamp";
 import { ApiClientError } from "../../lib/api/client";
+import { payPressedThisVisit, recordPayPress } from "../../lib/stay/pay-press";
 import { POLL_MS } from "../../lib/stay/use-stay";
 import { createClock, createFakeTimers } from "../../../shared/testing/helpers";
 import { SAMPLE_STAY_ID, sampleStayView } from "../../../shared/testing/stay-view";
@@ -22,6 +24,7 @@ vi.mock("../../sound/use-sound", async (importOriginal) => {
 afterEach(async () => {
   playCue.mockClear();
   vi.restoreAllMocks();
+  window.sessionStorage.clear();
   await lampTo("witching-hour");
 });
 
@@ -178,7 +181,9 @@ function openLive(reads: Array<StayView | Error>, entry = `/confirmation/${SAMPL
     if (next instanceof Error) throw next;
     return next as StayView;
   });
-  const deps = { now: clock.now, timers, getStay };
+  // The lift's own timers run on their own clock, so a test moves the scare and the scrape without moving the reads.
+  const scene = createFakeTimers(createClock(T0));
+  const deps = { now: clock.now, timers, getStay, sceneTimers: scene };
   const router = createMemoryRouter(
     [
       { path: "/confirmation/:stayId", element: <ConfirmationStay stayId={SAMPLE_STAY_ID} deps={deps} /> },
@@ -190,7 +195,7 @@ function openLive(reads: Array<StayView | Error>, entry = `/confirmation/${SAMPL
     { initialEntries: [entry] },
   );
   const { unmount } = render(<RouterProvider router={router} />);
-  return { router, timers, getStay, clock, unmount };
+  return { router, timers, getStay, clock, unmount, scene };
 }
 
 const live = () => document.querySelector('[data-part="live"]') as HTMLElement;
@@ -555,40 +560,285 @@ describe("the live confirmation after a return from the hosted page (?payment=re
   });
 });
 
-describe("the ferry and the coin while the desk waits", () => {
-  it.each([
-    ["paying", "paying"],
-    ["booking", "booking"],
-  ] as const)("at Witching Hour the ferry stands for a %s stay, is hidden from assistive technology and the coin sounds once", async (state, stage) => {
+// ---- The lift (spec lift-scare) ----
+
+const liftCues = () => playCue.mock.calls.map(([cue]) => cue as string).filter((cue) => cue !== "coin-drop");
+const lift = () => document.querySelector<HTMLElement>('[data-part="lift"]');
+const needle = () => document.querySelector<HTMLElement>('[data-part="lift-needle"]');
+const scareOverlay = () => document.querySelector<HTMLElement>('[data-part="lift-scare"]');
+const deedHeadingName = "Deed of stay Booking confirmation";
+
+/** The page sees the stay waiting, then a read finds it confirmed: the ride ends with the Deed under the scare. */
+async function rideToConfirmed() {
+  const opened = openLive([viewIn("booking"), viewIn("confirmed")]);
+  await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
+  await poll(opened.timers);
+  await screen.findByRole("heading", { level: 1, name: deedHeadingName });
+  return opened;
+}
+
+describe("the lift while the desk waits", () => {
+  it.each(["paying", "booking"] as const)("at Witching Hour the needle stands at %s, the lift is hidden from assistive technology and the coin sounds once", async (state) => {
     openLive([viewIn(state)]);
     await screen.findByRole("heading", { level: 1, name: /Confirming your/ });
-    const ferry = document.querySelector('[data-part="ferry"]') as HTMLElement;
-    expect(ferry).toHaveAttribute("data-stage", stage);
-    expect(ferry).toHaveAttribute("aria-hidden", "true");
+    expect(lift()).toHaveAttribute("aria-hidden", "true");
+    expect(lift()).toHaveAttribute("data-stage", state);
+    expect(needle()).toHaveAttribute("data-needle", state);
+    expect(lift()?.querySelector("a, button, input, [tabindex]")).toBeNull();
     expect(playCue.mock.calls).toEqual([["coin-drop"]]);
+    // Full screen (amended 2026-12-01, owner): the plate says the plain status; the notice keeps its words for
+    // assistive technology and is marked so the stylesheet hides it from the eye.
+    expect(lift()?.querySelector('[data-part="lift-plate"]')).toHaveTextContent(
+      state === "paying" ? "Confirming your payment. This can take a few minutes. Nothing more to do." : "Booking your room. This can take a few minutes. Nothing more to do.",
+    );
+    expect(document.querySelector('[data-kind="waiting"]')).toHaveAttribute("data-lift", "");
   });
 
-  it("moves the ferry on and does not play the coin again when the stay moves from paying to booking", async () => {
+  it("moves the needle from paying to booking, keeps the notice's words and does not play the coin again", async () => {
     const { timers } = openLive([viewIn("paying"), viewIn("booking")]);
     await screen.findByRole("heading", { level: 1, name: /Confirming your payment/ });
+    expect(needle()).toHaveAttribute("data-needle", "paying");
     await poll(timers);
     await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
-    expect(document.querySelector('[data-part="ferry"]')).toHaveAttribute("data-stage", "booking");
+    expect(needle()).toHaveAttribute("data-needle", "booking");
+    expect(document.querySelector('[data-kind="waiting"] [data-part="note"]')).toHaveTextContent("The desk is confirming your booking with the hotel. This can take a minute.");
     expect(playCue).toHaveBeenCalledTimes(1);
   });
 
-  it("draws no ferry at Lights On, and the plain notice is all there is", async () => {
-    await lampTo("lights-on");
-    openLive([viewIn("booking")]);
+  it("scrapes across the roof first after 2 s, then every 30 s, six times at most, through a move from paying to booking", async () => {
+    const { timers, scene } = openLive([viewIn("paying"), viewIn("booking")]);
+    await screen.findByRole("heading", { level: 1, name: /Confirming your payment/ });
+    act(() => scene.advance(1_999));
+    expect(liftCues()).toEqual([]);
+    act(() => scene.advance(1));
+    expect(liftCues()).toEqual(["roof-scrape"]);
+    await poll(timers);
     await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
-    expect(document.querySelector('[data-part="ferry"]')).toBeNull();
+    act(() => scene.advance(29_999));
+    expect(liftCues()).toEqual(["roof-scrape"]);
+    act(() => scene.advance(1));
+    expect(liftCues()).toEqual(["roof-scrape", "roof-scrape"]);
+    act(() => scene.advance(30_000 * 20));
+    expect(liftCues()).toEqual(Array(6).fill("roof-scrape"));
+    expect(scene.pending()).toBe(0);
   });
 
-  it("gives way to the Deed when the booking is confirmed", async () => {
-    const { timers } = openLive([viewIn("booking"), viewIn("confirmed")]);
+  it("draws no lift at Lights On, plays no lift cue, and the plain notice is all there is", async () => {
+    await lampTo("lights-on");
+    const { scene } = openLive([viewIn("booking")]);
+    await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
+    act(() => scene.advance(120_000));
+    expect(lift()).toBeNull();
+    expect(liftCues()).toEqual([]);
+    expect(screen.getByText("This page updates by itself.")).toBeVisible();
+  });
+});
+
+describe("the scare when the booking is confirmed", () => {
+  it("plays over the Deed, which is already there, focused and announced, with the needle at the ground floor", async () => {
+    const { scene } = await rideToConfirmed();
+    const overlay = scareOverlay();
+    expect(overlay).not.toBeNull();
+    expect(overlay).toHaveAttribute("aria-hidden", "true");
+    expect(overlay).toHaveAttribute("data-phase", "jolt");
+    expect(overlay?.querySelector("a, button, input, [tabindex]")).toBeNull();
+    expect(overlay?.querySelector('[data-part="lift-needle"]')).toHaveAttribute("data-needle", "ground");
+    // The Deed is under it in the same moment: code in the DOM, heading focused, the polite region saying so.
+    expect(within(document.querySelector('[data-slot="deed"]') as HTMLElement).getByText(BOOKING_CODE)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: deedHeadingName })).toHaveFocus();
+    expect(live()).toHaveTextContent("Your booking is confirmed. The deed of stay is below.");
+    expect(lift()).toBeNull();
+    // The ride ends in order: the stop, the dark with no new cue, the face at the gate, the gate tearing open; gone by 2.4 s.
+    expect(liftCues()).toEqual(["lift-jolt"]);
+    act(() => scene.advance(300));
+    expect(overlay).toHaveAttribute("data-phase", "dark");
+    expect(liftCues()).toEqual(["lift-jolt"]);
+    act(() => scene.advance(300));
+    expect(overlay).toHaveAttribute("data-phase", "face");
+    expect(liftCues()).toEqual(["lift-jolt", "scream"]);
+    act(() => scene.advance(1_100));
+    expect(overlay).toHaveAttribute("data-phase", "gate");
+    expect(liftCues()).toEqual(["lift-jolt", "scream", "gate-rattle"]);
+    act(() => scene.advance(300));
+    expect(overlay).toHaveAttribute("data-phase", "reveal");
+    act(() => scene.advance(399));
+    expect(scareOverlay()).not.toBeNull();
+    act(() => scene.advance(1));
+    expect(scareOverlay()).toBeNull();
+    expect(scene.pending()).toBe(0);
+    expect(liftCues()).toEqual(["lift-jolt", "scream", "gate-rattle"]);
+  });
+
+  it.each([
+    ["a key", () => fireEvent.keyDown(document.body, { key: "Tab" })],
+    ["a pointer press", () => fireEvent.pointerDown(document.body)],
+  ])("ends at once on %s, and plays no cue it had not reached", async (_label, press) => {
+    const { scene } = await rideToConfirmed();
+    act(() => scene.advance(300));
+    expect(scareOverlay()).toHaveAttribute("data-phase", "dark");
+    act(() => press());
+    expect(scareOverlay()).toBeNull();
+    expect(scene.pending()).toBe(0);
+    act(() => scene.advance(5_000));
+    expect(liftCues()).toEqual(["lift-jolt"]);
+  });
+
+  it("lets the press through: a click on Start a new search during the scare still goes there", async () => {
+    const { router } = await rideToConfirmed();
+    expect(scareOverlay()).not.toBeNull();
+    await userEvent.click(screen.getByRole("link", { name: "Start a new search" }));
+    expect(router.state.location.pathname).toBe("/");
+    expect(scareOverlay()).toBeNull();
+  });
+
+  it("ends at once when the guest turns the lights on, even by a click with no key or pointer press (assistive technology)", async () => {
+    await rideToConfirmed();
+    const { getByRole } = render(<BrandLamp />);
+    expect(scareOverlay()).not.toBeNull();
+    act(() => getByRole("button", { name: LAMP_NAME_LIGHTS_ON }).click());
+    expect(scareOverlay()).toBeNull();
+    act(() => getByRole("button", { name: LAMP_NAME_LIGHTS_OFF }).click());
+    expect(scareOverlay()).toBeNull();
+    expect(screen.getByRole("heading", { level: 1, name: deedHeadingName })).toBeInTheDocument();
+  });
+
+  it("plays once in StrictMode: one jolt, one scream", async () => {
+    const clock = createClock(T0);
+    const timers = createFakeTimers(clock);
+    const scene = createFakeTimers(createClock(T0));
+    // StrictMode reads twice on mount, so the stay says booking until the test lets the hotel answer.
+    let answered = false;
+    const getStay = vi.fn(async () => viewIn(answered ? "confirmed" : "booking"));
+    const deps = { now: clock.now, timers, getStay, sceneTimers: scene };
+    const router = createMemoryRouter([{ path: "/confirmation/:stayId", element: <ConfirmationStay stayId={SAMPLE_STAY_ID} deps={deps} /> }], {
+      initialEntries: [`/confirmation/${SAMPLE_STAY_ID}`],
+    });
+    render(
+      <StrictMode>
+        <RouterProvider router={router} />
+      </StrictMode>,
+    );
+    await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
+    answered = true;
+    await poll(timers);
+    await screen.findByRole("heading", { level: 1, name: deedHeadingName });
+    act(() => scene.advance(3_000));
+    expect(liftCues()).toEqual(["lift-jolt", "scream", "gate-rattle"]);
+    expect(scareOverlay()).toBeNull();
+  });
+
+  it("plays when the guest pressed Pay this visit, although the booking was confirmed before the first read", async () => {
+    recordPayPress(SAMPLE_STAY_ID);
+    const { scene } = openLive([viewIn("confirmed")]);
+    const heading = await screen.findByRole("heading", { level: 1, name: deedHeadingName });
+    expect(scareOverlay()).toHaveAttribute("data-phase", "jolt");
+    expect(heading).toHaveFocus();
+    expect(within(document.querySelector('[data-slot="deed"]') as HTMLElement).getByText(BOOKING_CODE)).toBeInTheDocument();
+    expect(live()).toHaveTextContent("Your booking is confirmed. The deed of stay is below.");
+    // The press is used once: a reload of the booked stay goes straight to the Deed.
+    expect(payPressedThisVisit(SAMPLE_STAY_ID)).toBe(false);
+    act(() => scene.advance(3_000));
+    expect(liftCues()).toEqual(["lift-jolt", "scream", "gate-rattle"]);
+    cleanup();
+    const again = openLive([viewIn("confirmed")]);
+    await screen.findByRole("heading", { level: 1, name: deedHeadingName });
+    expect(scareOverlay()).toBeNull();
+    act(() => again.scene.advance(3_000));
+    expect(liftCues()).toEqual(["lift-jolt", "scream", "gate-rattle"]);
+  });
+
+  it("forgets a Pay press when the hotel refuses the booking, and plays no scare for it", async () => {
+    recordPayPress(SAMPLE_STAY_ID);
+    openLive([viewIn("booking_failed")]);
+    await screen.findByRole("heading", { level: 1, name: "The desk could not book it Booking not confirmed" });
+    expect(scareOverlay()).toBeNull();
+    expect(payPressedThisVisit(SAMPLE_STAY_ID)).toBe(false);
+  });
+
+  it("does not play for a Pay press on another stay", async () => {
+    recordPayPress("another-stay");
+    openLive([viewIn("confirmed")]);
+    await screen.findByRole("heading", { level: 1, name: deedHeadingName });
+    expect(scareOverlay()).toBeNull();
+    expect(payPressedThisVisit("another-stay")).toBe(true);
+  });
+
+  it("does not play for a stay confirmed on the first read with no Pay press this visit (a reload or a shared link)", async () => {
+    const { scene } = openLive([viewIn("confirmed")]);
+    await screen.findByRole("heading", { level: 1, name: deedHeadingName });
+    expect(scareOverlay()).toBeNull();
+    act(() => scene.advance(5_000));
+    expect(liftCues()).toEqual([]);
+  });
+
+  // amended 2026-12-01, owner: the scare is always shown, however long the booking took.
+  it("is put off, not skipped, when the document is hidden as the booking is confirmed, and plays once it is visible", async () => {
+    recordPayPress(SAMPLE_STAY_ID);
+    const { timers, scene } = openLive([viewIn("booking"), viewIn("confirmed")]);
+    await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    await poll(timers);
+    await screen.findByRole("heading", { level: 1, name: deedHeadingName });
+    expect(scareOverlay()).toBeNull();
+    // Still owed: a reload while the tab is hidden would scare too.
+    expect(payPressedThisVisit(SAMPLE_STAY_ID)).toBe(true);
+    visibility.mockReturnValue("visible");
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    expect(scareOverlay()).toHaveAttribute("data-phase", "jolt");
+    expect(payPressedThisVisit(SAMPLE_STAY_ID)).toBe(false);
+    act(() => scene.advance(3_000));
+    expect(liftCues()).toEqual(["lift-jolt", "scream", "gate-rattle"]);
+    visibility.mockRestore();
+  });
+
+  it("plays after a long wait: many waiting reads, then confirmed", async () => {
+    const reads = [...Array.from({ length: 12 }, () => viewIn("booking")), viewIn("confirmed")];
+    const { timers, scene } = openLive(reads);
+    await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
+    for (let i = 0; i < 12 && !screen.queryByRole("heading", { level: 1, name: deedHeadingName }); i += 1) await poll(timers);
+    await screen.findByRole("heading", { level: 1, name: deedHeadingName });
+    expect(scareOverlay()).toHaveAttribute("data-phase", "jolt");
+    act(() => scene.advance(3_000));
+    expect(liftCues()).toEqual(["lift-jolt", "scream", "gate-rattle"]);
+  });
+
+  it("does not play at Lights On: no lift, no scare, no cue, the same Deed", async () => {
+    await lampTo("lights-on");
+    const { timers, scene } = openLive([viewIn("booking"), viewIn("confirmed")]);
     await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
     await poll(timers);
-    await waitFor(() => expect(document.querySelector('[data-slot="deed"]')).not.toBeNull());
-    expect(document.querySelector('[data-part="ferry"]')).toBeNull();
+    expect(await screen.findByRole("heading", { level: 1, name: deedHeadingName })).toHaveFocus();
+    expect(scareOverlay()).toBeNull();
+    expect(lift()).toBeNull();
+    act(() => scene.advance(5_000));
+    expect(liftCues()).toEqual([]);
+    expect(screen.getByText(BOOKING_CODE)).toBeInTheDocument();
+  });
+});
+
+describe("the stopped lift when the hotel refuses the booking", () => {
+  it("hangs between floors, dark and still, beside the unchanged notice, with no scare and no cue", async () => {
+    const { timers, scene } = openLive([viewIn("booking"), viewIn("booking_failed")]);
+    await screen.findByRole("heading", { level: 1, name: /Confirming your booking/ });
+    await poll(timers);
+    const heading = await screen.findByRole("heading", { level: 1, name: "The desk could not book it Booking not confirmed" });
+    expect(heading).toHaveFocus();
+    expect(lift()).toHaveAttribute("data-stage", "stopped");
+    expect(lift()).toHaveAttribute("aria-hidden", "true");
+    expect(needle()).toHaveAttribute("data-needle", "between");
+    expect(screen.getByText("The hotel did not confirm this booking. Nothing was charged. Search again for another room.")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Search again" })).toBeInTheDocument();
+    expect(scareOverlay()).toBeNull();
+    act(() => scene.advance(120_000));
+    expect(liftCues()).toEqual([]);
+  });
+
+  it("draws nothing at Lights On, with the same words", async () => {
+    await lampTo("lights-on");
+    openLive([viewIn("booking_failed")]);
+    await screen.findByRole("heading", { level: 1, name: "The desk could not book it Booking not confirmed" });
+    expect(lift()).toBeNull();
+    expect(screen.getByText("The hotel did not confirm this booking. Nothing was charged. Search again for another room.")).toBeVisible();
   });
 });

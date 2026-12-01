@@ -6,7 +6,7 @@
 /* One row of 60 px: Sound's 44 px target with 8 px above and below. --shell-header is that height for the
    first paint; the Shell then keeps it equal to the header's rendered height, for the scenes that fill the
    rest of the viewport. The sound control's note (at Lights On, or without sound) sits just before Sound on a
-   wide screen and in a second row under the name below 48rem, so nothing wraps at 320 px. The fright level
+   wide screen and is visually hidden (still announced) below 48rem, so the header stays one row at 320 px. The fright level
    has no control of its own here: it is the lamp on the dot of the i in the name (components/brand-lamp.tsx). */
 :root {
   --shell-header: calc(var(--nd-target-min) + var(--nd-space-2) * 2);
@@ -56,12 +56,21 @@
   grid-area: sound;
 }
 
-/* Only at Lights On, or without sound: a second row under the name and Sound on narrow screens. */
+/* Only at Lights On, or without sound. On a narrow screen the note is visually hidden, so the header stays one row at
+   320 px (a second row pushed the scene down); it is still read: the live region announces it and the Sound control
+   points at it with aria-describedby. */
+[data-shell="header"] [data-part="sound-live"] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 [data-shell="header"] [data-slot="sound-note"] {
-  grid-row: 2;
-  grid-column: 1 / -1;
-  justify-self: start;
-  max-inline-size: none;
   line-height: var(--nd-leading-snug);
   text-align: start;
 }
@@ -78,10 +87,23 @@
     white-space: nowrap;
   }
 
-  [data-shell="header"] [data-slot="sound-note"] {
+  [data-shell="header"] [data-part="sound-live"] {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    margin: 0;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+    font-size: var(--nd-text-1);
+    line-height: var(--nd-leading-snug);
     grid-area: note;
     justify-self: end;
     max-inline-size: 30ch;
+    text-align: end;
+  }
+
+  [data-shell="header"] [data-slot="sound-note"] {
     text-align: end;
   }
 }
@@ -226,10 +248,12 @@
   transition-timing-function: var(--nd-ease-out);
 }
 
-[data-slot="shell-notice"] [data-part="action"]:hover {
+@media (hover: hover) {
+  [data-slot="shell-notice"] [data-part="action"]:hover {
   background:
     linear-gradient(color-mix(in srgb, var(--nd-lamp) 16%, transparent), color-mix(in srgb, var(--nd-lamp) 16%, transparent)),
     var(--nd-blood);
+  }
 }
 
 [data-slot="shell-notice"] [data-part="action"]:active {

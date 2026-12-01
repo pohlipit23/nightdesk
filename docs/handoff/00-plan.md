@@ -18,12 +18,13 @@ Night Desk is a real, working hotel booking web app dressed as one corridor on t
 
 The 2025 Overall 3rd place was a haunted vacation-rental landing page whose booking was fake and whose haunting blocked the user. Night Desk is the opposite: the booking is real and the haunting helps.
 
-Never use any of the following, because they would read as a copy: BnB-style parody names, a light-mode/dark-mode reveal as the concept, a flashlight cursor, escape-room puzzles, jump scares, strobes, any gag where the UI blocks or fakes the booking, "you can never check out" jokes, a skull favicon swap, a red "RUN" flash.
+Never use any of the following, because they would read as a copy: BnB-style parody names, a light-mode/dark-mode reveal as the concept, a flashlight cursor, escape-room puzzles, strobes, any gag where the UI blocks or fakes the booking, "you can never check out" jokes. (Amended 2026-12-01 by the owner: jump scares, a skull favicon swap and a red "RUN" flash are allowed at Witching Hour under the scare rule in `.kiro/steering/product.md`. Strobes stay banned, meaning more than three flashes in one second.)
 
 The 2026-11-19 direction splits imagery from words, and the list above still holds in full:
 
-- Imagery may show blood, damage and a presence in the house: silhouettes, hands, marks and stains. No faces, no wounds, no detailed bodies. Nothing jumps at the guest, and nothing is ever drawn into or over a hotel's own photograph.
+- Imagery may show blood, damage and a presence in the house: silhouettes, hands, marks and stains. No faces, no wounds, no detailed bodies. Nothing is ever drawn into or over a hotel's own photograph.
 - Words do not change register. The night staff voice stays dry and deadpan. Copy still bans gore, threats, shouted horror text, anything about guests not leaving, and any claim that a real named hotel is haunted.
+- (Amended 2026-12-01 by the owner: faces, wounds and detailed bodies are allowed in the imagery, never over a hotel's photograph or text. At Witching Hour the house may speak in scares with shouted text, threats and gore; labels, errors, money, dates and terms keep the staff voice. "Never check out" jokes and claims about real hotels stay banned. Rules in `.kiro/steering/product.md` and `copy-voice.md`.)
 - Never show a count the data does not contain (rooms left, sold-out rooms).
 
 ## 2. Hackathon rules that constrain the build
@@ -44,7 +45,7 @@ The 2026-11-19 direction splits imagery from words, and the list above still hol
 | Name | Night Desk |
 | Category | Costume Contest |
 | Scope | Hotels only. One flow: search, results, property, rooms, guest details, payment, confirmation. English only. No user accounts. |
-| Tone | Eerie and witty. Zero jump scares, zero strobes. The haunting never slows the booking. (Amended 2026-11-19 by the owner: the pictures now carry the horror and the words stay deadpan. Imagery may show blood, damage and a presence in the house: silhouettes, hands, marks and stains, with no faces, wounds or detailed bodies. The night staff voice stays dry and witty. Copy still bans gore, threats, shouted horror text and anything about guests not leaving. Zero jump scares and zero strobes still hold.) |
+| Tone | Eerie and witty. Zero jump scares, zero strobes. The haunting never slows the booking. (Amended 2026-11-19 by the owner: the pictures now carry the horror and the words stay deadpan. Imagery may show blood, damage and a presence in the house: silhouettes, hands, marks and stains, with no faces, wounds or detailed bodies. The night staff voice stays dry and witty. Copy still bans gore, threats, shouted horror text and anything about guests not leaving. Zero jump scares and zero strobes still hold.) (Amended 2026-12-01 by the owner: jump scares are allowed at Witching Hour and never at Lights On, under the scare rule in `.kiro/steering/product.md`. Zero strobes still holds. Faces, wounds and detailed bodies are allowed in the imagery, and the words may get scarier in scares and scenery; see section 1.) |
 | Fiction | The haunting lives in the frame (the desk, the staff, the UI). Never claim a real named hotel is haunted. Any invented text about a place is clearly labelled as fiction. |
 | Data source | Altovo Partner API, staging host, dedicated key with a raised rate limit. Server to server only. |
 | Hotel content | Comes live from the partner API. No KV content store. Edge cache only (Cache API with ETag revalidation). |

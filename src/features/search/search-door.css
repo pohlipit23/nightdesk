@@ -228,8 +228,10 @@
   transition: border-color var(--nd-dur-1) var(--nd-ease-out);
 }
 
-[data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"]):not([data-disabled]):hover {
+@media (hover: hover) {
+  [data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"]):not([data-disabled]):hover {
   border-color: var(--nd-brass-bright);
+  }
 }
 
 [data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"]):is(:focus-visible, [data-preview~="focus"]) {
@@ -237,9 +239,14 @@
   box-shadow: var(--nd-shadow-focus), var(--nd-shadow-1);
 }
 
-[data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"])[data-invalid],
-[data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"])[data-invalid]:hover {
+[data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"])[data-invalid] {
   border-color: var(--nd-ember);
+}
+
+@media (hover: hover) {
+  [data-slot="search-door"] :is([data-slot="combobox-input"], [data-slot="date-picker-input"], [data-slot="number-input-control"], [data-slot="select-trigger"])[data-invalid]:hover {
+  border-color: var(--nd-ember);
+  }
 }
 
 /* ---- The grids (mock `.s-grid`): single column mobile-first, three columns from 48rem. ---- */
@@ -309,12 +316,12 @@
   text-align: center;
 }
 
-/* ---- Stay dates (mobile-first): echoes & Check-in span full width; trigger sits beside Check-out. ---- */
+/* ---- Stay dates (mobile-first): echoes, Check-in and Check-out span full width; the trigger has its own row. ---- */
 [data-slot="search-door"] [data-part="picker"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--nd-target-min);
-  /* The trigger follows Check-out in the tab order, so it sits beside Check-out; echo-in sits above label. */
-  grid-template-areas: "echo-in echo-in" "label label" "in in" "echo-out echo-out" "out trigger";
+  /* The trigger follows Check-out in the tab order and has its own row under it; echo-in sits above label. */
+  grid-template-areas: "echo-in echo-in" "label label" "in in" "echo-out echo-out" "out out" "trigger trigger";
   gap: var(--nd-space-1) var(--nd-space-2);
   min-inline-size: 0;
 }
@@ -351,8 +358,10 @@
   grid-area: out;
 }
 
+/* Own row under both dates, so it never narrows one of them; it still follows Check-out in the tab order. */
 [data-slot="search-door"] [data-part="dates"] > :nth-child(3) {
   grid-area: trigger;
+  justify-self: end;
 }
 
 [data-slot="search-door"] [data-part="dates"] [data-slot="date-picker-input"],
@@ -394,10 +403,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-[data-slot="search-door"] :is([data-part="dates"] [data-slot="date-picker-trigger"], [data-slot="number-input-decrement"], [data-slot="number-input-increment"]):not([data-disabled]):hover {
+@media (hover: hover) {
+  [data-slot="search-door"] :is([data-part="dates"] [data-slot="date-picker-trigger"], [data-slot="number-input-decrement"], [data-slot="number-input-increment"]):not([data-disabled]):hover {
   background:
     linear-gradient(color-mix(in srgb, var(--nd-brass-bright) 40%, transparent), color-mix(in srgb, var(--nd-brass-bright) 40%, transparent)),
     var(--nd-brass-plate);
+  }
 }
 
 [data-slot="search-door"] :is([data-part="dates"] [data-slot="date-picker-trigger"], [data-slot="number-input-decrement"], [data-slot="number-input-increment"]):active:not([data-disabled]) {
@@ -665,6 +676,18 @@
   inset-inline-start: calc(100% - var(--nd-space-8) + var(--nd-space-1));
   inset-block-start: calc(var(--nd-space-3) * -1 + 2px);
   rotate: 9deg;
+}
+
+/* On a phone the board fills the width, so the first handprint is drawn small in the strip above it, clear of the board
+   and its moon (phone layout, frontend review U2). It stays scenery: behind the content, no press, absent at Lights On. */
+@media (width < 48rem) {
+  [data-slot="search-door"] [data-part="hand"][data-place="top"] {
+    inset-inline-start: auto;
+    inset-inline-end: var(--nd-space-2);
+    inset-block-start: calc(var(--nd-space-1) * -1);
+    transform-origin: 100% 0;
+    scale: 0.28;
+  }
 }
 
 [data-slot="search-door"] [data-part="hand"][data-place="side"] {

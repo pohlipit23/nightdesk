@@ -101,9 +101,16 @@
   }
 }
 
-[data-slot="brand-lamp"]:not([data-on]):is(:hover, :active)::before {
+[data-slot="brand-lamp"]:not([data-on]):is(:active)::before {
   background: var(--nd-lamp-core);
   box-shadow: 0 0 0.22em 0.04em color-mix(in srgb, var(--nd-lamp) 55%, transparent);
+}
+
+@media (hover: hover) {
+  [data-slot="brand-lamp"]:not([data-on]):is(:hover, :active)::before {
+  background: var(--nd-lamp-core);
+  box-shadow: 0 0 0.22em 0.04em color-mix(in srgb, var(--nd-lamp) 55%, transparent);
+  }
 }
 
 [data-slot="brand-lamp"][data-on]::before {

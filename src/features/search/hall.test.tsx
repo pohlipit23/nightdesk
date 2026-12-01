@@ -228,7 +228,6 @@ describe("Hall", () => {
     expect(open).not.toHaveAccessibleDescription();
   });
 
-
   it("walks and opens through the Buttons", () => {
     const { props } = renderHall({ current: 2 });
     fireEvent.click(screen.getByRole("button", { name: "Walk on, next hotel" }));
@@ -1115,6 +1114,40 @@ describe("Hall, the camera move", () => {
   });
 });
 
+describe("Hall tilt target", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const move = () => {
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
+      cb(0);
+      return 1;
+    });
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ left: 0, top: 0, width: 1000, height: 500, right: 1000, bottom: 500, x: 0, y: 0, toJSON: () => ({}) });
+    const utils = renderHall();
+    const eye = utils.root.querySelector('[data-part="eye"]') as HTMLElement;
+    rect.mockClear();
+    fireEvent.pointerMove(utils.root, { clientX: 700, clientY: 150, pointerType: "mouse" });
+    return { ...utils, eye, rect };
+  };
+
+  it("writes the tilt on the eye and never on the hall root, without measuring the box in the pointer handler", () => {
+    state.view = WITCHING;
+    const { root, eye, rect } = move();
+    expect(eye.style.getPropertyValue("--hall-tilt-x")).not.toBe("");
+    expect(eye.style.getPropertyValue("--hall-tilt-y")).not.toBe("");
+    expect(root.style.getPropertyValue("--hall-tilt-x")).toBe("");
+    expect(root.style.getPropertyValue("--hall-tilt-y")).toBe("");
+    expect(rect).not.toHaveBeenCalled();
+    rect.mockRestore();
+  });
+
+  it("writes no tilt at Lights On", () => {
+    state.view = LIGHTS_ON;
+    const { root, eye, rect } = move();
+    expect(eye.style.getPropertyValue("--hall-tilt-x")).toBe("");
+    expect(root.style.getPropertyValue("--hall-tilt-x")).toBe("");
+    rect.mockRestore();
+  });
+});
 describe("properties", () => {
   // Feature: front-desk-search, Property P04.20: An enabled Open the door exists if and only if a real door is current
   it("P04.20: the rendered bar has an enabled Open the door exactly when a real door is current, and its three Buttons always", () => {

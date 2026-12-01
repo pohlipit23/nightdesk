@@ -136,8 +136,14 @@
   opacity: var(--nd-opacity-struck);
 }
 
-[data-slot="calendar-day"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="calendar-day"][data-preview~="hover"] {
   background: color-mix(in srgb, var(--nd-lamp) 16%, transparent);
+}
+
+@media (hover: hover) {
+  [data-slot="calendar-day"]:is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-lamp) 16%, transparent);
+  }
 }
 
 [data-slot="calendar-day"][data-today] {

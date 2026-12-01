@@ -3,22 +3,28 @@ import type { AudioContextLike, AudioNodeLike, GainNodeLike } from "./audio-type
 import { CUES, DOOR_TAP_LEVEL } from "./cues";
 
 interface Recorded {
-  gains: { node: GainNodeLike; first: number | null; ramps: number[]; connected: boolean; disconnected: boolean }[];
+  gains: { node: GainNodeLike; first: number | null; ramps: number[]; values: number[]; connected: boolean; disconnected: boolean }[];
   sources: { onended: (() => void) | null }[];
+  stops: number[];
+  filters: { disconnected: boolean }[];
   destinationConnections: AudioNodeLike[];
 }
 
 /** A recording context: which gain nodes exist, what each starts at, and what is disconnected when the sources end. */
 function recordingContext(): { ctx: AudioContextLike; rec: Recorded; destination: AudioNodeLike } {
-  const rec: Recorded = { gains: [], sources: [], destinationConnections: [] };
-  const param = (onFirst?: (v: number) => void, onRamp?: (v: number) => void) => ({
+  const rec: Recorded = { gains: [], sources: [], stops: [], filters: [], destinationConnections: [] };
+  const param = (onFirst?: (v: number) => void, onRamp?: (v: number) => void, onAny?: (v: number) => void) => ({
     value: 0,
     setValueAtTime(v: number) {
       onFirst?.(v);
+      onAny?.(v);
     },
-    linearRampToValueAtTime() {},
+    linearRampToValueAtTime(v: number) {
+      onAny?.(v);
+    },
     exponentialRampToValueAtTime(v: number) {
       onRamp?.(v);
+      onAny?.(v);
     },
     cancelScheduledValues() {},
   });
@@ -29,13 +35,14 @@ function recordingContext(): { ctx: AudioContextLike; rec: Recorded; destination
     sampleRate: 100,
     destination,
     createGain() {
-      const entry = { node: null as unknown as GainNodeLike, first: null as number | null, ramps: [] as number[], connected: false, disconnected: false };
+      const entry = { node: null as unknown as GainNodeLike, first: null as number | null, ramps: [] as number[], values: [] as number[], connected: false, disconnected: false };
       const node: GainNodeLike = {
         gain: param(
           (v) => {
             if (entry.first === null) entry.first = v;
           },
           (v) => entry.ramps.push(v),
+          (v) => entry.values.push(v),
         ),
         connect(to) {
           entry.connected = true;
@@ -50,14 +57,18 @@ function recordingContext(): { ctx: AudioContextLike; rec: Recorded; destination
       return node;
     },
     createOscillator() {
-      const o = { ...plain(), type: "sine", frequency: param(), detune: param(), start() {}, stop() {}, onended: null as (() => void) | null };
+      const o = { ...plain(), type: "sine", frequency: param(), detune: param(), start() {}, stop: (t: number) => rec.stops.push(t), onended: null as (() => void) | null };
       rec.sources.push(o);
       return o;
     },
-    createBiquadFilter: () => ({ ...plain(), type: "lowpass", frequency: param(), Q: param() }),
+    createBiquadFilter() {
+      const entry = { disconnected: false };
+      rec.filters.push(entry);
+      return { connect() {}, disconnect: () => void (entry.disconnected = true), type: "lowpass", frequency: param(), Q: param() };
+    },
     createBuffer: (_c: number, length: number) => ({ getChannelData: () => new Float32Array(length) }),
     createBufferSource() {
-      const s = { ...plain(), buffer: null, loop: false, start() {}, stop() {}, onended: null as (() => void) | null };
+      const s = { ...plain(), buffer: null, loop: false, start() {}, stop: (t: number) => rec.stops.push(t), onended: null as (() => void) | null };
       rec.sources.push(s);
       return s;
     },
@@ -132,5 +143,29 @@ describe("coin-drop", () => {
     expect(CUES["coin-drop"].durationSec).toBeLessThanOrEqual(0.6);
     expect(Math.max(...rec.gains.map((g) => g.first ?? 0))).toBeLessThan(0.9);
     expect(rec.gains.every((g) => g.connected)).toBe(true);
+  });
+});
+
+describe("the lift's cues (spec lift-scare)", () => {
+  it.each(["roof-scrape", "lift-jolt", "scream", "gate-rattle"] as const)("%s disconnects every node it makes, ends within its length and never gains above 1", (name) => {
+    const { ctx, rec, destination } = recordingContext();
+    CUES[name].start(ctx, destination, 0);
+    expect(rec.sources.length).toBeGreaterThan(0);
+    expect(rec.stops.length).toBe(rec.sources.length);
+    expect(Math.max(...rec.stops)).toBeLessThanOrEqual(CUES[name].durationSec);
+    expect(rec.gains.every((g) => g.connected)).toBe(true);
+    expect(Math.max(...rec.gains.flatMap((g) => g.values))).toBeLessThanOrEqual(1);
+    for (const source of rec.sources) source.onended?.();
+    expect(rec.gains.every((g) => g.disconnected)).toBe(true);
+    expect(rec.filters.every((f) => f.disconnected)).toBe(true);
+  });
+
+  it("keeps the roof scrape quieter than the pen", () => {
+    const peak = (name: "roof-scrape" | "pen-scratch") => {
+      const { ctx, rec, destination } = recordingContext();
+      CUES[name].start(ctx, destination, 0);
+      return Math.max(...rec.gains.flatMap((g) => g.values));
+    };
+    expect(peak("roof-scrape")).toBeLessThan(peak("pen-scratch"));
   });
 });

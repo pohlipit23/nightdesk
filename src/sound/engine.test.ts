@@ -92,6 +92,27 @@ function fakeContext(opts: { rejectResume?: boolean } = {}): FakeContext {
   return ctx as unknown as FakeContext;
 }
 
+// A context whose state and resume outcomes the test scripts. No real audio output.
+type Scripted = FakeContext & { state: "running" | "suspended" | "closed" | "interrupted"; script: ("resolve" | "reject")[] };
+function scripted(): Scripted {
+  const base = fakeContext() as unknown as Scripted;
+  base.state = "suspended";
+  base.script = [];
+  base.resume = () => {
+    base.resumed++;
+    const outcome = base.script.shift() ?? "resolve";
+    if (outcome === "resolve") {
+      if (base.state !== "closed") base.state = "running";
+      return Promise.resolve();
+    }
+    return Promise.reject(new Error("blocked"));
+  };
+  return base;
+}
+const settle = async () => {
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+};
+
 function fakeDoc() {
   const listeners = new Set<() => void>();
   const doc = {
@@ -174,6 +195,43 @@ describe("properties", () => {
     );
   });
 
+  it("never strands the engine as unavailable after the graph is built", async () => {
+    // Feature: frontend-review-followups, Property 3: sound recovery never strands the engine as unavailable
+    type Ev = ["gesture"] | ["hide"] | ["show"] | ["interrupt"] | ["outcome", "resolve" | "reject"];
+    const evArb: fc.Arbitrary<Ev> = fc.oneof(
+      fc.constant<Ev>(["gesture"]),
+      fc.constant<Ev>(["hide"]),
+      fc.constant<Ev>(["show"]),
+      fc.constant<Ev>(["interrupt"]),
+      fc.constantFrom<"resolve" | "reject">("resolve", "reject").map((o): Ev => ["outcome", o]),
+    );
+    await fc.assert(
+      fc.asyncProperty(fc.array(evArb, { maxLength: 30 }), async (events) => {
+        const ctx = scripted();
+        const { engine, doc } = build({ ctx });
+        engine.unlock();
+        await settle();
+        for (const ev of events) {
+          if (ev[0] === "outcome") ctx.script.push(ev[1]);
+          else if (ev[0] === "interrupt") ctx.state = "interrupted";
+          else if (ev[0] === "hide" || ev[0] === "show") {
+            doc.hidden = ev[0] === "hide";
+            if (doc.hidden) ctx.state = "suspended";
+            doc.fire();
+          } else {
+            const before = ctx.resumed;
+            const wasRunning = ctx.state === "running";
+            engine.unlock();
+            expect(ctx.resumed - before).toBe(wasRunning ? 0 : 1);
+          }
+          await settle();
+          expect(engine.getStatus()).toBe("ready");
+        }
+      }),
+      { numRuns: 100 },
+    );
+  });
+
   it("P02.3 survives any call sequence after unlock", () => {
     fc.assert(
       fc.property(fc.array(opArb, { maxLength: 40 }), (ops) => {
@@ -199,12 +257,72 @@ describe("engine", () => {
     expect(build({ supported: false }).engine.getStatus()).toBe("unavailable");
   });
 
-  it("moves to unavailable when resume is rejected", async () => {
-    const { engine } = build({ ctx: fakeContext({ rejectResume: true }) });
+  // Amended by frontend-review-followups R9: a refused resume is recoverable, so it no longer ends sound for the session.
+  it("stays ready when the first resume is refused, and retries on the next gesture", async () => {
+    const ctx = scripted();
+    ctx.script = ["reject", "resolve"];
+    const { engine } = build({ ctx });
     engine.unlock();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(engine.getStatus()).toBe("unavailable");
+    await settle();
+    expect(engine.getStatus()).toBe("ready");
+    expect(engine.needsGesture()).toBe(true);
+    engine.unlock();
+    await settle();
+    expect(ctx.resumed).toBe(2);
+    expect(engine.getStatus()).toBe("ready");
+    expect(engine.needsGesture()).toBe(false);
+  });
+
+  it("treats the interrupted state as recoverable and resumes on the next gesture", async () => {
+    const ctx = scripted();
+    const { engine } = build({ ctx });
+    engine.unlock();
+    await settle();
+    ctx.state = "interrupted";
+    expect(engine.needsGesture()).toBe(true);
+    engine.unlock();
+    await settle();
+    expect(ctx.resumed).toBe(2);
+    expect(engine.getStatus()).toBe("ready");
+  });
+
+  it("keeps its status when a resume after coming back to the page is refused, and tries again on the next gesture", async () => {
+    const ctx = scripted();
+    const { engine, doc } = build({ ctx });
+    engine.unlock();
+    await settle();
+    doc.hidden = true;
+    doc.fire();
+    ctx.state = "interrupted";
+    ctx.script = ["reject", "resolve"];
+    doc.hidden = false;
+    doc.fire();
+    await settle();
+    expect(engine.getStatus()).toBe("ready");
+    engine.unlock();
+    await settle();
+    expect(ctx.resumed).toBe(3);
+    expect(engine.getStatus()).toBe("ready");
+  });
+
+  it("does not resume a context that is already running", async () => {
+    const ctx = scripted();
+    const { engine } = build({ ctx });
+    engine.unlock();
+    await settle();
+    ctx.state = "running";
+    engine.unlock();
+    expect(ctx.resumed).toBe(1);
+  });
+
+  it("calls resume only from a gesture or a return to the page", async () => {
+    const ctx = scripted();
+    const { engine } = build({ ctx });
+    engine.setMuted(false);
+    engine.setAmbient(true);
+    engine.play("door-knock");
+    await settle();
+    expect(ctx.resumed).toBe(0);
   });
 
   it("ramps the master gain to zero inside 100 ms on mute", () => {

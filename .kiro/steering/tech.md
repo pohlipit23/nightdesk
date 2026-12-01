@@ -31,6 +31,9 @@ The library was released in November 2026 and is absent from model training data
 5. Version policy: track the latest beta. A daily automated bump must pass the full test suite before merging. No upgrades after the Dec 2 freeze.
 6. If a component misbehaves, check the installed docs and the upstream issue tracker before working around it. Record any workaround in a code comment with the issue link.
 
+## Browser baseline
+
+(amended 2026-11-28, frontend review follow-ups) Supported browsers: Safari 16.4, iOS 16.4, Chrome 111 and Edge 111, and newer. Firefox is not supported. `build.target` in `vite.config.ts` is `chrome111`, `edge111`, `safari16.4`, `ios16.4`, so the build fails on syntax above it. CSS must also work on that baseline or degrade without loss (for example, scrollbar styling has a `::-webkit-scrollbar` fallback for Safari before 18.2). Hashed files under `/assets/*` are served `immutable` for a year (`public/_headers`).
 ## Cloudflare rules
 
 Verify any Cloudflare API, config key or package name through the Cloudflare docs MCP server before using it. Do not rely on memory.
@@ -55,10 +58,10 @@ Verify any Cloudflare API, config key or package name through the Cloudflare doc
 | `PARTNER_API_BASE_URL` | secret | Partner API staging base URL, from the developer portal. Required. Never in `vars`: Wrangler rejects a name that is both. |
 | `FIXTURE_MODE` | var | `"true"` serves `fixtures/partner/` instead of calling the partner API |
 | `TURNSTILE_SITE_KEY` | var | Public Turnstile site key. The only source for the SPA build; dev and e2e use Cloudflare's test key |
+| `TURNSTILE_HOSTNAME` | var | (amended 2026-12-01, owner: Cloudflare config check) The one hostname Turnstile siteverify must report, `nightdesk.09-09-09.com`. `POST /api/session` compares against it; when absent (local dev, tests) it compares against the request's own host. |
 | `DEFAULT_CURRENCY` | var | Currency sent as `X-Currency` when a request names none. `USD` |
 | `PAYMENT_PROVIDER` | var | (amended 2026-11-25, payment spec) `none`, `test-balance` or `stripe-test`. Absent or empty reads as `none`, and an unknown value reads as `none` and makes `/api/health` `degraded` with `payment_provider`. `test-balance` books at once from the partner's staging balance, so a deployed build lets any session debit it through `POST /api/stays/:id/payment`. `wrangler.jsonc` holds `stripe-test` since commit a33b58d (2026-11-26) and that build is live; Worker tests and e2e set `test-balance` themselves. A var, never a secret. |
 | `STRIPE_SECRET_KEY` | secret | (amended 2026-11-25, payment spec) Stripe test-mode secret key, used only when `PAYMENT_PROVIDER` is `stripe-test` outside fixture mode. (amended 2026-12-01, owner: Cloudflare config check) It is in `secrets.required` in `wrangler.jsonc`, so a deploy without it fails and `wrangler dev` loads it from `.dev.vars`. Only the `sk_test_` and `rk_test_` shapes are accepted (`isStripeTestKey` in `worker/payment/key.ts`). A key of any other shape is never used, and `/api/health` is `degraded` with `stripe_key` (the name only, never the value); so it is when `stripe-test` runs outside fixture mode with no key. Set it with `wrangler secret put STRIPE_SECRET_KEY`. Never in `vars`. Fixture mode uses the fixture gateway and needs no key. |
-| `TURNSTILE_HOSTNAME` | var | (amended 2026-12-01, owner: Cloudflare config check) The one hostname Turnstile siteverify must report, `nightdesk.09-09-09.com`. `POST /api/session` compares against it; when absent (local dev, tests) it compares against the request's own host. |
 
 Local values go in `.dev.vars`, which is gitignored.
 
@@ -94,3 +97,4 @@ The owner works on Windows with PowerShell, and CI runs on Linux.
 - Validate every external input with a schema in `shared/` or `worker/partner/`: browser requests, partner API responses, environment variables.
 - Pure logic (price maths, cancellation timeline, state transitions, moon phase) lives in pure functions with property tests.
 - No comments that restate the code. Comment only the reason for something non-obvious.
+

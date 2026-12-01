@@ -9,6 +9,7 @@ import CurseClause from "../../components/curse-clause";
 import { stayRetryAfter } from "../../components/stay/stay-gate";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
 import { holdBadgeText, msUntil, SHORT_HOLD_MS } from "../../lib/stay/hold-clock";
+import { recordPayPress } from "../../lib/stay/pay-press";
 import { termsClause } from "../../lib/stay/terms-clause";
 import { useFrightView } from "../../theme/fright";
 import { toTimeline, windowFaultNote } from "../../../shared/cancellation-timeline";
@@ -173,6 +174,8 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
     try {
       const start = await provider.begin(pressed);
       if (!mayPay(pressed)) return;
+      // This visit pressed Pay: the confirmation page ends the lift's ride even if the booking lands before it reads.
+      recordPayPress(pressed.stayId);
       const covered = staysInApp(start) && coverAllowedNow();
       const followed = covered ? latestTurn.current(() => follow(start), (done) => done) : follow(start);
       if (!followed) setPayFailed(true);

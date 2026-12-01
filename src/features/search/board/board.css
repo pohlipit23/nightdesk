@@ -228,8 +228,14 @@ html[data-doc="hidden"] [data-slot="candelabra"] [data-part="flame"] {
   font-weight: var(--nd-weight-regular);
 }
 
-[data-slot="search-door"] [data-slot="calendar-day"]:has(> [data-part="moon-day"]):is(:hover, [data-preview~="hover"]) {
+[data-slot="search-door"] [data-slot="calendar-day"]:has(> [data-part="moon-day"])[data-preview~="hover"] {
   background: color-mix(in srgb, var(--nd-lamp) 16%, transparent);
+}
+
+@media (hover: hover) {
+  [data-slot="search-door"] [data-slot="calendar-day"]:has(> [data-part="moon-day"]):is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-lamp) 16%, transparent);
+  }
 }
 
 [data-slot="calendar-day"] > [data-part="moon-day"] {

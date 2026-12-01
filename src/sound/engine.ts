@@ -15,6 +15,8 @@ export interface SoundEngine {
   setMuted(muted: boolean): void;
   setLevel(level: FrightLevel): void;
   getStatus(): EngineStatus;
+  /** True while the context is built but not running, so the next gesture should call unlock() again to resume it. */
+  needsGesture(): boolean;
   subscribe(listener: () => void): () => void;
 }
 
@@ -61,6 +63,23 @@ export function createSoundEngine(deps: EngineDeps): SoundEngine {
     }
   };
 
+  // A resume can be refused (iOS after the app was in the background, a missing gesture). That never ends sound for the
+  // session: the status stays as it was and the next gesture or return to the page tries again. Only a context that
+  // cannot be built, or no Web Audio at all, is unavailable.
+  const tryResume = () => {
+    const current = graph;
+    if (!current || status !== "ready" || current.ctx.state === "running") return;
+    void Promise.resolve(current.ctx.resume()).then(
+      () => {
+        if (graph !== current) return;
+        guard(() => syncBed());
+        emit();
+      },
+      () => {
+        if (graph === current) emit();
+      },
+    );
+  };
   const bedTarget = () => {
     const g = effectiveGains(level, !muted);
     return g.master > 0 ? profileOf(level).bedGain : 0;
@@ -146,10 +165,7 @@ export function createSoundEngine(deps: EngineDeps): SoundEngine {
         void current.ctx.suspend().catch(() => {});
       } else {
         current.bedBus.gain.setValueAtTime(0, current.ctx.currentTime);
-        void Promise.resolve(current.ctx.resume()).then(
-          () => guard(() => syncBed()),
-          () => fail(),
-        );
+        tryResume();
       }
     });
   };
@@ -157,6 +173,7 @@ export function createSoundEngine(deps: EngineDeps): SoundEngine {
 
   return {
     unlock() {
+      if (status === "ready") return tryResume();
       if (status !== "locked") return;
       try {
         const ctx = deps.createContext();
@@ -176,7 +193,7 @@ export function createSoundEngine(deps: EngineDeps): SoundEngine {
         applyGains(0);
         syncBed();
         emit();
-        void Promise.resolve(ctx.resume()).then(undefined, () => fail());
+        tryResume();
       } catch {
         fail();
       }
@@ -203,6 +220,7 @@ export function createSoundEngine(deps: EngineDeps): SoundEngine {
       if (status === "ready") guard(() => (applyGains(0.05), syncBed()));
     },
     getStatus: () => status,
+    needsGesture: () => status === "ready" && graph !== null && graph.ctx.state !== undefined && graph.ctx.state !== "running",
     subscribe(listener) {
       listeners.add(listener);
       return () => {

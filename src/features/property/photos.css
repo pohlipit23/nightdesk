@@ -88,6 +88,13 @@
   aspect-ratio: 4 / 3;
 }
 
+/* A shorter photograph viewport on a phone, so the rates stay near the first screen. */
+@media (width < 48rem) {
+  [data-slot="photo-viewer"] [data-slot="photo-frame"] {
+    aspect-ratio: 16 / 9;
+  }
+}
+
 /* The raw wood round the gashes, behind the photograph (clipped wider than the gashes, so it rims them). */
 [data-slot="photo-viewer"] [data-part="edge"] {
   position: absolute;
@@ -192,8 +199,14 @@
   border-radius: var(--nd-radius-1);
 }
 
-[data-slot="photo-viewer"] [data-part="caption-row"] :is([data-slot="carousel-previous"], [data-slot="carousel-next"]):is(:hover, [data-preview~="hover"]) {
+[data-slot="photo-viewer"] [data-part="caption-row"] :is([data-slot="carousel-previous"], [data-slot="carousel-next"])[data-preview~="hover"] {
   background: color-mix(in srgb, var(--nd-brass) 22%, transparent);
+}
+
+@media (hover: hover) {
+  [data-slot="photo-viewer"] [data-part="caption-row"] :is([data-slot="carousel-previous"], [data-slot="carousel-next"]):is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-brass) 22%, transparent);
+  }
 }
 
 [data-slot="photo-viewer"] [data-part="caption-row"] :is([data-slot="carousel-previous"], [data-slot="carousel-next"]):focus-visible {
@@ -251,9 +264,16 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-[data-slot="photo-viewer"] [data-slot="button"][data-part="full-size"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="photo-viewer"] [data-slot="button"][data-part="full-size"][data-preview~="hover"] {
   background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
   box-shadow: none;
+}
+
+@media (hover: hover) {
+  [data-slot="photo-viewer"] [data-slot="button"][data-part="full-size"]:is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
+  box-shadow: none;
+  }
 }
 
 [data-slot="photo-viewer"] [data-slot="button"][data-part="full-size"]:active:not([data-disabled]) {
@@ -419,30 +439,32 @@
 :where([data-slot="photo-mosaic"] [data-part="tile"][data-area]) {
   grid-area: auto;
   grid-column: span 2;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 16 / 9;
 }
 
 :where([data-slot="photo-mosaic"] [data-part="tile"][data-hero]) {
   grid-column: 1 / -1;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 5 / 2;
 }
 
-/* One small tile left over in the last row: 2-photo hotels take a balanced 2:1 row; 5-photo hotels match the
-   3-up row height so the mosaic stays compact on mobile. */
+/* One small tile left over in the last row: 2-photo hotels take a balanced row; 5-photo hotels match the 3-up row
+   height so the mosaic stays compact on mobile. The phone ratios are wider than they were (frontend review U3, owner
+   decision 2 of 2026-11-28: shorter gashes on a phone): the large tile is 5:2 and each small row is 16:9 per tile, so
+   the rates reach the first screen. The same photographs show, cropped by `object-fit` as before. */
 :where([data-slot="photo-mosaic"][data-count="2"] [data-part="tile"]:last-of-type:not([data-hero])) {
   grid-column: 1 / -1;
-  aspect-ratio: 2 / 1;
+  aspect-ratio: 5 / 2;
 }
 
 :where([data-slot="photo-mosaic"][data-count="5"] [data-part="tile"]:last-of-type:not([data-hero])) {
   grid-column: 1 / -1;
-  aspect-ratio: 4 / 1;
+  aspect-ratio: 16 / 3;
 }
 
 /* Two left over (3 or 6 photographs): they share the row. */
 :where([data-slot="photo-mosaic"]:is([data-count="3"], [data-count="6"]) [data-part="tile"]:nth-last-of-type(-n + 2):not([data-hero])) {
   grid-column: span 3;
-  aspect-ratio: 2 / 1;
+  aspect-ratio: 8 / 3;
 }
 
 /* The tile's box is the grid's; the photograph fills it from inside, so its own size never counts. */
@@ -460,9 +482,16 @@
   transition: filter calc(var(--nd-dur-ambient) / 4 * var(--nd-motion-travel)) var(--nd-ease-in-out);
 }
 
-[data-slot="photo-mosaic"] [data-part="tile"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="photo-mosaic"] [data-part="tile"][data-preview~="hover"] {
   outline: var(--nd-focus-width) solid var(--nd-brass-bright);
   outline-offset: calc(var(--nd-focus-width) * -1);
+}
+
+@media (hover: hover) {
+  [data-slot="photo-mosaic"] [data-part="tile"]:is(:hover, [data-preview~="hover"]) {
+  outline: var(--nd-focus-width) solid var(--nd-brass-bright);
+  outline-offset: calc(var(--nd-focus-width) * -1);
+  }
 }
 
 [data-slot="photo-mosaic"] [data-part="tile"]:focus-visible {
@@ -517,9 +546,16 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-[data-slot="house-gallery"] [data-slot="button"][data-part="browse-all"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="house-gallery"] [data-slot="button"][data-part="browse-all"][data-preview~="hover"] {
   background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
   box-shadow: none;
+}
+
+@media (hover: hover) {
+  [data-slot="house-gallery"] [data-slot="button"][data-part="browse-all"]:is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
+  box-shadow: none;
+  }
 }
 
 [data-slot="house-gallery"] [data-slot="button"][data-part="browse-all"]:active:not([data-disabled]) {
@@ -630,5 +666,20 @@
     filter:
       drop-shadow(0 0 1px var(--peek-rim))
       drop-shadow(0 var(--nd-space-1) var(--nd-space-2) color-mix(in srgb, var(--nd-shade) 75%, transparent));
+  }
+}
+/* Safari before 18.2 ignores scrollbar-width and scrollbar-color; the same scroll area gets the WebKit scrollbar from the
+   same tokens. Where the standard properties work this block does not apply, so it never overrides them. */
+@supports not (scrollbar-width: thin) {
+  [data-slot="photo-viewer"] [data-part="thumbs"]::-webkit-scrollbar {
+    block-size: var(--nd-space-2);
+    inline-size: var(--nd-space-2);
+  }
+  [data-slot="photo-viewer"] [data-part="thumbs"]::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  [data-slot="photo-viewer"] [data-part="thumbs"]::-webkit-scrollbar-thumb {
+    background: var(--nd-brass-dim);
+    border-radius: var(--nd-radius-1);
   }
 }

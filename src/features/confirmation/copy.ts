@@ -27,6 +27,18 @@ export const confirmationCopy = {
   },
 } as const;
 
+// The floor dial above the lift gate (Witching Hour only, hidden from assistive technology): the stay's state as a
+// floor. The notice heading says the same in words.
+export const liftCopy = {
+  dial: { paying: "Paying", booking: "Booking", ground: "G" },
+  // (amended 2026-12-01, owner) The plate low on the full-screen car: the only words the waiting lift shows. It is
+  // hidden from assistive technology, which reads the notice's heading and notes instead.
+  plate: {
+    paying: "Confirming your payment. This can take a few minutes. Nothing more to do.",
+    booking: "Booking your room. This can take a few minutes. Nothing more to do.",
+  },
+} as const;
+
 const NOT_CONFIRMED = "The hotel did not confirm this booking.";
 const SEARCH_AGAIN = "Search again for another room.";
 

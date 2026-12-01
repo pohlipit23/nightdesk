@@ -8,6 +8,8 @@ description: Voice and wording rules for all user-facing text in Night Desk - la
 
 Imagery is governed by `night-desk-design.md` and words by this file. The house may now show blood and damage, but the words do not change register, and the bans here apply to words at every fright level. (amended 2026-11-21, UI redesign): words may now name blood and make the morgue-adjacent dry joke about the house or the paperwork. The register is unchanged: dry, exact, unbothered, never shouted. The gore ban is narrowed to "no wounds on people, no faces, no threats to the guest" (see "Banned").
 
+(amended 2026-12-01, owner: the words may get scarier.) There are now two voices. The night staff below remain the voice of every label, button, heading, error, loading line, accessible name, and of all money, dates and terms. The house may also speak, in scares and scenery text at Witching Hour only: shouted horror text ("RUN", "HELP US", "DON'T LOOK"), capitals, exclamation marks, threats to the guest, and faces and wounds described. House text is part of a scare, so it never replaces a label or a plain meaning, never says the booking failed or was faked, and is absent at Lights On.
+
 ## Who is speaking
 
 The night staff of a grand old hotel. They have worked this desk for a very long time. They are dry, courteous, exact, and slightly ominous. They never raise their voice, never joke at the guest's expense, and never get in the guest's way.
@@ -74,6 +76,7 @@ Validation messages name the field and the fix: "Email address - enter an addres
 | Curse clause | Cancellation policy | "Lifting the curse" means cancelling for free |
 | Ledger | Guest details form | "Sign the ledger" |
 | Ferryman | Payment and the wait for confirmation | Phase 2 |
+| The lift (amended 2026-12-01, lift scare) | The wait for confirmation, Witching Hour only | Replaces the ferry crossing on the confirmation page. Its floor needle is the stay's state (Paying, Booking, G for confirmed, between floors when refused). Wordless apart from the dial; the notice says the state in words. The ride ends in a scare when the booking is confirmed. (amended 2026-12-01, owner): the lift fills the screen at Witching Hour and a small plate low on the car says the plain status ("Booking your room. This can take a few minutes. Nothing more to do."); a Pay press in this visit counts as the ride. |
 | Deed of stay | Booking confirmation | Designed in the UI redesign (page and email, shown in `/gallery`); wired in phase 2 (amended 2026-11-21, UI redesign) |
 | Night audit | Automatic clean-up job | Phase 2; a real hotel term |
 | Night porter | The AI helper | Phase 2 |
@@ -87,8 +90,8 @@ In code, use plain names (`RoomOfferList`, `PriceBreakdown`). Themed terms are f
 - "You can never check out" and any variant about guests not leaving.
 - Guests called "souls". Prices shown as "your soul" or similar.
 - BnB-style parody names.
-- "RUN", "HELP US", "DON'T LOOK" and other shouted horror text.
-- Wounds on people, faces described, threats of any kind to the guest, and anything aimed at the guest. (amended 2026-11-21, UI redesign): replaces "Gore, death threats, or anything aimed at the guest". Blood as a thing in the house, and a dry joke about it, are allowed.
+- In the night staff voice: "RUN", "HELP US", "DON'T LOOK" and other shouted horror text. (amended 2026-12-01, owner): allowed in the house's voice at Witching Hour, see the top of this file.
+- In the night staff voice: wounds on people, faces described, threats of any kind to the guest, and anything aimed at the guest. (amended 2026-11-21, UI redesign): replaces "Gore, death threats, or anything aimed at the guest". Blood as a thing in the house, and a dry joke about it, are allowed. (amended 2026-12-01, owner): allowed in the house's voice at Witching Hour.
 - Any claim that a real named hotel is haunted. Invented text about a place is labelled "A tale from the night staff - fiction".
 - References to existing films, books, games or characters.
 
@@ -105,5 +108,9 @@ Cues are named for their function. Each cue id stands for one function, and the 
 | `hand-slap` (amended 2026-11-21, UI redesign) | A print on the glass: a page turn |
 | `thumb-press` (amended 2026-11-21, UI redesign) | The ledger is signed |
 | `door-tap` (amended 2026-11-21, UI redesign) | A hotel has answered (one soft knock) |
+| `roof-scrape` (amended 2026-12-01, lift scare) | Still waiting for the hotel (something scrapes across the lift's roof; first after 2 s (amended 2026-12-01, owner: was 8 s), then every 30 s, six times at most) |
+| `lift-jolt` (amended 2026-12-01, lift scare) | Booking confirmed: the lift stops |
+| `scream` (amended 2026-12-01, lift scare) | Booking confirmed: the scare at the gate (Witching Hour only) |
+| `gate-rattle` (amended 2026-12-01, lift scare) | The Deed of stay is shown: the gate opens |
 
 The coin cue for an accepted payment arrives in phase 2. Captions for cues use the plain meaning.

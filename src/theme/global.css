@@ -96,7 +96,16 @@
   --ease-swing: var(--nd-ease-swing);
 }
 
-@custom-variant nd-hover (&:hover, &[data-preview~="hover"]);
+@custom-variant nd-hover {
+  &[data-preview~="hover"] {
+    @slot;
+  }
+  @media (hover: hover) {
+    &:hover {
+      @slot;
+    }
+  }
+}
 @custom-variant nd-focus (&:focus-visible, &[data-preview~="focus"]);
 
 @utility nd-target {

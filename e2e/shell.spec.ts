@@ -10,8 +10,6 @@ import type { FrightLevel } from "../src/theme/tokens";
 
 /** The header is one row of this many pixels: Sound's 44 px target with 8 px above and below. */
 const ONE_ROW = 60;
-/** The Lights On note under the brand and Sound below 48rem: a second row, never a third at 320 px. */
-const TWO_ROWS_MAX = 124;
 
 const SIZES = [
   { width: 1440, height: 900 },
@@ -85,15 +83,13 @@ for (const level of FRIGHT_LEVELS) {
       expect(lampCentre.x).toBeLessThanOrEqual((brandBox?.x ?? 0) + (brandBox?.width ?? 0));
       expect(lampCentre.y).toBeGreaterThanOrEqual(brandBox?.y ?? Number.POSITIVE_INFINITY);
       expect(lampCentre.y).toBeLessThanOrEqual((brandBox?.y ?? 0) + (brandBox?.height ?? 0));
-      // One row everywhere; below 48rem the Lights On note sits in a second row under the brand and Sound.
+      // One row everywhere. Amended 2026-11-28 (frontend review follow-ups, R14): below 48rem the Lights On note is visually
+      // hidden in a live region and describes Sound, so it no longer adds a second row.
       const height = headerBox?.height ?? 0;
-      const wide = size.width >= 768;
-      if (level === "lights-on" && !wide) {
-        expect(height).toBeGreaterThan(ONE_ROW + 8);
-        expect(height).toBeLessThanOrEqual(TWO_ROWS_MAX);
-      } else {
-        expect(height).toBeGreaterThanOrEqual(ONE_ROW - 1);
-        expect(height).toBeLessThanOrEqual(ONE_ROW + 1);
+      expect(height).toBeGreaterThanOrEqual(ONE_ROW - 1);
+      expect(height).toBeLessThanOrEqual(ONE_ROW + 1);
+      if (level === "lights-on" && size.width < 768) {
+        await expect(header(page).getByRole("button", { name: "Sound" })).toHaveAccessibleDescription(/Silent at Lights On/);
       }
       // The scenes that fill the rest of the viewport follow the header's height.
       await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--shell-header"))).toBe(`${Math.round(height)}px`);
@@ -120,14 +116,16 @@ for (const level of FRIGHT_LEVELS) {
   });
 }
 
-test("320 px: the header shrinks again when the Lights On note goes, and the scenes follow its height", async ({ page }) => {
+// Amended 2026-11-28 (frontend review follow-ups, R14): the note no longer grows the header, so the header is one row
+// with and without it, and the change of status is announced in the live region instead.
+test("320 px: the header stays one row when the Lights On note goes, and the scenes follow its height", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await open(page, "lights-on");
   await page.goto("/no-such-page");
   const measured = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--shell-header"));
   const tall = (await header(page).boundingBox())?.height ?? 0;
-  expect(tall).toBeGreaterThan(ONE_ROW + 8);
-  expect(tall).toBeLessThanOrEqual(TWO_ROWS_MAX);
+  expect(tall).toBeLessThanOrEqual(ONE_ROW + 1);
+  await expect(header(page).getByRole("status")).toHaveText(/Silent at Lights On/);
   await expect.poll(measured).toBe(`${Math.round(tall)}px`);
   // The lamp leaves Lights On: Sound has its sound back and the note goes.
   await header(page).getByRole("button", { name: "Lights off, the hall" }).click();
@@ -135,7 +133,7 @@ test("320 px: the header shrinks again when the Lights On note goes, and the sce
   await expect(header(page).locator('[data-slot="sound-note"]')).toHaveCount(0);
   await expect.poll(async () => (await header(page).boundingBox())?.height ?? 0).toBeLessThanOrEqual(ONE_ROW + 1);
   const short = (await header(page).boundingBox())?.height ?? 0;
-  expect(short).toBeLessThan(tall);
+  expect(short).toBeLessThanOrEqual(tall);
   await expect.poll(measured).toBe(`${Math.round(short)}px`);
   expect(await header(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   // The 404 scene fills the rest of the viewport exactly: no scroll.

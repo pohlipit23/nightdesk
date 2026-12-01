@@ -27,9 +27,16 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-[data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign]:is(:hover, [data-preview~="hover"]) {
+[data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign][data-preview~="hover"] {
   background: transparent;
   box-shadow: none;
+}
+
+@media (hover: hover) {
+  [data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign]:is(:hover, [data-preview~="hover"]) {
+  background: transparent;
+  box-shadow: none;
+  }
 }
 
 [data-slot="ledger"] [data-slot="button"][data-part="continue"][data-sign]:focus-visible {
@@ -86,8 +93,14 @@
   transition: opacity var(--nd-dur-2) var(--nd-ease-out);
 }
 
-[data-slot="ledger"] [data-slot="button"][data-sign]:is(:hover, :focus-visible):not([data-disabled], [data-pressed]) [data-part="sign-thumb"] {
+[data-slot="ledger"] [data-slot="button"][data-sign]:is(:focus-visible):not([data-disabled], [data-pressed]) [data-part="sign-thumb"] {
   opacity: 1;
+}
+
+@media (hover: hover) {
+  [data-slot="ledger"] [data-slot="button"][data-sign]:is(:hover, :focus-visible):not([data-disabled], [data-pressed]) [data-part="sign-thumb"] {
+  opacity: 1;
+  }
 }
 
 /* While a real thumb is on the sheet (the press, src/components/blood/thumb-press.css), the drawn print steps back so

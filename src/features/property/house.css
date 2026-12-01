@@ -58,8 +58,14 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-[data-slot="door-top"] [data-slot="button"][data-part="back"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="door-top"] [data-slot="button"][data-part="back"][data-preview~="hover"] {
   background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
+}
+
+@media (hover: hover) {
+  [data-slot="door-top"] [data-slot="button"][data-part="back"]:is(:hover, [data-preview~="hover"]) {
+  background: color-mix(in srgb, var(--nd-brass) 22%, var(--nd-ground-raised));
+  }
 }
 
 [data-slot="door-top"] [data-slot="button"][data-part="back"]:active:not([data-disabled]) {
@@ -351,4 +357,19 @@
 
 [data-slot="check-rates"] [data-part="submit"] [data-slot="button"] {
   min-inline-size: min(12rem, 100%);
+}
+/* Safari before 18.2 ignores scrollbar-width and scrollbar-color; the same scroll area gets the WebKit scrollbar from the
+   same tokens. Where the standard properties work this block does not apply, so it never overrides them. */
+@supports not (scrollbar-width: thin) {
+  [data-slot="house-panel"] [data-part="notice"]::-webkit-scrollbar {
+    block-size: var(--nd-space-2);
+    inline-size: var(--nd-space-2);
+  }
+  [data-slot="house-panel"] [data-part="notice"]::-webkit-scrollbar-track {
+    background: var(--nd-parchment);
+  }
+  [data-slot="house-panel"] [data-part="notice"]::-webkit-scrollbar-thumb {
+    background: var(--nd-ink);
+    border-radius: var(--nd-radius-1);
+  }
 }

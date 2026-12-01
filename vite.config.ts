@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 const TURNSTILE_TEST_SITE_KEY = "1x00000000000000000000AA";
 
@@ -18,6 +18,50 @@ function turnstileSiteKey(command: "build" | "serve"): string {
   return key;
 }
 
+// The entry chunk is already the page's script, so a modulepreload for it from a lazy chunk makes Safari warn "preloaded
+// but not used" (frontend review P5). Entry file names start with `index-`.
+const ENTRY_CHUNK = /(^|\/)index-[^/]+\.js$/;
+
+// Starts the first scene's files in parallel with the entry chunk (frontend review P2): the two latin fonts the first
+// paint uses, and the search door chunk with its CSS. File names come from the bundle, so a rename cannot leave a dead
+// link; a missing file fails the build.
+function firstSceneHints(): Plugin {
+  return {
+    name: "nd-first-scene-hints",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(_html, ctx) {
+        const bundle = ctx.bundle;
+        if (!bundle) return [];
+        const names = Object.keys(bundle);
+        const font = (pattern: RegExp): string => {
+          const hit = names.find((n) => pattern.test(n));
+          if (!hit) throw new Error(`First-scene preload: no built file matches ${pattern}`);
+          return hit;
+        };
+        const fonts = [font(/^assets\/newsreader-latin-400-normal-[^/]+\.woff2$/), font(/^assets\/bodoni-moda-latin-700-normal-[^/]+\.woff2$/)];
+        const door = Object.values(bundle).find((o) => o.type === "chunk" && o.name === "search-door");
+        if (!door || door.type !== "chunk") throw new Error("First-scene preload: the search-door chunk was not built");
+        const scripts = new Set<string>();
+        const styles = new Set<string>();
+        const walk = (fileName: string): void => {
+          const chunk = bundle[fileName];
+          if (!chunk || chunk.type !== "chunk" || scripts.has(fileName) || ENTRY_CHUNK.test(fileName)) return;
+          scripts.add(fileName);
+          for (const css of chunk.viteMetadata?.importedCss ?? []) styles.add(css);
+          for (const dep of chunk.imports) walk(dep);
+        };
+        walk(door.fileName);
+        return [
+          ...fonts.map((href) => ({ tag: "link", attrs: { rel: "preload", as: "font", type: "font/woff2", crossorigin: "", href: `/${href}` }, injectTo: "head" as const })),
+          ...[...scripts].map((href) => ({ tag: "link", attrs: { rel: "modulepreload", crossorigin: "", "data-nd-first-scene": "", href: `/${href}` }, injectTo: "head" as const })),
+          ...[...styles].map((href) => ({ tag: "link", attrs: { rel: "preload", as: "style", crossorigin: "", href: `/${href}` }, injectTo: "head" as const })),
+        ];
+      },
+    },
+  };
+}
 export default defineConfig(({ command }) => ({
   // ND_E2E flips FIXTURE_MODE and PAYMENT_PROVIDER for the Playwright build only, so the e2e walk can press Pay and book
   // from the fixture balance. Production vars stay in wrangler.jsonc (PAYMENT_PROVIDER is `test-balance` there since
@@ -25,6 +69,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     tailwindcss(),
+    firstSceneHints(),
     cloudflare(
       process.env.ND_E2E === "true"
         ? {
@@ -38,9 +83,18 @@ export default defineConfig(({ command }) => ({
         : {},
     ),
   ],
-  ...(process.env.ND_E2E === "true" && process.env.ND_E2E_OUTDIR ? { build: { outDir: process.env.ND_E2E_OUTDIR } } : {}),
+  // Browser baseline (tech.md): esbuild fails on syntax above it.
+  build: {
+    target: ["chrome111", "edge111", "safari16.4", "ios16.4"],
+    modulePreload: { resolveDependencies: (_file, deps) => deps.filter((d) => !ENTRY_CHUNK.test(d)) },
+    ...(process.env.ND_E2E === "true" && process.env.ND_E2E_OUTDIR ? { outDir: process.env.ND_E2E_OUTDIR } : {}),
+  },
   define: {
     __APP_VERSION__: JSON.stringify(process.env.GITHUB_SHA ?? "dev"),
     __TURNSTILE_SITE_KEY__: JSON.stringify(turnstileSiteKey(command)),
   },
 }));
+
+
+
+

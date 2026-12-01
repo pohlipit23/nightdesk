@@ -784,8 +784,9 @@ for (const level of ["witching-hour", "lights-on"] as const) {
     });
 
     // Amended 2026-11-22 (owner: the photographs first on a phone, compact enough to reach the first rooms).
+    // Amended 2026-11-28 (owner decision 2, frontend review follow-ups: shorter gashes on a phone): the large tile is 5:2.
     for (const [count, lastRow] of [[7, 3], [6, 2], [5, 1]] as const) {
-      test(`phone, ${count} photographs: the large tile across at 16:9, the rest three to a row, a last row of ${lastRow} across, and no sideways scroll`, async ({ page }) => {
+      test(`phone, ${count} photographs: the large tile across at 5:2, the rest three to a row, a last row of ${lastRow} across, and no sideways scroll`, async ({ page }) => {
         await page.setViewportSize({ width: 375, height: 812 });
         await servePhotos(page, count);
         await page.goto(`${HOTEL}?${QUERY}`);
@@ -793,9 +794,9 @@ for (const level of ["witching-hour", "lights-on"] as const) {
         const grid = page.locator('[data-slot="photo-mosaic"]');
         const g = (await grid.boundingBox())!;
         const t = await tilesOf(page).evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; }));
-        // The large tile spans the width, at 16:9.
+        // The large tile spans the width, at 5:2.
         expect(Math.abs(t[0]!.w - g.width)).toBeLessThan(1);
-        expect(Math.abs(t[0]!.w / t[0]!.h - 16 / 9)).toBeLessThan(0.02);
+        expect(Math.abs(t[0]!.w / t[0]!.h - 5 / 2)).toBeLessThan(0.03);
         // Then three to a row (2, 3 and 4 side by side), every small tile as short as the first.
         expect(t[1]!.y).toBeGreaterThan(t[0]!.y + t[0]!.h - 1);
         expect(t[2]!.y).toBeCloseTo(t[1]!.y, 0);

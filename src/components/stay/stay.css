@@ -136,10 +136,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-[data-slot="stay-notice"] [data-part="action"]:hover {
+@media (hover: hover) {
+  [data-slot="stay-notice"] [data-part="action"]:hover {
   background:
     linear-gradient(color-mix(in srgb, var(--nd-lamp) 16%, transparent), color-mix(in srgb, var(--nd-lamp) 16%, transparent)),
     var(--nd-blood);
+  }
 }
 
 [data-slot="stay-notice"] [data-part="action"]:active {

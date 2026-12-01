@@ -182,6 +182,65 @@ export async function asPaymentNone(page: Page) {
   });
 }
 
+/**
+ * Books a ready stay with no Pay press in the browser (spec lift-scare): the payment is posted through `page.request`
+ * and the Worker settles it, as a stay booked in another tab or visit would be. Resolves once the stay is confirmed.
+ */
+export async function bookWithoutPress(page: Page, offerId: string, timeout = 30_000): Promise<StayRead> {
+  const view = await toPrebook(page, offerId);
+  expect(view.state).toBe("ready_for_payment");
+  await call(page.request, "POST", `/api/stays/${view.stayId}/payment`, { acceptTerms: true });
+  let stay = await readStay(page, view.stayId);
+  const until = Date.now() + timeout;
+  while (stay.state !== "confirmed" && Date.now() < until) {
+    await page.waitForTimeout(500);
+    stay = await readStay(page, view.stayId);
+  }
+  expect(stay.state).toBe("confirmed");
+  return stay;
+}
+
+/** Records whether the lift's scare overlay was ever put into the document. Call it before the page that may show it loads. */
+export async function watchScare(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __nd_scared: boolean };
+    w.__nd_scared = false;
+    new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (node instanceof Element && (node.matches('[data-part="lift-scare"]') || node.querySelector('[data-part="lift-scare"]'))) w.__nd_scared = true;
+        }
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  return () => page.evaluate(() => (window as unknown as { __nd_scared: boolean }).__nd_scared);
+}
+
+/**
+ * Waits until the scare covers the page while the Deed is under it: the overlay hidden from assistive technology with
+ * nothing to focus, the Deed's heading focused, its booking code in the DOM and the polite region saying it is booked.
+ */
+export async function deedUnderScare(page: Page, timeout: number) {
+  await page.waitForFunction(
+    () => {
+      const overlay = document.querySelector('[data-part="lift-scare"]');
+      const heading = document.querySelector('[data-slot="deed"] h1');
+      const code = document.querySelector('[data-slot="deed"] [data-part="code"]')?.textContent ?? "";
+      const live = document.querySelector('[data-part="live"]')?.textContent ?? "";
+      return (
+        overlay?.getAttribute("aria-hidden") === "true" &&
+        overlay.querySelector("a, button, input, [tabindex]") === null &&
+        heading !== null &&
+        document.activeElement === heading &&
+        code.trim().length > 0 &&
+        live.includes("Your booking is confirmed. The deed of stay is below.")
+      );
+    },
+    undefined,
+    { timeout, polling: 50 },
+  );
+}
+
 /** The stay as the Worker holds it, for the pages that read it. */
 export const readStay = (page: Page, stayId: string) => call<StayRead>(page.request, "GET", `/api/stays/${stayId}`);
 

@@ -184,6 +184,133 @@ const coinDrop: CueDefinition = {
     sineLayer(ctx, destination, when + 0.09, { fromHz: 3520, toHz: 3480, sweepSec: 0.2, peak: 0.22, fadeSec: 0.4, stopSec: 0.42 });
   },
 };
+// Something dragged across the roof of the lift car (still waiting for the hotel): low, filtered noise in uneven
+// pulls, its band sliding down, quieter than the pen.
+const roofScrape: CueDefinition = {
+  durationSec: 1.4,
+  start(ctx, destination, when) {
+    const source = ctx.createBufferSource();
+    const lowpass = ctx.createBiquadFilter();
+    const band = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    source.buffer = noiseBuffer(ctx, 1.4);
+    lowpass.type = "lowpass";
+    lowpass.frequency.setValueAtTime(1400, when);
+    band.type = "bandpass";
+    band.frequency.setValueAtTime(600, when);
+    band.frequency.exponentialRampToValueAtTime(300, when + 1.3);
+    band.Q.setValueAtTime(1.5, when);
+    const pulls = [0.08, 0.3, 0.18, 0.34, 0.12, 0.28, 0.22, 0.32, 0.1, 0.24, 0.06];
+    pulls.forEach((level, i) => gain.gain.setValueAtTime(level * 0.7, when + i * 0.12));
+    gain.gain.exponentialRampToValueAtTime(SILENCE, when + 1.38);
+    source.connect(lowpass);
+    lowpass.connect(band);
+    band.connect(gain);
+    gain.connect(destination);
+    releaseWith(source, lowpass, band, gain);
+    source.start(when);
+    source.stop(when + 1.4);
+  },
+};
+
+// The lift car stops hard (booking confirmed): a full thud, a second at half level as the car settles, and a short
+// metallic ring of the cage.
+const liftJolt: CueDefinition = {
+  durationSec: 0.5,
+  start(ctx, destination, when) {
+    thud(ctx, destination, when);
+    thud(ctx, destination, when + 0.12, 0.5);
+    sineLayer(ctx, destination, when, { fromHz: 220, toHz: 210, sweepSec: 0.3, peak: 0.25, fadeSec: 0.4, stopSec: 0.42 });
+    sineLayer(ctx, destination, when, { fromHz: 331, toHz: 325, sweepSec: 0.3, peak: 0.18, fadeSec: 0.35, stopSec: 0.37 });
+  },
+};
+
+// The scream at the gate (booking confirmed, the scare): two detuned saws rise fast and fall slowly with a wavering
+// pitch, through two vocal formants, with breath noise under them.
+const SCREAM_END = 0.95;
+const scream: CueDefinition = {
+  durationSec: 1,
+  start(ctx, destination, when) {
+    const low = ctx.createBiquadFilter();
+    const high = ctx.createBiquadFilter();
+    const envelope = ctx.createGain();
+    low.type = "bandpass";
+    low.frequency.setValueAtTime(900, when);
+    low.Q.setValueAtTime(4, when);
+    high.type = "bandpass";
+    high.frequency.setValueAtTime(2400, when);
+    high.Q.setValueAtTime(4, when);
+    envelope.gain.setValueAtTime(SILENCE, when);
+    envelope.gain.linearRampToValueAtTime(0.8, when + 0.02);
+    envelope.gain.linearRampToValueAtTime(0.6, when + 0.6);
+    envelope.gain.exponentialRampToValueAtTime(SILENCE, when + SCREAM_END);
+    low.connect(envelope);
+    high.connect(envelope);
+    envelope.connect(destination);
+    const voice = (cents: number) => {
+      const osc = ctx.createOscillator();
+      osc.type = "sawtooth";
+      osc.detune.setValueAtTime(cents, when);
+      osc.frequency.setValueAtTime(700, when);
+      osc.frequency.linearRampToValueAtTime(1300, when + 0.08);
+      // The waver: the pitch falls from 1300 Hz to 600 Hz, swinging 40 Hz either side about seven times a second.
+      for (let t = 0.15, up = false; t <= 0.9; t += 0.07, up = !up) {
+        const base = 1300 * Math.pow(600 / 1300, (t - 0.08) / 0.82);
+        osc.frequency.linearRampToValueAtTime(base + (up ? 40 : -40), when + t);
+      }
+      osc.connect(low);
+      osc.connect(high);
+      return osc;
+    };
+    const first = voice(-6);
+    const second = voice(6);
+    const breath = ctx.createBufferSource();
+    const breathBand = ctx.createBiquadFilter();
+    const breathGain = ctx.createGain();
+    breath.buffer = noiseBuffer(ctx, SCREAM_END);
+    breathBand.type = "bandpass";
+    breathBand.frequency.setValueAtTime(1800, when);
+    breathBand.Q.setValueAtTime(1, when);
+    breathGain.gain.setValueAtTime(0.25, when);
+    breath.connect(breathBand);
+    breathBand.connect(breathGain);
+    breathGain.connect(envelope);
+    releaseWith(first, low, high, envelope);
+    releaseWith(second);
+    releaseWith(breath, breathBand, breathGain);
+    for (const source of [first, second, breath]) {
+      source.start(when);
+      source.stop(when + SCREAM_END);
+    }
+  },
+};
+
+// The cage gate rattles open (the Deed is shown): six short metal ticks, falling in level, over a low sliding hum.
+const gateRattle: CueDefinition = {
+  durationSec: 0.8,
+  start(ctx, destination, when) {
+    for (let i = 0; i < 6; i++) {
+      const at = when + i * 0.1;
+      const tick = ctx.createBufferSource();
+      const band = ctx.createBiquadFilter();
+      const tickGain = ctx.createGain();
+      tick.buffer = noiseBuffer(ctx, 0.04);
+      band.type = "bandpass";
+      band.frequency.setValueAtTime(2200, at);
+      band.Q.setValueAtTime(3, at);
+      tickGain.gain.setValueAtTime(0.5 * (1 - i * 0.12), at);
+      tickGain.gain.exponentialRampToValueAtTime(SILENCE, at + 0.035);
+      tick.connect(band);
+      band.connect(tickGain);
+      tickGain.connect(destination);
+      releaseWith(tick, band, tickGain);
+      tick.start(at);
+      tick.stop(at + 0.04);
+    }
+    sineLayer(ctx, destination, when, { fromHz: 180, toHz: 120, sweepSec: 0.6, peak: 0.2, fadeSec: 0.7, stopSec: 0.72 });
+  },
+};
+
 export const CUES: Readonly<Record<SoundCue, CueDefinition>> = {
   "door-knock": doorKnock,
   "key-jingle": keyJingle,
@@ -192,4 +319,8 @@ export const CUES: Readonly<Record<SoundCue, CueDefinition>> = {
   "thumb-press": thumbPress,
   "door-tap": doorTap,
   "coin-drop": coinDrop,
+  "roof-scrape": roofScrape,
+  "lift-jolt": liftJolt,
+  scream,
+  "gate-rattle": gateRattle,
 };

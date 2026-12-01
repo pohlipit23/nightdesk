@@ -71,7 +71,7 @@ Owner UAT 2026-11-21 picked these. The spec is `.kiro/specs/ui-redesign/`; the p
 
 Blood used to be scenery marks only. It is now also a material for the interface, under these rules.
 
-- Shapes are beads, runs, sheets, prints and smears. Never a face, a wound, a body or a person.
+- Shapes are beads, runs, sheets, prints and smears. Never a face, a wound, a body or a person. (amended 2026-12-01, owner): faces, wounds and detailed bodies are now allowed in the house's imagery and in scares at Witching Hour, never over a hotel's photograph or text, never over the money, dates or terms, and absent at Lights On. See the scare rule in `product.md`.
 - It is drawn in `src/components/blood/` only, by one engine (a pure seeded drip simulation), one canvas and one SVG filter. No feature draws its own blood.
 - Colours come from `--nd-blood`, `--nd-blood-wet` and `--nd-blood-dry`, read through computed style and CSS `var()`. No colour literal in a component.
 - It is `aria-hidden`, non-interactive, below content and never over a control. It is never drawn on or over a hotel's photograph or text, and never placed so that it reads as part of a named hotel.
@@ -243,9 +243,9 @@ Scenery is everything in the house that carries no data: the figure at the far e
 
 - It is `aria-hidden`, never focusable, never interactive.
 - It never covers content or a control, and never moves across content.
-- It may change while the light is down or while the guest is looking elsewhere. It never jumps at the guest.
+- It may change while the light is down or while the guest is looking elsewhere. It never jumps at the guest. (amended 2026-12-01, lift scare): a scare is the exception, under the scare rule in `product.md`: at Witching Hour only, over a page that is already loaded, announced and usable, ended by any click or key, at most 2.5 s (amended 2026-12-01, owner: was 1.5 s). The first one is the lift's scare on `/confirmation/:stayId` (`.kiro/specs/lift-scare/`).
 - It is absent at Lights On.
-- No faces, no wounds, no bodies in detail. Silhouettes, hands, marks and stains only.
+- No faces, no wounds, no bodies in detail. Silhouettes, hands, marks and stains only. (amended 2026-12-01, lift scare): faces, wounds and detailed bodies are allowed at Witching Hour (owner, 2026-12-01, see `product.md`), never on or over a hotel's photograph or text and never over the money, dates or terms. The lift's scare shows a face behind the gate bars.
 - It is never aimed at the guest in words. `copy-voice.md` still bans threats, gore in copy and anything about not leaving.
 
 ## The fright levels (amended 2026-11-21, UI redesign)
@@ -259,7 +259,7 @@ Set as `data-fright` on `<html>`. There are two levels, Lights On and Witching H
 
 - (amended 2026-11-21, owner UAT) The Witching Hour page touches are scenery: decoration only, never over content or a control, absent at Lights On. They branch on the scenery flag, which the Shell mirrors as `data-scenery` on `<main>`, in one stylesheet (`src/app/witching-hour.css`); the hall's own changes live in the hall. The ledger and payment pages stay typeset: nothing on them is raked.
 - (amended 2026-11-22, owner ruling: "ignore the OS setting, always animate") The operating system's reduced-motion setting is ignored. `prefers-reduced-motion: reduce` changes nothing: a first visit starts at Witching Hour with full motion, and Witching Hour always plays its motion. Lights On, behind the brand lamp, is the documented way to stop the motion: it is the only level with the motion-free profile, where walking and walking in become cuts. Accessibility trade-off, accepted by the owner: a guest whose system asks for reduced motion sees the full motion until they turn the lights on; the lamp's name says it stops the motion. Wherever this document says "under reduced motion" it now means at Lights On (the motion flag is `reduced` only there).
-- At every level: nothing flashes more than once per second, no full-screen brightness change faster than half a second, no sudden loud sound, nothing appears unprompted over the content.
+- At every level: nothing flashes more than once per second, no full-screen brightness change faster than half a second, no sudden loud sound, nothing appears unprompted over the content. (amended 2026-12-01, lift scare): at Witching Hour a scare under the scare rule in `product.md` may break the last three: it may cover the page for at most 2.5 s (amended 2026-12-01, owner: was 1.5 s), change the full-screen brightness quickly and play a sudden loud cue, but never more than three brightness changes in any one second (so under three flashes, WCAG 2.3.1), never a flash to white, and any click or key ends it. At Lights On the rule stands as written.
 - The brand lamp and a mute control are always in the header. (amended 2026-11-21, UI redesign): the lamp is a real `<button>` over the dot of the i in "Night Desk", named "Lights on, plain list, no motion" at Witching Hour (amended 2026-11-22: the name says it also stops the motion) and "Lights off, the hall" at Lights On (the name says the next action, so it has no `aria-pressed`; the dot is lit through `data-on`). It is hidden in plain sight (a drawn dot) but always in the tab order, always focusable, and never removed. There is no segmented dial.
 - The hall is one view of the results list. The flat list is the same data and the same controls, and is what keyboard and screen reader users operate at every level.
 

@@ -323,6 +323,19 @@
   color: transparent;
 }
 
+/* Browser autofill paints its own text colour and tint over the field, which would show the real glyphs on top of the
+   blood. At Witching Hour only (never Lights On or forced colours, where the control is the entry), the fill is the sheet
+   and the glyphs stay clear. Two separate rules: a browser that rejects one pseudo-class still applies the other. */
+[data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-part="line"] [data-slot="input"]:autofill {
+  -webkit-text-fill-color: transparent;
+  box-shadow: inset 0 0 0 999px var(--nd-parchment);
+}
+
+[data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-part="line"] [data-slot="input"]:-webkit-autofill {
+  -webkit-text-fill-color: transparent;
+  box-shadow: inset 0 0 0 999px var(--nd-parchment);
+}
+
 /* The echo takes the control's own place and size, with room below the rule for its drips to run into the gap between
    entries; it is decoration and takes no press (blood.css). */
 [data-slot="stay-scene"][data-presentation="full"] [data-slot="ledger"] [data-slot="blood-echo"] {

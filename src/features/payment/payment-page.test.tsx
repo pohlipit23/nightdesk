@@ -12,6 +12,7 @@ import { FRIGHT_LEVELS } from "../../theme/tokens";
 import { pageTurns } from "../../components/blood/page-turn";
 import { lampTo } from "../../components/stay/stay-test-utils";
 import { ApiClientError } from "../../lib/api/client";
+import { payPressedThisVisit } from "../../lib/stay/pay-press";
 import PaymentPage from "./payment-page";
 import type { PaymentPageProps } from "./payment-page";
 import type { PaymentProvider } from "./payment-provider";
@@ -526,6 +527,18 @@ describe("the test-balance provider on the page (R08.6.1, R08.6.2)", () => {
 
   afterEach(() => {
     api.startPayment.mockReset();
+    window.sessionStorage.clear();
+  });
+
+  it("records the Pay press for this stay in this visit, so the confirmation page ends the lift's ride (spec lift-scare)", async () => {
+    fright.view = viewOf("lights-on");
+    api.startPayment.mockResolvedValue(booking());
+    window.sessionStorage.clear();
+    const router = show({}, live());
+    expect(payPressedThisVisit(SAMPLE_STAY_ID)).toBe(false);
+    await press();
+    await vi.waitFor(() => expect(router.state.location.pathname).toBe(`/confirmation/${SAMPLE_STAY_ID}`));
+    expect(payPressedThisVisit(SAMPLE_STAY_ID)).toBe(true);
   });
 
   it("makes Pay available, hides the demo skip, says test mode and says that a press accepts the terms", () => {

@@ -35,22 +35,42 @@
   transition-timing-function: var(--nd-ease-out);
 }
 
-[data-slot="button"]:is(:hover, [data-preview~="hover"]),
-[data-slot="carousel-previous"]:is(:hover, [data-preview~="hover"]),
-[data-slot="carousel-next"]:is(:hover, [data-preview~="hover"]),
-[data-slot="carousel-play-toggle"]:is(:hover, [data-preview~="hover"]),
-[data-slot="number-input-increment"]:is(:hover, [data-preview~="hover"]),
-[data-slot="number-input-decrement"]:is(:hover, [data-preview~="hover"]),
-[data-slot="date-picker-trigger"]:is(:hover, [data-preview~="hover"]),
-[data-slot="combobox-trigger"]:is(:hover, [data-preview~="hover"]),
-[data-slot="dialog-close"]:is(:hover, [data-preview~="hover"]),
-[data-slot="alert-dialog-close"]:is(:hover, [data-preview~="hover"]),
-[data-slot="dialog-trigger"]:is(:hover, [data-preview~="hover"]),
-[data-slot="alert-dialog-trigger"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="button"][data-preview~="hover"],
+[data-slot="carousel-previous"][data-preview~="hover"],
+[data-slot="carousel-next"][data-preview~="hover"],
+[data-slot="carousel-play-toggle"][data-preview~="hover"],
+[data-slot="number-input-increment"][data-preview~="hover"],
+[data-slot="number-input-decrement"][data-preview~="hover"],
+[data-slot="date-picker-trigger"][data-preview~="hover"],
+[data-slot="combobox-trigger"][data-preview~="hover"],
+[data-slot="dialog-close"][data-preview~="hover"],
+[data-slot="alert-dialog-close"][data-preview~="hover"],
+[data-slot="dialog-trigger"][data-preview~="hover"],
+[data-slot="alert-dialog-trigger"][data-preview~="hover"] {
   background:
     linear-gradient(color-mix(in srgb, var(--nd-brass-bright) 40%, transparent), color-mix(in srgb, var(--nd-brass-bright) 40%, transparent)),
     var(--nd-brass-plate);
   box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-3);
+}
+
+@media (hover: hover) {
+  [data-slot="button"]:is(:hover, [data-preview~="hover"]),
+  [data-slot="carousel-previous"]:is(:hover, [data-preview~="hover"]),
+  [data-slot="carousel-next"]:is(:hover, [data-preview~="hover"]),
+  [data-slot="carousel-play-toggle"]:is(:hover, [data-preview~="hover"]),
+  [data-slot="number-input-increment"]:is(:hover, [data-preview~="hover"]),
+  [data-slot="number-input-decrement"]:is(:hover, [data-preview~="hover"]),
+  [data-slot="date-picker-trigger"]:is(:hover, [data-preview~="hover"]),
+  [data-slot="combobox-trigger"]:is(:hover, [data-preview~="hover"]),
+  [data-slot="dialog-close"]:is(:hover, [data-preview~="hover"]),
+  [data-slot="alert-dialog-close"]:is(:hover, [data-preview~="hover"]),
+  [data-slot="dialog-trigger"]:is(:hover, [data-preview~="hover"]),
+  [data-slot="alert-dialog-trigger"]:is(:hover, [data-preview~="hover"]) {
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-brass-bright) 40%, transparent), color-mix(in srgb, var(--nd-brass-bright) 40%, transparent)),
+    var(--nd-brass-plate);
+  box-shadow: var(--nd-shadow-bevel), var(--nd-shadow-3);
+  }
 }
 
 [data-slot="button"]:active:where(:not([data-disabled])),
@@ -92,10 +112,18 @@
   color: var(--nd-bone);
 }
 
-[data-slot="button"][data-variant="primary"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="button"][data-variant="primary"][data-preview~="hover"] {
   background:
     linear-gradient(color-mix(in srgb, var(--nd-lamp) 16%, transparent), color-mix(in srgb, var(--nd-lamp) 16%, transparent)),
     var(--nd-blood);
+}
+
+@media (hover: hover) {
+  [data-slot="button"][data-variant="primary"]:is(:hover, [data-preview~="hover"]) {
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-lamp) 16%, transparent), color-mix(in srgb, var(--nd-lamp) 16%, transparent)),
+    var(--nd-blood);
+  }
 }
 
 [data-slot="button"][data-variant="primary"]:active:where(:not([data-disabled])) {

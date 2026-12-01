@@ -735,10 +735,18 @@ html[data-doc="hidden"] [data-slot="payment-page"] [data-part="candlelight"]::af
   -webkit-tap-highlight-color: transparent;
 }
 
-[data-slot="payment-page"] [data-slot="button"][data-part="skip-demo"]:not([data-disabled]):is(:hover, [data-preview~="hover"]) {
+[data-slot="payment-page"] [data-slot="button"][data-part="skip-demo"]:not([data-disabled])[data-preview~="hover"] {
   background: var(--nd-veil);
   box-shadow: none;
   color: var(--nd-bone);
+}
+
+@media (hover: hover) {
+  [data-slot="payment-page"] [data-slot="button"][data-part="skip-demo"]:not([data-disabled]):is(:hover, [data-preview~="hover"]) {
+  background: var(--nd-veil);
+  box-shadow: none;
+  color: var(--nd-bone);
+  }
 }
 
 [data-slot="payment-page"] [data-slot="button"][data-part="skip-demo"]:active:not([data-disabled]) {

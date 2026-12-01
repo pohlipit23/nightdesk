@@ -19,9 +19,16 @@
   cursor: pointer;
 }
 
-[data-slot="checkbox"]:is(:hover, [data-preview~="hover"]) {
+[data-slot="checkbox"][data-preview~="hover"] {
   color: var(--nd-bone);
   box-shadow: inset 0 0 0 1px var(--nd-brass-bright);
+}
+
+@media (hover: hover) {
+  [data-slot="checkbox"]:is(:hover, [data-preview~="hover"]) {
+  color: var(--nd-bone);
+  box-shadow: inset 0 0 0 1px var(--nd-brass-bright);
+  }
 }
 
 [data-slot="checkbox"]:is(:focus-visible, [data-preview~="focus"]) {

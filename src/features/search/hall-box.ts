@@ -139,6 +139,8 @@ export function rememberHallBox(root: Element | null, entry?: HallEntry): void {
     return;
   }
   const style = root instanceof HTMLElement ? root.style : null;
+  const eye = root.querySelector<HTMLElement>('[data-part="eye"]');
+  const eyeStyle = eye?.style ?? null;
   const creep = Number(root.getAttribute("data-layout-creep"));
   const size = viewport();
   const box: HallBox = {
@@ -148,8 +150,8 @@ export function rememberHallBox(root: Element | null, entry?: HallEntry): void {
     height: rect.height,
     viewportWidth: size.width,
     viewportHeight: size.height,
-    tiltX: style?.getPropertyValue("--hall-tilt-x") || "0",
-    tiltY: style?.getPropertyValue("--hall-tilt-y") || "0",
+    tiltX: eyeStyle?.getPropertyValue("--hall-tilt-x") || style?.getPropertyValue("--hall-tilt-x") || "0",
+    tiltY: eyeStyle?.getPropertyValue("--hall-tilt-y") || style?.getPropertyValue("--hall-tilt-y") || "0",
     trackLag: trackLagOf(root),
     waiting: root.hasAttribute("data-waiting"),
     creep: Number.isFinite(creep) ? creep : 0,
@@ -183,3 +185,4 @@ export function forgetHallBox(): void {
   latest = null;
   kept.clear();
 }
+

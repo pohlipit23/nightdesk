@@ -33,6 +33,8 @@
   perspective-origin: 50% var(--hall-horizon);
   cursor: n-resize;
   -webkit-tap-highlight-color: transparent;
+  /* A vertical swipe walks the corridor (hall-swipe.ts); horizontal pan and pinch-zoom stay with the browser. */
+  touch-action: pan-x pinch-zoom;
 }
 
 [data-slot="hall"] [data-part="view"]:focus {
@@ -1117,10 +1119,12 @@
   flex: 1 0 100%;
 }
 
-[data-slot="hall"] [data-part="bar"] [data-slot="button"]:hover:not([data-disabled]) {
+@media (hover: hover) {
+  [data-slot="hall"] [data-part="bar"] [data-slot="button"]:hover:not([data-disabled]) {
   background: color-mix(in srgb, var(--nd-lamp) 10%, var(--nd-ground-raised));
   border-color: var(--nd-brass-bright);
   box-shadow: none;
+  }
 }
 
 [data-slot="hall"] [data-part="bar"] [data-slot="button"]:active:not([data-disabled]) {
@@ -1130,16 +1134,24 @@
   box-shadow: none;
 }
 
-[data-slot="hall"] [data-part="bar"] [data-slot="button"][data-variant="primary"],
-[data-slot="hall"] [data-part="bar"] [data-slot="button"][data-variant="primary"]:hover:not([data-disabled]) {
+[data-slot="hall"] [data-part="bar"] [data-slot="button"][data-variant="primary"] {
   border-color: var(--nd-blood);
   background: var(--nd-blood);
 }
 
-[data-slot="hall"] [data-part="bar"] [data-slot="button"][data-variant="primary"]:hover:not([data-disabled]) {
+@media (hover: hover) {
+  [data-slot="hall"] [data-part="bar"] [data-slot="button"][data-variant="primary"]:hover:not([data-disabled]) {
+  border-color: var(--nd-blood);
+  background: var(--nd-blood);
+  }
+}
+
+@media (hover: hover) {
+  [data-slot="hall"] [data-part="bar"] [data-slot="button"][data-variant="primary"]:hover:not([data-disabled]) {
   background:
     linear-gradient(color-mix(in srgb, var(--nd-lamp) 16%, transparent), color-mix(in srgb, var(--nd-lamp) 16%, transparent)),
     var(--nd-blood);
+  }
 }
 
 [data-slot="hall"] [data-part="bar"] [data-slot="button"][data-variant="primary"]:active:not([data-disabled]) {
@@ -1168,8 +1180,7 @@
 }
 
 /* The side tap target of a narrow screen (R04.11.6). */
-[data-slot="hall"] [data-part="tap"][data-slot="button"],
-[data-slot="hall"] [data-part="tap"][data-slot="button"]:hover {
+[data-slot="hall"] [data-part="tap"][data-slot="button"] {
   position: absolute;
   z-index: var(--nd-z-content);
   inset-block: var(--nd-space-8) calc(var(--nd-space-8) * 2);
@@ -1183,6 +1194,24 @@
   box-shadow: none;
   color: var(--nd-ink);
   -webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) {
+  [data-slot="hall"] [data-part="tap"][data-slot="button"]:hover {
+  position: absolute;
+  z-index: var(--nd-z-content);
+  inset-block: var(--nd-space-8) calc(var(--nd-space-8) * 2);
+  inline-size: 46%;
+  display: grid;
+  align-content: center;
+  justify-content: stretch;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--nd-ink);
+  -webkit-tap-highlight-color: transparent;
+  }
 }
 
 [data-slot="hall"][data-opened] [data-part="tap"][data-slot="button"] {
@@ -1240,10 +1269,15 @@
     flex: 0 1 auto;
   }
 
-  [data-slot="hall"] [data-part="tap"][data-slot="button"],
-  [data-slot="hall"] [data-part="tap"][data-slot="button"]:hover {
+  [data-slot="hall"] [data-part="tap"][data-slot="button"] {
     display: none;
   }
+
+@media (hover: hover) {
+  [data-slot="hall"] [data-part="tap"][data-slot="button"]:hover {
+    display: none;
+    }
+}
 }
 
 /* Wide desktop (from 75rem): the plate in the corner clears the first blade sign at the normal horizon. */
@@ -1252,3 +1286,4 @@
     --hall-horizon: var(--hall-horizon-wide);
   }
 }
+

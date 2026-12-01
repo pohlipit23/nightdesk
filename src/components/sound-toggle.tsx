@@ -22,11 +22,14 @@ export default function SoundToggle() {
       >
         Sound
       </Toggle>
-      {note ? (
-        <span id={noteId} data-slot="sound-note">
-          {note}
-        </span>
-      ) : null}
+      {/* Always mounted, so a change of status is announced; the note itself is only there when there is one. */}
+      <span data-part="sound-live" role="status">
+        {note ? (
+          <span id={noteId} data-slot="sound-note">
+            {note}
+          </span>
+        ) : null}
+      </span>
     </>
   );
 }
