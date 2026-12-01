@@ -7,6 +7,7 @@ import { offerTermsCopy } from "./offer-terms";
 import type { TimelineStep } from "./offer-terms";
 import {
   certainlyAfter,
+  certainlyBefore,
   certainlyNotAfter,
   certainlyNotBefore,
   formatPartnerTime,
@@ -49,7 +50,7 @@ export function freeWindowEnd(offer: Terms): string | null {
       f.to !== null &&
       certainlyNotBefore(f.to, f.from) &&
       entries.every((e) => e === f || certainlyNotBefore(e.from, f.from)) &&
-      paid.every((p) => certainlyNotBefore(p.from, f.to as string)),
+      paid.every((p) => !startsBefore(p.from, f.to as string)),
   );
   return free === undefined ? null : free.to;
 }
@@ -60,32 +61,54 @@ export function freeWindowEnd(offer: Terms): string | null {
  * - `none`: the offer has no free window.
  * - `open`: it certainly ends after now (for a time without an offset, even at its earliest reading).
  * - `ended`: it certainly ended (for a time without an offset, even at its latest reading).
- * - `unconfirmed`: the end cannot be read, its readings straddle now, or a paid entry may start before it
- *   (contradictory terms). Treated as not bookable, and never described as open or ended.
+ * - `unconfirmed`, with `why`: `unreadable` (the end cannot be read), `contradicted` (a paid entry certainly
+ *   starts before it) or `straddles` (an end without an offset whose readings include now). Never described
+ *   as open or ended. (amended 2026-12-01, bugfix cancellation-unconfirmed: a paid entry with an offset that
+ *   merely may start before an end without one is no longer a contradiction; staging sends exactly that.)
  */
+export type UnconfirmedWhy = "unreadable" | "contradicted" | "straddles";
 export type FreeWindowStatus =
   | { kind: "none" }
   | { kind: "open"; end: string }
   | { kind: "ended"; end: string }
-  | { kind: "unconfirmed"; end: string };
-
+  | { kind: "unconfirmed"; end: string; why: UnconfirmedWhy };
 export function freeWindowStatus(offer: Terms, nowMs: number): FreeWindowStatus {
   const end = freeWindowEnd(offer);
   if (end === null) return { kind: "none" };
-  // Contradictory terms stay unconfirmed on both sides of the deadline: the window was never confirmed.
-  if (!confirmedWindowEnd(offer, end)) return { kind: "unconfirmed", end };
+  // Terms that cannot be read or contradict each other stay unconfirmed on both sides of the deadline: the
+  // window was never confirmed.
+  const fault = windowFault(offer, end);
+  if (fault !== null) return { kind: "unconfirmed", end, why: fault };
   if (certainlyNotAfter(end, nowMs)) return { kind: "ended", end };
   if (certainlyAfter(end, nowMs)) return { kind: "open", end };
-  return { kind: "unconfirmed", end };
+  return { kind: "unconfirmed", end, why: "straddles" };
 }
-
 /**
- * True when `end` can be read and no paid entry may start before it, so the free window it closes does not
- * contradict a fee the partner also lists.
+ * True when a fee entry starting at `from` certainly starts before `end`, or cannot be read. A fee that
+ * merely may start before a deadline without an offset is not a contradiction: that deadline has no one
+ * instant to be early or late against (`certainlyBefore`).
  */
-function confirmedWindowEnd(offer: Terms, end: string): boolean {
-  if (partnerInstantRange(end) === null) return false;
-  return offer.cancellations.every((e) => e.fee.amount <= 0 || certainlyNotBefore(e.from, end));
+function startsBefore(from: string, end: string): boolean {
+  return partnerInstantRange(from) === null || certainlyBefore(from, end);
+}
+/**
+ * Why `end` cannot be confirmed whatever the clock says: it cannot be read, or a paid entry certainly starts
+ * before it so the free window it closes contradicts a fee the partner also lists. Null when neither holds.
+ */
+function windowFault(offer: Terms, end: string): "unreadable" | "contradicted" | null {
+  if (partnerInstantRange(end) === null) return "unreadable";
+  return offer.cancellations.some((e) => e.fee.amount > 0 && startsBefore(e.from, end)) ? "contradicted" : null;
+}
+/**
+ * The words that go beside the curse clause when the free window cannot be confirmed whatever the clock
+ * says (`windowFault`): null when there is no free window or nothing is wrong with it. Whether a deadline
+ * without an offset straddles now needs a clock, so it has no note here; its free step already says "time
+ * zone not given".
+ */
+export function windowFaultNote(offer: Terms): string | null {
+  const end = freeWindowEnd(offer);
+  const fault = end === null ? null : windowFault(offer, end);
+  return fault === null ? null : offerTermsCopy.curseClause.unconfirmed[fault];
 }
 
 let clampLogged = false;
@@ -119,7 +142,7 @@ export function toTimeline(
   const end = freeWindowEnd(offer);
   // A blank deadline says nothing to show, and a deadline a paid entry contradicts is not promised as free;
   // either way the offer is blocked (`freeWindowStatus`). An unreadable deadline is shown as sent.
-  const contradicted = end !== null && partnerInstantRange(end) !== null && !confirmedWindowEnd(offer, end);
+  const contradicted = end !== null && windowFault(offer, end) === "contradicted";
   if (end !== null && !isBlank(end) && !contradicted) {
     steps.push({ kind: "free", from: null, to: end, fee: null, text: copy.freeUntil(formatPartnerTime(end)) });
   }

@@ -23,7 +23,11 @@ export function fobText(view: OfferView): string {
     const end = freeWindowEnd(view.offer);
     return end === null ? "" : freeToCancelFob(formatPartnerTime(end));
   }
-  return blockedReasonText(view.termsNote, view.termsNote === "deadline_passed" ? view.endedDeadline : null);
+  return blockedReasonText(
+    view.termsNote,
+    view.termsNote === "deadline_passed" ? view.endedDeadline : null,
+    view.unconfirmedWhy ?? undefined,
+  );
 }
 
 /** From this many drawn digits the total takes the whole first row of a key. */

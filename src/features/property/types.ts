@@ -2,6 +2,7 @@
 // C (house, photographs, walking) and D (data and page state) compile against these types only, so a
 // change here lands in lane 0 first (tasks.md). Types only, no logic.
 import type { ReactNode } from "react";
+import type { UnconfirmedWhy } from "../../../shared/cancellation-timeline";
 import type { SupportedCurrency } from "../../../shared/currency";
 import type { Money } from "../../../shared/money";
 import type { ClosetBreakdownProps, CurseClauseProps, PriceBreakdown, TimelineStep } from "../../../shared/offer-terms";
@@ -46,6 +47,11 @@ export interface OfferView {
    * the same clock as the label): null when the window's end could not be confirmed, and for any other key.
    */
   endedDeadline: string | null;
+  /**
+   * For a key whose `termsNote` is `deadline_passed`, why its free window is not confirmed (`freeWindowStatus`):
+   * null when the window certainly ended, and for any other key. (amended 2026-12-01, bugfix cancellation-unconfirmed)
+   */
+  unconfirmedWhy?: UnconfirmedWhy | null;
 }
 
 /** Every offer whose rooms have the same `propertyRoomId` values in the same order (one room plate). */

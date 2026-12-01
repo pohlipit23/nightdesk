@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   certainlyAfter,
   certainlyNotAfter,
+  certainlyBefore,
   certainlyNotBefore,
   formatPartnerTime,
   parsePartnerTime,
@@ -213,5 +214,25 @@ describe("properties", () => {
       ),
       { numRuns: 100 },
     );
+  });
+});
+
+describe("certainlyBefore (bugfix cancellation-unconfirmed)", () => {
+  it("compares two zoned times as instants and two unzoned times as wall times, to the last fraction digit", () => {
+    expect(certainlyBefore("2026-12-08T17:00:00Z", "2026-12-08T18:00:00+00:00")).toBe(true);
+    expect(certainlyBefore("2026-12-08T18:00:00Z", "2026-12-08T18:00:00+00:00")).toBe(false);
+    expect(certainlyBefore("2026-12-08T18:00:00", "2026-12-08T18:00:00.0001")).toBe(true);
+    expect(certainlyBefore("2026-12-08T18:00:00", "2026-12-08T18:00:00")).toBe(false);
+  });
+  it("calls a mix certain only when every reading of one is before every reading of the other", () => {
+    // 18:00 without an offset can mean 04:00Z to 06:00Z the next day.
+    expect(certainlyBefore("2026-12-07T03:00:00Z", "2026-12-08T18:00:00")).toBe(true);
+    expect(certainlyBefore("2026-12-08T05:59:59Z", "2026-12-08T18:00:00")).toBe(false);
+    expect(certainlyBefore("2026-12-08T18:00:00", "2026-12-10T00:00:00Z")).toBe(true);
+    expect(certainlyBefore("2026-12-08T18:00:00", "2026-12-09T05:00:00Z")).toBe(false);
+  });
+  it("is false when either cannot be read", () => {
+    expect(certainlyBefore("soon", "2026-12-08T18:00:00Z")).toBe(false);
+    expect(certainlyBefore("2026-12-08T18:00:00Z", "")).toBe(false);
   });
 });

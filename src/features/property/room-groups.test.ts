@@ -337,7 +337,7 @@ describe("properties", () => {
         const views = offers.map(view);
         const groups = groupOffers(views);
         // The derived keys and plates carry no selection: choosing a key is the guest's alone.
-        for (const v of views) expect(Object.keys(v).sort()).toEqual(["blockedReason", "board", "endedDeadline", "groupName", "label", "offer", "selectable", "termsNote"]);
+        for (const v of views) expect(Object.keys(v).sort()).toEqual(["blockedReason", "board", "endedDeadline", "groupName", "label", "offer", "selectable", "termsNote", "unconfirmedWhy"]);
         for (const g of groups) {
           expect(Object.keys(g).sort()).toEqual(["fromTotal", "images", "key", "name", "occupancy", "offers", "rooms"]);
         }

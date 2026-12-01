@@ -9,7 +9,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { WHOLE } from "../../../shared/money";
 import type { Money } from "../../../shared/money";
 import { breakDown } from "../../../shared/price-breakdown";
-import { toTimeline } from "../../../shared/cancellation-timeline";
+import { toTimeline, windowFaultNote } from "../../../shared/cancellation-timeline";
 import { SEARCH_LIFETIME_MS } from "../../../shared/search-lifetime";
 import { classifyApiError, normalizeRetryAfter } from "../../app/api-error-kind";
 import type { ApiErrorKind } from "../../app/api-error-kind";
@@ -583,7 +583,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
     const terms =
       inGroup && selected !== null ? (
         <>
-          <CurseClause steps={toTimeline(selected.offer, WHOLE)} headingLevel={3} />
+          <CurseClause steps={toTimeline(selected.offer, WHOLE)} note={windowFaultNote(selected.offer)} headingLevel={3} />
           <ClosetBreakdown
             whole
             breakdown={breakDown(selected.offer, content, nights)}

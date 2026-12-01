@@ -64,6 +64,8 @@ export interface CurseClauseProps {
   steps: TimelineStep[];
   /** The heading level of "The curse clause" in the caller's outline. */
   headingLevel?: 2 | 3;
+  /** A plain line about terms that cannot be confirmed (`windowFaultNote`), shown above the steps. */
+  note?: string | null;
 }
 /** The words of the closet and the curse clause. Amounts and times arrive already formatted. */
 export const offerTermsCopy = {
@@ -88,6 +90,14 @@ export const offerTermsCopy = {
   curseClause: {
     heading: { costume: "The curse clause", plain: "Cancellation terms" },
     noTerms: "No cancellation terms were provided",
+    /**
+     * Beside the steps when the free window cannot be confirmed whatever the clock says (amended 2026-12-01,
+     * bugfix cancellation-unconfirmed). Plain words: this is a term, so it is never themed.
+     */
+    unconfirmed: {
+      unreadable: "The free cancellation deadline could not be read. Ask the hotel before you rely on it.",
+      contradicted: "These terms disagree: a fee starts before the free cancellation deadline. Ask the hotel which applies.",
+    },
     /** The free step: "Free to cancel until 8 Dec 2026, 18:00 UTC". */
     freeUntil: (deadline: string): string => `Free to cancel until ${deadline}`,
     /** A fee step: "From <start> to <end>: <fee>", or "From <start> until check-in: <fee>" when `to` is null. */

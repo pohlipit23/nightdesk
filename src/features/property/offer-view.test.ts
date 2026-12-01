@@ -2,7 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { freeWindowEnd, freeWindowStatus } from "../../../shared/cancellation-timeline";
 import { formatMoney, WHOLE } from "../../../shared/money";
-import { certainlyNotBefore, formatPartnerTime, partnerInstant, UNZONED_LABEL } from "../../../shared/partner-time";
+import { certainlyBefore, formatPartnerTime, partnerInstant, partnerInstantRange, UNZONED_LABEL } from "../../../shared/partner-time";
 import type { Offer, OfferRoom } from "../../../shared/schemas/offer";
 import { createClock } from "../../../shared/testing/helpers";
 import { bedSummary, blockedReasonOf, boardOf, endedDeadlineOf, offerBoard, offerLabel, toOfferView } from "./offer-view";
@@ -71,11 +71,11 @@ describe("blockedReasonOf", () => {
     expect(offerLabel(unzoned, "Room", Date.UTC(2026, 11, 8, 3), {})).toContain("free cancellation until 8 Dec 2026, 18:00");
     // At the earliest reading the key is already blocked, and neither the label nor the reason says "ended".
     const earliest = Date.UTC(2026, 11, 8, 4);
-    expect(offerLabel(unzoned, "Room", earliest, {})).toContain("free cancellation deadline could not be confirmed");
+    expect(offerLabel(unzoned, "Room", earliest, {})).toContain("free cancellation deadline has no time zone, so it may have passed");
     expect(endedDeadlineOf(unzoned, earliest)).toBeNull();
     // From the latest reading on, both say it ended.
     const latest = Date.UTC(2026, 11, 9, 6);
-    expect(offerLabel(unzoned, "Room", latest - 1, {})).toContain("free cancellation deadline could not be confirmed");
+    expect(offerLabel(unzoned, "Room", latest - 1, {})).toContain("free cancellation deadline has no time zone, so it may have passed");
     expect(offerLabel(unzoned, "Room", latest, {})).toContain("free cancellation ended 8 Dec 2026, 18:00");
     expect(endedDeadlineOf(unzoned, latest)).toBe(`8 Dec 2026, 18:00 ${UNZONED_LABEL}`);
   });
@@ -86,7 +86,7 @@ describe("blockedReasonOf", () => {
       cancellations: [{ from: "2026-12-08T00:00:00Z", to: null, fee: usd(100) }],
     });
     expect(blockedReasonOf(contradicted, NOW, false)).toBeNull();
-    expect(offerLabel(contradicted, "Room", NOW, {})).toContain("free cancellation deadline could not be confirmed");
+    expect(offerLabel(contradicted, "Room", NOW, {})).toContain("cancellation terms disagree about when free cancellation ends");
   });
 });
 describe("boardOf, offerBoard and bedSummary", () => {
@@ -133,7 +133,7 @@ describe("offerLabel and toOfferView", () => {
     );
     expect(offerLabel(offer({ refundable: false }), "Room", NOW, {})).toContain("non-refundable");
     const unreadable = offerLabel(offer({ freeCancellationDeadline: "soon" }), "Room", NOW, {});
-    expect(unreadable).toContain("free cancellation deadline could not be confirmed");
+    expect(unreadable).toContain("free cancellation deadline could not be read");
     expect(unreadable).not.toContain("soon");
   });
 
@@ -228,11 +228,11 @@ describe("properties", () => {
         const open = o.refundable && freeWindowStatus(o, nowMs).kind === "open";
         if (open && end !== null) expect(view.label).toContain(`free cancellation until ${formatPartnerTime(end)}`);
         // A promised free window is one that is certainly open now: its end is after now at the earliest
-        // reading and no paid entry may start before it.
+        // reading and no paid entry certainly starts before it.
         if (view.label.includes("free cancellation until") && end !== null) {
           const endMs = partnerInstant(end);
           expect(endMs !== null && endMs > nowMs).toBe(true);
-          expect(o.cancellations.every((c) => c.fee.amount === 0 || certainlyNotBefore(c.from, end))).toBe(true);
+          expect(o.cancellations.every((c) => c.fee.amount === 0 || (partnerInstantRange(c.from) !== null && !certainlyBefore(c.from, end)))).toBe(true);
         }
         // The reason line names an ended deadline exactly when the label says the window ended.
         if (view.termsNote !== "deadline_passed") expect(view.endedDeadline).toBeNull();

@@ -6,7 +6,7 @@ import { formatMoney, majorWholeDigits, WHOLE } from "../../../shared/money";
 import type { Money } from "../../../shared/money";
 import type { Offer } from "../../../shared/schemas/offer";
 import { Listbox } from "../../components/listbox";
-import RateOption from "./rate-option";
+import RateOption, { fobText } from "./rate-option";
 import type { BlockedReason, OfferView } from "./types";
 import type { FrightView } from "../../theme/fright";
 import type { FrightLevel } from "../../theme/tokens";
@@ -180,9 +180,22 @@ describe("RateOption", () => {
     const { container, unmount } = renderKey(ended);
     expect(container.querySelector('[data-part="fob"]')?.textContent).toBe("Free cancellation ended 1 Nov 2026, 18:00 UTC");
     unmount();
-    const unconfirmed = viewOf(usd(45000), "deadline_passed", { freeCancellationDeadline: "2026-11-21T12:00:00" }, "free cancellation deadline could not be confirmed");
-    const other = renderKey(unconfirmed);
-    expect(other.container.querySelector('[data-part="fob"]')?.textContent).toBe("The free cancellation deadline could not be confirmed");
+    // Each reason a window is not confirmed has its own line, and none of them calls it ended.
+    const reasons = {
+      unreadable: "The free cancellation deadline could not be read",
+      contradicted: "The cancellation terms disagree about when free cancellation ends",
+      straddles: "The free cancellation deadline has no time zone, so it may have passed",
+    } as const;
+    for (const [why, line] of Object.entries(reasons) as [keyof typeof reasons, string][]) {
+      const unconfirmed = {
+        ...viewOf(usd(45000), "deadline_passed", { freeCancellationDeadline: "2026-11-21T12:00:00" }, `x ${why}`),
+        unconfirmedWhy: why,
+      };
+      expect(fobText(unconfirmed)).toBe(line);
+      const other = renderKey(unconfirmed);
+      expect(other.container.querySelector('[data-part="fob"]')?.textContent).toBe(line);
+      other.unmount();
+    }
   });
 
   it("a key without terms or with expired prices says so", () => {

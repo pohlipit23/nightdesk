@@ -7,6 +7,7 @@
 // `src/components/` that use them may not import a feature; they are re-exported here.
 import { offerTermsCopy } from "../../../shared/offer-terms";
 import { MAX_CHILD_AGE, MAX_NIGHTS } from "../../../shared/search-request-rules";
+import type { UnconfirmedWhy } from "../../../shared/cancellation-timeline";
 import type { BlockedReason } from "./types";
 
 /** "1 night", "3 nights": the singular noun for 1, the plural otherwise. */
@@ -95,11 +96,23 @@ export const freeToCancelFob = offerTermsCopy.curseClause.freeUntil;
 
 
 /**
- * The reason line of a key that cannot be taken (R05.3.4, R05.3.14). `deadline` is the formatted end of
- * the free window, used by `deadline_passed`; pass null when the deadline could not be read
- * (`partnerInstant` is null), so the line does not claim a window that may not have ended.
+ * Why a key's free window is not confirmed (amended 2026-12-01, bugfix cancellation-unconfirmed). Plain words:
+ * these are terms, so they are never themed (copy-voice.md). Each says what is wrong. The curse clause
+ * adds the next step (`offerTermsCopy.curseClause.unconfirmed`).
  */
-export function blockedReasonText(reason: BlockedReason, deadline: string | null): string {
+export const unconfirmedReason: Record<UnconfirmedWhy, string> = {
+  unreadable: "The free cancellation deadline could not be read",
+  contradicted: "The cancellation terms disagree about when free cancellation ends",
+  straddles: "The free cancellation deadline has no time zone, so it may have passed",
+};
+const lowerFirst = (s: string): string => `${s.charAt(0).toLowerCase()}${s.slice(1)}`;
+
+/**
+ * The reason line of a key that cannot be taken (R05.3.4, R05.3.14). `deadline` is the formatted end of
+ * the free window, used by `deadline_passed`; pass null when the window did not certainly end, with `why`
+ * (`UnconfirmedWhy`), so the line says what is wrong and never claims a window that may not have ended.
+ */
+export function blockedReasonText(reason: BlockedReason, deadline: string | null, why: UnconfirmedWhy = "unreadable"): string {
   switch (reason) {
     case "expired":
       return "This price has expired";
@@ -108,7 +121,7 @@ export function blockedReasonText(reason: BlockedReason, deadline: string | null
     case "non_refundable":
       return ratesCopy.nonRefundable;
     case "deadline_passed":
-      return deadline === null ? "The free cancellation deadline could not be confirmed" : `Free cancellation ended ${deadline}`;
+      return deadline === null ? unconfirmedReason[why] : `Free cancellation ended ${deadline}`;
     case "no_free_window":
       return "No free cancellation";
   }
@@ -118,8 +131,8 @@ export function blockedReasonText(reason: BlockedReason, deadline: string | null
 export const labelPhrases = {
   freeUntil: (deadline: string): string => `free cancellation until ${deadline}`,
   freeEnded: (deadline: string): string => `free cancellation ended ${deadline}`,
-  /** For a `deadline_passed` offer whose deadline could not be read: never states the raw value. */
-  deadlineUnconfirmed: "free cancellation deadline could not be confirmed",
+  /** For a `deadline_passed` offer whose window is not confirmed: its reason in the key's words, never the raw value. */
+  deadlineUnconfirmed: (why: UnconfirmedWhy): string => lowerFirst(unconfirmedReason[why]),
   noFreeWindow: "no free cancellation",
   nonRefundable: "non-refundable",
   /** The last part of the label: "USD 412.37 total". */

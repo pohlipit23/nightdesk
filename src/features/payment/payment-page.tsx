@@ -11,7 +11,7 @@ import { useRouteAnnouncer } from "../../app/use-route-announcer";
 import { holdBadgeText, msUntil, SHORT_HOLD_MS } from "../../lib/stay/hold-clock";
 import { termsClause } from "../../lib/stay/terms-clause";
 import { useFrightView } from "../../theme/fright";
-import { toTimeline } from "../../../shared/cancellation-timeline";
+import { toTimeline, windowFaultNote } from "../../../shared/cancellation-timeline";
 import { formatMoney } from "../../../shared/money";
 import { moneyEquals } from "../../../shared/stay-money";
 import type { StayView } from "../../../shared/schemas/stay";
@@ -314,7 +314,7 @@ export default function PaymentPage({ view, blocked = false, lockNoteId, provide
           </section>
 
           <section data-part="terms" data-term="curse">
-            <CurseClause steps={toTimeline(view.offer)} headingLevel={2} />
+            <CurseClause steps={toTimeline(view.offer)} note={windowFaultNote(view.offer)} headingLevel={2} />
           </section>
 
           {/* The foot: lead guest's thumbprint + undersigned name, followed by the animated night desk countersignature. */}

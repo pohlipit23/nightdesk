@@ -1,0 +1,20 @@
+# Implementation Plan: Unconfirmed cancellation deadline on every rate
+- [x] 1. Find the cause
+  - Capture the deadline and `cancellations[]` of 16 London rates from staging (no key, ids or booking codes printed), classify the unconfirmed case, and record the raw shapes in `bugfix.md`.
+  - _Requirements: 1.1_
+- [x] 2. Write the regression tests first
+  - Examples from the captured shape, reason examples, `certainlyBefore` examples and the property P05.19. Confirm they fail on the current code.
+  - _Requirements: 1.1, 2.1, 2.2, 2.3, 2.5_
+- [x] 3. Fix the comparison
+  - Add `certainlyBefore` to `shared/partner-time.ts`. Replace `confirmedWindowEnd` with `windowFault` in `shared/cancellation-timeline.ts` and make `freeWindowStatus` carry `why`.
+  - _Requirements: 2.1, 2.2, 2.3, 2.5, 3.1, 3.2_
+- [x] 4. Give each reason its own copy
+  - Fob, label and curse clause note in `src/features/property/copy.ts`, `shared/offer-terms.ts`, `offer-view.ts`, `rate-option.tsx`, `curse-clause.tsx` and the two callers. Update the tests that pinned "could not be confirmed".
+  - _Requirements: 1.2, 1.3, 2.4, 3.3, 3.4, 3.5_
+- [x] 5. Amend the requirements
+  - R05.3.2 criterion 4, R05.3.14 and R05.5.2 in `.kiro/specs/property-and-key-rack/requirements.md`, and the three matching lines in its `design.md`, each marked "(amended 2026-12-01, bugfix cancellation-unconfirmed)".
+  - _Requirements: 2.4_
+- [x] 6. Check unchanged behavior
+  - `npm run typecheck`, `npm test` and `e2e/property.spec.ts` pass.
+  - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5_
+- [ ] 7. Owner: confirm the mixed-zone rule (see "Behaviour change to confirm" in `design.md`), push so CI deploys, and look at a London search on the live site

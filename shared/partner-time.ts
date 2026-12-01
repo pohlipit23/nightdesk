@@ -190,3 +190,22 @@ export function certainlyNotBefore(a: string, b: string): boolean {
   if (left !== right) return left > right;
   return compareFraction(pa.subMillisecond, pb.subMillisecond) >= 0;
 }
+
+/**
+ * True when `a` is certainly before `b`: every reading of `a` is before every reading of `b`. Two strings
+ * with offsets compare as instants, two without as wall times (as in `certainlyNotBefore`, where this is the
+ * exact opposite). A mix is certain only when the latest reading of `a` is before the earliest reading of
+ * `b`: a time without an offset can mean any instant from UTC+14 to UTC-12, so a zoned time that sits
+ * inside that span is neither before nor after it, which is not a contradiction. False when either cannot
+ * be read.
+ */
+export function certainlyBefore(a: string, b: string): boolean {
+  const pa = parse(a);
+  const pb = parse(b);
+  const ra = partnerInstantRange(a);
+  const rb = partnerInstantRange(b);
+  if (pa === null || pb === null || ra === null || rb === null) return false;
+  if (ra.zoned !== rb.zoned) return ra.latest < rb.earliest;
+  if (ra.earliest !== rb.earliest) return ra.earliest < rb.earliest;
+  return compareFraction(pa.subMillisecond, pb.subMillisecond) < 0;
+}

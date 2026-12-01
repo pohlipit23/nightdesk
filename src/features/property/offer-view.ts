@@ -1,6 +1,7 @@
 // One offer as one key: whether it can be taken, why not, and its full accessible label (R05.3.2, R05.3.4).
 // Pure; the clock arrives as `nowMs`.
 import { freeWindowStatus } from "../../../shared/cancellation-timeline";
+import type { UnconfirmedWhy } from "../../../shared/cancellation-timeline";
 import { formatMoney, WHOLE } from "../../../shared/money";
 import { formatPartnerTime } from "../../../shared/partner-time";
 import type { Offer, OfferRoom } from "../../../shared/schemas/offer";
@@ -80,6 +81,12 @@ export function endedDeadlineOf(offer: Offer, nowMs: number): string | null {
   return status.kind === "ended" ? formatPartnerTime(status.end) : null;
 }
 
+/** Why the free window is not confirmed at `nowMs`, or null when it is confirmed (open, ended or none). */
+export function unconfirmedWhyOf(offer: Offer, nowMs: number): UnconfirmedWhy | null {
+  const status = freeWindowStatus(offer, nowMs);
+  return status.kind === "unconfirmed" ? status.why : null;
+}
+
 /** The cancellation phrase of the label (R05.3.2 criterion 4), from the terms and the clock. */
 function cancellationPhrase(offer: Offer, nowMs: number): string {
   if (!offer.refundable) return labelPhrases.nonRefundable;
@@ -92,7 +99,7 @@ function cancellationPhrase(offer: Offer, nowMs: number): string {
     case "ended":
       return labelPhrases.freeEnded(formatPartnerTime(status.end));
     case "unconfirmed":
-      return labelPhrases.deadlineUnconfirmed;
+      return labelPhrases.deadlineUnconfirmed(status.why);
   }
 }
 
@@ -129,5 +136,6 @@ export function toOfferView(offer: Offer, nowMs: number, expired: boolean, board
     board,
     groupName,
     endedDeadline: termsNote === "deadline_passed" ? endedDeadlineOf(offer, nowMs) : null,
+    unconfirmedWhy: termsNote === "deadline_passed" ? unconfirmedWhyOf(offer, nowMs) : null,
   };
 }

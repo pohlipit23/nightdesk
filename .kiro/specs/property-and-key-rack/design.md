@@ -667,7 +667,7 @@ The inputs are the shared schemas (`Offer`, `OfferRoom`, `CancellationStep`, `Ro
 2. `no_terms` when `freeCancellationDeadline` is null and `cancellations` is empty.
 3. `non_refundable` when `refundable` is false.
 4. Let `end = freeWindowEnd(offer)`. `no_free_window` when `end` is null.
-5. `deadline_passed` when `partnerInstant(end)` is null or not after now. As built (amended 2026-11-21), through `freeWindowStatus`: also when the window is unconfirmed, that is, a paid entry may start before `end`, or a time without an offset straddles now. Such a key reads "free cancellation deadline could not be confirmed" and the curse clause has no free step.
+5. `deadline_passed` when `partnerInstant(end)` is null or not after now. As built (amended 2026-11-21), through `freeWindowStatus`: also when the window is unconfirmed, that is, a paid entry may start before `end`, or a time without an offset straddles now. Such a key reads its reason, one of "could not be read", "terms disagree" or "has no time zone, so it may have passed", and for a contradiction the curse clause has no free step. (amended 2026-12-01, bugfix cancellation-unconfirmed: "a paid entry may start before `end`" became "certainly starts before `end`"; see `.kiro/specs/cancellation-unconfirmed/design.md`)
 6. Otherwise null, and the offer is Selectable.
 
 **Free window** (`freeWindowEnd`): `freeCancellationDeadline` when present; else the `to` of the zero-fee entry with the earliest `from`, when its `to` is not null; else null.
@@ -809,7 +809,7 @@ Spec 05 is built and merged on `main`. These are the places where the build diff
 
 ### Lane A (tasks 1.1 to 1.15)
 
-- Stricter free window: when a paid cancellation entry may start before the free deadline, the window is unconfirmed. The key is blocked with `deadline_passed`, its label says "could not be confirmed", and the curse clause shows no free step (R05.3.2, R05.5.2 amended).
+- Stricter free window: when a paid cancellation entry may start before the free deadline, the window is unconfirmed. The key is blocked with `deadline_passed`, its label says why (amended 2026-12-01, bugfix cancellation-unconfirmed: "certainly" replaces "may" for a mix of times with and without an offset), and the curse clause shows no free step (R05.3.2, R05.5.2 amended).
 - New exports: `freeWindowStatus`, `endedDeadlineOf` (passed to `blockedReasonText`), `loadStartOf` (applied once per load by `useOffers`), `plateLabel`.
 - `UNZONED_LABEL` is "(time zone not given)", pending OQ2 (R05.5.5 amended).
 - Group keys are escaped, tagged parts with a "g:" prefix (`g:r:<id>+...`).

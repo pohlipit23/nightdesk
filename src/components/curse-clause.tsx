@@ -10,10 +10,11 @@ const copy = offerTermsCopy.curseClause;
  * dots are CSS on the list itself, with no content of their own (R05.5.4). Steps arrive already ordered and
  * worded by `toTimeline`; nothing here is raked. Brief 06 renders it on the payment page.
  */
-export function CurseClause({ steps, headingLevel = 3 }: CurseClauseProps) {
+export function CurseClause({ steps, headingLevel = 3, note = null }: CurseClauseProps) {
   return (
     <section data-slot="curse-clause">
       <CostumeHeading costume={copy.heading.costume} plain={copy.heading.plain} level={headingLevel} />
+      {note === null ? null : <p data-part="unconfirmed">{note}</p>}
       {steps.length === 0 ? (
         <p data-part="no-terms">{copy.noTerms}</p>
       ) : (

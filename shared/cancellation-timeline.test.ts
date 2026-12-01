@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { freeWindowEnd, freeWindowStatus, toTimeline } from "./cancellation-timeline";
+import { freeWindowEnd, freeWindowStatus, toTimeline, windowFaultNote } from "./cancellation-timeline";
 import { formatMoney } from "./money";
 import type { Money } from "./money";
 import { formatPartnerTime, partnerInstant } from "./partner-time";
@@ -345,5 +345,185 @@ describe("properties", () => {
       }),
       { numRuns: 200 },
     );
+  });
+});
+
+// The partner's real shapes, captured from staging on 2026-12-01 for a London search (bugfix
+// cancellation-unconfirmed). The deadline has a space and no offset; every cancellation entry has an offset.
+// The deadline is the free entry's `to` read at UTC+12, so the two name the same instant.
+describe("a deadline without an offset beside entries with one (bugfix cancellation-unconfirmed)", () => {
+  const captured: Terms = {
+    total: usd(2000000),
+    freeCancellationDeadline: "2026-12-30 17:59:59",
+    cancellations: [
+      { from: "2026-12-01T03:06:17.295945+00:00", to: "2026-12-30T05:59:59+00:00", fee: usd(0) },
+      { from: "2026-12-30T05:59:59+00:00", to: "2026-12-31T23:59:59+00:00", fee: usd(1792640) },
+    ],
+  };
+  const shortlyAfterSearch = Date.UTC(2026, 11, 1, 3, 6, 30);
+
+  it("keeps the window open when the paid entry begins where the free one ends", () => {
+    expect(freeWindowStatus(captured, shortlyAfterSearch)).toEqual({ kind: "open", end: "2026-12-30 17:59:59" });
+  });
+
+  it("is still unconfirmed, for its own reason, while the deadline's readings straddle now", () => {
+    expect(freeWindowStatus(captured, Date.UTC(2026, 11, 30, 10))).toEqual({
+      kind: "unconfirmed",
+      end: "2026-12-30 17:59:59",
+      why: "straddles",
+    });
+  });
+
+  it("has ended once every reading of the deadline is past", () => {
+    expect(freeWindowStatus(captured, Date.UTC(2026, 11, 31, 6))).toEqual({ kind: "ended", end: "2026-12-30 17:59:59" });
+  });
+
+  it("is contradicted when a paid entry certainly begins before every reading of the deadline", () => {
+    const contradicted: Terms = {
+      ...captured,
+      cancellations: [{ from: "2026-12-29T00:00:00+00:00", to: null, fee: usd(1792640) }],
+    };
+    expect(freeWindowStatus(contradicted, shortlyAfterSearch)).toEqual({
+      kind: "unconfirmed",
+      end: "2026-12-30 17:59:59",
+      why: "contradicted",
+    });
+  });
+
+  it("writes the captured terms as a free step and a fee step, with the zone as sent", () => {
+    expect(toTimeline(captured).map((s) => s.text)).toEqual([
+      "Free to cancel until 30 Dec 2026, 17:59 (time zone not given)",
+      `From 30 Dec 2026, 05:59 UTC+00:00 to 31 Dec 2026, 23:59 UTC+00:00: ${formatMoney(usd(1792640))}`,
+    ]);
+  });
+});
+
+describe("why a window is unconfirmed", () => {
+  const now = Date.UTC(2026, 10, 20);
+  it("says unreadable for a deadline that cannot be read, blank or not", () => {
+    for (const deadline of ["soon", "", " "]) {
+      expect(freeWindowStatus({ freeCancellationDeadline: deadline, cancellations: [] }, now)).toEqual({
+        kind: "unconfirmed",
+        end: deadline,
+        why: "unreadable",
+      });
+    }
+  });
+
+  it("says contradicted when two zoned times put a fee before the deadline, on both sides of it", () => {
+    const terms = {
+      freeCancellationDeadline: "2026-12-10T00:00:00Z",
+      cancellations: [{ from: "2026-12-08T00:00:00Z", to: null, fee: usd(100) }],
+    };
+    expect(freeWindowStatus(terms, now)).toMatchObject({ kind: "unconfirmed", why: "contradicted" });
+    expect(freeWindowStatus(terms, Date.UTC(2026, 11, 11))).toMatchObject({ kind: "unconfirmed", why: "contradicted" });
+  });
+
+  it("says contradicted for a fee entry with an unreadable start", () => {
+    const terms = {
+      freeCancellationDeadline: "2026-12-10T00:00:00Z",
+      cancellations: [{ from: "soon", to: null, fee: usd(100) }],
+    };
+    expect(freeWindowStatus(terms, now)).toMatchObject({ kind: "unconfirmed", why: "contradicted" });
+  });
+
+  it("says straddles for a deadline without an offset whose readings include now", () => {
+    const terms = { freeCancellationDeadline: "2026-12-10T00:00:00", cancellations: [] };
+    expect(freeWindowStatus(terms, Date.UTC(2026, 11, 10, 0))).toMatchObject({ kind: "unconfirmed", why: "straddles" });
+  });
+});
+
+describe("properties (bugfix cancellation-unconfirmed)", () => {
+  const HOUR = 3_600_000;
+  const MINUTE = 60_000;
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  const BASE = Date.UTC(2026, 11, 10, 12);
+  /** Digits as the partner writes them: `wall` is epoch ms read as UTC digits; the offset is appended or not. */
+  const written = (wallMs: number, offsetMin: number | null, sep: "T" | " "): string => {
+    const d = new Date(wallMs);
+    const digits = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}${sep}${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
+    if (offsetMin === null) return digits;
+    const abs = Math.abs(offsetMin);
+    return `${digits}${offsetMin < 0 ? "-" : "+"}${pad(Math.floor(abs / 60))}:${pad(abs % 60)}`;
+  };
+  // Time zones in use run from UTC-12:00 to UTC+14:00.
+  const offsetMin = fc.integer({ min: -48, max: 56 }).map((q) => q * 15);
+  const stamp = fc.record({
+    atMs: fc.integer({ min: -72 * 60, max: 72 * 60 }).map((m) => BASE + m * MINUTE),
+    zone: fc.option(offsetMin, { nil: null }),
+    sep: fc.constantFrom<"T" | " ">("T", " "),
+  });
+  type Stamp = { atMs: number; zone: number | null; sep: "T" | " " };
+  const text = (s: Stamp): string => written(s.zone === null ? s.atMs : s.atMs + s.zone * MINUTE, s.zone, s.sep);
+  /** The instants a stamp can mean, as an interval: one point when zoned, UTC+14 to UTC-12 when not. */
+  const interval = (s: Stamp): { lo: number; hi: number } =>
+    s.zone === null ? { lo: s.atMs - 14 * HOUR, hi: s.atMs + 12 * HOUR } : { lo: s.atMs, hi: s.atMs };
+  /** Independent statement of "certainly before": same kind of time compares as written, a mix by interval. */
+  const certainlyEarlier = (a: Stamp, b: Stamp): boolean =>
+    (a.zone === null) === (b.zone === null) ? a.atMs < b.atMs : interval(a).hi < interval(b).lo;
+
+  // Feature: property-and-key-rack, Property 19: The free window status and its reason follow the partner's times
+  it("P05.19: the status and its reason follow the deadline, the fee entries and the clock, mixed zones included", () => {
+    fc.assert(
+      fc.property(
+        fc.record({
+          deadline: fc.oneof({ weight: 1, arbitrary: fc.constantFrom("soon", "", " ") }, { weight: 6, arbitrary: stamp }),
+          paid: fc.array(stamp, { maxLength: 3 }),
+          nowOffsetMin: fc.integer({ min: -4 * 24 * 60, max: 4 * 24 * 60 }),
+        }),
+        ({ deadline, paid, nowOffsetMin: shift }) => {
+          const terms: Terms = {
+            total: usd(1_000_000),
+            freeCancellationDeadline: typeof deadline === "string" ? deadline : text(deadline),
+            cancellations: paid.map((s) => ({ from: text(s), to: null, fee: usd(500) })),
+          };
+          const nowMs = BASE + shift * MINUTE;
+          const status = freeWindowStatus(terms, nowMs);
+          if (typeof deadline === "string") {
+            expect(status).toEqual({ kind: "unconfirmed", end: deadline, why: "unreadable" });
+            return;
+          }
+          if (paid.some((p) => certainlyEarlier(p, deadline))) {
+            expect(status).toEqual({ kind: "unconfirmed", end: terms.freeCancellationDeadline, why: "contradicted" });
+            return;
+          }
+          const { lo, hi } = interval(deadline);
+          const end = terms.freeCancellationDeadline as string;
+          if (lo > nowMs) expect(status).toEqual({ kind: "open", end });
+          else if (hi <= nowMs) expect(status).toEqual({ kind: "ended", end });
+          else expect(status).toEqual({ kind: "unconfirmed", end, why: "straddles" });
+        },
+      ),
+      {
+        numRuns: 500,
+        // The captured shape: a deadline at UTC+12 without its offset, the paid entry at the same instant in UTC.
+        examples: [
+          [
+            {
+              deadline: { atMs: Date.UTC(2026, 11, 30, 17, 59, 59), zone: null, sep: " " },
+              paid: [{ atMs: Date.UTC(2026, 11, 30, 5, 59, 59), zone: 0, sep: "T" }],
+              nowOffsetMin: -4 * 24 * 60,
+            },
+          ],
+        ],
+      },
+    );
+  });
+});
+
+describe("windowFaultNote (bugfix cancellation-unconfirmed)", () => {
+  const paid = [{ from: "2026-12-08T00:00:00Z", to: null, fee: usd(100) }];
+  it("says why for an unreadable or contradicted window, and nothing for a sound one or none", () => {
+    expect(windowFaultNote({ freeCancellationDeadline: "soon", cancellations: [] })).toBe(
+      "The free cancellation deadline could not be read. Ask the hotel before you rely on it.",
+    );
+    expect(windowFaultNote({ freeCancellationDeadline: "2026-12-10T00:00:00Z", cancellations: paid })).toBe(
+      "These terms disagree: a fee starts before the free cancellation deadline. Ask the hotel which applies.",
+    );
+    expect(windowFaultNote(FIXTURE_OFFER_1)).toBeNull();
+    expect(windowFaultNote({ freeCancellationDeadline: null, cancellations: [] })).toBeNull();
+  });
+  it("has no note for a deadline without an offset: it needs a clock, and its free step names the missing zone", () => {
+    expect(windowFaultNote({ freeCancellationDeadline: "2026-12-30 17:59:59", cancellations: [{ from: "2026-12-30T05:59:59+00:00", to: null, fee: usd(100) }] })).toBeNull();
   });
 });

@@ -56,3 +56,15 @@ describe("CurseClause", () => {
     expect(container.querySelector('[data-slot="raked"]')).toBeNull();
   });
 });
+
+describe("CurseClause note (bugfix cancellation-unconfirmed)", () => {
+  it("shows the note once, as plain text above the steps, and none when there is no note", () => {
+    const { container, rerender } = render(<CurseClause steps={steps} note="The free cancellation deadline could not be read. Ask the hotel before you rely on it." />);
+    const note = container.querySelector('[data-part="unconfirmed"]');
+    expect(note).toHaveTextContent("The free cancellation deadline could not be read. Ask the hotel before you rely on it.");
+    expect(note?.nextElementSibling?.tagName).toBe("OL");
+    expect(screen.getAllByRole("listitem")).toHaveLength(steps.length);
+    rerender(<CurseClause steps={steps} />);
+    expect(container.querySelector('[data-part="unconfirmed"]')).toBeNull();
+  });
+});
