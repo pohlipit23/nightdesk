@@ -50,7 +50,8 @@ Each e2e shard uploads a blob report; the `e2e-report` job merges them into one 
 | `TURNSTILE_SITE_KEY` | var | Public Turnstile site key |
 | `DEFAULT_CURRENCY` | var | Defaults to `USD` |
 | `PAYMENT_PROVIDER` | var | `none`, `test-balance` or `stripe-test`. The deployed build uses `stripe-test`. |
-| `STRIPE_SECRET_KEY` | secret | Stripe test-mode key (`sk_test_` or `rk_test_` only). Optional. Used only by `stripe-test` outside fixture mode. |
+| `TURNSTILE_HOSTNAME` | var | The one hostname Turnstile must report (`nightdesk.09-09-09.com`). Absent means the request's own host. |
+| `STRIPE_SECRET_KEY` | secret | Stripe test-mode key (`sk_test_` or `rk_test_` only). Required by `secrets.required`, so a deploy without it fails. Used only by `stripe-test` outside fixture mode. |
 
 Local values go in `.dev.vars` (gitignored). The Turnstile site key for the browser is read at build time from the `TURNSTILE_SITE_KEY` environment variable and falls back to Cloudflare's always-pass test key.
 
@@ -61,12 +62,12 @@ See [`docs/handoff/00-plan.md`](docs/handoff/00-plan.md). Short version: `/api/*
 ## One-time owner steps
 
 1. Create a Turnstile widget for `nightdesk.09-09-09.com` and note the site key and secret.
-2. Set the Worker secrets: `npx wrangler secret put PARTNER_API_KEY`, `PARTNER_API_BASE_URL`, `TURNSTILE_SECRET_KEY`, `SESSION_SECRET` (a random string of at least 32 characters). `wrangler deploy` fails if one is missing.
+2. Set the Worker secrets: `npx wrangler secret put PARTNER_API_KEY`, `PARTNER_API_BASE_URL`, `TURNSTILE_SECRET_KEY`, `STRIPE_SECRET_KEY` (a test key), `SESSION_SECRET` (a random string of at least 32 characters). `wrangler deploy` fails if one is missing.
 3. Set `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc` and the `TURNSTILE_SITE_KEY` GitHub variable (used for the browser build).
-4. GitHub repository secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BUMP_TOKEN` (fine-grained token with contents and pull requests write). Repository variables: `HEALTH_URL` (the `workers.dev` address until DNS is confirmed), `SDK_FREEZE` (set to `true` on Dec 2, 2026), `TURNSTILE_SITE_KEY`.
+4. GitHub repository secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BUMP_TOKEN` (fine-grained token with contents and pull requests write). Repository variables: `HEALTH_URL` (`https://nightdesk.09-09-09.com`), `SDK_FREEZE` (set to `true` on Dec 2, 2026), `TURNSTILE_SITE_KEY`.
 5. Branch protection on `main`: require the jobs `typecheck`, `lint`, `test`, `e2e`, `theme-guard`, and enable auto-merge.
-6. DNS: the custom domain in `wrangler.jsonc` needs `09-09-09.com` on the same Cloudflare account. Keep `workers_dev: true` until it resolves.
-7. The `namespace_id` values `1001`, `1002`, `1003` in `ratelimits` must not collide with other Workers on the account. Change them if they do.
+6. DNS: the custom domain in `wrangler.jsonc` needs `09-09-09.com` on the same Cloudflare account. The `workers.dev` address is off (`workers_dev: false`), so the custom domain is the only public address. Turn it back on only while DNS is broken, and point `HEALTH_URL` at it meanwhile.
+7. The `namespace_id` values `1001` to `1004` in `ratelimits` must not collide with other Workers on the account. Change them if they do. The limits are approximate and counted per Cloudflare location; the strict per-session cap is the open-stay limit in the `StayRegistry` Durable Object.
 
 ## Judge instructions
 

@@ -61,7 +61,7 @@ Constraint on every requirement: the scaffold never creates, edits, overwrites o
 
 #### Acceptance Criteria
 
-1. R01.4.1 THE SYSTEM SHALL apply three Rate Limiting bindings keyed on the session id: `RL_PLACES` at 10 requests per 10 seconds for `/api/places`, `RL_SEARCH` at 6 requests per 10 seconds for the other search-type routes (search, search stream, rooms) and `RL_GENERAL` at 30 requests per 10 seconds for all other routes.
+1. R01.4.1 THE SYSTEM SHALL apply three Rate Limiting bindings keyed on the session id: `RL_PLACES` at 10 requests per 10 seconds for `/api/places`, `RL_SEARCH` at 6 requests per 10 seconds for the other search-type routes (search, search stream, rooms) and `RL_GENERAL` at 30 requests per 10 seconds for all other routes. (Amended 2026-12-01, Cloudflare config check: the binding counts per Cloudflare location and is approximate, so these figures are a soft guard, not an exact quota.)
 2. R01.4.2 THE SYSTEM SHALL limit `POST /api/session` to 5 requests per 60 seconds per client IP.
 3. R01.4.3 IF a limit is exceeded THEN THE SYSTEM SHALL respond 429 with code `rate_limited`, a `Retry-After` header in whole seconds, and the same value as `retryAfter` in the error envelope.
 4. R01.4.4 THE SYSTEM SHALL limit `GET /api/openapi.json` to the `RL_GENERAL` rate per client IP, because it has no session to key on, and SHALL serve a document that is built once per Worker instance.
@@ -118,7 +118,7 @@ Constraint on every requirement: the scaffold never creates, edits, overwrites o
 
 1. R01.9.1 WHEN a pull request is opened or updated THE SYSTEM SHALL run typecheck, lint, unit tests and e2e tests in GitHub Actions and block merge on failure.
 2. R01.9.2 WHEN a commit lands on `main` and all checks pass THE SYSTEM SHALL deploy with Wrangler using the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repository secrets.
-3. R01.9.3 THE SYSTEM SHALL attach the custom domain `nightdesk.09-09-09.com` to the Worker and keep a `workers.dev` address enabled until DNS is confirmed.
+3. R01.9.3 THE SYSTEM SHALL attach the custom domain `nightdesk.09-09-09.com` to the Worker and keep a `workers.dev` address enabled until DNS is confirmed. (Amended 2026-12-01, owner: Cloudflare config check: DNS is confirmed, so `workers_dev` is `false` and the Turnstile hostname is pinned by `TURNSTILE_HOSTNAME`.)
 4. R01.9.4 WHEN a deploy finishes THE SYSTEM SHALL call `GET /api/health` on the deployed URL and fail the job if the status is not 200.
 5. R01.9.5 THE SYSTEM SHALL expose the deployed git commit as `version` in the health response.
 

@@ -18,6 +18,12 @@ describe("verifyTurnstile", () => {
     const f = vi.fn(() => json({ success: false }));
     expect(await verifyTurnstile("t", "s", undefined, f as unknown as typeof fetch)).toEqual({ ok: false, reason: "rejected" });
   });
+  it("treats Cloudflare's internal-error code as unavailable, other codes as rejected", async () => {
+    const answer = (codes: unknown) => vi.fn(() => json({ success: false, "error-codes": codes })) as unknown as typeof fetch;
+    expect(await verifyTurnstile("t", "s", undefined, answer(["internal-error"]))).toEqual({ ok: false, reason: "unavailable" });
+    expect(await verifyTurnstile("t", "s", undefined, answer(["timeout-or-duplicate"]))).toEqual({ ok: false, reason: "rejected" });
+    expect(await verifyTurnstile("t", "s", undefined, answer("internal-error"))).toEqual({ ok: false, reason: "rejected" });
+  });
   it("fails closed on non-200 and on network error", async () => {
     const bad = vi.fn(() => json({}, 500));
     expect(await verifyTurnstile("t", "s", undefined, bad as unknown as typeof fetch)).toEqual({ ok: false, reason: "unavailable" });

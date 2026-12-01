@@ -25,7 +25,7 @@ Verified against current Cloudflare docs on the date of this spec. Re-confirm th
 | Static Assets | `assets.not_found_handling = "single-page-application"` returns root `index.html` for non-matching paths. `assets.run_worker_first` accepts an array of route patterns. The Vite plugin fills `assets.directory` from the client build, so it is not set by hand. | `assets: { not_found_handling: "single-page-application", run_worker_first: ["/api/*"], binding: "ASSETS" }`. Satisfies R01.2.2 and R01.2.3. |
 | Vite plugin | `@cloudflare/vite-plugin` runs the Worker inside `vite dev`; `vite build` emits a generated `wrangler.json`. | `npm run dev` is one `vite` process. The steering file says "Vite dev server plus `wrangler dev`"; the plugin makes the second process unnecessary. Log this in `docs/kiro-log.md`. |
 | Rate Limiting binding | Config key is `ratelimits` with `name`, account-unique integer-string `namespace_id`, `simple: { limit, period }`. `period` must be 10 or 60. `limit({ key })` returns `{ success }`. Needs Wrangler 4.36.0 or later. Counts are approximate and per location. | `RL_SEARCH` 6 per 10 s and `RL_GENERAL` 30 per 10 s are valid. R01.4.2 needs 5 per 60 s, so a third binding `RL_SESSION` is added (see Data Models). Limits are a soft guard, not an exact quota. |
-| Required secrets | `secrets.required` in the Wrangler config. `wrangler deploy` fails when a listed secret is missing; `wrangler types` generates typed bindings from it. In local dev only listed keys are loaded from `.dev.vars`. | Satisfies R01.7.1. All three secrets listed. |
+| Required secrets | `secrets.required` in the Wrangler config. `wrangler deploy` fails when a listed secret is missing; `wrangler types` generates typed bindings from it. In local dev only listed keys are loaded from `.dev.vars`. | Satisfies R01.7.1. All required secrets listed (amended 2026-12-01: `STRIPE_SECRET_KEY` added). |
 | Vitest integration | `@cloudflare/vitest-plugin` (successor to `@cloudflare/vitest-pool-workers`) needs Vitest 4.1 or later and uses the `cloudflareTest()` plugin with `wrangler.configPath`. Types come from `@cloudflare/vitest-plugin/types`. | Pin `vitest@^4.1`. Worker project uses `cloudflareTest()`; SPA project uses jsdom. Do not upgrade to Vitest 5 until the plugin supports it. |
 | Turnstile test keys | Cloudflare publishes dummy keys: site key `1x00000000000000000000AA` and secret `1x0000000000000000000000000000000AA` always pass; secret `2x0000000000000000000000000000000AA` always fails. | Used in `.dev.vars.example` comments, Vitest bindings and e2e (R01.3.6). Real keys never appear in tests. |
 
@@ -278,7 +278,7 @@ export interface Env {
   "main": "worker/index.ts",
   "compatibility_date": "<set at scaffold time to the current date>",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,                                  // keep until DNS is confirmed (R01.9.3)
+  "workers_dev": false,                                 // amended 2026-12-01: DNS confirmed (R01.9.3)
   "routes": [{ "pattern": "nightdesk.09-09-09.com", "custom_domain": true }],
   "assets": {
     "binding": "ASSETS",

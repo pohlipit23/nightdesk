@@ -19,6 +19,8 @@ export interface Env {
   PARTNER_API_BASE_URL: string;
   FIXTURE_MODE: string;
   TURNSTILE_SITE_KEY: string;
+  /** The one hostname siteverify must report. Absent (local dev, tests) means the request's own host. */
+  TURNSTILE_HOSTNAME?: string;
   DEFAULT_CURRENCY: string;
   /** `none`, `test-balance` or `stripe-test` (spec 08). Read through `paymentProviderOf`, never directly. */
   PAYMENT_PROVIDER?: string;

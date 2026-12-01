@@ -16,6 +16,7 @@ function stubEnv(over: Partial<Env> = {}): Env {
     ...(env as unknown as Env),
     SESSION_SECRET: SECRET,
     TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",
+    TURNSTILE_HOSTNAME: undefined,
     FIXTURE_MODE: "true",
     RL_SEARCH: allow,
     RL_PLACES: allow,
@@ -113,6 +114,19 @@ describe("POST /api/session", () => {
       expect(res.status).toBe(403);
       expect(res.headers.get("Set-Cookie")).toBeNull();
     }
+  });
+  it("with TURNSTILE_HOSTNAME set, accepts only that hostname even when the request came in on another host", async () => {
+    const pinned = stubEnv({ TURNSTILE_SECRET_KEY: "live-secret-placeholder", TURNSTILE_HOSTNAME: "nightdesk.09-09-09.com" });
+    const answer = (hostname: string) =>
+      vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ success: true, hostname, action: "session" }));
+    answer("nightdesk.09-09-09.com");
+    const ok = await createApp({ now: () => NOW }).request("https://nightdesk.09-09-09.com/api/session", post("tok"), pinned);
+    expect(ok.status).toBe(204);
+    vi.restoreAllMocks();
+    answer("nightdesk.example.workers.dev");
+    const other = await createApp({ now: () => NOW }).request("https://nightdesk.example.workers.dev/api/session", post("tok"), pinned);
+    expect(other.status).toBe(403);
+    expect(other.headers.get("Set-Cookie")).toBeNull();
   });
   it("is limited by the real binding at 5 per 60 s per IP", async () => {
     mockTurnstile("pass");

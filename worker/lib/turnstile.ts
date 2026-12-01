@@ -27,8 +27,11 @@ export async function verifyTurnstile(
     if (res.status !== 200) return { ok: false, reason: "unavailable" };
     const data: unknown = await res.json();
     if (typeof data !== "object" || data === null) return { ok: false, reason: "rejected" };
-    const body = data as { success?: unknown; hostname?: unknown; action?: unknown };
-    if (body.success !== true) return { ok: false, reason: "rejected" };
+    const body = data as { success?: unknown; hostname?: unknown; action?: unknown; "error-codes"?: unknown };
+    if (body.success !== true) {
+      const codes = body["error-codes"];
+      return { ok: false, reason: Array.isArray(codes) && codes.includes("internal-error") ? "unavailable" : "rejected" };
+    }
     if (expect && !isTestSecret(secret)) {
       if (body.hostname !== expect.hostname) return { ok: false, reason: "hostname_mismatch" };
       if (body.action !== expect.action) return { ok: false, reason: "action_mismatch" };
