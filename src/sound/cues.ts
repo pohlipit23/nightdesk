@@ -311,6 +311,29 @@ const gateRattle: CueDefinition = {
   },
 };
 
+// The clerk's stamp in the fee ledger: a short noise strike through a band filter, then a damped brass ring
+// around 520 Hz. One cue per stamp, under a quarter of a second.
+const ledgerStamp: CueDefinition = {
+  durationSec: 0.25,
+  start(ctx, destination, when) {
+    const hit = ctx.createBufferSource();
+    const band = ctx.createBiquadFilter();
+    const hitGain = ctx.createGain();
+    hit.buffer = noiseBuffer(ctx, 0.04);
+    band.type = "bandpass";
+    band.frequency.setValueAtTime(1800, when);
+    hitGain.gain.setValueAtTime(0.5, when);
+    hitGain.gain.exponentialRampToValueAtTime(SILENCE, when + 0.035);
+    hit.connect(band);
+    band.connect(hitGain);
+    hitGain.connect(destination);
+    releaseWith(hit, band, hitGain);
+    hit.start(when);
+    hit.stop(when + 0.04);
+    sineLayer(ctx, destination, when, { fromHz: 540, toHz: 520, sweepSec: 0.05, peak: 0.35, fadeSec: 0.22, stopSec: 0.24 });
+    sineLayer(ctx, destination, when, { fromHz: 1300, toHz: 1270, sweepSec: 0.05, peak: 0.12, fadeSec: 0.12, stopSec: 0.14 });
+  },
+};
 export const CUES: Readonly<Record<SoundCue, CueDefinition>> = {
   "door-knock": doorKnock,
   "key-jingle": keyJingle,
@@ -323,4 +346,5 @@ export const CUES: Readonly<Record<SoundCue, CueDefinition>> = {
   "lift-jolt": liftJolt,
   scream,
   "gate-rattle": gateRattle,
+  "ledger-stamp": ledgerStamp,
 };

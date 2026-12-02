@@ -1,0 +1,287 @@
+/* The last free minute: the fee clock beside the curse clause (room door, gallery). The buttons and the
+   readout are the same at both levels; the clock face and the ledger render at Witching Hour only, so no
+   rule here branches on the level. The stamped fee is ink and brass, never blood: it is money. */
+[data-slot="fee-clock"] {
+  position: relative;
+  display: grid;
+  gap: var(--nd-space-3);
+  min-width: 0;
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+}
+[data-slot="fee-clock"] [data-slot="costume-heading"] {
+  display: grid;
+  gap: 0;
+  margin: 0;
+}
+[data-slot="fee-clock"] [data-slot="costume-name"] {
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-1);
+  font-weight: var(--nd-weight-bold);
+  line-height: var(--nd-leading-snug);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
+}
+[data-slot="fee-clock"] [data-slot="costume-plain"] {
+  font-size: var(--nd-text-1);
+  color: var(--nd-bone-dim);
+}
+[data-slot="fee-clock"] [data-part="body"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--nd-space-4);
+}
+/* The readout sits above the stamp's darkening, so it stays legible throughout. */
+[data-slot="fee-clock"] [data-part="readout"] {
+  position: relative;
+  z-index: var(--nd-z-raised);
+  display: grid;
+  gap: var(--nd-space-2);
+  margin: 0;
+}
+[data-slot="fee-clock"] [data-part="row"] {
+  display: grid;
+  gap: var(--nd-space-1);
+}
+[data-slot="fee-clock"] dt {
+  color: var(--nd-brass-bright);
+  font-size: var(--nd-text-1);
+  letter-spacing: var(--nd-tracking-label);
+}
+[data-slot="fee-clock"] dd {
+  margin: 0;
+}
+[data-slot="fee-clock"] [data-part="time"] {
+  font-size: var(--nd-text-3);
+}
+[data-slot="fee-clock"] [data-part="fee"] {
+  font-family: var(--nd-font-display);
+  font-size: var(--nd-text-6);
+  line-height: var(--nd-leading-tight);
+}
+[data-slot="fee-clock"] [data-part="note"],
+[data-slot="fee-clock"] [data-part="target"],
+[data-slot="fee-clock"] [data-part="hint"],
+[data-slot="fee-clock"] [data-part="read-only"] {
+  margin: 0;
+  color: var(--nd-bone-dim);
+  font-size: var(--nd-text-1);
+}
+[data-slot="fee-clock"] [data-part="note"] {
+  color: var(--nd-bone);
+}
+[data-slot="fee-clock"] [data-part="controls"] {
+  position: relative;
+  z-index: var(--nd-z-raised);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-2);
+}
+[data-slot="fee-clock"] [data-part="controls"] [data-slot="button"] {
+  flex: 1 1 auto;
+}
+[data-slot="fee-clock"] [data-part="controls"] [data-slot="button"][aria-disabled="true"] {
+  background: var(--nd-ground-sunken);
+  color: var(--nd-bone-dim);
+  box-shadow: var(--nd-shadow-keyline);
+  cursor: not-allowed;
+}
+[data-slot="fee-clock"] [data-part="controls"] [data-slot="button"]:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
+}
+[data-slot="fee-clock"] [data-part="live"] {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The clock face (Witching Hour, scenery; a mouse or a finger may drag the minute hand). */
+[data-slot="clock-face"] {
+  flex: none;
+  inline-size: calc(var(--nd-mark-4) + var(--nd-space-5));
+  block-size: calc(var(--nd-mark-4) + var(--nd-space-5));
+  touch-action: none;
+  cursor: grab;
+}
+[data-slot="clock-face"][data-dragging] {
+  cursor: grabbing;
+}
+[data-slot="clock-face"] [data-part="case"] {
+  fill: var(--nd-brass);
+  stroke: var(--nd-brass-dim);
+  stroke-width: 1.5;
+}
+[data-slot="clock-face"] [data-part="dial"] {
+  fill: var(--nd-parchment);
+  stroke: var(--nd-ink);
+  stroke-width: 1;
+}
+[data-slot="clock-face"] [data-part="tick"] {
+  stroke: var(--nd-ink);
+  stroke-width: 1.2;
+}
+[data-slot="clock-face"] [data-part="numeral"] {
+  fill: var(--nd-ink);
+  font-family: var(--nd-font-display);
+  font-size: 9px;
+}
+[data-slot="clock-face"] [data-part="hour-hand"],
+[data-slot="clock-face"] [data-part="minute-hand"] {
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  transition: rotate var(--nd-dur-3) var(--nd-ease-out);
+}
+[data-slot="clock-face"][data-dragging] [data-part="hour-hand"],
+[data-slot="clock-face"][data-dragging] [data-part="minute-hand"] {
+  transition: none;
+}
+[data-slot="clock-face"] [data-part="hour-hand"] line {
+  stroke: var(--nd-ink);
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+[data-slot="clock-face"] [data-part="minute-hand"] line {
+  stroke: var(--nd-ink);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+[data-slot="clock-face"] [data-part="minute-hand"] circle,
+[data-slot="clock-face"] [data-part="boss"] {
+  fill: var(--nd-brass);
+  stroke: var(--nd-ink);
+  stroke-width: 1;
+}
+
+/* The ledger (Witching Hour, scenery). Paper, ink and brass only. */
+[data-slot="fee-ledger"] {
+  display: block;
+  inline-size: 100%;
+  max-inline-size: calc(var(--nd-measure) / 1.5);
+  block-size: auto;
+}
+[data-slot="fee-ledger"] [data-part="paper"] {
+  fill: var(--nd-parchment);
+  stroke: var(--nd-brass-dim);
+  stroke-width: 1;
+}
+[data-slot="fee-ledger"] [data-part="rule"],
+[data-slot="fee-ledger"] [data-part="margin"] {
+  stroke: var(--nd-brass);
+  stroke-opacity: 0.5;
+  stroke-width: 1;
+}
+[data-slot="fee-ledger"] text {
+  fill: var(--nd-ink);
+  font-family: var(--nd-font-mono);
+  font-size: 12px;
+}
+[data-slot="fee-ledger"] [data-part="column"] {
+  font-family: var(--nd-font-ui);
+  font-size: 11px;
+}
+[data-slot="fee-ledger"] [data-part="stamp-edge"] {
+  fill: color-mix(in srgb, var(--nd-parchment) 70%, transparent);
+  stroke: var(--nd-ink);
+  stroke-width: 4;
+}
+[data-slot="fee-ledger"] [data-part="stamp-rule"] {
+  fill: none;
+  stroke: var(--nd-brass);
+  stroke-width: 2;
+}
+[data-slot="fee-ledger"] [data-part="stamp-when"] {
+  font-family: var(--nd-font-display);
+  font-size: 10px;
+  letter-spacing: var(--nd-tracking-label);
+}
+[data-slot="fee-ledger"] [data-part="stamp-fee"] {
+  font-family: var(--nd-font-display);
+  font-size: 20px;
+  font-weight: var(--nd-weight-bold);
+}
+[data-slot="fee-ledger"] [data-part="ink"] {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+/* The stamp slams in large and settles; one blow, no repeat. */
+[data-slot="fee-ledger"] [data-part="ink"][data-mode="stamp"] {
+  animation: nd-fee-stamp var(--nd-dur-2) var(--nd-ease-out) both;
+}
+/* On a rewind the ink lifts off the page. */
+[data-slot="fee-ledger"] [data-part="ink"][data-mode="lift"] {
+  animation: nd-fee-lift var(--nd-dur-3) var(--nd-ease-out) both;
+}
+@keyframes nd-fee-stamp {
+  from {
+    opacity: 0;
+    scale: calc(1 + 1.6 * var(--nd-motion-travel));
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+@keyframes nd-fee-lift {
+  from {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 calc(var(--nd-space-5) * -1 * var(--nd-motion-travel));
+  }
+}
+
+/* The stamp's blow: the rates panel (or the clock alone, in the gallery) darkens and shakes once, well
+   under a second. The photographs and the reserve bar sit outside it. The clock sets the attribute at most
+   once a second. */
+[data-fee-stamp] {
+  position: relative;
+  animation: nd-fee-shake var(--nd-dur-2) var(--nd-ease-out) 1;
+}
+[data-fee-stamp]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: var(--nd-z-content);
+  background: var(--nd-shade);
+  opacity: 0;
+  pointer-events: none;
+  animation: nd-fee-darken var(--nd-dur-3) var(--nd-ease-out) 1;
+}
+@keyframes nd-fee-shake {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  20% {
+    translate: calc(var(--nd-space-2) * -1 * var(--nd-motion-travel)) calc(var(--nd-space-1) * var(--nd-motion-travel));
+  }
+  40% {
+    translate: calc(var(--nd-space-2) * var(--nd-motion-travel)) calc(var(--nd-space-1) * -1 * var(--nd-motion-travel));
+  }
+  60% {
+    translate: calc(var(--nd-space-1) * -1 * var(--nd-motion-travel)) 0;
+  }
+  80% {
+    translate: calc(var(--nd-space-1) * var(--nd-motion-travel)) 0;
+  }
+}
+@keyframes nd-fee-darken {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  15%,
+  45% {
+    opacity: 0.55;
+  }
+}

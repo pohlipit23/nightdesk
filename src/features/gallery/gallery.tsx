@@ -26,6 +26,8 @@ import { useFrightView } from "../../theme/fright";
 import { BOOKED_DEMO, BOOKED_DEMO_URL } from "./booked-demo";
 import EmailPreview from "./email-preview";
 import { inertLinks } from "./preview-html";
+import Section from "./gallery-section";
+import LastFreeMinuteDemo from "./last-free-minute-demo";
 import SessionStates from "./session-states";
 import "./gallery.css";
 
@@ -40,14 +42,6 @@ const CUES: ReadonlyArray<{ cue: SoundCue; plain: string }> = [
 
 const PLACES = ["Lisbon", "Lima", "Lyon"];
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section data-slot="gallery-section" aria-label={title}>
-      <h2>{title}</h2>
-      {children}
-    </section>
-  );
-}
 
 function State({ caption, children }: { caption: string; children: React.ReactNode }) {
   return (
@@ -567,6 +561,7 @@ export default function Gallery() {
       <HeaderControls />
       <RakedSection />
       <DeedSection />
+      <LastFreeMinuteDemo />
       <Section title="Session and error states">
         <SessionStates />
       </Section>

@@ -261,6 +261,55 @@ describe("PropertyPage", () => {
     expect(await screen.findByText("Ledger stay-1")).toBeInTheDocument();
   });
 
+  it("puts the fee clock beside the curse clause in the rates panel, and Take this key proceeds as before after winding it", async () => {
+    const user = userEvent.setup();
+    const { ports, api } = portsWith();
+    const terms = {
+      freeCancellationDeadline: "2026-12-08T18:00:00Z",
+      cancellations: [
+        { from: "2026-10-20T00:00:00Z", to: "2026-12-08T18:00:00Z", fee: { amount: 0, currency: "USD" } },
+        { from: "2026-12-08T18:00:00Z", to: "2026-12-10T15:00:00Z", fee: { amount: 20000, currency: "USD" } },
+      ],
+    };
+    api.getRooms.mockReturnValue(
+      Promise.resolve({ offers: [offer("o-garden", 41237, terms), offer("o-garden-2", 45000, { ...terms, freeCancellationDeadline: "2026-12-07T18:00:00Z", cancellations: [{ ...terms.cancellations[0]!, to: "2026-12-07T18:00:00Z" }, { ...terms.cancellations[1]!, from: "2026-12-07T18:00:00Z" }] })], boardLabels: {} }),
+    );
+    renderDoor(ports);
+    await openRoom(user);
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
+    const clock = document.querySelector<HTMLElement>('[data-slot="fee-clock"]')!;
+    const rates = clock.closest('[data-slot="room-rates"]')!;
+    expect(rates).not.toBeNull();
+    expect(clock.closest('[data-slot="offer-terms"]')?.querySelector('[data-slot="curse-clause"]')).not.toBeNull();
+    const panel = rates.closest('[data-slot="door-panel"]')!;
+    expect(rates.contains(panel.querySelector('[data-area="foot"]'))).toBe(false);
+    // The real clock of the page (1 Nov) is the clock's now; nothing before it, and the first press is the deadline.
+    expect(clock.querySelector('[data-part="time"]')).toHaveTextContent("8 Dec 2026, 17:59 UTC");
+    const requests = api.getRooms.mock.calls.length;
+    sound.play.mockClear();
+    await user.click(within(clock).getByRole("button", { name: "At deadline" }));
+    expect(clock.querySelector('[data-part="fee"]')).toHaveTextContent("USD 200");
+    expect(sound.play).toHaveBeenCalledWith("ledger-stamp");
+    // Another key: the clock starts again from its own terms, with no stamp.
+    sound.play.mockClear();
+    await user.click(screen.getByRole("option", { name: /USD\s450\stotal/ }));
+    const next = document.querySelector<HTMLElement>('[data-slot="fee-clock"]')!;
+    expect(next.querySelector('[data-part="time"]')).toHaveTextContent("7 Dec 2026, 17:59 UTC");
+    expect(sound.play).not.toHaveBeenCalledWith("ledger-stamp");
+    await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
+    await user.click(within(document.querySelector<HTMLElement>('[data-slot="fee-clock"]')!).getByRole("button", { name: "At deadline" }));
+    expect(api.getRooms.mock.calls.length).toBe(requests);
+    expect(ports.createStay).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    expect(ports.createStay).toHaveBeenCalledWith({
+      propertyId: "h1",
+      searchId: "s.e-1",
+      offerId: "o-garden",
+      search: { checkIn: iso(20), checkOut: iso(23), rooms: [{ adults: 2, children: [] }], currency: "USD" },
+    });
+    expect(await screen.findByText("Ledger stay-1")).toBeInTheDocument();
+  });
+
   it("clears the key, says it was taken and reloads the offers once on offer_unavailable", async () => {
     const user = userEvent.setup();
     const { ports, api } = portsWith({ createStay: vi.fn(() => Promise.reject(apiError("offer_unavailable", 409))) });

@@ -2,6 +2,16 @@
 
 A hotel booking flow on one Cloudflare Worker: a Vite + React 19 SPA served through Workers Static Assets, and a Hono API under `/api/*` on the same origin. Live at https://nightdesk.09-09-09.com.
 
+Built for [Kiroween 2026](https://kiroween.devpost.com) (Costume Contest): a real hotel booking site dressed as a haunted hotel corridor, where every spooky mechanic carries real booking data and a one-click Lights On mode gives a plain list.
+
+## How Kiro was used
+
+- `.kiro/specs/`: twelve specs (ten feature, two bugfix: `stream-new-search-410` and `cancellation-unconfirmed`), each with requirements, design and tasks with numbered correctness properties. A thirteenth folder, `night-desk`, holds only a superseded requirements file.
+- `.kiro/steering/`: nine steering files (six always, two fileMatch, one auto).
+- `.kiro/hooks/`: six agent hooks (secret guard, deploy gate, Worker tests on save, token lint, Kiro log entry, status update), each backed by a tested script in `scripts/`.
+- `.kiro/settings/mcp.json`: the Cloudflare docs MCP server.
+- `docs/kiro-log.md`: every session, tagged by type. Sessions tagged `external` were done in Claude Code and are disclosed there and in the Devpost write-up.
+
 ## Setup
 
 ```powershell
@@ -50,8 +60,7 @@ Each e2e shard uploads a blob report; the `e2e-report` job merges them into one 
 | `TURNSTILE_SITE_KEY` | var | Public Turnstile site key |
 | `DEFAULT_CURRENCY` | var | Defaults to `USD` |
 | `PAYMENT_PROVIDER` | var | `none`, `test-balance` or `stripe-test`. The deployed build uses `stripe-test`. |
-| `TURNSTILE_HOSTNAME` | var | The one hostname Turnstile must report (`nightdesk.09-09-09.com`). Absent means the request's own host. |
-| `STRIPE_SECRET_KEY` | secret | Stripe test-mode key (`sk_test_` or `rk_test_` only). Required by `secrets.required`, so a deploy without it fails. Used only by `stripe-test` outside fixture mode. |
+| `STRIPE_SECRET_KEY` | secret | Stripe test-mode key (`sk_test_` or `rk_test_` only). Optional. Used only by `stripe-test` outside fixture mode. |
 
 Local values go in `.dev.vars` (gitignored). The Turnstile site key for the browser is read at build time from the `TURNSTILE_SITE_KEY` environment variable and falls back to Cloudflare's always-pass test key.
 
@@ -62,18 +71,18 @@ See [`docs/handoff/00-plan.md`](docs/handoff/00-plan.md). Short version: `/api/*
 ## One-time owner steps
 
 1. Create a Turnstile widget for `nightdesk.09-09-09.com` and note the site key and secret.
-2. Set the Worker secrets: `npx wrangler secret put PARTNER_API_KEY`, `PARTNER_API_BASE_URL`, `TURNSTILE_SECRET_KEY`, `STRIPE_SECRET_KEY` (a test key), `SESSION_SECRET` (a random string of at least 32 characters). `wrangler deploy` fails if one is missing.
+2. Set the Worker secrets: `npx wrangler secret put PARTNER_API_KEY`, `PARTNER_API_BASE_URL`, `TURNSTILE_SECRET_KEY`, `SESSION_SECRET` (a random string of at least 32 characters). `wrangler deploy` fails if one is missing.
 3. Set `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc` and the `TURNSTILE_SITE_KEY` GitHub variable (used for the browser build).
-4. GitHub repository secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BUMP_TOKEN` (fine-grained token with contents and pull requests write). Repository variables: `HEALTH_URL` (`https://nightdesk.09-09-09.com`), `SDK_FREEZE` (set to `true` on Dec 2, 2026), `TURNSTILE_SITE_KEY`.
+4. GitHub repository secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BUMP_TOKEN` (fine-grained token with contents and pull requests write). Repository variables: `HEALTH_URL` (the `workers.dev` address until DNS is confirmed), `SDK_FREEZE` (set to `true` on Dec 2, 2026), `TURNSTILE_SITE_KEY`.
 5. Branch protection on `main`: require the jobs `typecheck`, `lint`, `test`, `e2e`, `theme-guard`, and enable auto-merge.
-6. DNS: the custom domain in `wrangler.jsonc` needs `09-09-09.com` on the same Cloudflare account. The `workers.dev` address is off (`workers_dev: false`), so the custom domain is the only public address. Turn it back on only while DNS is broken, and point `HEALTH_URL` at it meanwhile.
-7. The `namespace_id` values `1001` to `1004` in `ratelimits` must not collide with other Workers on the account. Change them if they do. The limits are approximate and counted per Cloudflare location; the strict per-session cap is the open-stay limit in the `StayRegistry` Durable Object.
+6. DNS: the custom domain in `wrangler.jsonc` needs `09-09-09.com` on the same Cloudflare account. Keep `workers_dev: true` until it resolves.
+7. The `namespace_id` values `1001` to `1004` in `ratelimits` must not collide with other Workers on the account. Change them if they do.
 
 ## Judge instructions
 
 The app is live at https://nightdesk.09-09-09.com and needs no account.
 
-1. Open the site. The brand lamp on the dot of the i in "Night Desk" switches between Witching Hour (the default, with motion and sound) and Lights On (a plain list, no motion).
+1. Open the site. You may see a short Cloudflare Turnstile check first. The brand lamp on the dot of the i in "Night Desk" switches between Witching Hour (the default, with motion and sound) and Lights On (a plain list, no motion).
 2. Search for a destination, dates and guests. Walk the hall (or use the flat list) and open a hotel.
 3. Pick a room key, fill in the guest ledger and hold the thumbprint to sign (Enter or Space signs at once).
 4. On the payment page press Pay. Payment is in Stripe test mode and no real card is charged. On the Stripe page use card `4242 4242 4242 4242`, any future expiry date and any three digits.
@@ -81,9 +90,13 @@ The app is live at https://nightdesk.09-09-09.com and needs no account.
 
 Nothing in the haunting blocks or delays the booking. Hotel names, photographs and terms are the partner's own; the invented text about the house is fiction.
 
+The last free minute (what cancelling would cost at a chosen time) sits beside each key's cancellation terms on a hotel page. A fixed sample is at https://nightdesk.09-09-09.com/gallery#last-free-minute, on any date: it opens at 8 Dec 2026, 17:59 UTC with a fee of USD 0. Press "At deadline" to reach 18:00, where the clerk stamps USD 162 into the ledger, then "Before deadline" to rewind to 17:59 and watch the ink lift. "Next deadline" moves to the 9 Dec change (USD 486).
+
+The design system, including a demonstration Deed of stay, is at `/gallery`.
+
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
 
 ## Status
 
@@ -97,3 +110,5 @@ MIT
 | Ledger and payment page (`/ledger/:stayId`, `/payment/:stayId`) | Done (Phase 1: signed-in-blood ledger, Book of Accounts payment review, price-shift handling) |
 | Deed of stay demo (`/gallery`, Skip payment demo) | Done (Phase 1: confirmation deed and email preview using demo/fixture data; no live charge) |
 | Payment, booking and confirmation (Stripe test mode, booking on the partner's staging system, the ferry and the Deed of stay) | Done. The Night Audit job, cancellation and a partner API MCP server were dropped by the owner on 2026-11-26. |
+
+

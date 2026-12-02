@@ -113,16 +113,25 @@ export function windowFaultNote(offer: Terms): string | null {
 
 let clampLogged = false;
 
-function clampFee(fee: CancellationStep["fee"], total: Offer["total"]): CancellationStep["fee"] {
-  // A negative total is not a price; it caps nothing.
+/**
+ * The fee as shown: at most the offer total when both are in the same currency. The partner should never
+ * charge more than the stay to cancel it. A negative total is not a price; it caps nothing. Shared by the
+ * curse clause and the fee clock (`shared/last-free-minute/`) so both apply one rule.
+ */
+export function capFee(fee: CancellationStep["fee"], total: Offer["total"]): CancellationStep["fee"] {
   if (total.amount < 0) return fee;
   if (fee.currency.toUpperCase() !== total.currency.toUpperCase() || fee.amount <= total.amount) return fee;
-  // The partner should never charge more than the stay to cancel it; show at most the total.
+  return { amount: total.amount, currency: fee.currency };
+}
+
+function clampFee(fee: CancellationStep["fee"], total: Offer["total"]): CancellationStep["fee"] {
+  const capped = capFee(fee, total);
+  if (capped === fee) return fee;
   if (!clampLogged) {
     clampLogged = true;
     console.warn("cancellation-timeline: a cancellation fee above the offer total was shown as the total");
   }
-  return { amount: total.amount, currency: fee.currency };
+  return capped;
 }
 
 /**

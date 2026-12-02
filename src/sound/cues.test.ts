@@ -146,6 +146,19 @@ describe("coin-drop", () => {
   });
 });
 
+describe("ledger-stamp (spec last-free-minute)", () => {
+  it("strikes once within a quarter of a second, cleans up every node and stays below the knock", () => {
+    const { ctx, rec, destination } = recordingContext();
+    CUES["ledger-stamp"].start(ctx, destination, 0);
+    expect(CUES["ledger-stamp"].durationSec).toBeLessThanOrEqual(0.25);
+    expect(Math.max(...rec.stops)).toBeLessThanOrEqual(CUES["ledger-stamp"].durationSec);
+    expect(Math.max(...rec.gains.flatMap((g) => g.values))).toBeLessThan(0.9);
+    for (const source of rec.sources) source.onended?.();
+    expect(rec.gains.every((g) => g.disconnected)).toBe(true);
+    expect(rec.filters.every((f) => f.disconnected)).toBe(true);
+  });
+});
+
 describe("the lift's cues (spec lift-scare)", () => {
   it.each(["roof-scrape", "lift-jolt", "scream", "gate-rattle"] as const)("%s disconnects every node it makes, ends within its length and never gains above 1", (name) => {
     const { ctx, rec, destination } = recordingContext();

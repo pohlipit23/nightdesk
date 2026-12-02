@@ -21,6 +21,7 @@ import { Button } from "../../components/button";
 import ClosetBreakdown from "../../components/closet-breakdown";
 import CostumeHeading from "../../components/costume-heading";
 import CurseClause from "../../components/curse-clause";
+import FeeClock from "../../components/fee-clock/fee-clock";
 import { fetchPlaces } from "../../lib/api/places";
 import { fetchSearchPage } from "../../lib/api/search";
 import { createStay } from "../../lib/api/stays";
@@ -577,6 +578,9 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
     </div>
   );
 
+  // Check-in as the start of its date in UTC: the end of a fee that runs "until check-in", for the fee clock.
+  const checkInParsed = context?.state.checkIn !== undefined ? Date.parse(`${context.state.checkIn}T00:00:00Z`) : Number.NaN;
+  const checkInMs = Number.isNaN(checkInParsed) ? null : checkInParsed;
   const roomPanel = (group: RoomGroup) => {
     const photos = roomPhotos(group);
     const inGroup = selected !== null && group.offers.some((v) => v.offer.id === selected.offer.id);
@@ -584,6 +588,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
       inGroup && selected !== null ? (
         <>
           <CurseClause steps={toTimeline(selected.offer, WHOLE)} note={windowFaultNote(selected.offer)} headingLevel={3} />
+          <FeeClock key={selected.offer.id} offer={selected.offer} nowMs={ports.clock.now()} checkInMs={checkInMs} headingLevel={3} />
           <ClosetBreakdown
             whole
             breakdown={breakDown(selected.offer, content, nights)}

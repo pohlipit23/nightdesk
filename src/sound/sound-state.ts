@@ -12,7 +12,8 @@ export type SoundCue =
   | "roof-scrape"
   | "lift-jolt"
   | "scream"
-  | "gate-rattle";
+  | "gate-rattle"
+  | "ledger-stamp";
 export type SoundChoice = "on" | "off";
 
 export const MASTER_CAP = 0.5;
