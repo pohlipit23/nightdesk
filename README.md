@@ -73,7 +73,7 @@ See [`docs/handoff/00-plan.md`](docs/handoff/00-plan.md). Short version: `/api/*
 1. Create a Turnstile widget for `nightdesk.09-09-09.com` and note the site key and secret.
 2. Set the Worker secrets: `npx wrangler secret put PARTNER_API_KEY`, `PARTNER_API_BASE_URL`, `TURNSTILE_SECRET_KEY`, `SESSION_SECRET` (a random string of at least 32 characters). `wrangler deploy` fails if one is missing.
 3. Set `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc` and the `TURNSTILE_SITE_KEY` GitHub variable (used for the browser build).
-4. GitHub repository secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BUMP_TOKEN` (fine-grained token with contents and pull requests write). Repository variables: `HEALTH_URL` (the `workers.dev` address until DNS is confirmed), `SDK_FREEZE` (set to `true` on Dec 2, 2026), `TURNSTILE_SITE_KEY`.
+4. GitHub repository secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `BUMP_TOKEN` (fine-grained token with contents and pull requests write). Repository variables: `HEALTH_URL` (`https://nightdesk.09-09-09.com/api/health`), `SDK_FREEZE` (set to `true` on Dec 2, 2026), `TURNSTILE_SITE_KEY`.
 5. Branch protection on `main`: require the jobs `typecheck`, `lint`, `test`, `e2e`, `theme-guard`, and enable auto-merge.
 6. DNS: the custom domain in `wrangler.jsonc` needs `09-09-09.com` on the same Cloudflare account. Keep `workers_dev: true` until it resolves.
 7. The `namespace_id` values `1001` to `1004` in `ratelimits` must not collide with other Workers on the account. Change them if they do.
@@ -85,7 +85,7 @@ The app is live at https://nightdesk.09-09-09.com and needs no account.
 1. Open the site. You may see a short Cloudflare Turnstile check first. The brand lamp on the dot of the i in "Night Desk" switches between Witching Hour (the default, with motion and sound) and Lights On (a plain list, no motion).
 2. Search for a destination, dates and guests. Walk the hall (or use the flat list) and open a hotel.
 3. Pick a room key, fill in the guest ledger and hold the thumbprint to sign (Enter or Space signs at once).
-4. On the payment page press Pay. Payment is in Stripe test mode and no real card is charged. On the Stripe page use card `4242 4242 4242 4242`, any future expiry date and any three digits.
+4. On the payment page press Pay. Payment is in Stripe test mode and no real card is charged. The payment page shows the Stripe test-card details to use; they are also in the private notes of the submission form.
 5. You come back to the confirmation page, where the ferry crosses while the booking confirms, then the Deed of stay shows the booking code. The booking is made on the partner's staging system.
 
 Nothing in the haunting blocks or delays the booking. Hotel names, photographs and terms are the partner's own; the invented text about the house is fiction.
@@ -109,6 +109,4 @@ MIT. See [LICENSE](LICENSE).
 | Property page (`/hotel/:id`) | Done (Phase 1: room door, photo mosaic/viewer, offers, cancellation & tax breakdown) |
 | Ledger and payment page (`/ledger/:stayId`, `/payment/:stayId`) | Done (Phase 1: signed-in-blood ledger, Book of Accounts payment review, price-shift handling) |
 | Deed of stay demo (`/gallery`, Skip payment demo) | Done (Phase 1: confirmation deed and email preview using demo/fixture data; no live charge) |
-| Payment, booking and confirmation (Stripe test mode, booking on the partner's staging system, the ferry and the Deed of stay) | Done. The Night Audit job, cancellation and a partner API MCP server were dropped by the owner on 2026-11-26. |
-
-
+| Payment, booking and confirmation (Stripe test mode, booking on the partner's staging system, the ferry and the Deed of stay) | Done. The Night Audit job, cancelling a booking and a partner API MCP server were dropped by the owner on 2026-11-26. Where the partner cannot confirm a cancellation deadline, the app says so instead of guessing (bugfix spec `cancellation-unconfirmed`). |
