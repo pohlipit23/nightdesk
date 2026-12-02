@@ -100,7 +100,7 @@ Constraints for every task: no new or upgraded packages (Dec 2 freeze); tokens o
   - Ensure all tests pass, ask the user if questions arise.
   - _Requirements: 11.1_
 
-- [ ] 7. Delivery: docs, commit, CI deploy, live verification and final report
+- [x] 7. Delivery: docs, commit, CI deploy, live verification and final report
   - Add the `/gallery#last-free-minute` link to the README judge instructions, with the clicks to see the stamp ("At deadline", then "Before deadline" to rewind).
   - Add the session line to `docs/kiro-log.md` through the existing workflow (`scripts/kiro-log.mjs` and its hook). Do not hand-edit the format. Update `.kiro/steering/status.md` with a "Last free minute" section and the "Last updated" line.
   - Confirm that the current branch is `main` and that it tracks the deploy remote. Stage the changed files by name, leaving out untracked media such as the screen recording in the repo root. Commit and push to `main` so the normal CI deploy runs. Watch the run with `gh run watch`, and if it fails, fix and push a new commit.
