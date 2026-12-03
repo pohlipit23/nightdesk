@@ -136,6 +136,7 @@ Cloudflare Worker (Hono)
 | `POST /api/stays/:id/payment/restart` (amended 2026-11-25, payment spec) | Return a failed or cancelled Stripe payment to `ready_for_payment` | none; reads the Stripe session first when the stay is still `paying` |
 | `GET /api/health` | Liveness. Reports `fixtureMode` and `paymentProvider` | none |
 | `GET /api/openapi.json` | OpenAPI document for the routes above (no session) | none |
+| `GET` and `QUERY /.well-known/search` (amended 2026-12-02, destination-pages-seo) | Agent search over our own destination pages. `q` of 1 to 300 characters as `?q=`, a `text/plain` body or JSON `{"q"}`. No session; `RL_AGENT` limit on a digest of the client IP. Answers `text/markdown`, cached 1 hour on the normalised query | none; queries the AI Search instance `nightdesk-site` (binding `SITE_SEARCH`), or `fixtures/agent-search/` in fixture mode |
 
 ### Partner API facts the client must respect
 

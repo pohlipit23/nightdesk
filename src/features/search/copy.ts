@@ -75,6 +75,19 @@ export const doorCopy = {
   },
 } as const;
 
+// The destination pages (.kiro/specs/destination-pages-seo). The door on a city page is the search door with the place
+// fixed: its plate names the city over the small "Search hotels" (owner, 2026-12-02); every other word is doorCopy's.
+
+export const destinationCopy = {
+  /** The plate: "London" over "Search hotels"; its name reads the two lines as two phrases. */
+  plate: (city: string) => ({ title: city, small: PLATE_SMALL, name: `${city}, ${PLATE_SMALL}` }),
+  /** The plain city list on `/`, the same list the static home page carries. */
+  linksName: "Hotels by city",
+  linksHeading: "Hotels by city",
+  allCities: "All cities",
+  cityLink: (city: string): string => `${city} hotels`,
+} as const;
+
 /** The five sort options of R04.8.1, in order. */
 export const SORT_OPTIONS: readonly { value: SortValue; label: string }[] = [
   { value: "recommended", label: "Recommended" },

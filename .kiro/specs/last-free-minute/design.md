@@ -11,6 +11,17 @@ The feature is two parts:
 
 Boundaries kept (from `structure.md`): pure logic lives in `shared/` so the Worker could use it too; the component lives in `src/components/` so the property feature and the gallery both import it; `src/` never imports from `worker/`. No new dependency is added (Dec 2 freeze). All colour, spacing, radius and duration come from tokens; the clock is SVG and CSS, with no canvas (canvas is allowed only in `src/components/blood/`).
 
+### Rework 2026-12-03 (owner): read-only clock, terms in their own area
+
+This section wins over the rest of the document where they differ (requirements, "Amendment 2026-12-03").
+
+- **Pure core.** Unchanged, plus `lastMinute(model)` in `clock-model.ts`: `{ lastAt, strikeAt }`, where `strikeAt` is the first Fee_Change after now and `lastAt` is `clamp(max(now, strikeAt - 60 s))`; `null` when no change is ahead (Property 16). The control helpers (`beforeDeadline`, `atDeadline`, `stepTarget`, `settleDrag`) and their properties stay as tested pure functions; the component no longer calls them.
+- **FeeClock.** Props `offer`, `nowMs`, `checkInMs`, `headingLevel`, `accepted` (the count of "Take this key" presses) and `scrollOnHash`. It renders a `dl`: "Last free minute" (or "Last minute before the fee rises") with `lastAt`, and "Fee to cancel from <strikeAt>" with `feeDisplay(feeAt(offer, strikeAt))`; with no change ahead, "Fee to cancel" and the current fee plus "The fee does not change before check-in." It has no focusable element. At Witching Hour the `aria-hidden` ClockFace (no pointer handlers) stands at `lastAt`, and the Ledger shows "Until <strikeAt>" and "From <strikeAt>" with their fees.
+- **The strike.** The count `accepted` is held as render state: the value the clock mounts with is never struck; a higher value at Witching Hour sets `struck`, which moves the hands to `strikeAt` and stamps "Accepted" into the Ledger. An effect keyed on `struck` plays `ledger-stamp` once and sets `data-fee-stamp` on the closest `[data-slot="offer-terms"]` (the clock itself in the gallery) for one second, at most once a second. Refreshed terms reset `struck`. At Lights On a press changes nothing in the clock.
+- **Room door.** `index.tsx` keeps `accepted` in state and adds one at the top of `onReserve`, before the stay request, so nothing waits for the strike. The terms (`CurseClause`, `FeeClock`, `ClosetBreakdown`) render as `<section data-area="terms" data-slot="offer-terms">`, a child of the door panel after `RoomRates` and before the foot (so the tab order is keys, terms, reserve bar); `RoomRates` loses its `terms` prop. `ReserveBar` adds "Taking this key accepts its cancellation terms." under the plain line.
+- **Grid (`door.css`).** Phone: areas `view / offers / terms / foot`. At 768 px and up with photographs: `"view offers" "terms offers" "terms foot"`, rows `auto minmax(0, 1fr) auto`, and the photographs are not sticky while terms are shown. Without photographs: `"offers terms" "foot terms"`, columns `1fr 1.1fr`, and the terms are sticky in a window at least 40rem tall.
+- **Gallery.** `LastFreeMinuteDemo` holds its own count and a primary "Take this key (sample)" button, and a `role="status"` line that says "A sample. Nothing was booked." after a press.
+
 ### Confirming the assumptions the requirements flagged
 
 - **Room page preview never before now (R3.4).** Confirmed and adopted. The clock clamps the Preview_Time to `[now, spanEnd]`. On the room door `now` is the injected real clock (`clock.now()`, the same clock the page already uses); in the gallery `now` is the Sample_Clock (`2026-12-08T17:59:00Z`). The lower clamp is the reason the starting preview can be the current time itself when the next change's "minute before" is already in the past.
@@ -317,3 +328,9 @@ For any offer, the Fee_Readout shows a time-zone label exactly when the Policy_I
 For the Sample_Offer (`nd-offer-1`, USD) evaluated by the production Fee_Calculator, `feeAt` returns USD 0 at `2026-12-08T17:59:00Z` and `2026-12-08T17:59:59.999Z`, USD 162 at `2026-12-08T18:00:00Z` and `2026-12-09T17:59:59.999Z`, and USD 486 at `2026-12-09T18:00:00Z`; and the Covered_Span end for the Sample_Clock is `2026-12-10T15:00:00Z`.
 
 **Validates: Requirements 9.5, 9.6, 9.7, 9.9** (the rewind of 9.8 is covered by Property 12 and the gallery component test)
+
+### Property 16: The read-only clock stands at the last minute before the next change (amended 2026-12-03)
+
+For any offer and current time, `lastMinute` is null exactly when no Fee_Change lies after the current time; otherwise `strikeAt` is the first Fee_Change after it, `lastAt` lies within the Covered_Span, at or before `strikeAt` and at most one minute before it, and no Fee_Change lies strictly between them.
+
+**Validates: Requirements amendment 2026-12-03 (read-only clock)**

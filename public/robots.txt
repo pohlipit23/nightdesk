@@ -1,0 +1,9 @@
+User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /
+Disallow: /api/
+Disallow: /ledger/
+Disallow: /payment/
+Disallow: /confirmation/
+
+Sitemap: https://nightdesk.09-09-09.com/sitemap.xml

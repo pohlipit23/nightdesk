@@ -13,3 +13,5 @@ export class HeadersParseError extends Error {
 }
 export function parseHeaders(text: string): PathRule[];
 export function printHeaders(rules: PathRule[]): string;
+export function pathMatches(pattern: string, path: string): boolean;
+export function headersFor(rules: PathRule[], path: string): HeaderLine[];

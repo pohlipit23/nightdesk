@@ -256,6 +256,8 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   const article = useRef<HTMLElement>(null);
   const reserving = useRef(false);
   const [pending, setPending] = useState(false);
+  // Presses of "Take this key", which accept the selected key's cancellation terms: the fee clock strikes on each.
+  const [accepted, setAccepted] = useState(0);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -387,6 +389,7 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
     // One stay request at a time for the whole door: every room panel has its own bar and Button.
     if (selected === null || context === null || reserving.current) return;
     const offerId = selected.offer.id;
+    setAccepted((n) => n + 1);
     dispatch({ type: "notice", notice: null });
     // A wait whose Try again sent this press stays up (and keeps its focus and its count) until the answer.
     setHold((h) => (h?.kind === "too_many" ? null : h));
@@ -584,18 +587,27 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
   const roomPanel = (group: RoomGroup) => {
     const photos = roomPhotos(group);
     const inGroup = selected !== null && group.offers.some((v) => v.offer.id === selected.offer.id);
+    // The selected key's terms stand in their own area of the panel (amended 2026-12-03, owner): beside the
+    // keys on a wide door, between the keys and the reserve bar on a phone.
     const terms =
       inGroup && selected !== null ? (
-        <>
+        <section data-area="terms" data-slot="offer-terms">
           <CurseClause steps={toTimeline(selected.offer, WHOLE)} note={windowFaultNote(selected.offer)} headingLevel={3} />
-          <FeeClock key={selected.offer.id} offer={selected.offer} nowMs={ports.clock.now()} checkInMs={checkInMs} headingLevel={3} />
+          <FeeClock
+            key={selected.offer.id}
+            offer={selected.offer}
+            nowMs={ports.clock.now()}
+            checkInMs={checkInMs}
+            headingLevel={3}
+            accepted={accepted}
+          />
           <ClosetBreakdown
             whole
             breakdown={breakDown(selected.offer, content, nights)}
             open={page.closetOpen}
             onOpenChange={(open) => dispatch({ type: "closet", open })}
           />
-        </>
+        </section>
       ) : null;
     return (
       <div data-slot="door-panel" data-kind="room" data-view={photos.length > 0 ? "photos" : "none"}>
@@ -621,9 +633,9 @@ export function RoomDoor({ ports, entry }: { ports: DoorPorts; entry?: string })
           expanded={page.expandedGroups.has(group.key)}
           onSelect={(offerId) => dispatch({ type: "select", offerId })}
           onShowMore={() => dispatch({ type: "show_more_rates", group: group.key })}
-          terms={terms}
           markHeight={markHeight}
         />
+        {terms}
         <div data-area="foot">
           <ReserveBar
             selected={selected}

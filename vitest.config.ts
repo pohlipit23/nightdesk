@@ -18,6 +18,9 @@ export default defineConfig({
         plugins: [
           cloudflareTest({
             wrangler: { configPath: "./wrangler.jsonc" },
+            // AI Search has no local mode, so the pool would open a remote session to the real instance for SITE_SEARCH.
+            // Tests never reach the network: the agent search tests pass their own stub binding in the env.
+            remoteBindings: false,
             miniflare: {
               bindings: {
                 TURNSTILE_SECRET_KEY: "1x0000000000000000000000000000000AA",

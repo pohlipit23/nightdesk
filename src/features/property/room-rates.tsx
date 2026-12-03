@@ -14,7 +14,7 @@ import "./rates.css";
  * (R05.3.5). The first RAKED_PER_GROUP keys are drawn; the rest join the same Listbox with typeset totals
  * after "Show more rates" (R05.3.8). Only Selectable keys can be chosen, and each new choice jingles once.
  */
-export default function RoomRates({ group, selectedOfferId, expanded, onSelect, onShowMore, terms, markHeight }: RoomRatesProps) {
+export default function RoomRates({ group, selectedOfferId, expanded, onSelect, onShowMore, markHeight }: RoomRatesProps) {
   const { play } = useSound();
   const listRef = useRef<HTMLDivElement>(null);
   const focusAfterReveal = useRef(false);
@@ -79,7 +79,6 @@ export default function RoomRates({ group, selectedOfferId, expanded, onSelect, 
           {ratesCopy.showMoreRates}
         </Button>
       )}
-      {inGroup && <section data-slot="offer-terms">{terms}</section>}
     </section>
   );
 }

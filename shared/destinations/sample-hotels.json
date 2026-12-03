@@ -1,0 +1,970 @@
+{
+  "cities": {
+    "bangkok": {
+      "placeId": "178236",
+      "placeName": "Bangkok",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "983682",
+          "name": "COMO Metropolitan Bangkok",
+          "star": 5,
+          "address": {
+            "street": "27 South Sathorn Road, Tungmahamek",
+            "locality": "Bangkok",
+            "postalCode": "10120"
+          },
+          "guestRating": {
+            "overall": 4.55,
+            "count": 214
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/990000/983700/983682/bce0614d_z.jpg"
+        },
+        {
+          "propertyId": "70154",
+          "name": "Riverfront Bangkok",
+          "star": 4,
+          "address": {
+            "street": "Sv City 912 Rama 3 Road, Bangpongpang Yannawa",
+            "locality": "Bangkok",
+            "postalCode": "10120"
+          },
+          "guestRating": {
+            "overall": 4,
+            "count": 307
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/80000/70200/70154/f6ca6eac_z.jpg"
+        },
+        {
+          "propertyId": "4523909",
+          "name": "SO/ Bangkok",
+          "star": 5,
+          "address": {
+            "street": "2 North Sathorn Road, Bangrak",
+            "locality": "Bangkok",
+            "postalCode": "10500"
+          },
+          "guestRating": {
+            "overall": 4.2,
+            "count": 817
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/5000000/4530000/4524000/4523909/3a9bd4f9_z.jpg"
+        },
+        {
+          "propertyId": "1847345",
+          "name": "Centara Grand at CentralWorld",
+          "star": 5,
+          "address": {
+            "street": "999/99 Rama 1 Road, Pathumwan",
+            "locality": "Bangkok",
+            "postalCode": "10330"
+          },
+          "guestRating": {
+            "overall": 4.4,
+            "count": 1966
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/2000000/1850000/1847400/1847345/d455b5f2_z.jpg"
+        },
+        {
+          "propertyId": "14955",
+          "name": "Anantara Siam Bangkok Hotel",
+          "star": 5,
+          "address": {
+            "street": "155 Rajadamri Road, Patumwan District",
+            "locality": "Bangkok",
+            "postalCode": "10330"
+          },
+          "guestRating": {
+            "overall": 4.45,
+            "count": 984
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/20000/15000/14955/w5115h3836x4y4-cebe1cf6_z.jpg"
+        }
+      ]
+    },
+    "london": {
+      "placeId": "178279",
+      "placeName": "London",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "54987",
+          "name": "Royal Garden Hotel",
+          "star": 5,
+          "address": {
+            "street": "2-24 Kensington High Street",
+            "locality": "London",
+            "postalCode": "W8 4PT"
+          },
+          "guestRating": {
+            "overall": 4,
+            "count": 2792
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/60000/55000/54987/80f50019_z.jpg"
+        },
+        {
+          "propertyId": "2479",
+          "name": "The Tower Hotel, by Thistle",
+          "star": 4,
+          "address": {
+            "street": "St Katharine's Way",
+            "locality": "London",
+            "postalCode": "E1W 1LD"
+          },
+          "guestRating": {
+            "overall": 3.9,
+            "count": 19998
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/10000/2500/2479/4e024c71_z.jpg"
+        },
+        {
+          "propertyId": "8704",
+          "name": "The Marble Arch Hotel, by Thistle",
+          "star": 4,
+          "address": {
+            "street": "Bryanston Street, Marble Arch",
+            "locality": "London",
+            "postalCode": "W1H 7EH"
+          },
+          "guestRating": {
+            "overall": 3.7,
+            "count": 6560
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/10000/8800/8704/90d4972b_z.jpg"
+        },
+        {
+          "propertyId": "7606",
+          "name": "The May Fair, A Radisson Collection Hotel",
+          "star": 5,
+          "address": {
+            "street": "Stratton Street, Mayfair",
+            "locality": "London",
+            "postalCode": "W1J 8LT"
+          },
+          "guestRating": {
+            "overall": 4.05,
+            "count": 4594
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/10000/7700/7606/64d43775_z.jpg"
+        },
+        {
+          "propertyId": "179",
+          "name": "Strand Palace Hotel",
+          "star": 4,
+          "address": {
+            "street": "372 The Strand",
+            "locality": "London",
+            "postalCode": "WC2R 0JJ"
+          },
+          "guestRating": {
+            "overall": 4.1,
+            "count": 13538
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/10000/200/179/880c28b2_z.jpg"
+        }
+      ]
+    },
+    "singapore": {
+      "placeId": "3168",
+      "placeName": "Singapore",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "6543975",
+          "name": "V Hotel Bencoolen",
+          "star": 4,
+          "address": {
+            "street": "48 Bencoolen Street",
+            "locality": "Singapore",
+            "postalCode": "189627"
+          },
+          "guestRating": {
+            "overall": 3.85,
+            "count": 5318
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/7000000/6550000/6544000/6543975/0aabe63e_z.jpg"
+        },
+        {
+          "propertyId": "6594",
+          "name": "Pan Pacific Singapore",
+          "star": 5,
+          "address": {
+            "street": "7 Raffles Boulevard, Marina Square",
+            "locality": "Singapore",
+            "postalCode": "039595"
+          },
+          "guestRating": {
+            "overall": 4.4,
+            "count": 5217
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/10000/6600/6594/20e9dddf_z.jpg"
+        },
+        {
+          "propertyId": "328749",
+          "name": "PARKROYAL COLLECTION Marina Bay, Singapore",
+          "star": 5,
+          "address": {
+            "street": "6 Raffles Boulevard Marina Square",
+            "locality": "Singapore",
+            "postalCode": "039594"
+          },
+          "guestRating": {
+            "overall": 4.55,
+            "count": 7212
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/330000/328800/328749/7af2a873_z.jpg"
+        },
+        {
+          "propertyId": "5400381",
+          "name": "PARKROYAL COLLECTION Pickering, Singapore",
+          "star": 5,
+          "address": {
+            "street": "3 Upper Pickering Street",
+            "locality": "Singapore",
+            "postalCode": "059413"
+          },
+          "guestRating": {
+            "overall": 4.55,
+            "count": 6681
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/6000000/5410000/5400400/5400381/504fc868_edited_a19a_z.jpg"
+        },
+        {
+          "propertyId": "892940",
+          "name": "The Fullerton Hotel Singapore",
+          "star": 5,
+          "address": {
+            "street": "1 Fullerton Square",
+            "locality": "Singapore",
+            "postalCode": "049178"
+          },
+          "guestRating": {
+            "overall": 4.55,
+            "count": 3938
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/900000/893000/892940/9dd4f2cf_z.jpg"
+        }
+      ]
+    },
+    "new-york": {
+      "placeId": "178293",
+      "placeName": "New York",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "17117062",
+          "name": "PUBLIC, an Ian Schrager hotel",
+          "star": 4,
+          "address": {
+            "street": "215 Chrystie St",
+            "locality": "New York",
+            "postalCode": "10002"
+          },
+          "guestRating": {
+            "overall": 4.2,
+            "count": 304
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/18000000/17120000/17117100/17117062/f7542a4f_z.jpg"
+        },
+        {
+          "propertyId": "66525849",
+          "name": "Margaritaville Resort Times Square",
+          "star": 4,
+          "address": {
+            "street": "560 7th Ave",
+            "locality": "New York",
+            "postalCode": "10018"
+          },
+          "guestRating": {
+            "overall": 4.35,
+            "count": 2749
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/67000000/66530000/66525900/66525849/28f8f512_z.jpg"
+        },
+        {
+          "propertyId": "16135",
+          "name": "M Social Hotel New York Times Square",
+          "star": 4,
+          "address": {
+            "street": "226 W 52nd St",
+            "locality": "New York",
+            "postalCode": "10019"
+          },
+          "guestRating": {
+            "overall": 4.2,
+            "count": 9306
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/20000/16200/16135/2e18fbb4_z.jpg"
+        },
+        {
+          "propertyId": "1683",
+          "name": "NH Collection New York Madison Avenue",
+          "star": 4.5,
+          "address": {
+            "street": "22 East 38th Street",
+            "locality": "New York",
+            "postalCode": "10016"
+          },
+          "guestRating": {
+            "overall": 4.15,
+            "count": 1832
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/10000/1700/1683/ea84ac69_z.jpg"
+        },
+        {
+          "propertyId": "41009",
+          "name": "NEW YORKER BY LOTTE HOTELS",
+          "star": 4,
+          "address": {
+            "street": "481 Eighth Ave.",
+            "locality": "New York",
+            "postalCode": "10001"
+          },
+          "guestRating": {
+            "overall": 3.85,
+            "count": 13624
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/50000/41100/41009/4d4aa1a2_z.jpg"
+        }
+      ]
+    },
+    "berlin": {
+      "placeId": "179892",
+      "placeName": "Berlin",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "4360170",
+          "name": "Pestana Berlin Tiergarten",
+          "star": 4,
+          "address": {
+            "street": "Stuelerstrasse 6",
+            "locality": "Berlin",
+            "postalCode": "10787"
+          },
+          "guestRating": {
+            "overall": 4,
+            "count": 4986
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/5000000/4370000/4360200/4360170/w2878h1918x0y0-d94ead40_z.jpg"
+        },
+        {
+          "propertyId": "3316809",
+          "name": "Scandic Berlin Potsdamer Platz",
+          "star": 4,
+          "address": {
+            "street": "Gabriele Tergit Promenade 19",
+            "locality": "Berlin",
+            "postalCode": "10963"
+          },
+          "guestRating": {
+            "overall": 4.05,
+            "count": 13308
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/4000000/3320000/3316900/3316809/773949ae_z.jpg"
+        },
+        {
+          "propertyId": "11118785",
+          "name": "Hotel Riu Plaza Berlin",
+          "star": 4,
+          "address": {
+            "street": "Martin Luther Strasse 1",
+            "locality": "Berlin",
+            "postalCode": "10777"
+          },
+          "guestRating": {
+            "overall": 4.15,
+            "count": 16785
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/12000000/11120000/11118800/11118785/00ab8528_z.jpg"
+        },
+        {
+          "propertyId": "9278014",
+          "name": "TITANIC Gendarmenmarkt Berlin",
+          "star": 5,
+          "address": {
+            "street": "Französische Straße 30",
+            "locality": "Berlin",
+            "postalCode": "10117"
+          },
+          "guestRating": {
+            "overall": 4.25,
+            "count": 5921
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/10000000/9280000/9278100/9278014/bbe25b55_z.jpg"
+        },
+        {
+          "propertyId": "898450",
+          "name": "NH Collection Berlin Mitte Friedrichstrasse",
+          "star": 4.5,
+          "address": {
+            "street": "Friedrichstraße 96",
+            "locality": "Berlin",
+            "postalCode": "10117"
+          },
+          "guestRating": {
+            "overall": 4.3,
+            "count": 7550
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/900000/898500/898450/7d9b85d3_z.jpg"
+        }
+      ]
+    },
+    "sydney": {
+      "placeId": "178312",
+      "placeName": "Sydney",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "564600",
+          "name": "Paradox Sydney",
+          "star": 5,
+          "address": {
+            "street": "27 O'Connell Street",
+            "locality": "Sydney",
+            "postalCode": "2000"
+          },
+          "guestRating": {
+            "overall": 4.45,
+            "count": 6558
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/570000/564600/564600/3d706d49_z.jpg"
+        },
+        {
+          "propertyId": "5094788",
+          "name": "QT Sydney",
+          "star": 5,
+          "address": {
+            "street": "49 Market Street",
+            "locality": "Sydney",
+            "postalCode": "2000"
+          },
+          "guestRating": {
+            "overall": 4.45,
+            "count": 2403
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/6000000/5100000/5094800/5094788/8f1d5541_z.jpg"
+        },
+        {
+          "propertyId": "22576",
+          "name": "PARKROYAL Darling Harbour, Sydney",
+          "star": 4.5,
+          "address": {
+            "street": "150 Day St",
+            "locality": "Sydney",
+            "postalCode": "2000"
+          },
+          "guestRating": {
+            "overall": 4.15,
+            "count": 4036
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/30000/22600/22576/ba2659e6_z.jpg"
+        },
+        {
+          "propertyId": "426104",
+          "name": "YEHS Hotel Sydney Harbour Suites",
+          "star": 4,
+          "address": {
+            "street": "252 Sussex Street",
+            "locality": "Sydney",
+            "postalCode": "2000"
+          },
+          "guestRating": {
+            "overall": 3.6,
+            "count": 240
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/430000/426200/426104/101b92c7_z.jpg"
+        },
+        {
+          "propertyId": "454969",
+          "name": "Amora Hotel Jamison Sydney",
+          "star": 5,
+          "address": {
+            "street": "11 Jamison Street",
+            "locality": "Sydney",
+            "postalCode": "2000"
+          },
+          "guestRating": {
+            "overall": 4.1,
+            "count": 4910
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/460000/455000/454969/aaddf6c7_z.jpg"
+        }
+      ]
+    },
+    "kuala-lumpur": {
+      "placeId": "180008",
+      "placeName": "Kuala Lumpur",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "899847",
+          "name": "Pullman Kuala Lumpur City Centre Hotel & Residences",
+          "star": 5,
+          "address": {
+            "street": "No. 4 Jalan Conlay",
+            "locality": "Kuala Lumpur",
+            "postalCode": "50450"
+          },
+          "guestRating": {
+            "overall": 4.1,
+            "count": 5002
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/900000/899900/899847/d597ff25_z.jpg"
+        },
+        {
+          "propertyId": "524557",
+          "name": "Grand Millennium Kuala Lumpur",
+          "star": 5,
+          "address": {
+            "street": "160 Jalan Bukit Bintang",
+            "locality": "Kuala Lumpur",
+            "postalCode": "55100"
+          },
+          "guestRating": {
+            "overall": 4,
+            "count": 5007
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/530000/524600/524557/9578ed73_z.jpg"
+        },
+        {
+          "propertyId": "78566041",
+          "name": "Amari Kuala Lumpur",
+          "star": 4,
+          "address": {
+            "street": "3 Jalan Bangsar, KL Eco City",
+            "locality": "Kuala Lumpur",
+            "postalCode": "59200"
+          },
+          "guestRating": {
+            "overall": 4.35,
+            "count": 985
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/79000000/78570000/78566100/78566041/cb857601_z.jpg"
+        },
+        {
+          "propertyId": "528647",
+          "name": "Dorsett Kuala Lumpur",
+          "star": 5,
+          "address": {
+            "street": "172 Jln Imbi",
+            "locality": "Kuala Lumpur",
+            "postalCode": "55100"
+          },
+          "guestRating": {
+            "overall": 4,
+            "count": 113
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/530000/528700/528647/503dbf6a_z.jpg"
+        },
+        {
+          "propertyId": "426172",
+          "name": "Hotel Maya Kuala Lumpur City Center",
+          "star": 5,
+          "address": {
+            "street": "138, Jalan Ampang",
+            "locality": "Kuala Lumpur",
+            "postalCode": "50450"
+          },
+          "guestRating": {
+            "overall": 3.8,
+            "count": 2085
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/430000/426200/426172/6fa96777_z.jpg"
+        }
+      ]
+    },
+    "paris": {
+      "placeId": "179898",
+      "placeName": "Paris",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "447033",
+          "name": "Citadines Tour Eiffel Paris",
+          "star": 4,
+          "address": {
+            "street": "132 Boulevard De Grenelle",
+            "locality": "Paris",
+            "postalCode": "75015"
+          },
+          "guestRating": {
+            "overall": 3.95,
+            "count": 1635
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/450000/447100/447033/0279b908_z.jpg"
+        },
+        {
+          "propertyId": "2529",
+          "name": "Le Bristol Paris - Oetker Hotels",
+          "star": 5,
+          "address": {
+            "street": "112 rue du Faubourg Saint Honoré",
+            "locality": "Paris",
+            "postalCode": "75008"
+          },
+          "guestRating": {
+            "overall": 4.6,
+            "count": 163
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/10000/2600/2529/89338aac_z.jpg"
+        },
+        {
+          "propertyId": "374356",
+          "name": "Citadines Saint-Germain-des-Prés Paris",
+          "star": 4,
+          "address": {
+            "street": "53 Ter Quai des Grands Augustins",
+            "locality": "Paris",
+            "postalCode": "75006"
+          },
+          "guestRating": {
+            "overall": 4,
+            "count": 3668
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/380000/374400/374356/d39e7176_z.jpg"
+        },
+        {
+          "propertyId": "994215",
+          "name": "L’Hôtel du Collectionneur Paris",
+          "star": 5,
+          "address": {
+            "street": "51-57 rue de Courcelles",
+            "locality": "Paris",
+            "postalCode": "75008"
+          },
+          "guestRating": {
+            "overall": 4,
+            "count": 2764
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/1000000/994300/994215/4727fa50_z.jpg"
+        },
+        {
+          "propertyId": "44729",
+          "name": "Citadines Les Halles Paris",
+          "star": 4,
+          "address": {
+            "street": "4 Rue Des Innocents",
+            "locality": "Paris",
+            "postalCode": "75001"
+          },
+          "guestRating": {
+            "overall": 3.95,
+            "count": 3621
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/50000/44800/44729/454efa77_z.jpg"
+        }
+      ]
+    },
+    "tokyo": {
+      "placeId": "179900",
+      "placeName": "Tokyo",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "15215",
+          "name": "Keio Plaza Hotel Tokyo",
+          "star": 4.5,
+          "address": {
+            "street": "2-2-1 Nishi-Shinjuku, Shinjuku-Ku",
+            "locality": "Tokyo",
+            "postalCode": "160-8330"
+          },
+          "guestRating": {
+            "overall": 4.2,
+            "count": 3047
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/20000/15300/15215/b2bb858e_z.jpg"
+        },
+        {
+          "propertyId": "9104481",
+          "name": "Hotel Gracery Shinjuku",
+          "star": 4,
+          "address": {
+            "street": "1-19-1 Kabukicho, Shinjuku-ku",
+            "locality": "Tokyo",
+            "postalCode": "160-8466"
+          },
+          "guestRating": {
+            "overall": 4.1,
+            "count": 4742
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/10000000/9110000/9104500/9104481/d3fbfaf3_z.jpg"
+        },
+        {
+          "propertyId": "13278",
+          "name": "The Prince Park Tower Tokyo - Preferred Hotels & Resorts, LVX Collection",
+          "star": 5,
+          "address": {
+            "street": "4-8-1 Shibakoen Minato-ku",
+            "locality": "Tokyo",
+            "postalCode": "105-8563"
+          },
+          "guestRating": {
+            "overall": 4.45,
+            "count": 1857
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/20000/13300/13278/e9eeb6d5_z.jpg"
+        },
+        {
+          "propertyId": "661016",
+          "name": "Cerulean Tower Tokyu Hotel",
+          "star": 5,
+          "address": {
+            "street": "26-1 Sakuragaoka-cho, Shibuya-ku",
+            "locality": "Tokyo",
+            "postalCode": "150-8512"
+          },
+          "guestRating": {
+            "overall": 4.75,
+            "count": 202
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/670000/661100/661016/6490468e_z.jpg"
+        },
+        {
+          "propertyId": "200300",
+          "name": "Grand Nikko Tokyo Daiba",
+          "star": 4.5,
+          "address": {
+            "street": "2-6-1 Daiba, Minato-ku",
+            "locality": "Tokyo",
+            "postalCode": "135-8701"
+          },
+          "guestRating": {
+            "overall": 4.45,
+            "count": 3764
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/210000/200300/200300/6b8a97d5_z.jpg"
+        }
+      ]
+    },
+    "los-angeles": {
+      "placeId": "178280",
+      "placeName": "Los Angeles",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "11376",
+          "name": "The Westin Bonaventure Hotel and Suites, Los Angeles",
+          "star": 4,
+          "address": {
+            "street": "404 S Figueroa St",
+            "locality": "Los Angeles",
+            "postalCode": "90071"
+          },
+          "guestRating": {
+            "overall": 4.05,
+            "count": 2780
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/20000/11400/11376/afe5551d_z.jpg"
+        },
+        {
+          "propertyId": "5907",
+          "name": "Hilton Los Angeles Airport",
+          "star": 4,
+          "address": {
+            "street": "5711 W Century Blvd",
+            "locality": "Los Angeles",
+            "postalCode": "90045"
+          },
+          "guestRating": {
+            "overall": 3.55,
+            "count": 3805
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/10000/6000/5907/w5755h3835x5y5-e9229586_z.jpg"
+        },
+        {
+          "propertyId": "25715",
+          "name": "The Biltmore Los Angeles",
+          "star": 4,
+          "address": {
+            "street": "506 S Grand Ave",
+            "locality": "Los Angeles",
+            "postalCode": "90071"
+          },
+          "guestRating": {
+            "overall": 4.3,
+            "count": 3697
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/30000/25800/25715/bf2b9ffe_z.jpg"
+        },
+        {
+          "propertyId": "17837136",
+          "name": "Luskin Hotel",
+          "star": 4.5,
+          "address": {
+            "street": "425 Westwood Plaza",
+            "locality": "Los Angeles",
+            "postalCode": "90095"
+          },
+          "guestRating": {
+            "overall": 4.55,
+            "count": 2076
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/18000000/17840000/17837200/17837136/b826a339_z.jpg"
+        },
+        {
+          "propertyId": "25892",
+          "name": "DoubleTree by Hilton Hotel Los Angeles Downtown",
+          "star": 4,
+          "address": {
+            "street": "120 S Los Angeles Street",
+            "locality": "Los Angeles",
+            "postalCode": "90012"
+          },
+          "guestRating": {
+            "overall": 3.65,
+            "count": 1219
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/30000/25900/25892/c88af89c_z.jpg"
+        }
+      ]
+    },
+    "seattle": {
+      "placeId": "178307",
+      "placeName": "Seattle",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "7910",
+          "name": "Coast Seattle Downtown Hotel by APA",
+          "star": 4,
+          "address": {
+            "street": "1301 6th Avenue",
+            "locality": "Seattle",
+            "postalCode": "98101"
+          },
+          "guestRating": {
+            "overall": 3.9,
+            "count": 991
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/10000/8000/7910/f83ee252_z.jpg"
+        },
+        {
+          "propertyId": "6839",
+          "name": "Warwick Seattle",
+          "star": 3.5,
+          "address": {
+            "street": "401 Lenora St",
+            "locality": "Seattle",
+            "postalCode": "98121"
+          },
+          "guestRating": {
+            "overall": 3.6,
+            "count": 4726
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/10000/6900/6839/d1e0c135_z.jpg"
+        },
+        {
+          "propertyId": "13140",
+          "name": "Travelodge by Wyndham Seattle By The Space Needle",
+          "star": 2,
+          "address": {
+            "street": "200 6th Ave N",
+            "locality": "Seattle",
+            "postalCode": "98109"
+          },
+          "guestRating": {
+            "overall": 3.2,
+            "count": 2039
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/1000000/20000/13200/13140/337ed672_z.jpg"
+        }
+      ]
+    },
+    "dubai": {
+      "placeId": "553248635974547388",
+      "placeName": "Dubai",
+      "placeType": "administrative_area_level_4",
+      "pulledOn": "2026-12-03",
+      "hotels": [
+        {
+          "propertyId": "16216917",
+          "name": "FIVE Palm Jumeirah Dubai",
+          "star": 5,
+          "address": {
+            "street": "No. 1 The Palm, Palm Jumeirah",
+            "locality": "Dubai",
+            "postalCode": null
+          },
+          "guestRating": {
+            "overall": 4.25,
+            "count": 112
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/17000000/16220000/16217000/16216917/89e31e65_z.jpg"
+        },
+        {
+          "propertyId": "33010066",
+          "name": "Address Sky View, Downtown Dubai",
+          "star": 5,
+          "address": {
+            "street": "Sheikh Mohammed Bin Rashed Boulevard, Downtown PO Box 11196",
+            "locality": "Dubai",
+            "postalCode": null
+          },
+          "guestRating": {
+            "overall": 4.55,
+            "count": 2897
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/34000000/33020000/33010100/33010066/466e7186_z.jpg"
+        },
+        {
+          "propertyId": "57821246",
+          "name": "Address Beach Resort",
+          "star": 5,
+          "address": {
+            "street": "The Walk, Jumeirah Beach Residences",
+            "locality": "Dubai",
+            "postalCode": "214042"
+          },
+          "guestRating": {
+            "overall": 5,
+            "count": 129
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/58000000/57830000/57821300/57821246/8ba20d79_z.jpg"
+        },
+        {
+          "propertyId": "36378545",
+          "name": "Millennium Place Marina",
+          "star": 4,
+          "address": {
+            "street": "Al Marsa Street, Dubai Marina",
+            "locality": "Dubai",
+            "postalCode": null
+          },
+          "guestRating": {
+            "overall": 4.25,
+            "count": 7409
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/37000000/36380000/36378600/36378545/1329ddfe_z.jpg"
+        },
+        {
+          "propertyId": "6483363",
+          "name": "Anantara The Palm Dubai Resort",
+          "star": 5,
+          "address": {
+            "street": "Palm Jumeirah, East Crescent",
+            "locality": "Dubai",
+            "postalCode": null
+          },
+          "guestRating": {
+            "overall": 4.25,
+            "count": 2372
+          },
+          "photoUrl": "https://i.travelapi.com/lodging/7000000/6490000/6483400/6483363/8e49d50d_z.jpg"
+        }
+      ]
+    }
+  }
+}

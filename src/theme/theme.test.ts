@@ -114,6 +114,15 @@ describe("motion audit", () => {
   const files = ["src/theme/motion.css", WITCHING_HOUR_CSS, ...cssFiles().filter((p) => p.startsWith("src/components/") || p.startsWith("src/features/"))];
   const FORBIDDEN_ASSIGN = /--nd-(?:dur-[0-9a-z]+|ambient-state|motion-travel|photo-grade)\s*:/;
   const FORBIDDEN_WORDS = ["data-fright", "data-motion", "prefers-reduced-motion"];
+  // The one exception (owner ruling, 2026-12-02, .kiro/specs/destination-pages-seo Requirement 9.7: "no lights on mode
+  // for the landing pages"): the destination pages show the same scenery and motion at both levels, so their
+  // stylesheet is exempt from the Lights On pause and the travel scaling only. Every other rule still holds for it.
+  const ONE_THEME = new Set(["src/features/search/destination-page.css"]);
+
+  it("exempts only destination-page.css, and only from the pause and travel rules", () => {
+    expect([...ONE_THEME]).toEqual(["src/features/search/destination-page.css"]);
+    expect(files).toContain("src/features/search/destination-page.css");
+  });
 
   function blocks(css: string): Array<{ selector: string; body: string }> {
     const out: Array<{ selector: string; body: string }> = [];
@@ -131,6 +140,7 @@ describe("motion audit", () => {
     });
 
     it(`${path} pauses every ambient animation through --nd-ambient-state`, () => {
+      if (ONE_THEME.has(path)) return;
       for (const { selector, body } of blocks(css)) {
         if (selector.includes("data-doc")) continue;
         const ambient = /animation[^;]*(infinite|--nd-dur-ambient)/.test(body);
@@ -148,7 +158,7 @@ describe("motion audit", () => {
           expect(["transform", "translate", "scale", "rotate", "opacity"], `${m[1]}: ${prop}`).toContain(prop);
           const moves = prop === "transform" ? /translate|scale/.test(value) : prop === "translate" || prop === "scale";
           const atRest = /^\s*(?:(?:translateY\(0\)|scaleY\(1\)|scale\(1\))\s*)+$|^\s*(?:0 0|1)\s*$/.test(value);
-          if (moves && !atRest) {
+          if (moves && !atRest && !ONE_THEME.has(path)) {
             expect(value, `${m[1]} movement`).toContain("var(--nd-motion-travel)");
           }
         }

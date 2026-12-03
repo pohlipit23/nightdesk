@@ -1,56 +1,46 @@
 import { feeClockCopy as copy } from "../../../shared/last-free-minute/copy";
 
-export interface Ink {
-  /** The fee as the readout shows it. */
-  text: string;
-  /** The preview time the fee was stamped at. */
+export interface LedgerRow {
   when: string;
-  mode: "stamp" | "lift";
-  /** Changes with every stamp or lift, so the animation runs again. */
-  n: number;
+  fee: string;
 }
 
 export interface FeeLedgerProps {
-  opening: string;
-  openingFee: string;
-  ink: Ink | null;
+  rows: readonly LedgerRow[];
+  /** Changes with every "Take this key" press; 0 while the key has not been taken, so nothing is stamped. */
+  stamped: number;
 }
 
 /**
- * The clerk's ledger at Witching Hour: ruled paper with the opening entry written in, and the last fee rise
- * stamped over it in ink and brass, never in blood, because the stamped value is money. Scenery: the
- * readout says the same in type.
+ * The clerk's ledger at Witching Hour: ruled paper with the terms written in, and "Accepted" stamped over
+ * them in ink and brass, never in blood, when the guest takes the key. Scenery: the terms beside it say the
+ * same in type.
  */
-export default function FeeLedger({ opening, openingFee, ink }: FeeLedgerProps) {
+export default function FeeLedger({ rows, stamped }: FeeLedgerProps) {
   return (
-    <svg data-slot="fee-ledger" viewBox="0 0 400 80" aria-hidden="true" focusable="false">
-      <rect data-part="paper" x="0" y="0" width="400" height="80" />
-      {[30, 48, 66].map((y) => (
+    <svg data-slot="fee-ledger" viewBox="0 0 400 104" aria-hidden="true" focusable="false">
+      <rect data-part="paper" x="0" y="0" width="400" height="104" />
+      {[30, 54, 78].map((y) => (
         <line key={y} data-part="rule" x1="0" y1={y} x2="400" y2={y} />
       ))}
-      <line data-part="margin" x1="200" y1="0" x2="200" y2="80" />
-      <text data-part="column" x="8" y="20">
-        {copy.ledgerTime}
-      </text>
-      <text data-part="column" x="208" y="20">
-        {copy.ledgerFee}
-      </text>
-      <text data-part="entry" x="8" y="44">
-        {opening}
-      </text>
-      <text data-part="entry" x="208" y="44">
-        {openingFee}
-      </text>
-      {ink !== null && (
-        <g key={ink.n} data-part="ink" data-mode={ink.mode}>
-          <g transform="translate(305 50) rotate(-7)">
-            <rect data-part="stamp-edge" x="-90" y="-24" width="180" height="48" rx="3" />
-            <rect data-part="stamp-rule" x="-84" y="-18" width="168" height="36" rx="2" />
-            <text data-part="stamp-when" x="0" y="-5" textAnchor="middle">
-              {ink.when}
-            </text>
-            <text data-part="stamp-fee" x="0" y="14" textAnchor="middle">
-              {ink.text}
+      <line data-part="margin" x1="240" y1="0" x2="240" y2="104" />
+      {rows.slice(0, 2).map((row, i) => (
+        <g key={row.when}>
+          <text data-part="entry" x="8" y={24 + i * 24}>
+            {row.when}
+          </text>
+          <text data-part="entry" x="248" y={24 + i * 24}>
+            {row.fee}
+          </text>
+        </g>
+      ))}
+      {stamped > 0 && (
+        <g key={stamped} data-part="ink" data-mode="stamp">
+          <g transform="translate(300 80) rotate(-5)">
+            <rect data-part="stamp-edge" x="-80" y="-20" width="160" height="40" rx="3" />
+            <rect data-part="stamp-rule" x="-74" y="-14" width="148" height="28" rx="2" />
+            <text data-part="stamp-fee" x="0" y="7" textAnchor="middle">
+              {copy.stamp}
             </text>
           </g>
         </g>

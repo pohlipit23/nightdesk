@@ -51,10 +51,18 @@ All calls go through `PartnerClient` in `worker/partner/`. Nothing else builds p
 | `POST /api/stays/:id/payment/restart` (amended 2026-11-25, payment spec) | none. Returns a failed or cancelled hosted payment to `ready_for_payment` |
 | `GET /api/health` | none |
 | `GET /api/openapi.json` | none. OpenAPI document for the routes above; needs no session |
+| `GET` and `QUERY /.well-known/search` (amended 2026-12-02, destination-pages-seo) | none. Queries the AI Search instance `nightdesk-site` through the `SITE_SEARCH` binding; needs no session |
 
 Rules for these routes:
 
-- Every route except `POST /api/session`, `GET /api/health` and `GET /api/openapi.json` requires a valid session cookie.
+- Every route except `POST /api/session`, `GET /api/health`, `GET /api/openapi.json` and `/.well-known/search` requires a valid session cookie.
+- (amended 2026-12-02, destination-pages-seo) `/.well-known/search` is the agent search over our own destination pages (the interface of Cloudflare's Search for Agents, on our host). It is outside `/api/*` and listed in `run_worker_first`.
+  - `q` is read from `?q=` on GET, and on QUERY from a `text/plain` body or a strict JSON body `{"q": "<text>"}` (body at most 4 KB). It is trimmed and must be 1 to 300 characters (`AgentQuerySchema`); anything else is 400 `invalid_request`. Any other method is 405 `invalid_request` with `Allow: GET, QUERY`.
+  - It is limited by `RL_AGENT` (20 per 60 s) keyed on a SHA-256 digest of `cf-connecting-ip`, not on a session, because agents have none (owner ruling). Over the limit it is 429 `rate_limited` with `retryAfter` 60.
+  - A success is 200 `text/markdown; charset=utf-8` with `Content-Signal: search=yes, ai-input=yes, ai-train=no`: a heading with the normalised query, then for each result its absolute page URL, its score and its text. It is not wrapped in `{"data"}`. GET and QUERY with the same `q` give the same body.
+  - The Cache API holds an answer for 1 hour under the normalised query (`agentCacheKey`: lower case, whitespace runs collapsed, trimmed) and the source (`fixture` or `live`). Errors are never cached.
+  - In fixture mode it answers from `fixtures/agent-search/` (invented text) and never calls the binding.
+  - A binding error, a timeout (10 s) or an answer that does not parse is 503 `partner_unavailable` with "Site search is unavailable. Try again later." No upstream text reaches the body or a log line.
 - `GET /api/places` returns destinations only, one row per city (the easygds type list: country, administrative_area_level_3 and _4, plus the portal's city types; airports fold into their city and a country folds into a same-name city; points of interest, stations, neighborhoods and regions are dropped; ordered as easygds orders), at most 8 (amended 2026-11-22, autocomplete dedupe). The partner has no `types` parameter, so `worker/partner/place-filter.ts` filters on the row's `type`.
 - Validate the request with a schema from `shared/` before any partner call.
 - The browser never sees `shoppingId`, the partner key, supplier identifiers or raw partner error text. It sees a stay id and the shapes in `shared/`.

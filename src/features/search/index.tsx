@@ -6,6 +6,7 @@ import { useRouteAnnouncer } from "../../app/use-route-announcer";
 import { decodeSearch, SEARCH_PARAMS } from "../../lib/handoff/search-url";
 import type { SearchParam, SearchState } from "../../lib/handoff/search-url";
 import { doorCopy } from "./copy";
+import { DestinationLinks } from "./destination-links";
 import { SearchDoor } from "./search-door";
 import { localTodayIso } from "./use-today";
 
@@ -47,7 +48,12 @@ function SearchEntry({ search, state }: { search: string; state: unknown }) {
   useRouteAnnouncer(doorCopy.routeName);
   const [invalid] = useState(() => readInvalid(state));
   const [initial] = useState(() => prefill(search, invalid));
-  return <SearchDoor mode="page" initial={initial} invalid={invalid} />;
+  return (
+    <>
+      <SearchDoor mode="page" initial={initial} invalid={invalid} />
+      <DestinationLinks />
+    </>
+  );
 }
 
 export default function SearchPage() {

@@ -1,0 +1,10 @@
+{
+  "query": "free cancellation deadline",
+  "chunks": [
+    {
+      "key": "https://nightdesk.09-09-09.com/hotels/paris",
+      "score": 0.731,
+      "text": "Paris hotels: free cancellation. A fixture excerpt written for tests: every room rate shows the time free cancellation ends, before you pay."
+    }
+  ]
+}

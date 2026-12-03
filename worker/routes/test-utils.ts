@@ -29,6 +29,7 @@ export function stubEnv(over: Partial<Env> = {}): Env {
     RL_PLACES: allow,
     RL_GENERAL: allow,
     RL_SESSION: allow,
+    RL_AGENT: allow,
     ...over,
   };
 }

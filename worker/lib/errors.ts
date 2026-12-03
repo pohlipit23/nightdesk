@@ -33,7 +33,7 @@ export function catchAll(): MiddlewareHandler<AppEnv> {
   };
 }
 
-export type ErrorStatus = 400 | 401 | 403 | 404 | 409 | 410 | 429 | 500 | 502 | 504;
+export type ErrorStatus = 400 | 401 | 403 | 404 | 405 | 409 | 410 | 429 | 500 | 502 | 503 | 504;
 
 // Keeps only entries the ApiError contract allows (key pattern, message length, at most 50), in order, so an error
 // body always passes ErrorBodySchema. Returns undefined when nothing is left.

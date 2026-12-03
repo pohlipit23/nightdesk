@@ -4,14 +4,16 @@ import type { Locator, Page, TestInfo } from "@playwright/test";
 import type { FrightLevel } from "../src/theme/tokens";
 import { TRIALS, axe, knockForTrials, open, openTrialsDoor } from "./stay-support";
 
-// The last free minute (spec last-free-minute, task 5): the fee clock beside the selected key's curse clause, in the
-// real room flow in fixture mode, with the browser clock held by the test. Every expected date and fee is derived
-// from that time and the offer the page loaded, never typed in from the fixture.
+// The last free minute (spec last-free-minute; reworked 2026-12-03, owner): a read-only clock in the selected key's
+// terms, which stand in their own area of the room door. It names the last free minute and the fee after it, and
+// "Take this key" (which accepts the terms) strikes it. The browser clock is held by the test, and every expected
+// date and fee is derived from that time and the offer the page loaded, never typed in from the fixture.
 
 /** The browser's time for the room flow: before the trial offer's first fee change, whatever today is. */
 const CONTROLLED = Date.parse("2026-12-05T10:00:00Z");
 const MINUTE = 60_000;
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const TAKE = "Take this key, reserve this room";
 
 interface LoadedOffer {
   id: string;
@@ -42,7 +44,7 @@ function firstRise(offer: LoadedOffer, now: number) {
 
 const clock = (page: Page) => page.getByRole("tabpanel").locator('[data-slot="fee-clock"]');
 const readout = (page: Page, part: "time" | "fee") => clock(page).locator(`[data-part="${part}"]`);
-const control = (page: Page, name: string) => clock(page).getByRole("button", { name, exact: true });
+const take = (page: Page) => page.getByRole("tabpanel").getByRole("button", { name: TAKE });
 
 /** Search, the hall, the trials door and the Trial Twin's key in hand, with the browser clock held. Returns the loaded offer. */
 async function roomWithKey(page: Page, level: FrightLevel, size: "wide" | "narrow" = "wide"): Promise<LoadedOffer> {
@@ -74,14 +76,67 @@ async function takeTrialKey(page: Page, room: string) {
   await expect(key.locator('[data-part="state"]')).toHaveText("in your hand");
 }
 
-/** Records every /api request the page makes from now on. */
-function watchApi(page: Page): string[] {
-  const seen: string[] = [];
-  page.on("request", (r) => {
-    if (new URL(r.url()).pathname.startsWith("/api/")) seen.push(`${r.method()} ${new URL(r.url()).pathname}`);
+/** Holds the stay request for a moment, so the strike can be seen and photographed before the page turns. */
+async function holdStays(page: Page, ms = 1500) {
+  await page.route("**/api/stays", async (route) => {
+    if (route.request().method() === "POST") await new Promise((r) => setTimeout(r, ms));
+    await route.continue();
   });
-  return seen;
 }
+
+interface Strike {
+  targets: string[];
+  boxes: string[];
+  footOpacity: string;
+  effectMs: number[];
+  stamped: boolean;
+}
+
+/**
+ * Records, inside the browser, the moment the strike begins: where it landed, the boxes, and its effects' lengths.
+ * The watch is in place when this resolves; the returned function waits for the record.
+ */
+async function watchStrike(page: Page): Promise<() => Promise<Strike>> {
+  await page.getByRole("tabpanel").evaluate((p) => {
+    const w = window as unknown as { __ndStrike?: Strike };
+    delete w.__ndStrike;
+    void new Promise<Strike>((resolve) => {
+        const boxes = () =>
+          ['[data-area="view"]', '[data-slot="room-rates"]', '[data-area="foot"]'].map((s) => {
+            const r = p.querySelector(s)?.getBoundingClientRect();
+            return r ? [r.x, r.y, r.width, r.height].map(Math.round).join(",") : "none";
+          });
+        const observer = new MutationObserver(() => {
+          const stamped = [...p.querySelectorAll("[data-fee-stamp]")];
+          if (stamped.length === 0) return;
+          observer.disconnect();
+          const foot = p.querySelector('[data-area="foot"]');
+          resolve({
+            targets: stamped.map((el) => el.getAttribute("data-slot") ?? el.tagName),
+            boxes: boxes(),
+            footOpacity: foot ? getComputedStyle(foot).opacity : "none",
+            effectMs: stamped.flatMap((el) => el.getAnimations({ subtree: true })).map((a) => Number(a.effect?.getComputedTiming().endTime ?? Number.POSITIVE_INFINITY)),
+            stamped: p.querySelector('[data-slot="fee-ledger"] [data-part="ink"][data-mode="stamp"]') !== null,
+          });
+        });
+        observer.observe(p, { attributes: true, subtree: true, attributeFilter: ["data-fee-stamp"] });
+      }).then((strike) => {
+        w.__ndStrike = strike;
+      });
+  });
+  return async () => {
+    const handle = await page.waitForFunction(() => (window as unknown as { __ndStrike?: Strike }).__ndStrike);
+    return (await handle.jsonValue()) as Strike;
+  };
+}
+
+const restBoxes = (page: Page) =>
+  page.getByRole("tabpanel").evaluate((p) =>
+    ['[data-area="view"]', '[data-slot="room-rates"]', '[data-area="foot"]'].map((s) => {
+      const r = p.querySelector(s)?.getBoundingClientRect();
+      return r ? [r.x, r.y, r.width, r.height].map(Math.round).join(",") : "none";
+    }),
+  );
 
 async function shot(page: Page, testInfo: TestInfo, name: string, target?: Locator) {
   const path = testInfo.outputPath(`${name}.png`);
@@ -90,66 +145,66 @@ async function shot(page: Page, testInfo: TestInfo, name: string, target?: Locat
 }
 
 test.describe("the fee clock on the room door", () => {
-  test("gives the derived fee the minute before the deadline and at it, without any request, and Take this key proceeds", async ({ page }, testInfo) => {
+  test("stands at the last free minute beside the keys, and Take this key strikes only the terms and proceeds", async ({ page }, testInfo) => {
     const offer = await roomWithKey(page, "witching-hour");
     const rise = firstRise(offer, CONTROLLED);
     await expect(readout(page, "time")).toHaveText(utc(rise.at - MINUTE));
-    await expect(readout(page, "fee")).toHaveText(whole(rise.before));
-    await shot(page, testInfo, "room-door-wide-before");
-    const api = watchApi(page);
-    await control(page, "At deadline").click();
-    await expect(readout(page, "time")).toHaveText(utc(rise.at));
     await expect(readout(page, "fee")).toHaveText(whole(rise.after));
-    await expect(clock(page).locator('[data-part="ink"][data-mode="stamp"]')).toBeAttached();
-    await page.waitForTimeout(1100);
+    await expect(clock(page).getByRole("button")).toHaveCount(0);
+    // The terms fill the side beside the keys on a wide door.
+    const panel = page.getByRole("tabpanel");
+    const keys = (await panel.locator('[data-slot="room-rates"]').boundingBox())!;
+    const terms = (await panel.locator('[data-area="terms"]').boundingBox())!;
+    expect(terms.x).toBeGreaterThanOrEqual(keys.x + keys.width);
+    await expect(panel.locator('[data-area="foot"]')).toContainText("Taking this key accepts its cancellation terms.");
+    await shot(page, testInfo, "room-door-wide-before");
+
+    await holdStays(page);
+    await take(page).scrollIntoViewIfNeeded();
+    const rest = await restBoxes(page);
+    const strike = await watchStrike(page);
+    const created = page.waitForResponse((r) => r.url().endsWith("/api/stays") && r.request().method() === "POST");
+    await take(page).click();
+    const seen = await strike();
+    expect(seen.targets).toEqual(["offer-terms"]);
+    expect(seen.boxes).toEqual(rest);
+    expect(seen.footOpacity).toBe("1");
+    expect(seen.stamped).toBe(true);
+    expect(seen.effectMs.length).toBeGreaterThanOrEqual(2);
+    for (const ms of seen.effectMs) expect(ms).toBeLessThanOrEqual(1000);
+    await page.waitForTimeout(600);
     await shot(page, testInfo, "room-door-wide-after");
-    await control(page, "Before deadline").click();
-    await expect(readout(page, "fee")).toHaveText(whole(rise.before));
-    await control(page, "At deadline").click();
-    expect(api, "winding the clock makes no request").toEqual([]);
-    const [created] = await Promise.all([
-      page.waitForResponse((r) => r.url().endsWith("/api/stays") && r.request().method() === "POST"),
-      page.getByRole("button", { name: "Take this key, reserve this room" }).click(),
-    ]);
-    expect(created.status()).toBe(201);
-    expect((created.request().postDataJSON() as { offerId?: string }).offerId).toBe(TRIALS.happy);
+    const response = await created;
+    expect(response.status()).toBe(201);
+    expect((response.request().postDataJSON() as { offerId?: string }).offerId).toBe(TRIALS.happy);
     await page.waitForURL(/\/ledger\/[^/?#]+$/);
   });
 
-  test("starts again for another key, and keeps the preview through a level switch", async ({ page }) => {
+  test("reads another key's own terms, and keeps them through a level switch", async ({ page }) => {
     const offer = await roomWithKey(page, "witching-hour");
     const rise = firstRise(offer, CONTROLLED);
-    await control(page, "At deadline").click();
-    await expect(readout(page, "time")).toHaveText(utc(rise.at));
     await page.getByRole("button", { name: /^Lights on/ }).click();
     await expect(page.locator("html")).toHaveAttribute("data-fright", "lights-on");
-    await expect(readout(page, "time")).toHaveText(utc(rise.at));
+    await expect(readout(page, "time")).toHaveText(utc(rise.at - MINUTE));
     await expect(readout(page, "fee")).toHaveText(whole(rise.after));
-    await expect(clock(page).locator('[data-slot="clock-face"]')).toHaveCount(0);
+    await expect(clock(page).locator('[data-slot="clock-face"], [data-slot="fee-ledger"]')).toHaveCount(0);
     await page.getByRole("button", { name: /^Lights off/ }).click();
-    await expect(readout(page, "time")).toHaveText(utc(rise.at));
-    // Another key on another plate: its clock opens at its own starting time, with no stamp.
+    await expect(clock(page).locator('[data-slot="clock-face"]')).toHaveCount(1);
     await takeTrialKey(page, "Trial Twin, price rises at the hold");
     await expect(readout(page, "time")).toHaveText(utc(rise.at - MINUTE));
     await expect(clock(page).locator('[data-part="ink"]')).toHaveCount(0);
   });
 
-  test("works by keyboard alone", async ({ page }) => {
-    const offer = await roomWithKey(page, "witching-hour");
-    const rise = firstRise(offer, CONTROLLED);
-    const before = control(page, "Before deadline");
-    for (let i = 0; i < 60 && !(await before.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
-    await expect(before).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(control(page, "At deadline")).toBeFocused();
-    const ring = await control(page, "At deadline").evaluate((el) => getComputedStyle(el).outlineStyle);
-    expect(ring).not.toBe("none");
+  test("strikes and proceeds by keyboard alone", async ({ page }) => {
+    await roomWithKey(page, "witching-hour");
+    await holdStays(page);
+    const button = take(page);
+    for (let i = 0; i < 80 && !(await button.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+    const strike = await watchStrike(page);
     await page.keyboard.press("Enter");
-    await expect(readout(page, "fee")).toHaveText(whole(rise.after));
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Space");
-    await expect(readout(page, "fee")).toHaveText(whole(rise.before));
-    await expect(clock(page).locator('[data-part="live"]')).toHaveText(new RegExp(`Cancellation fee ${whole(rise.before).replace("\u00a0", ".")}`));
+    expect((await strike()).stamped).toBe(true);
+    await page.waitForURL(/\/ledger\/[^/?#]+$/);
   });
 
   test("plays no cue when the sound is muted", async ({ page }) => {
@@ -166,91 +221,33 @@ test.describe("the fee clock on the room door", () => {
       }
     });
     await roomWithKey(page, "witching-hour");
+    await holdStays(page);
     await expect(page.getByRole("banner").getByRole("button", { name: "Sound" })).toHaveAttribute("aria-pressed", "false");
     const before = await page.evaluate(() => (window as unknown as { __ndSources: number }).__ndSources);
-    await control(page, "At deadline").click();
-    await expect(clock(page).locator('[data-part="ink"][data-mode="stamp"]')).toBeAttached();
+    const strike = await watchStrike(page);
+    await take(page).click();
+    expect((await strike()).stamped).toBe(true);
     await page.waitForTimeout(400);
     expect(await page.evaluate(() => (window as unknown as { __ndSources: number }).__ndSources)).toBe(before);
   });
 
-  test("shakes only the rates panel for under a second at Witching Hour, leaving the photographs and the reserve bar in place", async ({ page }) => {
-    await roomWithKey(page, "witching-hour");
-    const panel = page.getByRole("tabpanel");
-    const boxes = () =>
-      panel.evaluate((p) =>
-        ['[data-area="view"]', '[data-area="foot"]'].map((s) => {
-          const r = p.querySelector(s)?.getBoundingClientRect();
-          return r ? [r.x, r.y, r.width, r.height].map(Math.round).join(",") : "none";
-        }),
-      );
-    // In view first, so the press itself scrolls nothing and the boxes compare in one viewport.
-    await control(page, "At deadline").scrollIntoViewIfNeeded();
-    const rest = await boxes();
-    // The browser records the stamp itself: where it landed, how long it stayed, and the boxes and the reserve bar's
-    // opacity at the moment it began, so a slow runner cannot miss it.
-    const watched = panel.evaluate(
-      (p) =>
-        new Promise<{ targets: string[]; lastedMs: number; boxes: string[]; footOpacity: string; effectMs: number[] }>((resolve) => {
-          const box = () =>
-            ['[data-area="view"]', '[data-area="foot"]'].map((s) => {
-              const r = p.querySelector(s)?.getBoundingClientRect();
-              return r ? [r.x, r.y, r.width, r.height].map(Math.round).join(",") : "none";
-            });
-          let began = 0;
-          let seen: { boxes: string[]; footOpacity: string; effectMs: number[] } | null = null;
-          const observer = new MutationObserver(() => {
-            const stamped = [...p.querySelectorAll("[data-fee-stamp]")];
-            if (stamped.length > 0 && began === 0) {
-              began = performance.now();
-              const foot = p.querySelector('[data-area="foot"]');
-              // The darken and the shake as the browser scheduled them: each one's whole length, delay included.
-              const effectMs = stamped.flatMap((el) => el.getAnimations({ subtree: true })).map((a) => {
-                const t = a.effect?.getComputedTiming();
-                return Number(t?.endTime ?? Number.POSITIVE_INFINITY);
-              });
-              seen = { boxes: box(), footOpacity: foot ? getComputedStyle(foot).opacity : "none", effectMs };
-              (window as unknown as { __ndTargets: string[] }).__ndTargets = stamped.map((el) => el.getAttribute("data-slot") ?? el.tagName);
-            } else if (stamped.length === 0 && began !== 0 && seen !== null) {
-              observer.disconnect();
-              resolve({ targets: (window as unknown as { __ndTargets: string[] }).__ndTargets, lastedMs: performance.now() - began, ...seen });
-            }
-          });
-          observer.observe(p, { attributes: true, subtree: true, attributeFilter: ["data-fee-stamp"] });
-        }),
-    );
-    await control(page, "At deadline").click();
-    const stamp = await watched;
-    expect(stamp.targets).toEqual(["room-rates"]);
-    expect(stamp.boxes).toEqual(rest);
-    expect(stamp.footOpacity).toBe("1");
-    // Both effects run and end well inside a second; the attribute that starts them is removed by a one-second timer.
-    expect(stamp.effectMs.length).toBeGreaterThanOrEqual(2);
-    for (const ms of stamp.effectMs) expect(ms).toBeLessThanOrEqual(1000);
-    expect(stamp.lastedMs).toBeGreaterThan(0);
-    const running = await panel.locator('[data-slot="room-rates"]').evaluate((el) => el.getAnimations({ subtree: false }).filter((a) => a.playState === "running").length);
-    expect(running).toBe(0);
-    expect(await boxes()).toEqual(rest);
-  });
-
-  test("runs no animation at Lights On", async ({ page }) => {
-    const offer = await roomWithKey(page, "lights-on");
-    const rise = firstRise(offer, CONTROLLED);
+  test("runs no animation and no strike at Lights On, and still proceeds", async ({ page }) => {
+    await roomWithKey(page, "lights-on");
+    await holdStays(page);
     await expect(clock(page).locator('[data-slot="clock-face"], [data-slot="fee-ledger"]')).toHaveCount(0);
-    await control(page, "At deadline").click();
-    await expect(readout(page, "fee")).toHaveText(whole(rise.after));
+    await take(page).click();
     await page.waitForTimeout(300);
-    const animations = await page.getByRole("tabpanel").locator('[data-slot="room-rates"]').evaluate((el) =>
+    const animations = await page.getByRole("tabpanel").locator('[data-area="terms"]').evaluate((el) =>
       el.getAnimations({ subtree: true }).filter((a) => a.playState === "running").length,
     );
     expect(animations).toBe(0);
     await expect(page.locator("[data-fee-stamp]")).toHaveCount(0);
+    await page.waitForURL(/\/ledger\/[^/?#]+$/);
   });
 
   for (const level of ["witching-hour", "lights-on"] as const) {
     test(`has no serious or critical axe violations at ${level}`, async ({ page }) => {
       await roomWithKey(page, level);
-      await control(page, "At deadline").click();
       expect(await axe(page)).toEqual([]);
     });
   }
@@ -259,57 +256,43 @@ test.describe("the fee clock on the room door", () => {
 test.describe("the fee clock on a phone", () => {
   test.use({ hasTouch: true });
 
-  test("works at 320 px by touch, with every control at least 24 by 24 px", async ({ page }, testInfo) => {
+  test("puts the terms between the keys and the reserve bar at 320 px, and a tap strikes", async ({ page }, testInfo) => {
     const offer = await roomWithKey(page, "witching-hour", "narrow");
     await page.setViewportSize({ width: 320, height: 720 });
     const rise = firstRise(offer, CONTROLLED);
+    const panel = page.getByRole("tabpanel");
+    const keys = (await panel.locator('[data-slot="room-rates"]').boundingBox())!;
+    const terms = (await panel.locator('[data-area="terms"]').boundingBox())!;
+    expect(terms.y).toBeGreaterThanOrEqual(keys.y + keys.height);
     await clock(page).scrollIntoViewIfNeeded();
-    await shot(page, testInfo, "room-door-phone-before");
-    for (const name of ["Before deadline", "At deadline"]) {
-      const box = await control(page, name).boundingBox();
-      expect(box, name).not.toBeNull();
-      expect(box!.width, name).toBeGreaterThanOrEqual(24);
-      expect(box!.height, name).toBeGreaterThanOrEqual(24);
-    }
-    await control(page, "At deadline").tap();
     await expect(readout(page, "fee")).toHaveText(whole(rise.after));
-    await page.waitForTimeout(1100);
+    await shot(page, testInfo, "room-door-phone-before");
+    await holdStays(page);
+    const strike = await watchStrike(page);
+    await take(page).tap();
+    expect((await strike()).targets).toEqual(["offer-terms"]);
+    await page.waitForTimeout(600);
     await shot(page, testInfo, "room-door-phone-after");
-    await control(page, "Before deadline").tap();
-    await expect(readout(page, "fee")).toHaveText(whole(rise.before));
+    await page.waitForURL(/\/ledger\/[^/?#]+$/);
   });
 });
 
 test.describe("the gallery's sample room rate", () => {
   for (const level of ["witching-hour", "lights-on"] as const) {
-    test(`opens on its link at 17:59 with USD 0 and walks the sample at ${level}`, async ({ page }) => {
+    test(`opens on its link at 17:59 with USD 162 from 18:00, and its sample Take this key strikes at ${level}`, async ({ page }) => {
       await page.addInitScript((value) => window.localStorage.setItem("nd-fright", value), level);
       await page.goto("/gallery#last-free-minute");
       const section = page.getByRole("region", { name: "Sample room rate" });
       await expect(section).toBeVisible();
       await expect(section).toBeInViewport();
-      const part = (name: string) => section.locator(`[data-part="${name}"]`);
-      const press = (name: string) => section.getByRole("button", { name, exact: true }).click();
+      const part = (name: string) => section.locator(`[data-slot="fee-clock"] [data-part="${name}"]`);
       await expect(part("time")).toHaveText("8 Dec 2026, 17:59 UTC");
-      await expect(part("fee")).toHaveText("USD\u00a00");
-      await press("At deadline");
-      await expect(part("time")).toHaveText("8 Dec 2026, 18:00 UTC");
       await expect(part("fee")).toHaveText("USD\u00a0162");
-      if (level === "witching-hour") await expect(section.locator('[data-part="ink"][data-mode="stamp"]')).toBeAttached();
-      await press("Next deadline");
-      await press("Before deadline");
-      await expect(part("time")).toHaveText("9 Dec 2026, 17:59 UTC");
-      await expect(part("fee")).toHaveText("USD\u00a0162");
-      await press("At deadline");
-      await expect(part("time")).toHaveText("9 Dec 2026, 18:00 UTC");
-      await expect(part("fee")).toHaveText("USD\u00a0486");
-      await expect(section.getByRole("button", { name: "Next deadline", exact: true })).toHaveAttribute("aria-disabled", "true");
-      await press("At deadline");
-      await expect(part("time")).toHaveText("9 Dec 2026, 18:00 UTC");
-      await press("Previous deadline");
-      await press("Before deadline");
-      await expect(part("time")).toHaveText("8 Dec 2026, 17:59 UTC");
-      await expect(part("fee")).toHaveText("USD\u00a00");
+      await section.getByRole("button", { name: "Take this key (sample)" }).click();
+      await expect(section.getByRole("status")).toHaveText("A sample. Nothing was booked.");
+      const ink = section.locator('[data-part="ink"][data-mode="stamp"]');
+      if (level === "witching-hour") await expect(ink).toBeAttached();
+      else await expect(ink).toHaveCount(0);
       const results = await new AxeBuilder({ page }).include('[aria-label="Sample room rate"]').analyze();
       expect(results.violations.filter((v) => v.impact === "serious" || v.impact === "critical").map((v) => v.id)).toEqual([]);
     });

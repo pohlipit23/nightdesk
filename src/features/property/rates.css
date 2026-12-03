@@ -310,7 +310,7 @@
   overflow-wrap: anywhere;
 }
 
-[data-slot="reserve-bar"] :is([data-part="plain"], [data-part="reason"]) {
+[data-slot="reserve-bar"] :is([data-part="plain"], [data-part="reason"], [data-part="accepts"]) {
   color: var(--nd-bone-dim);
   font-size: var(--nd-text-2);
   line-height: var(--nd-leading-snug);

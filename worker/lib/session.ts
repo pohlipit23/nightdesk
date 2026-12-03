@@ -35,6 +35,10 @@ export interface Env {
   RL_PLACES: RateLimit;
   RL_GENERAL: RateLimit;
   RL_SESSION: RateLimit;
+  /** Agent search at /.well-known/search, keyed on a digest of the client IP (agents have no session). */
+  RL_AGENT: RateLimit;
+  /** The AI Search instance `nightdesk-site`, which indexes our own destination pages. */
+  SITE_SEARCH: AiSearchInstance;
   ASSETS: Fetcher;
 }
 

@@ -90,7 +90,7 @@ The app is live at https://nightdesk.09-09-09.com and needs no account.
 
 Nothing in the haunting blocks or delays the booking. Hotel names, photographs and terms are the partner's own; the invented text about the house is fiction.
 
-The last free minute (what cancelling would cost at a chosen time) sits beside each key's cancellation terms on a hotel page. A fixed sample is at https://nightdesk.09-09-09.com/gallery#last-free-minute, on any date: it opens at 8 Dec 2026, 17:59 UTC with a fee of USD 0. Press "At deadline" to reach 18:00, where the clerk stamps USD 162 into the ledger, then "Before deadline" to rewind to 17:59 and watch the ink lift. "Next deadline" moves to the 9 Dec change (USD 486).
+The last free minute sits in each key's cancellation terms on a hotel page: the last minute you can cancel at the current fee, and what cancelling costs from the minute after. Pressing "Take this key" accepts those terms; at Witching Hour the clock strikes the deadline and the clerk stamps "Accepted" into the ledger while the booking moves on. A fixed sample is at https://nightdesk.09-09-09.com/gallery#last-free-minute, on any date: the clock stands at 8 Dec 2026, 17:59 UTC, with USD 162 to cancel from 18:00. Press "Take this key (sample)" to hear the strike and see the stamp; it books nothing.
 
 The design system, including a demonstration Deed of stay, is at `/gallery`.
 

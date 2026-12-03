@@ -61,9 +61,7 @@
   line-height: var(--nd-leading-tight);
 }
 [data-slot="fee-clock"] [data-part="note"],
-[data-slot="fee-clock"] [data-part="target"],
-[data-slot="fee-clock"] [data-part="hint"],
-[data-slot="fee-clock"] [data-part="read-only"] {
+[data-slot="fee-clock"] [data-part="hint"] {
   margin: 0;
   color: var(--nd-bone-dim);
   font-size: var(--nd-text-1);
@@ -71,48 +69,11 @@
 [data-slot="fee-clock"] [data-part="note"] {
   color: var(--nd-bone);
 }
-[data-slot="fee-clock"] [data-part="controls"] {
-  position: relative;
-  z-index: var(--nd-z-raised);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--nd-space-2);
-}
-[data-slot="fee-clock"] [data-part="controls"] [data-slot="button"] {
-  flex: 1 1 auto;
-}
-[data-slot="fee-clock"] [data-part="controls"] [data-slot="button"][aria-disabled="true"] {
-  background: var(--nd-ground-sunken);
-  color: var(--nd-bone-dim);
-  box-shadow: var(--nd-shadow-keyline);
-  cursor: not-allowed;
-}
-[data-slot="fee-clock"] [data-part="controls"] [data-slot="button"]:focus-visible {
-  outline: var(--nd-focus-width) solid var(--nd-ecto);
-  outline-offset: var(--nd-focus-offset);
-  box-shadow: var(--nd-shadow-focus);
-}
-[data-slot="fee-clock"] [data-part="live"] {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-/* The clock face (Witching Hour, scenery; a mouse or a finger may drag the minute hand). */
+/* The clock face (Witching Hour, scenery, read-only). */
 [data-slot="clock-face"] {
   flex: none;
   inline-size: calc(var(--nd-mark-4) + var(--nd-space-5));
   block-size: calc(var(--nd-mark-4) + var(--nd-space-5));
-  touch-action: none;
-  cursor: grab;
-}
-[data-slot="clock-face"][data-dragging] {
-  cursor: grabbing;
 }
 [data-slot="clock-face"] [data-part="case"] {
   fill: var(--nd-brass);
@@ -138,10 +99,6 @@
   transform-box: view-box;
   transform-origin: 50% 50%;
   transition: rotate var(--nd-dur-3) var(--nd-ease-out);
-}
-[data-slot="clock-face"][data-dragging] [data-part="hour-hand"],
-[data-slot="clock-face"][data-dragging] [data-part="minute-hand"] {
-  transition: none;
 }
 [data-slot="clock-face"] [data-part="hour-hand"] line {
   stroke: var(--nd-ink);
@@ -206,6 +163,8 @@
   font-family: var(--nd-font-display);
   font-size: 20px;
   font-weight: var(--nd-weight-bold);
+  letter-spacing: var(--nd-tracking-caps);
+  text-transform: uppercase;
 }
 [data-slot="fee-ledger"] [data-part="ink"] {
   transform-box: fill-box;
@@ -214,10 +173,6 @@
 /* The stamp slams in large and settles; one blow, no repeat. */
 [data-slot="fee-ledger"] [data-part="ink"][data-mode="stamp"] {
   animation: nd-fee-stamp var(--nd-dur-2) var(--nd-ease-out) both;
-}
-/* On a rewind the ink lifts off the page. */
-[data-slot="fee-ledger"] [data-part="ink"][data-mode="lift"] {
-  animation: nd-fee-lift var(--nd-dur-3) var(--nd-ease-out) both;
 }
 @keyframes nd-fee-stamp {
   from {
@@ -229,20 +184,9 @@
     scale: 1;
   }
 }
-@keyframes nd-fee-lift {
-  from {
-    opacity: 1;
-    translate: 0 0;
-  }
-  to {
-    opacity: 0;
-    translate: 0 calc(var(--nd-space-5) * -1 * var(--nd-motion-travel));
-  }
-}
-
-/* The stamp's blow: the rates panel (or the clock alone, in the gallery) darkens and shakes once, well
-   under a second. The photographs and the reserve bar sit outside it. The clock sets the attribute at most
-   once a second. */
+/* The stamp's blow: the terms panel (or the clock alone, in the gallery) darkens and shakes once, well
+   under a second. The photographs, the keys and the reserve bar sit outside it. The clock sets the
+   attribute at most once a second. */
 [data-fee-stamp] {
   position: relative;
   animation: nd-fee-shake var(--nd-dur-2) var(--nd-ease-out) 1;

@@ -3,6 +3,9 @@ import { cloudflare } from "@cloudflare/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+import { destinationFiles } from "./scripts/destination-pages.mjs";
+import { CITIES } from "./shared/destinations/cities";
+import { allPages, headTags, homeBody, hubArticle, llmsTxt, renderArticle, sitemapXml } from "./shared/destinations/render";
 
 const TURNSTILE_TEST_SITE_KEY = "1x00000000000000000000AA";
 
@@ -62,6 +65,31 @@ function firstSceneHints(): Plugin {
     },
   };
 }
+// The destination pages (.kiro/specs/destination-pages-seo, design component 3): static hotels.html and
+// hotels/<slug>.html with the article in #root, sitemap.xml, llms.txt, and the home page's head and crawlable body.
+// It runs after index.html is emitted with firstSceneHints' links (generateBundle, post), in the client build only, and
+// emits through this.emitFile so an ND_E2E_OUTDIR build gets the files too. CITIES is parsed by zod when this config
+// loads, so a broken city fails the build; anything missing fails it by name (scripts/destination-pages.mjs).
+function destinationPages(): Plugin {
+  return {
+    name: "nd-destination-pages",
+    apply: "build",
+    applyToEnvironment: (environment) => environment.name === "client",
+    generateBundle: {
+      order: "post",
+      handler(_options, bundle) {
+        const lastmod = new Date().toISOString().slice(0, 10);
+        const render = { headTags, renderArticle, hubArticle, homeBody, sitemapXml, llmsTxt, allPages };
+        const { indexHtml, files } = destinationFiles({ bundle, cities: CITIES, render, lastmod });
+        const index = bundle["index.html"];
+        if (!index || index.type !== "asset") throw new Error("Destination pages: index.html was not emitted");
+        index.source = indexHtml;
+        for (const { fileName, source } of files) this.emitFile({ type: "asset", fileName, source });
+      },
+    },
+  };
+}
+
 export default defineConfig(({ command }) => ({
   // ND_E2E flips FIXTURE_MODE and PAYMENT_PROVIDER for the Playwright build only, so the e2e walk can press Pay and book
   // from the fixture balance. Production vars stay in wrangler.jsonc (PAYMENT_PROVIDER is `test-balance` there since
@@ -70,6 +98,7 @@ export default defineConfig(({ command }) => ({
     react(),
     tailwindcss(),
     firstSceneHints(),
+    destinationPages(),
     cloudflare(
       process.env.ND_E2E === "true"
         ? {
@@ -79,8 +108,12 @@ export default defineConfig(({ command }) => ({
             config: { vars: { FIXTURE_MODE: "true", PAYMENT_PROVIDER: process.env.ND_E2E_PAYMENT_PROVIDER === "stripe-test" ? "stripe-test" : "test-balance" } },
             // That second server keeps its own object state, so two workerd processes never share a storage directory.
             ...(process.env.ND_E2E_STATE ? { persistState: { path: process.env.ND_E2E_STATE } } : {}),
+            remoteBindings: false,
           }
-        : {},
+        : // AI Search (SITE_SEARCH) has no local mode, so remote bindings would open a session to the deployed instance with
+          // the developer's login on every `npm run dev`. Off: locally /.well-known/search answers from fixtures in fixture
+          // mode and 503 otherwise. e2e runs in fixture mode with no Cloudflare login (amended 2026-12-02, destination-pages-seo).
+          { remoteBindings: false },
     ),
   ],
   // Browser baseline (tech.md): esbuild fails on syntax above it.

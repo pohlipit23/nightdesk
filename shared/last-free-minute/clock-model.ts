@@ -250,6 +250,21 @@ export function atDeadline(model: ClockModel, index: number): number | null {
   return clampToSpan(model.span, c);
 }
 
+/** The last minute before the next fee change, and the change itself (amended 2026-12-03, owner). */
+export interface LastMinute {
+  /** One minute before `strikeAt`, never before now, inside the span. */
+  lastAt: number;
+  /** The first fee change after now: where the hands strike when the guest takes the key. */
+  strikeAt: number;
+}
+
+/** The read-only clock's two instants; null when the fee does not change after now. */
+export function lastMinute(model: ClockModel): LastMinute | null {
+  const strikeAt = model.changes.find((c) => c > model.nowMs);
+  if (strikeAt === undefined) return null;
+  return { lastAt: clampToSpan(model.span, Math.max(model.nowMs, strikeAt - MINUTE_MS)), strikeAt };
+}
+
 /** Where a released minute hand settles: the snap point nearest the instant it pointed at. */
 export function settleDrag(model: ClockModel, t: number): number {
   return nearestSnap(model.snaps, clampToSpan(model.span, t));

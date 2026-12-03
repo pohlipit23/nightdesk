@@ -1,0 +1,15 @@
+{
+  "query": "london hotel tax",
+  "chunks": [
+    {
+      "key": "https://nightdesk.09-09-09.com/hotels/london",
+      "score": 0.912,
+      "text": "London hotels: full price, taxes and cancellation terms. A fixture excerpt written for tests: ask the desk what a London room price leaves out, and read the source line under each answer."
+    },
+    {
+      "key": "https://nightdesk.09-09-09.com/hotels",
+      "score": 0.604,
+      "text": "Hotels by city. A fixture excerpt written for tests: twelve cities, each with its taxes, fees and free cancellation questions answered."
+    }
+  ]
+}

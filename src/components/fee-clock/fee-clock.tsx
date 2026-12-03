@@ -1,76 +1,73 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import {
-  atDeadline,
-  beforeDeadline,
-  clockModel,
-  crossing,
-  feeDisplay,
-  formatPreviewTime,
-  settleDrag,
-  stepTarget,
-  targetIndexFor,
-} from "../../../shared/last-free-minute/clock-model";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { clockModel, feeDisplay, formatPreviewTime, lastMinute } from "../../../shared/last-free-minute/clock-model";
 import { feeClockCopy as copy } from "../../../shared/last-free-minute/copy";
 import { feeAt } from "../../../shared/last-free-minute/fee-at-time";
+import type { FeeAnswer } from "../../../shared/last-free-minute/fee-at-time";
 import type { Offer } from "../../../shared/schemas/offer";
 import { useSound } from "../../sound/use-sound";
 import { useFrightView } from "../../theme/fright";
-import { Button } from "../button";
 import CostumeHeading from "../costume-heading";
 import ClockFace from "./clock-face";
 import FeeLedger from "./ledger";
-import type { Ink } from "./ledger";
 import "./fee-clock.css";
 
 /** WCAG 2.3.1 allows three flashes a second; one darken per second keeps well inside it. */
 export const DARKEN_WINDOW_MS = 1000;
-/** The element the stamp darkens and shakes: the rates panel on the room door, else the clock itself. */
-const EFFECT_TARGET = '[data-slot="room-rates"]';
+/** The element the strike darkens and shakes: the terms panel on the room door, else the clock itself. */
+const EFFECT_TARGET = '[data-slot="offer-terms"]';
 
 export interface FeeClockProps {
   offer: Offer;
   nowMs: number;
   checkInMs?: number | null;
   headingLevel?: 2 | 3 | 4;
+  /**
+   * How many times the guest has pressed "Take this key" (which accepts these terms). Each rise after the
+   * clock first shows strikes the clock once at Witching Hour; the value it mounts with never does.
+   */
+  accepted?: number;
   /** Scroll the clock into view on mount when the page's hash names it (the gallery). */
   scrollOnHash?: string;
 }
 
-interface Preview {
-  at: number;
-  target: number;
-}
+const ledgerFee = (answer: FeeAnswer): string => (answer.kind === "confirmed" ? feeDisplay(answer).text : copy.ledgerUnconfirmed);
 
 /**
- * The last free minute: a read-only preview of what cancelling the offer would cost at a chosen time.
- * It fetches nothing and changes nothing outside itself. At Witching Hour a brass clock face and a ledger
- * sit around the same buttons and readout; a rise in the fee is stamped into the ledger with one strike.
+ * The last free minute (amended 2026-12-03, owner): a read-only plate beside the cancellation terms that
+ * names the last minute before the fee rises and what cancelling costs from the minute after. It has no
+ * controls and fetches nothing. At Witching Hour a brass clock stands at that minute; when the guest takes
+ * the key, the hands strike the change, one brass strike sounds, the clerk stamps "Accepted" into the
+ * ledger, and the terms panel darkens and shakes for under a second. The press itself is never delayed.
  */
-export default function FeeClock({ offer, nowMs, checkInMs = null, headingLevel = 3, scrollOnHash }: FeeClockProps) {
-  // "Now" is read once per offer, so the preview never drifts with the wall clock.
+export default function FeeClock({ offer, nowMs, checkInMs = null, headingLevel = 3, accepted = 0, scrollOnHash }: FeeClockProps) {
+  // "Now" is read once per offer, so the plate never drifts with the wall clock.
   const [now] = useState(nowMs);
   // The page may hand a new object for the same terms on every render; only a change of terms recomputes.
   const terms = JSON.stringify([offer.total, offer.freeCancellationDeadline, offer.cancellations]);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the terms, not the object
   const model = useMemo(() => clockModel(offer, now, checkInMs), [terms, now, checkInMs]);
-  const [preview, setPreview] = useState<Preview>(() => ({ at: model.start, target: targetIndexFor(model, model.start) }));
-  const [announcement, setAnnouncement] = useState("");
-  const [ink, setInk] = useState<Ink | null>(null);
+  const minute = lastMinute(model);
   const { presentation } = useFrightView();
   const haunted = presentation === "full";
   const { play } = useSound();
   const rootRef = useRef<HTMLElement>(null);
   const darkenTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stampTarget = useRef<Element | null>(null);
-  const inkCount = useRef(0);
-  const ids = useId();
+  // The press count the clock has already answered; the count it mounts with is never struck. Lights On
+  // answers a press with nothing: the press goes on as always, with no strike, stamp or sound.
+  const [seenAccepted, setSeenAccepted] = useState(accepted);
+  const [struck, setStruck] = useState(0);
+  if (accepted !== seenAccepted) {
+    setSeenAccepted(accepted);
+    if (accepted > seenAccepted && haunted) setStruck(accepted);
+  }
+  const played = useRef(0);
 
-  // Refreshed terms for the same key: start again from the new terms, with no stamp.
+  // Refreshed terms for the same key start the plate again, unstruck.
   const [seenModel, setSeenModel] = useState(model);
   if (seenModel !== model) {
     setSeenModel(model);
-    setPreview({ at: model.start, target: targetIndexFor(model, model.start) });
-    setInk(null);
+    setStruck(0);
   }
 
   useEffect(
@@ -101,140 +98,57 @@ export default function FeeClock({ offer, nowMs, checkInMs = null, headingLevel 
     }, DARKEN_WINDOW_MS);
   }, []);
 
-  const settle = (next: number, target: number) => {
-    const from = preview.at;
-    setPreview({ at: next, target });
-    const shown = feeDisplay(feeAt(offer, next));
-    setAnnouncement(copy.announce(formatPreviewTime(next, model.zone), shown.text));
-    if (!haunted) return;
-    const move = crossing(offer, from, next);
-    if (move === "stamp") {
-      inkCount.current += 1;
-      setInk({ text: shown.text, when: formatPreviewTime(next, model.zone), mode: "stamp", n: inkCount.current });
-      play("ledger-stamp");
-      darken();
-    } else if (move === "lift") {
-      inkCount.current += 1;
-      setInk((current) => (current === null ? null : { ...current, mode: "lift", n: inkCount.current }));
-    }
-  };
+  // One strike and one blow per new stamp, never again for the same one.
+  useEffect(() => {
+    if (struck === 0 || struck === played.current) return;
+    played.current = struck;
+    play("ledger-stamp");
+    darken();
+  }, [struck, play, darken]);
 
-  const answer = feeAt(offer, preview.at);
-  const shown = feeDisplay(answer);
-  const when = formatPreviewTime(preview.at, model.zone);
-  const count = model.changes.length;
-  const targetAt = model.changes[preview.target];
-  const before = beforeDeadline(model, preview.target);
-  const atChange = atDeadline(model, preview.target);
-  const hintId = `${ids}-hint`;
-  const firstId = `${ids}-first`;
-  const lastId = `${ids}-last`;
-
-  const step = (delta: number) => {
-    const target = stepTarget(model, preview.target, delta);
-    setPreview((p) => ({ ...p, target }));
-    const c = model.changes[target];
-    if (c !== undefined) setAnnouncement(copy.deadlineOf(target + 1, count, formatPreviewTime(c, model.zone)));
-  };
+  const zone = model.zone;
+  const lastAnswer = minute === null ? feeAt(offer, model.start) : feeAt(offer, minute.lastAt);
+  const lastFree = lastAnswer.kind === "confirmed" && lastAnswer.fee.amount === 0;
+  const after = minute === null ? null : feeAt(offer, minute.strikeAt);
+  const shown = feeDisplay(after ?? lastAnswer);
+  const handAt = minute === null ? model.start : struck > 0 ? minute.strikeAt : minute.lastAt;
+  const rows =
+    minute === null
+      ? []
+      : [
+          { when: copy.ledgerUntil(formatPreviewTime(minute.strikeAt, zone)), fee: ledgerFee(lastAnswer) },
+          { when: copy.ledgerFrom(formatPreviewTime(minute.strikeAt, zone)), fee: ledgerFee(after as FeeAnswer) },
+        ];
 
   return (
-    <section ref={rootRef} data-slot="fee-clock" data-haunted={haunted ? "" : undefined}>
+    <section ref={rootRef} data-slot="fee-clock" data-haunted={haunted ? "" : undefined} data-struck={struck > 0 ? "" : undefined}>
       <CostumeHeading costume={copy.heading} plain={copy.subheading} level={headingLevel} />
       <div data-part="body">
-        {haunted && (
-          <ClockFace
-            at={preview.at}
-            zoneOffsetMinutes={model.zone.offsetMinutes}
-            onRelease={(t) => {
-              const next = settleDrag(model, t);
-              settle(next, targetIndexFor(model, next));
-            }}
-          />
-        )}
+        {haunted && <ClockFace at={handAt} zoneOffsetMinutes={zone.offsetMinutes} />}
         <dl data-part="readout">
-          <div data-part="row">
-            <dt>{copy.previewTime}</dt>
-            <dd data-part="time">{when}</dd>
-          </div>
-          <div data-part="row">
-            <dt>{copy.cancellationFee}</dt>
-            <dd data-part="fee">{shown.text}</dd>
-            {shown.note !== null && (
-              <dd data-part="note">
-                {shown.note}
-              </dd>
-            )}
-          </div>
+          {minute !== null ? (
+            <>
+              <div data-part="row">
+                <dt>{lastFree ? copy.lastFree : copy.lastAtFee}</dt>
+                <dd data-part="time">{formatPreviewTime(minute.lastAt, zone)}</dd>
+              </div>
+              <div data-part="row">
+                <dt>{copy.feeFrom(formatPreviewTime(minute.strikeAt, zone))}</dt>
+                <dd data-part="fee">{shown.text}</dd>
+                {shown.note !== null && <dd data-part="note">{shown.note}</dd>}
+              </div>
+            </>
+          ) : (
+            <div data-part="row">
+              <dt>{copy.feeNow}</dt>
+              <dd data-part="fee">{shown.text}</dd>
+              {shown.note !== null && <dd data-part="note">{shown.note}</dd>}
+            </div>
+          )}
         </dl>
       </div>
-      <div data-part="controls">
-        <Button
-          disabled={before === null}
-          focusableWhenDisabled
-          aria-describedby={before === null ? hintId : undefined}
-          onClick={() => {
-            if (before !== null) settle(before, preview.target);
-          }}
-        >
-          {copy.beforeDeadline}
-        </Button>
-        <Button
-          disabled={atChange === null}
-          focusableWhenDisabled
-          aria-describedby={atChange === null ? hintId : undefined}
-          onClick={() => {
-            if (atChange !== null) settle(atChange, preview.target);
-          }}
-        >
-          {copy.atDeadline}
-        </Button>
-        {count > 1 && (
-          <>
-            <Button
-              disabled={preview.target === 0}
-              focusableWhenDisabled
-              aria-describedby={preview.target === 0 ? firstId : undefined}
-              onClick={() => step(-1)}
-            >
-              {copy.previousDeadline}
-            </Button>
-            <Button
-              disabled={preview.target === count - 1}
-              focusableWhenDisabled
-              aria-describedby={preview.target === count - 1 ? lastId : undefined}
-              onClick={() => step(1)}
-            >
-              {copy.nextDeadline}
-            </Button>
-          </>
-        )}
-      </div>
-      {targetAt === undefined ? (
-        <p data-part="hint" id={hintId}>
-          {copy.noDeadline}
-        </p>
-      ) : (
-        <p data-part="target">
-          {count > 1 ? copy.deadlineOf(preview.target + 1, count, formatPreviewTime(targetAt, model.zone)) : copy.deadline(formatPreviewTime(targetAt, model.zone))}
-          {count > 1 && preview.target === 0 && (
-            <span data-part="hint" id={firstId}>
-              {" "}
-              {copy.firstDeadline}
-            </span>
-          )}
-          {count > 1 && preview.target === count - 1 && (
-            <span data-part="hint" id={lastId}>
-              {" "}
-              {copy.lastDeadline}
-            </span>
-          )}
-        </p>
-      )}
-      <p data-part="read-only">{copy.readOnly}</p>
-      {haunted && <FeeLedger opening={formatPreviewTime(model.start, model.zone)} openingFee={feeDisplay(feeAt(offer, model.start)).text} ink={ink} />}
-      <p data-part="live" aria-live="polite">
-        {announcement}
-      </p>
+      {minute === null && <p data-part="hint">{copy.noChange}</p>}
+      {haunted && <FeeLedger rows={rows} stamped={struck} />}
     </section>
   );
 }

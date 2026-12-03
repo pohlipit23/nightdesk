@@ -38,6 +38,20 @@ export function parseHeaders(text) {
   return rules;
 }
 
+/**
+ * True when a `_headers` path pattern matches a request path. As Workers Static Assets reads it: `*` is a splat that
+ * matches any run of characters, slashes included; everything else matches itself. Placeholders are not used here.
+ */
+export function pathMatches(pattern, path) {
+  const source = pattern.split("*").map((part) => part.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+  return new RegExp(`^${source}$`).test(path);
+}
+
+/** The headers every matching rule sets on a request path, in file order. */
+export function headersFor(rules, path) {
+  return rules.filter((r) => pathMatches(r.path, path)).flatMap((r) => r.headers);
+}
+
 export function printHeaders(rules) {
   const out = [];
   for (const rule of rules) {

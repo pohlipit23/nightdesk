@@ -75,7 +75,6 @@ function Rates({ group, initial = null, onSelect }: { group: RoomGroup; initial?
         setSelected(id);
       }}
       onShowMore={() => setExpanded(true)}
-      terms={<p>Terms of {selected}</p>}
       markHeight={80}
     />
   );
@@ -103,7 +102,6 @@ describe("RoomRates", () => {
   it("selects nothing on its own", () => {
     render(<Rates group={groupOf([viewOf("a", 21600), viewOf("b", 23900)])} />);
     expect(options().filter((o) => o.getAttribute("aria-selected") === "true")).toHaveLength(0);
-    expect(screen.queryByText(/Terms of/)).not.toBeInTheDocument();
   });
 
   it("arrow keys move focus without selecting or jingling, and skip keys that cannot be taken", async () => {
@@ -136,16 +134,6 @@ describe("RoomRates", () => {
     expect(sound.play).toHaveBeenCalledTimes(2);
   });
 
-  it("shows the terms only while the selected key is in this group", () => {
-    const group = groupOf([viewOf("a", 21600), viewOf("b", 23900)]);
-    const { unmount } = render(<Rates group={group} initial="b" />);
-    expect(screen.getByText("Terms of b")).toBeInTheDocument();
-    unmount();
-    render(<Rates group={group} initial="elsewhere" />);
-    expect(screen.queryByText(/Terms of/)).not.toBeInTheDocument();
-    expect(options().filter((o) => o.getAttribute("aria-selected") === "true")).toHaveLength(0);
-  });
-
   it("draws five keys, then adds the rest to the same list with typeset totals and focuses the first added", async () => {
     const views = Array.from({ length: 7 }, (_, i) => viewOf(`k${i}`, 20000 + i * 100));
     render(<Rates group={groupOf(views)} />);
@@ -176,7 +164,6 @@ describe("RoomRates", () => {
     expect(options()).toHaveLength(7);
     expect(options()[6]).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("button", { name: "Show more rates" })).not.toBeInTheDocument();
-    expect(screen.getByText("Terms of k6")).toBeInTheDocument();
   });
 
   it("keeps the list open after a forced opening when a first key is then chosen", async () => {

@@ -13,6 +13,7 @@ import {
   feeChanges,
   feeDisplay,
   formatPreviewTime,
+  lastMinute,
   nearestSnap,
   previewZone,
   settleDrag,
@@ -170,6 +171,35 @@ describe("properties", () => {
       }),
       { numRuns: 200 },
     );
+  });
+
+  // Feature: last-free-minute, Property 16: The read-only clock stands at the last minute before the next change
+  it("P16 strikes the first change after now and stands at most one minute before it, never before now", () => {
+    fc.assert(
+      fc.property(termsArb({ deadline: true }), nowArb, checkInArb, (t, now, checkIn) => {
+        const m = clockModel(t, now, checkIn);
+        const minute = lastMinute(m);
+        const next = m.changes.find((c) => c > now);
+        if (next === undefined) {
+          expect(minute).toBeNull();
+          return;
+        }
+        expect(minute).not.toBeNull();
+        const { lastAt, strikeAt } = minute as NonNullable<typeof minute>;
+        expect(strikeAt).toBe(next);
+        expect(lastAt).toBeGreaterThanOrEqual(Math.min(now, m.span.endMs));
+        expect(lastAt).toBeGreaterThanOrEqual(m.span.startMs);
+        expect(lastAt).toBeLessThanOrEqual(m.span.endMs);
+        expect(lastAt).toBeLessThanOrEqual(strikeAt);
+        expect(strikeAt - lastAt).toBeLessThanOrEqual(MINUTE_MS);
+        expect(m.changes.some((c) => c > lastAt && c < strikeAt)).toBe(false);
+      }),
+      { numRuns: 200 },
+    );
+  });
+
+  it("stands the sample at 8 Dec 2026 17:59 UTC and strikes 18:00", () => {
+    expect(lastMinute(clockModel(SAMPLE_OFFER, SAMPLE_NOW_MS))).toEqual({ lastAt: Date.parse("2026-12-08T17:59:00Z"), strikeAt: Date.parse("2026-12-08T18:00:00Z") });
   });
 
   // Feature: last-free-minute, Property 9: Preview stays within [now, spanEnd] under any control sequence

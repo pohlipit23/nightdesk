@@ -112,6 +112,16 @@ Constraints for every task: no new or upgraded packages (Dec 2 freeze); tokens o
     - the 15-second recording clicks: open `/gallery#last-free-minute` at Witching Hour with sound on, voiceover "Could I have one more minute?", press "At deadline" for the 18:00 stamp of USD 162, voiceover "Certainly. That will be $162.", then press "Before deadline" to rewind and show the ink lift
   - _Requirements: 11.2-11.6_
 
+- [x] 8. Rework after the owner's review (2026-12-03): read-only clock struck by "Take this key", terms in their own area
+  - Owner approved mock v2 ("Take this key accepts the terms", option B). See the amendment in `requirements.md` and "Rework 2026-12-03" in `design.md`.
+  - `lastMinute` in `shared/last-free-minute/clock-model.ts` with Property 16 and a sample case; new copy in `copy.ts`.
+  - FeeClock read-only (no buttons, no drag), struck by the `accepted` count; Ledger rows and the "Accepted" stamp; the darken and shake target `data-slot="offer-terms"`.
+  - Room door: terms as `data-area="terms"` outside `RoomRates`; grid in `door.css` (right column without photographs, under the photographs with them, between keys and bar on a phone); "Taking this key accepts its cancellation terms." in the reserve bar; `onReserve` counts the press before the stay request.
+  - Gallery: "Take this key (sample)" and its status line.
+  - Tests: `fee-clock.test.tsx`, `last-free-minute-demo.test.tsx`, the property page test and `room-rates.test.tsx` rewritten for the new behaviour; `e2e/last-free-minute.spec.ts` rewritten (the stamp is watched in the browser while the stay request is held, so it is seen before the page turns), screenshots at desktop and 320 px.
+  - README judge instructions updated. Commit, push and deploy wait for the owner.
+  - _Requirements: amendment 2026-12-03_
+
 ## Notes
 
 - Every task is required. There are no optional tasks.

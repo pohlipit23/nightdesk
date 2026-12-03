@@ -8,6 +8,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["node"],
+    "resolveJsonModule": true,
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.node.tsbuildinfo"
   },
   "include": ["vite.config.ts", "vitest.config.ts", "vitest.setup.node.ts", "playwright.config.ts", "e2e"]

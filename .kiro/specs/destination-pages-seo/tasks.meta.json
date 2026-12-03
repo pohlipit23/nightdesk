@@ -1,0 +1,97 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1. Three mockups of the destination page (milestone: stop for the owner)": [
+      {
+        "executionId": "6645451e-199c-44c6-b6d5-6b97fe360bc6",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796255428446
+      },
+      {
+        "executionId": "6645451e-199c-44c6-b6d5-6b97fe360bc6",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796255433838
+      },
+      {
+        "executionId": "270a692e-8c35-4147-94a1-e777391ad36e",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796256814095
+      },
+      {
+        "executionId": "03411b0c-12ba-4681-b47f-bbbf41904635",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796265472675
+      }
+    ],
+    "2. City data and pure renderers in `shared/destinations/`, with property tests": [
+      {
+        "executionId": "6645451e-199c-44c6-b6d5-6b97fe360bc6",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796255428557
+      },
+      {
+        "executionId": "03411b0c-12ba-4681-b47f-bbbf41904635",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796265541269
+      },
+      {
+        "executionId": "03411b0c-12ba-4681-b47f-bbbf41904635",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796270252159
+      }
+    ],
+    "3. Build output: static pages, home head tags, crawl files and OG images": [
+      {
+        "executionId": "6645451e-199c-44c6-b6d5-6b97fe360bc6",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796255428690
+      },
+      {
+        "executionId": "03411b0c-12ba-4681-b47f-bbbf41904635",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796270321265
+      },
+      {
+        "executionId": "03411b0c-12ba-4681-b47f-bbbf41904635",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796272158762
+      }
+    ],
+    "4. The SPA destination page and `DestinationSearchForm` in `src/features/search/`": [
+      {
+        "executionId": "6645451e-199c-44c6-b6d5-6b97fe360bc6",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796255428783
+      },
+      {
+        "executionId": "03411b0c-12ba-4681-b47f-bbbf41904635",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796272230971
+      },
+      {
+        "executionId": "03411b0c-12ba-4681-b47f-bbbf41904635",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796274491543
+      }
+    ],
+    "5. Agent search: the AI Search instance and the `/.well-known/search` route": [
+      {
+        "executionId": "6645451e-199c-44c6-b6d5-6b97fe360bc6",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796255428855
+      },
+      {
+        "executionId": "03411b0c-12ba-4681-b47f-bbbf41904635",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796272231134
+      }
+    ],
+    "6. Cloudflare setup, docs, full checks, deploy and live verification": [
+      {
+        "executionId": "6645451e-199c-44c6-b6d5-6b97fe360bc6",
+        "chatSessionId": "sess_d6555bd8-c2b8-425f-8bda-9bde61cb6025",
+        "timestamp": 1796255428960
+      }
+    ]
+  }
+}

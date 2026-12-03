@@ -2,11 +2,12 @@ import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import type { CacheStore, Clock } from "./lib/cache";
 import { catchAll, correlationId, errorResponse, onError } from "./lib/errors";
-import { isApiPath } from "./lib/paths";
+import { isWorkerPath } from "./lib/paths";
 import { defaultClientFactory, partnerContext, type ClientFactory } from "./lib/partner-context";
 import { ipRateLimit, openApiRateLimit, rateLimit } from "./lib/rateLimit";
 import { nowSec, sessionGuard, type Env } from "./lib/session";
 import type { PartnerClient } from "./partner/partner-client";
+import { mountAgentSearch } from "./routes/agent-search";
 import { health } from "./routes/health";
 import { getOpenApi } from "./routes/openapi";
 import { getPlaces } from "./routes/places";
@@ -29,6 +30,8 @@ export interface AppOptions {
   clock?: Clock;
   /** Stay id generator for POST /api/stays. */
   uuid?: () => string;
+  /** Wait for the site search binding before answering 503. */
+  agentSearchTimeoutMs?: number;
 }
 
 export function createApp(options: AppOptions = {}): Hono<AppEnv> {
@@ -40,6 +43,12 @@ export function createApp(options: AppOptions = {}): Hono<AppEnv> {
   app.use("*", secureHeaders({ contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }));
   // Registered before the session guard and listed in SESSION_EXEMPT. No session means no session key, so it is limited per IP.
   app.get("/api/openapi.json", openApiRateLimit(), () => getOpenApi());
+  // Outside /api/*, so the session guard and the session rate limit below never run on it; RL_AGENT limits it per IP.
+  mountAgentSearch(app, {
+    ...(options.cacheStore ? { cacheStore: options.cacheStore } : {}),
+    ...(options.clock ? { clock: options.clock } : {}),
+    ...(options.agentSearchTimeoutMs === undefined ? {} : { timeoutMs: options.agentSearchTimeoutMs }),
+  });
   app.use("/api/*", sessionGuard(now));
   app.use("/api/*", rateLimit());
   app.use("/api/session", ipRateLimit());
@@ -74,7 +83,7 @@ const app = createApp();
 
 export default {
   fetch(req: Request, env: Env, ctx: ExecutionContext): Response | Promise<Response> {
-    if (!isApiPath(new URL(req.url).pathname)) return env.ASSETS.fetch(req);
+    if (!isWorkerPath(new URL(req.url).pathname)) return env.ASSETS.fetch(req);
     return app.fetch(req, env, ctx);
   },
 };

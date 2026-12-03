@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ErrorBodySchema } from "../../shared/schemas/errors-body";
+import { AGENT_QUERY_MAX } from "./agent-search";
 import { RoomsParamsSchema, RoomsQuerySchema, RoomsResponseSchema } from "../../shared/schemas/offer";
 import { PlacesQuerySchema, PlacesResponseSchema } from "../../shared/schemas/place";
 import { ImagesQuerySchema, ImagesResponseSchema, PropertyContentSchema } from "../../shared/schemas/property";
@@ -227,6 +228,36 @@ function stayPaths(): Record<string, Json> {
   };
 }
 
+// Agent search (amended 2026-12-02, destination-pages-seo). OpenAPI 3.1 has no QUERY operation, so QUERY is stated in
+// the description; it takes the same `q` as a text/plain body or a JSON body {"q": "..."} and answers the same bytes.
+function agentSearchPaths(): Record<string, Json> {
+  return {
+    "/.well-known/search": {
+      get: {
+        operationId: "agentSearch",
+        description:
+          "Search this site's own pages. Needs no session. Also answers QUERY with the search as a text/plain body or a JSON body {\"q\": \"<text>\"}; GET and QUERY with the same q give the same body. Limited per client IP.",
+        parameters: [{ name: "q", in: "query", required: true, schema: { type: "string", minLength: 1, maxLength: AGENT_QUERY_MAX } }],
+        responses: {
+          "200": {
+            description: "Markdown: a heading for the query, then each result's page URL, score and text.",
+            headers: {
+              "X-Night-Desk-Fixture": ref("NightDeskFixture"),
+              "Content-Signal": { description: "Always `search=yes, ai-input=yes, ai-train=no`.", schema: { type: "string" } },
+            },
+            content: { "text/markdown": { schema: { type: "string" } } },
+          },
+          "400": error("invalid_request"),
+          "405": error("invalid_request; the method is not GET or QUERY", { Allow: { description: "`GET, QUERY`", schema: { type: "string" } } }),
+          "429": error("rate_limited", { "Retry-After": ref("RetryAfter") }),
+          "500": error("internal"),
+          "503": error("partner_unavailable; the site search did not answer"),
+        },
+      },
+    },
+  };
+}
+
 // Built in a fixed order from constants only, so two builds are byte-identical.
 export function buildOpenApiDocument(): Json {
   const schemas: Record<string, Json> = {
@@ -293,6 +324,7 @@ export function buildOpenApiDocument(): Json {
       },
     },
     ...stayPaths(),
+    ...agentSearchPaths(),
   };
   return canonical({
     openapi: "3.1.0",

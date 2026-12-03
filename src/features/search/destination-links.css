@@ -1,0 +1,42 @@
+/* The plain city list under the search door at `/` (.kiro/specs/destination-pages-seo, Requirement 6.8). No costume. */
+
+[data-slot="destination-links"] {
+  box-sizing: border-box;
+  margin: var(--nd-space-5) calc(var(--nd-space-4) * -1) calc(var(--nd-space-5) * -1);
+  padding: var(--nd-space-6) var(--nd-space-4) var(--nd-space-7);
+  background: var(--nd-ground-raised);
+  box-shadow: var(--nd-shadow-keyline);
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+}
+
+[data-slot="destination-links"] h2 {
+  margin: 0 auto var(--nd-space-3);
+  max-inline-size: 60rem;
+  font: var(--nd-weight-bold) var(--nd-text-4) / var(--nd-leading-snug) var(--nd-font-display);
+}
+
+[data-slot="destination-links"] ul {
+  margin: 0 auto;
+  max-inline-size: 60rem;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-1) var(--nd-space-4);
+}
+
+[data-slot="destination-links"] a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--nd-target-min);
+  color: var(--nd-brass-bright);
+  text-underline-offset: 0.2em;
+}
+
+[data-slot="destination-links"] a:focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
+}

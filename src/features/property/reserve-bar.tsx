@@ -46,6 +46,7 @@ export default function ReserveBar({ selected, breakdown, fromTotal, groupName, 
             {reservePlainLine(groupName ?? chosen.groupName, chosen.board, nights, guests)}
             {average !== null && ` ${averagePerNight(formatMoney(average, WHOLE))}.`}
           </p>
+          <p data-part="accepts">{reserveCopy.acceptsTerms}</p>
         </>
       ) : (
         fromTotal !== null && (

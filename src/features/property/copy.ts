@@ -149,6 +149,8 @@ export const reserveCopy = {
   take: { text: "Take this key", name: "Reserve this room" } satisfies CostumeButton,
   chooseFirst: "Choose a key first",
   chooseToSee: "Choose a key to see its total",
+  /** Under the total once a key is chosen (amended 2026-12-03, owner): the press accepts the terms shown. */
+  acceptsTerms: "Taking this key accepts its cancellation terms.",
 } as const;
 
 /** "Rooms from USD 412" while no key is selected (R05.4.1), and in the house panel's foot. */

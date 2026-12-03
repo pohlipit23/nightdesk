@@ -13,6 +13,9 @@ const LedgerPage = lazy(() => import("../features/ledger"));
 const PaymentPage = lazy(() => import("../features/payment"));
 const ConfirmationPage = lazy(() => import("../features/confirmation"));
 const GalleryPage = lazy(() => import("../features/gallery/gallery"));
+// Chunk names `destination-page` and `destination-hub` come from these file names; scripts/destination-pages.mjs finds them.
+const DestinationPage = lazy(() => import("../features/search/destination-page"));
+const DestinationHub = lazy(() => import("../features/search/destination-hub"));
 
 export const routeObjects: RouteObject[] = [
   {
@@ -38,6 +41,8 @@ export const routeObjects: RouteObject[] = [
       { path: "/payment/:stayId", element: <PaymentPage /> },
       { path: "/confirmation/:stayId", element: <ConfirmationPage /> },
       { path: "/gallery", element: <GalleryPage /> },
+      { path: "/hotels", element: <DestinationHub /> },
+      { path: "/hotels/:city", element: <DestinationPage /> },
       { path: "*", element: <NotFound /> },
     ],
   },

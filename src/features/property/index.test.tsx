@@ -261,7 +261,7 @@ describe("PropertyPage", () => {
     expect(await screen.findByText("Ledger stay-1")).toBeInTheDocument();
   });
 
-  it("puts the fee clock beside the curse clause in the rates panel, and Take this key proceeds as before after winding it", async () => {
+  it("puts the terms and the fee clock in their own area beside the keys, and Take this key strikes the clock and proceeds", async () => {
     const user = userEvent.setup();
     const { ports, api } = portsWith();
     const terms = {
@@ -278,29 +278,34 @@ describe("PropertyPage", () => {
     await openRoom(user);
     await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
     const clock = document.querySelector<HTMLElement>('[data-slot="fee-clock"]')!;
-    const rates = clock.closest('[data-slot="room-rates"]')!;
-    expect(rates).not.toBeNull();
-    expect(clock.closest('[data-slot="offer-terms"]')?.querySelector('[data-slot="curse-clause"]')).not.toBeNull();
-    const panel = rates.closest('[data-slot="door-panel"]')!;
-    expect(rates.contains(panel.querySelector('[data-area="foot"]'))).toBe(false);
-    // The real clock of the page (1 Nov) is the clock's now; nothing before it, and the first press is the deadline.
+    const area = clock.closest('[data-area="terms"]')!;
+    expect(area).toHaveAttribute("data-slot", "offer-terms");
+    expect(area.querySelector('[data-slot="curse-clause"]')).not.toBeNull();
+    const panel = area.closest('[data-slot="door-panel"]')!;
+    expect(area.parentElement).toBe(panel);
+    // The terms sit outside the keys and the bar, and between them in the page order.
+    const rates = panel.querySelector('[data-slot="room-rates"]')!;
+    const foot = panel.querySelector('[data-area="foot"]')!;
+    expect(rates.contains(area)).toBe(false);
+    expect(rates.compareDocumentPosition(area) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(area.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(foot).toHaveTextContent("Taking this key accepts its cancellation terms.");
+    // The real clock of the page (1 Nov) is the clock's now: it stands at the last free minute, with no controls.
     expect(clock.querySelector('[data-part="time"]')).toHaveTextContent("8 Dec 2026, 17:59 UTC");
-    const requests = api.getRooms.mock.calls.length;
-    sound.play.mockClear();
-    await user.click(within(clock).getByRole("button", { name: "At deadline" }));
     expect(clock.querySelector('[data-part="fee"]')).toHaveTextContent("USD 200");
-    expect(sound.play).toHaveBeenCalledWith("ledger-stamp");
-    // Another key: the clock starts again from its own terms, with no stamp.
+    expect(within(clock).queryAllByRole("button")).toHaveLength(0);
+    // Another key: the clock reads its own terms, with no stamp.
     sound.play.mockClear();
     await user.click(screen.getByRole("option", { name: /USD\s450\stotal/ }));
     const next = document.querySelector<HTMLElement>('[data-slot="fee-clock"]')!;
     expect(next.querySelector('[data-part="time"]')).toHaveTextContent("7 Dec 2026, 17:59 UTC");
     expect(sound.play).not.toHaveBeenCalledWith("ledger-stamp");
     await user.click(screen.getByRole("option", { name: /USD\s412\stotal/ }));
-    await user.click(within(document.querySelector<HTMLElement>('[data-slot="fee-clock"]')!).getByRole("button", { name: "At deadline" }));
-    expect(api.getRooms.mock.calls.length).toBe(requests);
-    expect(ports.createStay).not.toHaveBeenCalled();
+    const requests = api.getRooms.mock.calls.length;
+    sound.play.mockClear();
     await user.click(screen.getByRole("button", { name: "Take this key, reserve this room" }));
+    expect(sound.play).toHaveBeenCalledWith("ledger-stamp");
+    expect(api.getRooms.mock.calls.length).toBe(requests);
     expect(ports.createStay).toHaveBeenCalledWith({
       propertyId: "h1",
       searchId: "s.e-1",
@@ -309,7 +314,6 @@ describe("PropertyPage", () => {
     });
     expect(await screen.findByText("Ledger stay-1")).toBeInTheDocument();
   });
-
   it("clears the key, says it was taken and reloads the offers once on offer_unavailable", async () => {
     const user = userEvent.setup();
     const { ports, api } = portsWith({ createStay: vi.fn(() => Promise.reject(apiError("offer_unavailable", 409))) });

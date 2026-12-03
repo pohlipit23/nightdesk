@@ -197,8 +197,20 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
   padding-block-end: var(--nd-space-5);
 }
 
+/* A room panel adds the selected key's terms between the keys and the bar (amended 2026-12-03, owner). */
 [data-slot="door-panel"][data-kind="room"] {
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+  grid-template-areas:
+    "view"
+    "offers"
+    "terms"
+    "foot";
+}
+
+[data-slot="door-panel"] > [data-area="terms"] {
+  grid-area: terms;
+  align-self: start;
+  min-inline-size: 0;
 }
 
 /* A short room panel (one key, no photographs) still puts the bar at the foot of the viewport on mobile:
@@ -315,16 +327,24 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
     padding: var(--nd-space-5);
   }
 
+  /* With photographs: the terms under them on the left, the keys and their foot on the right (amended
+     2026-12-03, owner). A tall left column grows the middle row, so the foot keeps its own height. */
   [data-slot="door-panel"][data-kind="room"] {
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "view offers"
+      "terms offers"
+      "terms foot";
   }
 
-  /* A room group without photographs: the keys and their foot in one column, a reading measure wide. */
+  /* A room group without photographs: the keys and their foot on the left, the selected key's terms
+     filling the right (amended 2026-12-03, owner: the right side was empty). */
   [data-slot="door-panel"][data-view="none"] {
-    grid-template-columns: minmax(0, var(--nd-measure));
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
     grid-template-areas:
-      "offers"
-      "foot";
+      "offers terms"
+      "foot terms";
   }
 
   /* The photograph keeps its 4:3 shape and is never taller than the door leaves room for under the strip
@@ -343,6 +363,17 @@ html:has([data-slot="room-door"] [data-area="foot"] [data-slot="reserve-bar"]) {
    the gallery with the page instead. */
 @media (width >= 48rem) and (height >= 40rem) {
   [data-slot="door-panel"] > [data-area="view"] {
+    position: sticky;
+    top: var(--nd-space-3);
+  }
+
+  /* The terms sit under the photographs, so the two scroll together (amended 2026-12-03, owner). */
+  [data-slot="door-panel"]:has(> [data-area="terms"]) > [data-area="view"] {
+    position: static;
+  }
+
+  /* Without photographs the terms stay in view beside the keys while they scroll. */
+  [data-slot="door-panel"][data-view="none"] > [data-area="terms"] {
     position: sticky;
     top: var(--nd-space-3);
   }

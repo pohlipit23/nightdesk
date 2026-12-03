@@ -217,8 +217,6 @@ export interface RoomRatesProps {
   expanded: boolean;
   onSelect(offerId: string): void;
   onShowMore(): void;
-  /** The curse clause and closet of the selected offer; rendered only when it is in this group. */
-  terms: ReactNode;
   /** RakedText height in px: `mark["--nd-mark-3"]`, or `mark["--nd-mark-2"]` below 768 px. */
   markHeight: number;
 }

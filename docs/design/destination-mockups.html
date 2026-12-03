@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Desk - destination page mockup, round 3 (/hotels/london)</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../../src/theme/tokens.css">
+<link rel="stylesheet" href="../../src/theme/fonts.css">
+<!--
+  Task 1 of .kiro/specs/destination-pages-seo, round 3 (amended 2026-12-02, owner): the owner chose concept B,
+  "The walls bleed". This file is only the review stage. The page itself is destination-london.html, written
+  as it will be served (head, JSON-LD and all), and shown here in two frames: desktop 1200 px and phone 390 px.
+  The frames are iframes so the search door's own media queries see a real 390 px viewport.
+  Serve the repo root over http to see the fonts: node .agents/tmp/destination-mockups-shots.mjs --serve
+-->
+<style>
+  * { box-sizing: border-box; }
+  html { background: var(--nd-ground); color: var(--nd-bone); font-family: var(--nd-font-ui); }
+  body { margin: 0; line-height: var(--nd-leading-body); font-size: var(--nd-text-2); }
+  .bar { display: grid; gap: var(--nd-space-2); padding: var(--nd-space-3) var(--nd-space-6); background: var(--nd-ground-raised); box-shadow: var(--nd-shadow-keyline), var(--nd-shadow-4); }
+  .bar h1 { margin: 0; font-family: var(--nd-font-display); font-weight: var(--nd-weight-medium); font-size: var(--nd-text-3); color: var(--nd-brass-bright); }
+  .bar p { margin: 0; font-size: var(--nd-text-1); color: var(--nd-bone-dim); max-width: 60rem; }
+  .stage { display: flex; flex-wrap: wrap; align-items: start; justify-content: center; gap: var(--nd-space-7); padding: var(--nd-space-6); }
+  .frame-wrap { display: grid; gap: var(--nd-space-3); margin: 0; }
+  .frame-wrap figcaption { font-family: var(--nd-font-mono); font-size: var(--nd-text-1); color: var(--nd-bone-dim); letter-spacing: var(--nd-tracking-label); text-transform: uppercase; }
+  iframe { display: block; border: 0; background: var(--nd-ground); box-shadow: var(--nd-shadow-keyline), var(--nd-shadow-4); height: calc(var(--nd-space-8) * 14); }
+  .desk { width: 1200px; }
+  .phone { width: 390px; }
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>Destination page mockup, round 3: /hotels/london, concept B "The walls bleed"</h1>
+  <p>A landing page first, with horror on top. One theme, no Lights On version. The search form is the search door from the home page, with the place fixed to London. The five hotels are a staging search for London on 2 December 2026, with no prices; nothing themed touches them. Figures in the FAQ are drafts, unchecked. Each frame scrolls; full-page screenshots are in .agents/shots/destination-mockups/.</p>
+</header>
+<main class="stage">
+  <figure class="frame-wrap">
+    <figcaption>Desktop, 1200 px</figcaption>
+    <iframe class="desk" src="destination-london.html" title="London destination page at 1200 px"></iframe>
+  </figure>
+  <figure class="frame-wrap">
+    <figcaption>Phone, 390 px</figcaption>
+    <iframe class="phone" src="destination-london.html" title="London destination page at 390 px"></iframe>
+  </figure>
+</main>
+</body>
+</html>

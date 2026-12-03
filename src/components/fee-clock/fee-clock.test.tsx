@@ -1,7 +1,8 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { feeClockCopy as copy } from "../../../shared/last-free-minute/copy";
 import { SAMPLE_NOW_MS, SAMPLE_OFFER } from "../../../shared/last-free-minute/sample";
@@ -12,6 +13,7 @@ import { createSoundEngine } from "../../sound/engine";
 import type { SoundEngine } from "../../sound/engine";
 import { lampTo, seriousViolations } from "../stay/stay-test-utils";
 import FeeClock, { DARKEN_WINDOW_MS } from "./fee-clock";
+import type { FeeClockProps } from "./fee-clock";
 
 const sound = vi.hoisted(() => ({ play: vi.fn(), engine: null as SoundEngine | null }));
 vi.mock("../../sound/use-sound", async (importOriginal) => {
@@ -30,6 +32,7 @@ vi.mock("../../sound/use-sound", async (importOriginal) => {
 
 const NBSP = "\u00a0";
 const usd = (amount: number) => ({ amount, currency: "USD" });
+const TAKE = "Take this key, reserve this room";
 
 beforeEach(async () => {
   sound.play.mockClear();
@@ -42,90 +45,71 @@ afterEach(async () => {
   await lampTo("witching-hour");
 });
 
-const time = () => document.querySelector('[data-slot="fee-clock"] [data-part="time"]')?.textContent;
-const fee = () => document.querySelector('[data-slot="fee-clock"] [data-part="fee"]')?.textContent;
-const live = () => document.querySelector('[data-slot="fee-clock"] [data-part="live"]') as HTMLElement;
-const button = (name: string) => screen.getByRole("button", { name });
+const q = (part: string) => document.querySelector(`[data-slot="fee-clock"] [data-part="${part}"]`);
+const time = () => q("time")?.textContent;
+const fee = () => q("fee")?.textContent;
+const ink = () => document.querySelector('[data-slot="fee-ledger"] [data-part="ink"]');
+const minuteHand = () => document.querySelector<SVGGElement>('[data-slot="clock-face"] [data-part="minute-hand"]')?.style.rotate;
 
-/** The rates panel of the room door, with the photographs and the reserve bar outside it. */
-function inRoomDoor(ui: React.ReactNode) {
-  return render(
+/** The room door's panel: photographs, keys, the terms with the clock, and the reserve bar whose press accepts. */
+function Door(props: Omit<FeeClockProps, "accepted">) {
+  const [accepted, setAccepted] = useState(0);
+  return (
     <div data-slot="door-panel">
       <section data-area="view" aria-label="Photographs" />
-      <section data-slot="room-rates" data-area="offers">
-        <section data-slot="offer-terms">{ui}</section>
+      <section data-slot="room-rates" data-area="offers" />
+      <section data-area="terms" data-slot="offer-terms">
+        <FeeClock {...props} accepted={accepted} />
       </section>
       <div data-area="foot">
-        <button type="button">Take this key, reserve this room</button>
+        <button type="button" onClick={() => setAccepted((n) => n + 1)}>
+          {TAKE}
+        </button>
       </div>
-    </div>,
+    </div>
   );
 }
+const take = () => screen.getByRole("button", { name: TAKE });
 
 describe("FeeClock", () => {
-  it("labels the readout and the controls, and draws the clock and the ledger at Witching Hour only", async () => {
-    render(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
+  it("names the last free minute and the fee after it, with no controls, and draws the clock and ledger at Witching Hour only", async () => {
+    render(<Door offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
     expect(screen.getByRole("heading", { level: 3, name: `${copy.heading}${copy.subheading}` })).toBeInTheDocument();
-    expect(screen.getByText("Preview time")).toBeInTheDocument();
-    expect(screen.getByText("Cancellation fee")).toBeInTheDocument();
+    expect(screen.getByText(copy.lastFree)).toBeInTheDocument();
     expect(time()).toBe("8 Dec 2026, 17:59 UTC");
-    expect(fee()).toBe(`USD${NBSP}0`);
-    for (const name of ["Before deadline", "At deadline", "Previous deadline", "Next deadline"]) {
-      expect(button(name)).toBeInTheDocument();
-    }
-    expect(document.querySelector('[data-part="target"]')).toHaveTextContent("Deadline 1 of 2: 8 Dec 2026, 18:00 UTC");
-    const face = document.querySelector('[data-slot="clock-face"]');
-    const ledger = document.querySelector('[data-slot="fee-ledger"]');
-    expect(face).toHaveAttribute("aria-hidden", "true");
-    expect(ledger).toHaveAttribute("aria-hidden", "true");
-    expect(live()).toHaveAttribute("aria-live", "polite");
-    expect(live()).toBeEmptyDOMElement();
+    expect(screen.getByText(copy.feeFrom("8 Dec 2026, 18:00 UTC"))).toBeInTheDocument();
+    expect(fee()).toBe(`USD${NBSP}162`);
+    const root = document.querySelector<HTMLElement>('[data-slot="fee-clock"]')!;
+    expect(root.querySelectorAll("button, input, [role=slider], [tabindex]")).toHaveLength(0);
+    expect(document.querySelector('[data-slot="clock-face"]')).toHaveAttribute("aria-hidden", "true");
+    expect(document.querySelector('[data-slot="fee-ledger"]')).toHaveAttribute("aria-hidden", "true");
+    expect(ink()).toBeNull();
+    expect(minuteHand()).toBe("354deg");
     expect(await seriousViolations()).toEqual([]);
 
     await lampTo("lights-on");
     expect(document.querySelector('[data-slot="clock-face"]')).toBeNull();
     expect(document.querySelector('[data-slot="fee-ledger"]')).toBeNull();
-    expect(button("Before deadline")).toBeInTheDocument();
-    expect(button("At deadline")).toBeInTheDocument();
-    expect(fee()).toBe(`USD${NBSP}0`);
+    expect(time()).toBe("8 Dec 2026, 17:59 UTC");
+    expect(fee()).toBe(`USD${NBSP}162`);
     expect(await seriousViolations()).toEqual([]);
   });
 
-  it("moves to the deadline and the minute before it, with the new fee in the same render and one announcement per settle", async () => {
+  it("strikes the change, stamps Accepted and plays one strike when the key is taken", async () => {
     const user = userEvent.setup();
-    render(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
-    await user.click(button("At deadline"));
-    expect(time()).toBe("8 Dec 2026, 18:00 UTC");
-    expect(fee()).toBe(`USD${NBSP}162`);
-    expect(live()).toHaveTextContent(`Preview time 8 Dec 2026, 18:00 UTC. Cancellation fee USD 162`);
-    await user.click(button("Next deadline"));
-    await user.click(button("Before deadline"));
-    expect(time()).toBe("9 Dec 2026, 17:59 UTC");
-    expect(fee()).toBe(`USD${NBSP}162`);
-    expect(live()).toHaveTextContent(`Preview time 9 Dec 2026, 17:59 UTC. Cancellation fee USD 162`);
-    await user.click(button("At deadline"));
-    expect(fee()).toBe(`USD${NBSP}486`);
-    expect(button("Next deadline")).toHaveAttribute("aria-disabled", "true");
-    await user.click(button("Previous deadline"));
-    await user.click(button("Before deadline"));
+    render(<Door offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
+    await user.click(take());
+    expect(minuteHand()).toBe("360deg");
+    expect(ink()).toHaveAttribute("data-mode", "stamp");
+    expect(ink()).toHaveTextContent(copy.stamp);
+    expect(sound.play).toHaveBeenCalledTimes(1);
+    expect(sound.play).toHaveBeenCalledWith("ledger-stamp");
+    // The terms in type do not move: the press accepts them, it does not change them.
     expect(time()).toBe("8 Dec 2026, 17:59 UTC");
-    expect(fee()).toBe(`USD${NBSP}0`);
-  });
-
-  it("keeps the preview and the fee when the guest switches the level", async () => {
-    const user = userEvent.setup();
-    render(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
-    await user.click(button("At deadline"));
-    await lampTo("lights-on");
-    expect(time()).toBe("8 Dec 2026, 18:00 UTC");
-    expect(fee()).toBe(`USD${NBSP}162`);
-    await lampTo("witching-hour");
-    expect(time()).toBe("8 Dec 2026, 18:00 UTC");
     expect(fee()).toBe(`USD${NBSP}162`);
   });
 
-  it("starts again for another key, and for refreshed terms, with no stamp and no strike", async () => {
-    const user = userEvent.setup();
+  it("never strikes on first show, for another key, or for refreshed terms", () => {
     const other: Offer = {
       ...SAMPLE_OFFER,
       id: "nd-offer-2",
@@ -135,15 +119,16 @@ describe("FeeClock", () => {
         { from: "2026-12-09T12:00:00Z", to: null, fee: usd(18400) },
       ],
     };
-    const { rerender } = render(<FeeClock key={SAMPLE_OFFER.id} offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
-    await user.click(button("At deadline"));
-    sound.play.mockClear();
-    rerender(<FeeClock key={other.id} offer={other} nowMs={SAMPLE_NOW_MS} checkInMs={Date.parse("2026-12-12T00:00:00Z")} />);
+    const checkInMs = Date.parse("2026-12-12T00:00:00Z");
+    // Mounted after earlier presses: the count it starts with is not a press.
+    const { rerender } = render(<FeeClock key={SAMPLE_OFFER.id} offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} accepted={3} />);
+    expect(ink()).toBeNull();
+    rerender(<FeeClock key={other.id} offer={other} nowMs={SAMPLE_NOW_MS} checkInMs={checkInMs} accepted={3} />);
     expect(time()).toBe("9 Dec 2026, 11:59 UTC");
-    expect(fee()).toBe(`USD${NBSP}0`);
-    expect(document.querySelector('[data-part="ink"]')).toBeNull();
-    expect(sound.play).not.toHaveBeenCalled();
-    // The same key with refreshed terms: a later deadline.
+    expect(fee()).toBe(`USD${NBSP}184`);
+    expect(ink()).toBeNull();
+    rerender(<FeeClock key={other.id} offer={other} nowMs={SAMPLE_NOW_MS} checkInMs={checkInMs} accepted={4} />);
+    expect(ink()).not.toBeNull();
     const refreshed: Offer = {
       ...other,
       freeCancellationDeadline: "2026-12-10T12:00:00Z",
@@ -152,29 +137,38 @@ describe("FeeClock", () => {
         { from: "2026-12-10T12:00:00Z", to: null, fee: usd(18400) },
       ],
     };
-    rerender(<FeeClock key={other.id} offer={refreshed} nowMs={SAMPLE_NOW_MS} checkInMs={Date.parse("2026-12-12T00:00:00Z")} />);
+    sound.play.mockClear();
+    rerender(<FeeClock key={other.id} offer={refreshed} nowMs={SAMPLE_NOW_MS} checkInMs={checkInMs} accepted={4} />);
     expect(time()).toBe("10 Dec 2026, 11:59 UTC");
+    expect(ink()).toBeNull();
     expect(sound.play).not.toHaveBeenCalled();
-    // A new object with the same terms changes nothing.
-    await user.click(button("At deadline"));
-    rerender(<FeeClock key={other.id} offer={{ ...refreshed }} nowMs={SAMPLE_NOW_MS + 5000} checkInMs={Date.parse("2026-12-12T00:00:00Z")} />);
-    expect(time()).toBe("10 Dec 2026, 12:00 UTC");
   });
 
-  it("shows a flat fee at now with no deadline, and keeps the deadline buttons focusable with a reason", async () => {
+  it("says the fee does not change for a flat fee, and still stamps on a press", async () => {
     const user = userEvent.setup();
     const flat: Offer = { ...SAMPLE_OFFER, freeCancellationDeadline: null, cancellations: [{ from: "2026-11-20T00:00:00Z", to: null, fee: usd(2500) }] };
-    render(<FeeClock offer={flat} nowMs={SAMPLE_NOW_MS} checkInMs={Date.parse("2026-12-20T00:00:00Z")} />);
-    expect(time()).toBe("8 Dec 2026, 17:59 UTC");
+    render(<Door offer={flat} nowMs={SAMPLE_NOW_MS} checkInMs={Date.parse("2026-12-20T00:00:00Z")} />);
+    expect(time()).toBeUndefined();
+    expect(screen.getByText(copy.feeNow)).toBeInTheDocument();
     expect(fee()).toBe(`USD${NBSP}25`);
-    const before = button("Before deadline");
-    expect(before).toHaveAttribute("aria-disabled", "true");
-    expect(before).toHaveAccessibleDescription(copy.noDeadline);
-    expect(screen.queryByRole("button", { name: "Next deadline" })).toBeNull();
-    await user.tab();
-    expect(before).toHaveFocus();
-    await user.keyboard("{Enter}");
-    expect(live()).toBeEmptyDOMElement();
+    expect(screen.getByText(copy.noChange)).toBeInTheDocument();
+    await user.click(take());
+    expect(ink()).not.toBeNull();
+  });
+
+  it("names the last minute plainly when cancelling in it already costs something", () => {
+    const rising: Offer = {
+      ...SAMPLE_OFFER,
+      freeCancellationDeadline: null,
+      cancellations: [
+        { from: "2026-11-20T00:00:00Z", to: "2026-12-09T18:00:00Z", fee: usd(5000) },
+        { from: "2026-12-09T18:00:00Z", to: "2026-12-10T15:00:00Z", fee: usd(48600) },
+      ],
+    };
+    render(<FeeClock offer={rising} nowMs={SAMPLE_NOW_MS} />);
+    expect(screen.getByText(copy.lastAtFee)).toBeInTheDocument();
+    expect(time()).toBe("9 Dec 2026, 17:59 UTC");
+    expect(fee()).toBe(`USD${NBSP}486`);
   });
 
   it("says the fee could not be confirmed, and keeps the existing note, for terms that disagree", () => {
@@ -185,20 +179,6 @@ describe("FeeClock", () => {
     render(<FeeClock offer={contradicted} nowMs={Date.parse("2026-12-07T12:00:00Z")} />);
     expect(fee()).toBe(copy.unconfirmed);
     expect(screen.getByText(offerTermsCopy.curseClause.unconfirmed.contradicted)).toBeInTheDocument();
-  });
-
-  it("plays one strike for a stamp and none for an ink lift", async () => {
-    const user = userEvent.setup();
-    render(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
-    await user.click(button("At deadline"));
-    expect(sound.play).toHaveBeenCalledTimes(1);
-    expect(sound.play).toHaveBeenCalledWith("ledger-stamp");
-    const ink = document.querySelector('[data-part="ink"]')!;
-    expect(ink).toHaveAttribute("data-mode", "stamp");
-    expect(ink).toHaveTextContent("USD 162");
-    await user.click(button("Before deadline"));
-    expect(sound.play).toHaveBeenCalledTimes(1);
-    expect(document.querySelector('[data-part="ink"]')).toHaveAttribute("data-mode", "lift");
   });
 
   it("plays nothing when the sound is muted", async () => {
@@ -228,61 +208,58 @@ describe("FeeClock", () => {
     engine.setLevel("witching-hour");
     engine.setMuted(true);
     sound.engine = engine;
-    render(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
+    render(<Door offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
     const before = made;
-    await user.click(button("At deadline"));
+    await user.click(take());
     expect(sound.play).toHaveBeenCalledWith("ledger-stamp");
     expect(made).toBe(before);
     // The same press with the sound on does make the strike, so the muted silence is the engine's.
     engine.setMuted(false);
-    await user.click(button("Before deadline"));
-    await user.click(button("At deadline"));
+    await user.click(take());
     expect(made).toBeGreaterThan(before);
   });
 
-  it("makes no request while the clock is wound", async () => {
+  it("makes no request of its own", async () => {
     const user = userEvent.setup();
     const fetchSpy = vi.spyOn(globalThis, "fetch");
-    render(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
-    for (const name of ["At deadline", "Next deadline", "Before deadline", "At deadline", "Previous deadline", "Before deadline"]) {
-      await user.click(button(name));
-    }
+    render(<Door offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
+    await user.click(take());
+    await user.click(take());
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it("darkens and shakes only the rates panel, and lets it rest within a second", async () => {
+  it("darkens and shakes only the terms panel, and lets it rest within a second", () => {
     vi.useFakeTimers();
-    inRoomDoor(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
-    const panel = document.querySelector('[data-slot="room-rates"]')!;
-    act(() => button("At deadline").click());
+    render(<Door offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
+    const panel = document.querySelector('[data-slot="offer-terms"]')!;
+    act(() => take().click());
     expect(panel).toHaveAttribute("data-fee-stamp");
-    expect(document.querySelector('[data-area="view"]')).not.toHaveAttribute("data-fee-stamp");
-    expect(document.querySelector('[data-area="foot"]')).not.toHaveAttribute("data-fee-stamp");
+    for (const other of ['[data-area="view"]', '[data-slot="room-rates"]', '[data-area="foot"]']) {
+      expect(document.querySelector(other)).not.toHaveAttribute("data-fee-stamp");
+    }
     expect(document.querySelectorAll("[data-fee-stamp]")).toHaveLength(1);
     act(() => vi.advanceTimersByTime(DARKEN_WINDOW_MS));
     expect(DARKEN_WINDOW_MS).toBeLessThanOrEqual(1000);
     expect(panel).not.toHaveAttribute("data-fee-stamp");
   });
 
-  it("darkens the panel at most once for five forward stamps inside one second", () => {
+  it("darkens the panel at most once for five presses inside one second", () => {
     vi.useFakeTimers();
-    inRoomDoor(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
-    const panel = document.querySelector('[data-slot="room-rates"]')!;
+    render(<Door offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
+    const panel = document.querySelector('[data-slot="offer-terms"]')!;
     const set = vi.spyOn(panel, "setAttribute");
     for (let i = 0; i < 5; i++) {
-      act(() => button("At deadline").click());
-      act(() => button("Before deadline").click());
+      act(() => take().click());
       act(() => vi.advanceTimersByTime(150));
     }
     expect(set.mock.calls.filter(([name]) => name === "data-fee-stamp")).toHaveLength(1);
-    expect(document.querySelector('[data-part="ink"]')).toHaveAttribute("data-mode", "lift");
   });
 
   it("stops the darken and its timer when it unmounts", () => {
     vi.useFakeTimers();
-    const view = inRoomDoor(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
-    act(() => button("At deadline").click());
-    const panel = document.querySelector('[data-slot="room-rates"]')!;
+    const view = render(<Door offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
+    act(() => take().click());
+    const panel = document.querySelector('[data-slot="offer-terms"]')!;
     expect(panel).toHaveAttribute("data-fee-stamp");
     view.unmount();
     expect(panel).not.toHaveAttribute("data-fee-stamp");
@@ -291,7 +268,7 @@ describe("FeeClock", () => {
     expect(panel).toHaveAttribute("data-probe");
   });
 
-  it("draws the stamped fee in ink and brass, never a blood token", () => {
+  it("draws the stamp in ink and brass, never a blood token", () => {
     const css = readFileSync(resolve(process.cwd(), "src/components/fee-clock/fee-clock.css"), "utf8");
     expect(css).not.toMatch(/--nd-blood/);
     for (const file of ["fee-clock.tsx", "ledger.tsx", "clock-face.tsx"]) {
@@ -299,57 +276,14 @@ describe("FeeClock", () => {
     }
   });
 
-  it("works by keyboard alone, with every control in the tab order", async () => {
-    const user = userEvent.setup();
-    render(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
-    const order = ["Before deadline", "At deadline", "Previous deadline", "Next deadline"];
-    for (const name of order) {
-      await user.tab();
-      expect(button(name)).toHaveFocus();
-    }
-    await user.keyboard("{Enter}");
-    expect(document.querySelector('[data-part="target"]')).toHaveTextContent("Deadline 2 of 2: 9 Dec 2026, 18:00 UTC");
-    await user.tab({ shift: true });
-    await user.tab({ shift: true });
-    expect(button("At deadline")).toHaveFocus();
-    await user.keyboard(" ");
-    expect(fee()).toBe(`USD${NBSP}486`);
-    // Disabled controls stay focusable and say so, with no hand-rolled roles.
-    expect(button("Previous deadline")).not.toHaveAttribute("aria-disabled");
-    expect(button("Next deadline")).toHaveAttribute("aria-disabled", "true");
-    expect(button("Next deadline")).toHaveAccessibleDescription(copy.lastDeadline);
-    const root = document.querySelector('[data-slot="fee-clock"]')!;
-    expect(within(root as HTMLElement).queryAllByRole("slider")).toHaveLength(0);
-  });
-
-  it("runs no effect, strike or darken at Lights On", async () => {
+  it("runs no strike, stamp or darken at Lights On", async () => {
     const user = userEvent.setup();
     await lampTo("lights-on");
-    inRoomDoor(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
-    await user.click(button("At deadline"));
-    expect(fee()).toBe(`USD${NBSP}162`);
+    render(<Door offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
+    await user.click(take());
     expect(sound.play).not.toHaveBeenCalled();
     expect(document.querySelector("[data-fee-stamp]")).toBeNull();
-    expect(document.querySelector('[data-part="ink"]')).toBeNull();
+    expect(ink()).toBeNull();
     expect(document.querySelector('[data-slot="clock-face"]')).toBeNull();
-  });
-
-  it("settles a dragged minute hand on the nearest snap point", () => {
-    render(<FeeClock offer={SAMPLE_OFFER} nowMs={SAMPLE_NOW_MS} />);
-    const face = document.querySelector<SVGSVGElement>('[data-slot="clock-face"]')!;
-    face.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} });
-    // From twelve o'clock to three o'clock: a quarter turn, fifteen minutes on; the nearest stop is 18:00.
-    act(() => {
-      face.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: 50, clientY: 0, pointerId: 1 }));
-    });
-    act(() => {
-      face.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: 100, clientY: 50, pointerId: 1 }));
-    });
-    act(() => {
-      face.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: 100, clientY: 50, pointerId: 1 }));
-    });
-    expect(time()).toBe("8 Dec 2026, 18:00 UTC");
-    expect(fee()).toBe(`USD${NBSP}162`);
-    expect(sound.play).toHaveBeenCalledWith("ledger-stamp");
   });
 });

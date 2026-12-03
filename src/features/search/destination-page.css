@@ -1,0 +1,382 @@
+/* The destination pages, /hotels and /hotels/<slug> (.kiro/specs/destination-pages-seo). Base layout only: the article
+   from shared/destinations/render.ts as it reads with JavaScript off. The static pages link this stylesheet themselves
+   (scripts/destination-pages.mjs), so a crawler and a guest see the same styled article. The scenery and its motion
+   are at the end of this file; the search door in the form slot is styled by search-door.css. Taken from
+   docs/design/destination-london.html. */
+
+:is([data-part="destination"], [data-part="destination-hub"]) {
+  display: block;
+  position: relative;
+  isolation: isolate;
+  color: var(--nd-bone);
+  font-family: var(--nd-font-ui);
+  font-size: var(--nd-text-2);
+  line-height: var(--nd-leading-body);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) a { color: var(--nd-brass-bright); text-underline-offset: 0.2em; }
+:is([data-part="destination"], [data-part="destination-hub"]) :focus-visible {
+  outline: var(--nd-focus-width) solid var(--nd-ecto);
+  outline-offset: var(--nd-focus-offset);
+  box-shadow: var(--nd-shadow-focus);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .wrap {
+  position: relative;
+  z-index: var(--nd-z-content);
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 0 var(--nd-space-5);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .panel {
+  position: relative;
+  background: var(--nd-ground-raised);
+  border-radius: var(--nd-radius-2);
+  box-shadow: var(--nd-shadow-keyline), var(--nd-shadow-4);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .kicker {
+  margin: 0;
+  font-family: var(--nd-font-display);
+  font-weight: var(--nd-weight-medium);
+  font-size: var(--nd-text-3);
+  letter-spacing: var(--nd-tracking-label);
+  color: var(--nd-brass-bright);
+}
+
+/* Hero. The top band is the room the scenery takes in task 4. */
+:is([data-part="destination"], [data-part="destination-hub"]) .hero { --band: calc(var(--nd-space-8) * 4); position: relative; isolation: isolate; }
+:is([data-part="destination"], [data-part="destination-hub"]) .hero .wrap {
+  padding-top: var(--band);
+  padding-bottom: var(--nd-space-7);
+  display: grid;
+  gap: var(--nd-space-5);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .hero-copy {
+  padding: var(--nd-space-6);
+  display: grid;
+  gap: var(--nd-space-3);
+  align-content: start;
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .crumbs ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-2);
+  font-size: var(--nd-text-1);
+  color: var(--nd-bone-dim);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .crumbs li + li::before {
+  content: "/";
+  /* Alt text keeps the slash out of the accessibility tree; a browser that lacks it keeps the line above. */
+  content: "/" / "";
+  margin-right: var(--nd-space-2);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .crumbs a { color: var(--nd-bone-dim); }
+:is([data-part="destination"], [data-part="destination-hub"]) .h1 {
+  margin: 0;
+  font-family: var(--nd-font-display);
+  font-weight: var(--nd-weight-bold);
+  font-size: var(--nd-text-8);
+  line-height: var(--nd-leading-tight);
+}
+/* The H1 takes focus only from script (the route announcer); it is not in the tab order, so it shows no ring. */
+:is([data-part="destination"], [data-part="destination-hub"]) .h1:focus {
+  outline: none;
+  box-shadow: none;
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .intro {
+  margin: 0;
+  font-size: var(--nd-text-4);
+  line-height: var(--nd-leading-snug);
+  max-width: var(--nd-measure);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .facts {
+  margin: var(--nd-space-2) 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--nd-space-3) var(--nd-space-5);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .facts div { display: grid; gap: 0; }
+:is([data-part="destination"], [data-part="destination-hub"]) .facts dt {
+  font-size: var(--nd-text-1);
+  letter-spacing: var(--nd-tracking-label);
+  text-transform: uppercase;
+  color: var(--nd-bone-dim);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .facts dd { margin: 0; font-weight: var(--nd-weight-semibold); }
+
+/* The search door's slot: the door's own element, so search-door.css gives it the door's wood and every rule inside it,
+   as at `/`. Here it is one block of the page, not the whole scene. Its height is the door's measured height at
+   Witching Hour with one room (1200 px and 390 px wide), so the door arriving with the SPA does not move the article
+   (Requirement 5.8). */
+[data-part="destination"] [data-part="form-slot"] {
+  min-block-size: var(--door-h);
+  border-radius: var(--nd-radius-2);
+  box-shadow: var(--nd-shadow-keyline), var(--nd-shadow-4);
+  --door-h: calc(var(--nd-space-8) * 9.15);
+}
+
+/* Sample hotels: a full-width opaque band, plain cards. Nothing themed sits on or over a card. */
+[data-part="destination"] .hotels-band {
+  position: relative;
+  z-index: var(--nd-z-content);
+  background: var(--nd-ground-raised);
+  box-shadow: var(--nd-shadow-keyline), var(--nd-shadow-4);
+  padding: var(--nd-space-7) 0;
+}
+[data-part="destination"] .hotels-band .wrap { display: grid; gap: var(--nd-space-4); }
+:is([data-part="destination"], [data-part="destination-hub"]) .h2 {
+  margin: 0;
+  font-family: var(--nd-font-display);
+  font-weight: var(--nd-weight-bold);
+  font-size: var(--nd-text-6);
+  line-height: var(--nd-leading-tight);
+}
+[data-part="destination"] .note { margin: 0; color: var(--nd-bone-dim); max-width: var(--nd-measure); }
+[data-part="destination"] .cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: var(--nd-space-5);
+}
+[data-part="destination"] .card a {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  color: var(--nd-bone);
+  text-decoration: none;
+  background: var(--nd-ground-sunken);
+  border-radius: var(--nd-radius-2);
+  overflow: hidden;
+  box-shadow: var(--nd-shadow-keyline), var(--nd-shadow-2);
+}
+[data-part="destination"] .card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--nd-ground);
+}
+[data-part="destination"] .card-body { display: grid; gap: var(--nd-space-1); align-content: start; padding: var(--nd-space-4); }
+[data-part="destination"] .card h3 {
+  margin: 0 0 var(--nd-space-1);
+  font-size: var(--nd-text-4);
+  line-height: var(--nd-leading-snug);
+  font-weight: var(--nd-weight-semibold);
+}
+[data-part="destination"] .card p { margin: 0; }
+[data-part="destination"] .card .dim { color: var(--nd-bone-dim); }
+[data-part="destination"] .card .go {
+  margin-top: var(--nd-space-3);
+  color: var(--nd-brass-bright);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* The guide: one reading column. */
+:is([data-part="destination"], [data-part="destination-hub"]) .guide .wrap {
+  display: grid;
+  gap: var(--nd-space-7);
+  padding-top: var(--nd-space-8);
+  padding-bottom: calc(var(--nd-space-8) * 2);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .guide .wrap > * { max-width: 42rem; }
+:is([data-part="destination"], [data-part="destination-hub"]) .sec { padding: var(--nd-space-6); display: grid; gap: var(--nd-space-4); min-width: 0; }
+:is([data-part="destination"], [data-part="destination-hub"]) .sec p { margin: 0; max-width: var(--nd-measure); }
+[data-part="destination"] .faq { margin: 0; display: grid; gap: var(--nd-space-5); }
+[data-part="destination"] .qa { display: grid; gap: var(--nd-space-1); }
+[data-part="destination"] .qa h3 {
+  margin: 0;
+  font-size: var(--nd-text-3);
+  font-weight: var(--nd-weight-semibold);
+  line-height: var(--nd-leading-snug);
+}
+[data-part="destination"] .qa .src { font-size: var(--nd-text-1); color: var(--nd-bone-dim); }
+:is([data-part="destination"], [data-part="destination-hub"]) .floors ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--nd-space-1) var(--nd-space-4);
+}
+:is([data-part="destination"], [data-part="destination-hub"]) .floors a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--nd-target-min);
+}
+/* The hub lists each city with its one-line summary under it. */
+[data-part="destination-hub"] .floors ul { flex-direction: column; gap: var(--nd-space-4); }
+[data-part="destination-hub"] .floors li p { margin: 0; color: var(--nd-bone-dim); }
+
+@media (width < 48rem) {
+  :is([data-part="destination"], [data-part="destination-hub"]) .wrap { padding: 0 var(--nd-space-4); }
+  :is([data-part="destination"], [data-part="destination-hub"]) .hero { --band: calc(var(--nd-space-8) * 3); }
+  :is([data-part="destination"], [data-part="destination-hub"]) :is(.hero-copy, .sec) { padding: var(--nd-space-5); }
+  :is([data-part="destination"], [data-part="destination-hub"]) .h1 { font-size: var(--nd-text-6); }
+  :is([data-part="destination"], [data-part="destination-hub"]) .intro { font-size: var(--nd-text-3); }
+  :is([data-part="destination"], [data-part="destination-hub"]) .h2 { font-size: var(--nd-text-5); }
+  [data-part="destination"] .cards { grid-template-columns: minmax(0, 1fr); }
+  [data-part="destination"] [data-part="form-slot"] { --door-h: calc(var(--nd-space-8) * 12.65); }
+}
+
+/* =====================================================================
+   Concept B, "The walls bleed" (owner pick, 2026-12-02; docs/design/destination-london.html). The wallpaper is wet:
+   blood runs down from the cornice the whole width of the page, three gashes open in the hero with an eye looking out
+   of one, and a hand drags itself down each side of the page. The light in the hero beats, slowly. Scenery only
+   (destination-scenery.tsx): aria-hidden, no press, under the content; every panel, the door and the hotel band are
+   opaque, and nothing reaches a hotel card.
+
+   One theme (owner ruling, 2026-12-02: "no lights on mode for the landing pages"): the same scenery and the same
+   motion at both fright levels. So every ambient animation here plays with `running`, not --nd-ambient-state, and
+   moves by its own distance, not times --nd-motion-travel; src/theme/theme.test.ts exempts this file from those two
+   rules only. Every duration is a multiple of --nd-dur-ambient, which is the same at both levels. Motion is transform
+   and opacity only. The hero's beat changes brightness less than once a second.
+   The wet red of the reference is for marks in the blood, ledger, payment and confirmation folders only, so the wet
+   drips and the iris mix --nd-blood towards --nd-lamp-dying instead.
+   ===================================================================== */
+
+[data-part="destination-page"] {
+  --wet: color-mix(in srgb, var(--nd-blood) 55%, var(--nd-lamp-dying));
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  /* Edge to edge under the header: this undoes the shell's main padding, as the search door does at `/`. */
+  margin: calc(var(--nd-space-5) * -1) calc(var(--nd-space-4) * -1);
+  background: var(--nd-ground);
+}
+
+[data-part="destination-page"] :is([data-part="walls"], [data-part="hero-scene"]) {
+  position: absolute;
+  inset: 0;
+  z-index: var(--nd-z-below);
+  pointer-events: none;
+  overflow: hidden;
+}
+[data-part="destination-page"] :is([data-part="walls"], [data-part="hero-scene"]) > * { position: absolute; }
+[data-part="destination-page"] :is([data-part="walls"], [data-part="hero-scene"]) svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+[data-part="destination-page"] [data-part="walls"] {
+  background:
+    linear-gradient(color-mix(in srgb, var(--nd-shade) 55%, transparent), color-mix(in srgb, var(--nd-shade) 80%, transparent)),
+    var(--nd-damask-pattern) 0 0 / var(--nd-damask-tile),
+    var(--nd-damask);
+}
+[data-part="walls"] .cornice { left: 0; right: 0; top: 0; height: calc(var(--nd-space-8) * 7); }
+[data-part="walls"] .cornice .base { fill: var(--nd-blood-dry); }
+[data-part="walls"] .drip {
+  fill: var(--nd-blood);
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: nd-dest-run calc(var(--nd-dur-ambient) * 3) var(--nd-ease-out) infinite;
+  animation-play-state: running;
+}
+[data-part="walls"] .drip.wet { fill: var(--wet); opacity: 0.85; }
+[data-part="walls"] .drip:nth-of-type(2n) { animation-duration: calc(var(--nd-dur-ambient) * 4); animation-delay: calc(var(--nd-dur-ambient) * -1.2); }
+[data-part="walls"] .drip:nth-of-type(3n) { animation-duration: calc(var(--nd-dur-ambient) * 5); animation-delay: calc(var(--nd-dur-ambient) * -2.6); }
+[data-part="walls"] .drip:nth-of-type(5n) { animation-delay: calc(var(--nd-dur-ambient) * -0.5); }
+[data-part="walls"] .drag {
+  top: 0;
+  bottom: 0;
+  width: calc(var(--nd-space-8) * 1.2);
+  animation: nd-dest-drag calc(var(--nd-dur-ambient) * 5) linear infinite;
+  animation-play-state: running;
+}
+[data-part="walls"] .drag.left { left: var(--nd-space-4); }
+[data-part="walls"] .drag.right { right: var(--nd-space-4); animation-delay: calc(var(--nd-dur-ambient) * -2.5); }
+[data-part="walls"] .drag::before {
+  content: "";
+  position: absolute;
+  left: 30%;
+  width: 40%;
+  top: 0;
+  bottom: calc(var(--nd-space-8) * 1.2);
+  background: linear-gradient(transparent, color-mix(in srgb, var(--nd-blood-dry) 80%, transparent) 30%, var(--nd-blood) 100%);
+  border-radius: var(--nd-radius-pill);
+  filter: blur(var(--nd-radius-1));
+}
+[data-part="walls"] .drag svg { position: absolute; left: 0; bottom: 0; width: 100%; height: auto; }
+[data-part="walls"] .drag .palm { fill: var(--nd-blood); }
+
+[data-part="hero-scene"] .wash {
+  inset: 0;
+  background: radial-gradient(ellipse 70% 60% at 50% 20%, transparent 30%, color-mix(in srgb, var(--nd-blood-dry) 75%, var(--nd-shade)) 100%);
+  animation: nd-dest-beat calc(var(--nd-dur-ambient) / 4) var(--nd-ease-in-out) infinite;
+  animation-play-state: running;
+}
+[data-part="hero-scene"] .gash { top: var(--nd-space-5); height: calc(var(--band) - var(--nd-space-7)); width: 5%; transform: rotate(18deg); }
+[data-part="hero-scene"] .gash.g1 { left: 30%; }
+[data-part="hero-scene"] .gash.g2 { left: 37%; top: var(--nd-space-3); height: calc(var(--band) - var(--nd-space-6)); }
+[data-part="hero-scene"] .gash.g3 { left: 44%; top: var(--nd-space-6); height: calc(var(--band) - var(--nd-space-8)); }
+[data-part="hero-scene"] .gash .lip { fill: var(--nd-shade); stroke: var(--nd-blood-dry); stroke-width: 3; }
+[data-part="hero-scene"] .gash .open {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  animation: nd-dest-tear calc(var(--nd-dur-ambient) * 2) var(--nd-ease-out) infinite alternate;
+  animation-play-state: running;
+}
+[data-part="hero-scene"] .gash .white { fill: var(--nd-bone-dim); }
+[data-part="hero-scene"] .gash :is(.iris, .pupil) {
+  animation: nd-dest-look calc(var(--nd-dur-ambient) * 1.5) var(--nd-ease-in-out) infinite alternate;
+  animation-play-state: running;
+}
+[data-part="hero-scene"] .gash .iris { fill: var(--wet); }
+[data-part="hero-scene"] .gash .pupil { fill: var(--nd-shade); }
+[data-part="hero-scene"] .gash .lid {
+  fill: var(--nd-shade);
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: nd-dest-shut var(--nd-dur-ambient) steps(1, end) infinite;
+  animation-play-state: running;
+}
+[data-part="hero-scene"] .scrawl {
+  right: 8%;
+  top: var(--nd-space-6);
+  width: 34%;
+  font-family: var(--nd-font-script);
+  font-size: calc(var(--nd-text-8) * 2);
+  line-height: var(--nd-leading-tight);
+  color: var(--nd-blood);
+  transform: rotate(-7deg);
+  opacity: 0.9;
+  animation: nd-dest-breathe calc(var(--nd-dur-ambient) * 2) var(--nd-ease-in-out) infinite alternate;
+  animation-play-state: running;
+}
+[data-part="hero-scene"] .scrawl span { display: block; white-space: nowrap; }
+[data-part="hero-scene"] .scrawl-drips { position: absolute; left: 0; right: 0; top: 80%; height: calc(var(--nd-space-8) * 1.5); }
+[data-part="hero-scene"] .scrawl-drips rect {
+  fill: var(--nd-blood);
+  transform-box: fill-box;
+  transform-origin: 50% 0;
+  animation: nd-dest-run calc(var(--nd-dur-ambient) * 2) var(--nd-ease-out) infinite;
+  animation-play-state: running;
+}
+[data-part="hero-scene"] .scrawl-drips rect:nth-child(2) { animation-delay: calc(var(--nd-dur-ambient) * -0.8); }
+[data-part="hero-scene"] .scrawl-drips rect:nth-child(3) { animation-delay: calc(var(--nd-dur-ambient) * -1.4); }
+
+@media (width < 48rem) {
+  [data-part="hero-scene"] .scrawl { width: 50%; right: 4%; top: var(--nd-space-5); font-size: var(--nd-text-7); }
+  [data-part="hero-scene"] .gash { width: 10%; }
+  [data-part="hero-scene"] .gash.g1 { left: 8%; }
+  [data-part="hero-scene"] .gash.g2 { left: 20%; }
+  [data-part="hero-scene"] .gash.g3 { left: 32%; }
+  [data-part="walls"] .drag { width: var(--nd-space-5); }
+  [data-part="walls"] .drag.left { left: 0; }
+  [data-part="walls"] .drag.right { right: 0; }
+}
+
+/* A hidden tab draws nothing. */
+html[data-doc="hidden"] [data-part="destination-page"] :is([data-part="walls"], [data-part="hero-scene"]) * {
+  animation-play-state: paused;
+}
+
+@keyframes nd-dest-breathe { from { opacity: 0.55; } to { opacity: 1; } }
+@keyframes nd-dest-run { 0% { transform: scaleY(0.05); opacity: 0; } 10% { opacity: 1; } 85% { transform: scaleY(1); opacity: 1; } 100% { transform: scaleY(1); opacity: 0; } }
+@keyframes nd-dest-drag { from { transform: translateY(-100%); } to { transform: translateY(0); } }
+@keyframes nd-dest-beat { 0%, 100% { opacity: 0.75; } 20% { opacity: 1; } 35% { opacity: 0.82; } 50% { opacity: 0.96; } }
+@keyframes nd-dest-tear { from { transform: scaleX(0.15); } to { transform: scaleX(1); } }
+@keyframes nd-dest-look { from { transform: translateX(-6%); } to { transform: translateX(6%); } }
+@keyframes nd-dest-shut { 0%, 88% { transform: scaleY(0); } 90%, 93% { transform: scaleY(1); } 95% { transform: scaleY(0); } }

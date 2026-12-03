@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { HeadersParseError, parseHeaders, printHeaders, type PathRule } from "./headers-rules.mjs";
+import { HeadersParseError, headersFor, parseHeaders, pathMatches, printHeaders, type PathRule } from "./headers-rules.mjs";
 
 const IMMUTABLE = "public, max-age=31536000, immutable";
 
@@ -25,6 +25,35 @@ describe("public/_headers", () => {
   it("keeps the Content Security Policy on every path", () => {
     const all = rules.find((r) => r.path === "/*");
     expect(all?.headers.some((h) => h.name === "Content-Security-Policy")).toBe(true);
+  });
+
+  // destination-pages-seo, Requirements 4.4 and 4.5: the booking flow is noindex, the pages we wrote are not.
+  const noindex = (path: string) => headersFor(rules, path).some((h) => h.name.toLowerCase() === "x-robots-tag" && /noindex/.test(h.value));
+
+  it("keeps the booking flow and the gallery out of the index", () => {
+    for (const path of ["/results", "/hotel/54987", "/ledger/abc", "/payment/abc", "/confirmation/abc", "/gallery"]) {
+      expect(noindex(path), path).toBe(true);
+    }
+  });
+
+  it("lets the home page, the hub and the city pages be indexed", () => {
+    for (const path of ["/", "/hotels", "/hotels/london", "/hotels/new-york", "/sitemap.xml", "/robots.txt", "/llms.txt"]) {
+      expect(noindex(path), path).toBe(false);
+    }
+  });
+
+  it("sends the same Content Security Policy on the new pages as on the home page", () => {
+    const csp = (path: string) => headersFor(rules, path).filter((h) => h.name === "Content-Security-Policy");
+    expect(csp("/hotels/london")).toEqual(csp("/"));
+    expect(csp("/")).toHaveLength(1);
+  });
+
+  it("reads `*` as a splat that matches slashes and nothing short of the prefix", () => {
+    expect(pathMatches("/hotel/*", "/hotel/1/2")).toBe(true);
+    expect(pathMatches("/hotel/*", "/hotels/london")).toBe(false);
+    expect(pathMatches("/hotel/*", "/hotel")).toBe(false);
+    expect(pathMatches("/results", "/results/x")).toBe(false);
+    expect(pathMatches("/*", "/")).toBe(true);
   });
 });
 
