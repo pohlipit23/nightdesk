@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouteAnnouncer } from "../../app/use-route-announcer";
 import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger } from "../../components/alert-dialog";
 import { Button } from "../../components/button";
@@ -546,11 +546,29 @@ function FlagReadout() {
   );
 }
 
+/**
+ * The gallery stays out of the index. The served page head carries the home page's robots tag (the build writes
+ * it into index.html), so the gallery sets that one tag to noindex while it is shown, rather than adding a second.
+ * The `X-Robots-Tag` header in `public/_headers` says the same to crawlers that run no script.
+ */
+function useNoIndex() {
+  useEffect(() => {
+    const found = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]');
+    const tag = found ?? document.head.appendChild(Object.assign(document.createElement("meta"), { name: "robots" }));
+    const before = tag.getAttribute("content");
+    tag.setAttribute("content", "noindex");
+    return () => {
+      if (found !== null && before !== null) found.setAttribute("content", before);
+      else tag.remove();
+    };
+  }, []);
+}
+
 export default function Gallery() {
   useRouteAnnouncer("Gallery");
+  useNoIndex();
   return (
     <div data-slot="gallery">
-      <meta name="robots" content="noindex" />
       <h1 tabIndex={-1}>Gallery</h1>
       <ButtonStates />
       <FieldStates />

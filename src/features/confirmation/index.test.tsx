@@ -752,7 +752,8 @@ describe("the scare when the booking is confirmed", () => {
     openLive([viewIn("booking_failed")]);
     await screen.findByRole("heading", { level: 1, name: "The desk could not book it Booking not confirmed" });
     expect(scareOverlay()).toBeNull();
-    expect(payPressedThisVisit(SAMPLE_STAY_ID)).toBe(false);
+    // The press is forgotten in an effect after the refusal renders.
+    await waitFor(() => expect(payPressedThisVisit(SAMPLE_STAY_ID)).toBe(false));
   });
 
   it("does not play for a Pay press on another stay", async () => {

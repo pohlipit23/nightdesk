@@ -88,7 +88,8 @@ describe("StayGate branches", () => {
   it("shows 'No such door on this floor' for an unknown stay, with the way back", async () => {
     setup(apiError("not_found", 404));
     const heading = await screen.findByRole("heading", { level: 1, name: "No such door on this floor Not found" });
-    expect(heading).toHaveFocus();
+    // Focus moves in an effect after the heading renders, so a slow runner can read it a beat later.
+    await waitFor(() => expect(heading).toHaveFocus());
     expect(screen.getByRole("link", { name: "Back to the front desk" })).toHaveAttribute("href", "/");
   });
 
