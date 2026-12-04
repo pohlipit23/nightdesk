@@ -26,7 +26,8 @@
     { "name": "RL_SESSION", "namespace_id": "1003", "simple": { "limit": 5, "period": 60 } },
     { "name": "RL_AGENT", "namespace_id": "90905", "simple": { "limit": 20, "period": 60 } }
   ],
-  "ai_search": [{ "binding": "SITE_SEARCH", "instance_name": "nightdesk-site", "remote": true }],
+  // The AI Search instance `nightdesk-site` does not exist yet (destination-pages-seo task 5): the Wrangler OAuth login has no AI Search scope, and a deploy that names a missing instance fails. Until it is created, `/.well-known/search` answers 503. Restore this line after creating it:
+  // "ai_search": [{ "binding": "SITE_SEARCH", "instance_name": "nightdesk-site", "remote": true }],
   "durable_objects": {
     "bindings": [
       { "name": "STAY_SESSION", "class_name": "StaySession" },
